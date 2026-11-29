@@ -29,6 +29,7 @@ func (n *NodeRuntime) StartBackground(ctx context.Context, nodeUUID string) {
 	}
 	go runCollector(ctx, col)
 	go n.runStorages(ctx)
+	go runArchiveSweep(ctx, func() []string { return imageArchiveDirs(n.RuntimeDriverName(), n.ModelsRoot(), n.stateDir) })
 	n.startCardSmoke(ctx)
 	if n.prober != nil && accelerator.NormalizeVendor(n.prober.Vendor()) == accelerator.VendorNVIDIA && !gpu.IsSynthetic(n.prober) {
 		xid := &gpu.XidWatcher{}
