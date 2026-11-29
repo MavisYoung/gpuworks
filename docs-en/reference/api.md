@@ -517,7 +517,7 @@ A Slurm cluster joins through one health check: an administrator creates the clu
 | GET | `/api/v1/models/presence?ids=1,2` | Read only the requested models' presence summaries for download progress. `ids` is required: comma-separated positive integers, at most 200 entries, deduplicated. Returns an object keyed by model ID, with the same fields as list `presence`. Known models with no copies have zero counters; unknown/deleted IDs are omitted. Invalid, empty or excessive input returns 400; storage read failure returns 500. Progress events refresh current-page summaries; state/model changes still refresh the list | JWT |
 | POST | `/api/v1/models` | Register a model from a public repository (HF/ModelScope) | JWT |
 | POST | `/api/v1/models/preview-url` | Preview an HTTP model directory (`url`); requires an http/https URL with a hostname and no embedded credentials. Invalid URLs return 400 `MODEL_SOURCE_URL_INVALID`; valid but unreadable directories return 502 `HTTP_DIRECTORY_UNREACHABLE` | JWT |
-| POST | `/api/v1/models/register-url` | Register an HTTP model directory (`source_url`, optional `source_id` and `name`); URL validation is the same as preview-url. Returns 201 on successful registration | JWT |
+| POST | `/api/v1/models/register-url` | Register an HTTP model directory (`source_url`, optional `source_id` and `name`); URL validation is the same as preview-url. Returns 201 on successful registration. When the source ID is already registered from another address: if the new directory has the same weight byte count as the registered model, it is the same model at a new address, so the record's `source_url` changes to the new address and the files nodes already hold are kept; if the byte counts differ or cannot be compared, it returns 409 `MODEL_SOURCE_ID_TAKEN` and leaves the existing record unchanged | JWT |
 | POST | `/api/v1/models/local/preview` | Preview whether a local directory on a node can be registered as a model | JWT |
 | POST | `/api/v1/models/local` | Register a local model on a node | JWT |
 | GET | `/api/v1/models/{id}/logo` | Get the model logo image | JWT |
@@ -2481,7 +2481,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 <!-- translation-source-sha256: b4e11dbe33d4099c767c7382b562dcb10ba534decc2f13323aff9b76eaaa6000 ### Node Labels: Written and Generated -->
 <!-- translation-source-sha256: ef212efdc5066e17d7f34f501c04bdf5fff146663300d792622af350973fd155 ## Kubernetes (Cluster Connection) -->
 <!-- translation-source-sha256: 956317776d3c3532f447ed22fb8b3518d036cd74a41bd930b6c1f0d9f5d69ac4 ## Slurm (Cluster Connection) -->
-<!-- translation-source-sha256: eb0d2ff341e8c1ae82bcc18e67d0720a647009973d4a5c9b9394f4b3c57c737d ## Models -->
+<!-- translation-source-sha256: a7da9258db981774c33b62f4f65e6284681e820e4ed1b7c0ffcc7930703a744a ## Models -->
 <!-- translation-source-sha256: 2818637fc41db824cf8851d4bd0bc2cb1e90e978da76ce1c2cb5098d8aeece25 ### List Filtering and Presence Summary -->
 <!-- translation-source-sha256: 536c79e56bf4d787dec94eef14773f9e978accf7d42427e195db79e5fa0ac045 ### Register an Existing Node Path -->
 <!-- translation-source-sha256: a8ebc8f569b4695db5d7e80450a6e843689abd8b2724c44a3c54d53df4c178bc ## Images / Storages (Image Catalog and Storage Policies) -->
