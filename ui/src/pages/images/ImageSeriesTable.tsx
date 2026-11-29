@@ -109,6 +109,7 @@ export default function ImageSeriesTable({ rows, loading, updatedAt, onRefresh, 
           <Switch
             label={t("seriesTable.enabledLabel", { name: row.name })}
             labelVisibility="sr-only"
+            className="p-0"
             checked={row.enabled}
             onCheckedChange={(checked) => onToggle(row, checked)}
           />
@@ -176,6 +177,7 @@ export default function ImageSeriesTable({ rows, loading, updatedAt, onRefresh, 
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("seriesTable.searchPlaceholder")}
           aria-label={t("seriesTable.searchPlaceholder")}
+          size="sm"
           className="w-64 max-w-full"
         />
       }
