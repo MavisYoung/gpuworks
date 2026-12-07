@@ -14,6 +14,12 @@ import (
 // `kubectl describe pod` shows why the node does not appear.
 const EnrollRefusedReason = "GpuworksEnrollRefused"
 
+// HostAgentConflictReason is the reason of the Warning event a Kubernetes
+// agent writes on its own pod when its state directory already belongs to
+// or is held by another agent on the host (for example, a standalone agent
+// installed by hand before the cluster was connected).
+const HostAgentConflictReason = "GpuworksHostAgentConflict"
+
 // EnrollRefusalEventInterval is how long a refusal that persists goes
 // unreported again: the retry loop asks every minute, an event a minute
 // would be noise, but one that scrolled out of `kubectl describe` (events
@@ -81,33 +87,54 @@ func (r *RefusalReporter) Report(ctx context.Context, refusal *EnrollRefusal) {
 
 	ctx, cancel := context.WithTimeout(ctx, eventWriteTimeout)
 	defer cancel()
-	if r.podUID == "" {
+	writePodWarning(ctx, r.API, r.Namespace, r.PodName, r.NodeName, &r.podUID, EnrollRefusedReason, RefusalEventMessage(refusal), now, log, "enrollment-refusal", refusal.Reason)
+}
+
+// ReportPodWarning writes a one-shot Warning Event on the agent's own pod,
+// used when startup refuses to proceed (for example, a host-agent conflict on
+// the state directory). Like RefusalReporter.Report, a failed write is only
+// logged so missing RBAC or an unreachable API server never hides the error.
+func ReportPodWarning(ctx context.Context, api *kubeapi.Client, namespace, podName, nodeName, reason, message string, log *slog.Logger) {
+	if api == nil || namespace == "" || podName == "" || reason == "" || message == "" {
+		return
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	ctx, cancel := context.WithTimeout(ctx, eventWriteTimeout)
+	defer cancel()
+	var podUID string
+	writePodWarning(ctx, api, namespace, podName, nodeName, &podUID, reason, message, time.Now().UTC(), log, "startup-conflict", reason)
+}
+
+func writePodWarning(ctx context.Context, api *kubeapi.Client, namespace, podName, nodeName string, podUID *string, reason, message string, now time.Time, log *slog.Logger, label, logReason string) {
+	if *podUID == "" {
 		var pod kubeapi.Pod
-		if err := r.API.Get(ctx, kubeapi.PodPath(r.Namespace, r.PodName), &pod); err != nil {
+		if err := api.Get(ctx, kubeapi.PodPath(namespace, podName), &pod); err != nil {
 			// The event still names the pod; only its uid, which makes
 			// kubectl match it to this very pod and not an older one of the
 			// same name, is missing.
-			log.Warn("could not read the agent's own pod for the enrollment-refusal event; writing it without a uid", "pod", r.PodName, "err", err)
+			log.Warn("could not read the agent's own pod for the "+label+" event; writing it without a uid", "pod", podName, "err", err)
 		} else {
-			r.podUID = pod.Metadata.UID
+			*podUID = pod.Metadata.UID
 		}
 	}
 	stamp := now.Format(time.RFC3339)
 	ev := kubeapi.Event{
-		Metadata: kubeapi.ObjectMeta{Name: fmt.Sprintf("%s.%x", r.PodName, now.UnixNano()), Namespace: r.Namespace},
+		Metadata: kubeapi.ObjectMeta{Name: fmt.Sprintf("%s.%x", podName, now.UnixNano()), Namespace: namespace},
 		Involved: kubeapi.ObjectReference{
-			APIVersion: "v1", Kind: "Pod", Namespace: r.Namespace, Name: r.PodName, UID: r.podUID,
+			APIVersion: "v1", Kind: "Pod", Namespace: namespace, Name: podName, UID: *podUID,
 		},
-		Reason: EnrollRefusedReason, Type: "Warning", Message: RefusalEventMessage(refusal),
+		Reason: reason, Type: "Warning", Message: message,
 		FirstTimestamp: stamp, LastTimestamp: stamp, Count: 1,
-		Source:             kubeapi.EventSource{Component: eventComponent, Host: r.NodeName},
-		ReportingComponent: eventComponent, ReportingInstance: r.PodName,
+		Source:             kubeapi.EventSource{Component: eventComponent, Host: nodeName},
+		ReportingComponent: eventComponent, ReportingInstance: podName,
 	}
-	if _, err := r.API.CreateEvent(ctx, ev); err != nil {
-		log.Warn("could not write the enrollment-refusal event on the agent's pod (the manifest's Role needs events create; re-apply the manifest)", "pod", r.PodName, "err", err)
+	if _, err := api.CreateEvent(ctx, ev); err != nil {
+		log.Warn("could not write the "+label+" event on the agent's pod (the manifest's Role needs events create; re-apply the manifest)", "pod", podName, "err", err)
 		return
 	}
-	log.Info("wrote the enrollment-refusal event on the agent's pod", "pod", r.PodName, "reason", refusal.Reason)
+	log.Info("wrote the "+label+" event on the agent's pod", "pod", podName, "reason", logReason)
 }
 
 // RefusalEventMessage is the text of the event for a refusal: why, and what

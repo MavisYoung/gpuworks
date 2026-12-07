@@ -1,0 +1,254 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	agentapp "gpuworks.ai/gpuworks/internal/agent/app"
+	"gpuworks.ai/gpuworks/internal/agent/runtime/kube"
+	"gpuworks.ai/gpuworks/internal/agent/runtime/kube/kubeapi"
+	"gpuworks.ai/gpuworks/internal/agent/runtime/kube/kubeapi/kubefake"
+	"gpuworks.ai/gpuworks/internal/agentconf"
+)
+
+func setupKubeConflictPod(t *testing.T) (*kubefake.Server, string) {
+	t.Helper()
+	t.Setenv("GPUWORKS_KUBE_ENROLL_TOKEN", "cluster-enroll-tok")
+	t.Setenv("GPUWORKS_KUBE_NODE_NAME", "gpu-node-1")
+	t.Setenv("GPUWORKS_KUBE_NAMESPACE", "gpuworks-system")
+	t.Setenv("GPUWORKS_KUBE_POD_NAME", "gpuworks-agent-p0")
+
+	k := kubefake.New(t, "gpuworks-system", "gpu-node-1")
+	pod := kubeapi.Pod{
+		Metadata: kubeapi.ObjectMeta{Name: "gpuworks-agent-p0"},
+		Spec:     kubeapi.PodSpec{Containers: []kubeapi.Container{{Name: "agent", Image: "gpuworks/gpuworks-agent:v1"}}},
+	}
+	if err := k.Client().Create(context.Background(), kubeapi.PodsPath("gpuworks-system"), pod, nil); err != nil {
+		t.Fatal(err)
+	}
+	oldClient := kubeInClusterClient
+	kubeInClusterClient = func() (*kubeapi.Client, error) { return k.Client(), nil }
+	t.Cleanup(func() { kubeInClusterClient = oldClient })
+
+	termLog := filepath.Join(t.TempDir(), "termination-log")
+	oldTerm := terminationLogPath
+	terminationLogPath = termLog
+	t.Cleanup(func() { terminationLogPath = oldTerm })
+	return k, termLog
+}
+
+// TestKubeDaemonSetRefusesHostInstalledAgentConf verifies the GWKS-853 P0 fix:
+// when a node was previously added manually (leaving gpuworks-agent.conf with
+// a standalone node TOKEN in /opt/gpuworks) and then imported as a Kubernetes
+// cluster DaemonSet sharing that state directory, the DaemonSet agent must
+// refuse to start instead of silently inheriting the manual node's token.
+func TestKubeDaemonSetRefusesHostInstalledAgentConf(t *testing.T) {
+	k, termLog := setupKubeConflictPod(t)
+	state := t.TempDir()
+	const manualSecret = "manual-node-secret-token-do-not-reuse"
+	if err := agentconf.Write(state, agentconf.Config{
+		Server: "https://gw.example:8800",
+		Token:  manualSecret,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	l := newLaunchFlags(fs)
+	if err := fs.Parse([]string{"--server", "https://gw.example:8800", "--state", state, "--driver", "kube"}); err != nil {
+		t.Fatal(err)
+	}
+
+	conf, _, _, err := resolveRunConfig(discardLog(), l, os.Getenv)
+	if !errors.Is(err, errKubeHostAgentConfig) {
+		t.Fatalf("resolveRunConfig = conf %+v, err %v; want errKubeHostAgentConfig", conf, err)
+	}
+	if conf.Token != "" {
+		t.Fatalf("conf.Token = %q, must not inherit the standalone token", conf.Token)
+	}
+	if strings.Contains(err.Error(), manualSecret) {
+		t.Fatalf("error leaked manual token: %q", err.Error())
+	}
+	if !strings.Contains(err.Error(), agentconf.Path(state)) || !strings.Contains(err.Error(), "gpuworks-agent uninstall") {
+		t.Fatalf("error = %q, want config path and uninstall guidance", err.Error())
+	}
+
+	gotTerm, readErr := os.ReadFile(termLog)
+	if readErr != nil {
+		t.Fatalf("read termination log: %v", readErr)
+	}
+	if !strings.Contains(string(gotTerm), agentconf.FileName) || strings.Contains(string(gotTerm), manualSecret) {
+		t.Fatalf("termination log = %q, want conflict explanation without secret", string(gotTerm))
+	}
+
+	evs := k.Events("gpuworks-system")
+	if len(evs) != 1 {
+		t.Fatalf("pod events = %d, want 1: %+v", len(evs), evs)
+	}
+	if evs[0].Reason != kube.HostAgentConflictReason || evs[0].Type != "Warning" || evs[0].Involved.Name != "gpuworks-agent-p0" {
+		t.Fatalf("event = %+v, want Warning %s on gpuworks-agent-p0", evs[0], kube.HostAgentConflictReason)
+	}
+	if !strings.Contains(evs[0].Message, "gpuworks-agent uninstall") || strings.Contains(evs[0].Message, manualSecret) {
+		t.Fatalf("event message = %q, want actionable guidance without secret", evs[0].Message)
+	}
+
+	// Removing gpuworks-agent.conf (what `gpuworks-agent uninstall` does) lets
+	// the Kubernetes DaemonSet agent proceed cleanly on its next start.
+	if err := os.Remove(agentconf.Path(state)); err != nil {
+		t.Fatal(err)
+	}
+	conf, resolvedDir, explicitToken, err := resolveRunConfig(discardLog(), l, os.Getenv)
+	if err != nil {
+		t.Fatalf("resolveRunConfig after removing host config = %v", err)
+	}
+	if resolvedDir != state || explicitToken || conf.Token != "" {
+		t.Fatalf("after cleanup: dir=%q explicitToken=%v token=%q, want %q/false/empty", resolvedDir, explicitToken, conf.Token, state)
+	}
+}
+
+// TestKubeDaemonSetRefusesMalformedOrSlurmHostAgentConf verifies that even an
+// unparseable or Slurm-configured gpuworks-agent.conf in the shared state
+// directory triggers the clear host-agent conflict refusal before launch.resolve
+// tries to read it.
+func TestKubeDaemonSetRefusesMalformedOrSlurmHostAgentConf(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		content string
+	}{
+		{"slurm config", "SERVER=https://gw.example:8800\nCONNECT_MODE=agent_dial\nSLURM_ENROLL_TOKEN=slurm-tok\nSLURM_NODE=gpu-1\n"},
+		{"malformed config", "not a valid key value line\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k, _ := setupKubeConflictPod(t)
+			state := t.TempDir()
+			if err := os.WriteFile(agentconf.Path(state), []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fs := flag.NewFlagSet("run", flag.ContinueOnError)
+			l := newLaunchFlags(fs)
+			_ = fs.Parse([]string{"--server", "https://gw.example:8800", "--state", state, "--driver", "kube"})
+			_, _, _, err := resolveRunConfig(discardLog(), l, os.Getenv)
+			if !errors.Is(err, errKubeHostAgentConfig) {
+				t.Fatalf("resolveRunConfig (%s) = %v, want errKubeHostAgentConfig", tc.name, err)
+			}
+			if evs := k.Events("gpuworks-system"); len(evs) != 1 || evs[0].Reason != kube.HostAgentConflictReason {
+				t.Fatalf("events (%s) = %+v, want one %s event", tc.name, evs, kube.HostAgentConflictReason)
+			}
+		})
+	}
+}
+
+// TestKubeAcquireTokenDirectCallerAlsoRefusesHostAgentConf guards direct
+// callers of kubeAcquireTokenOrStandBy even when conf.Token was pre-populated
+// from a non-explicit source.
+func TestKubeAcquireTokenDirectCallerAlsoRefusesHostAgentConf(t *testing.T) {
+	setupKubeConflictPod(t)
+	state := t.TempDir()
+	if err := agentconf.Write(state, agentconf.Config{Server: "https://gw.example:8800", Token: "manual-tok"}); err != nil {
+		t.Fatal(err)
+	}
+	conf := agentconf.Config{Server: "https://gw.example:8800", Token: "manual-tok", RuntimeDriver: kube.DriverName}
+	var cfg agentapp.Config
+	stoodBy, err := kubeAcquireTokenOrStandBy(discardLog(), &conf, &cfg, state, false)
+	if !stoodBy || !errors.Is(err, errKubeHostAgentConfig) {
+		t.Fatalf("kubeAcquireTokenOrStandBy = %v, %v; want stoodBy=true and errKubeHostAgentConfig", stoodBy, err)
+	}
+}
+
+// TestKubePrepareRunLockConflictReportsActionableEvent verifies that when a
+// running host agent holds agent.lock on the shared state directory (even
+// without gpuworks-agent.conf, such as a legacy install), prepareKubeRun
+// preserves errAgentAlreadyRunning, writes the termination log, and emits a
+// GpuworksHostAgentConflict Warning event.
+func TestKubePrepareRunLockConflictReportsActionableEvent(t *testing.T) {
+	k, termLog := setupKubeConflictPod(t)
+	state := t.TempDir()
+	holder, err := acquireAgentLock(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+
+	err = prepareKubeRun(discardLog(), state)
+	if !errors.Is(err, errAgentAlreadyRunning) {
+		t.Fatalf("prepareKubeRun = %v, want errAgentAlreadyRunning", err)
+	}
+	if !strings.Contains(err.Error(), "gpuworks-agent uninstall") {
+		t.Fatalf("error = %q, want uninstall remediation", err.Error())
+	}
+	gotTerm, readErr := os.ReadFile(termLog)
+	if readErr != nil || !strings.Contains(string(gotTerm), "gpuworks-agent uninstall") {
+		t.Fatalf("termination log = %q, %v", string(gotTerm), readErr)
+	}
+	evs := k.Events("gpuworks-system")
+	if len(evs) != 1 || evs[0].Reason != kube.HostAgentConflictReason {
+		t.Fatalf("events = %+v, want one %s event", evs, kube.HostAgentConflictReason)
+	}
+}
+
+// TestKubeExplicitTokenAndStandaloneHostAgentRemainSupported verifies that
+// legitimate non-conflicting paths keep working unchanged:
+// 1. Direct `--driver=kube --token=...` (and GPUWORKS_TOKEN) overrides.
+// 2. Normal Kubernetes state directories containing only kube-node-token.json.
+// 3. Standalone host agents reading gpuworks-agent.conf without --driver=kube.
+func TestKubeExplicitTokenAndStandaloneHostAgentRemainSupported(t *testing.T) {
+	t.Run("explicit --token with --driver=kube skips enrollment", func(t *testing.T) {
+		state := t.TempDir()
+		t.Cleanup(func() {
+			if heldAgentLock != nil {
+				_ = heldAgentLock.Close()
+				heldAgentLock = nil
+			}
+		})
+		fs := flag.NewFlagSet("run", flag.ContinueOnError)
+		l := newLaunchFlags(fs)
+		if err := fs.Parse([]string{"--server", "https://gw.example:8800", "--state", state, "--driver", "kube", "--token", "explicit-tok"}); err != nil {
+			t.Fatal(err)
+		}
+		conf, resolvedDir, explicitToken, err := resolveRunConfig(discardLog(), l, os.Getenv)
+		if err != nil || !explicitToken || conf.Token != "explicit-tok" || resolvedDir != state {
+			t.Fatalf("resolveRunConfig = %+v %q %v %v", conf, resolvedDir, explicitToken, err)
+		}
+		var cfg agentapp.Config
+		stoodBy, err := kubeAcquireTokenOrStandBy(discardLog(), &conf, &cfg, state, explicitToken)
+		if stoodBy || err != nil || conf.Token != "explicit-tok" {
+			t.Fatalf("kubeAcquireTokenOrStandBy = %v, %v, token=%q", stoodBy, err, conf.Token)
+		}
+	})
+
+	t.Run("state directory with only kube-node-token.json is allowed", func(t *testing.T) {
+		setupKubeConflictPod(t)
+		state := t.TempDir()
+		raw, _ := json.Marshal(kube.Identity{NodeUUID: "n-1", NodeToken: "kube-tok", Entry: kube.EntryOf("cluster-enroll-tok")})
+		if err := os.WriteFile(filepath.Join(state, kube.IdentityFile), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		fs := flag.NewFlagSet("run", flag.ContinueOnError)
+		l := newLaunchFlags(fs)
+		_ = fs.Parse([]string{"--server", "https://gw.example:8800", "--state", state, "--driver", "kube"})
+		conf, _, explicitToken, err := resolveRunConfig(discardLog(), l, os.Getenv)
+		if err != nil || explicitToken || conf.Token != "" {
+			t.Fatalf("resolveRunConfig with kube-node-token.json = %+v %v %v", conf, explicitToken, err)
+		}
+	})
+
+	t.Run("standalone host agent reads gpuworks-agent.conf normally", func(t *testing.T) {
+		state := t.TempDir()
+		if err := agentconf.Write(state, agentconf.Config{Server: "https://gw.example:8800", Token: "host-tok"}); err != nil {
+			t.Fatal(err)
+		}
+		fs := flag.NewFlagSet("run", flag.ContinueOnError)
+		l := newLaunchFlags(fs)
+		_ = fs.Parse([]string{"--state", state})
+		conf, _, explicitToken, err := resolveRunConfig(discardLog(), l, func(string) string { return "" })
+		if err != nil || explicitToken || conf.Token != "host-tok" {
+			t.Fatalf("standalone resolveRunConfig = %+v %v %v", conf, explicitToken, err)
+		}
+	})
+}
