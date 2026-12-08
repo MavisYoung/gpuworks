@@ -510,12 +510,20 @@ test("Legacy undeclared audio model (R4), verbatim State Text/JSON toggle (#7), 
   await waitFor(() => assert.equal(bodies.length, 2));
   assert.equal(bodies[1].model, "legacy-jev");
   assert.deepEqual(bodies[1].audios, ["data:audio/wav;base64,UklGRg=="], "unmodified placeholder expands back to original data URL");
+  // Wait for antd Drawer's rc-motion leave transition (500ms deadline in jsdom)
+  // and its focus restoration to "Request JSON" to complete before driving
+  // controls behind the drawer; otherwise the delayed focus restoration can
+  // steal focus from the State textarea below (GWKS-928).
+  const requestJSONButton = screen.getByRole("button", { name: "Request JSON" });
+  await waitFor(() => {
+    assert.ok(document.querySelector(".ant-drawer-content-wrapper-hidden"), "RequestDrawer leave transition finished");
+    assert.ok(document.activeElement === requestJSONButton, "RequestDrawer restored focus to Request JSON button");
+  }, { timeout: 3000 });
 
   // Switching to text+image model preserves state verbatim across Text <-> JSON without wrapping into {"text": ...} (#7).
-  await user.click(screen.getByRole("combobox", { name: "System One model" }));
-  await user.click(await screen.findByRole("option", { name: "intern-decision-4b" }));
+  await chooseOption(screen.getByRole("combobox", { name: "System One model" }), "intern-decision-4b");
   const textStateBox = await screen.findByRole("textbox", { name: "State" }) as HTMLTextAreaElement;
-  assert.equal(textStateBox.value, "42");
+  await waitFor(() => assert.equal(textStateBox.value, "42"));
   await user.click(screen.getByRole("tab", { name: "JSON" }));
   assert.equal(textStateBox.value, "42", "Text -> JSON preserves raw input without wrapping into {text: ...}");
   await user.clear(textStateBox);
