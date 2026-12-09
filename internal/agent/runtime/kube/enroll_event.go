@@ -15,10 +15,15 @@ import (
 const EnrollRefusedReason = "GpuworksEnrollRefused"
 
 // HostAgentConflictReason is the reason of the Warning event a Kubernetes
-// agent writes on its own pod when its state directory already belongs to
-// or is held by another agent on the host (for example, a standalone agent
-// installed by hand before the cluster was connected).
+// agent writes on its own pod when its state directory already contains a
+// host-installed gpuworks-agent.conf (or cannot be inspected safely).
 const HostAgentConflictReason = "GpuworksHostAgentConflict"
+
+// StateDirLockedReason is the reason of the Warning event a Kubernetes agent
+// writes on its own pod when agent.lock in its state directory is already held
+// (either by a running host-installed agent or by a previous Kubernetes agent
+// pod that is still shutting down).
+const StateDirLockedReason = "GpuworksStateDirLocked"
 
 // EnrollRefusalEventInterval is how long a refusal that persists goes
 // unreported again: the retry loop asks every minute, an event a minute
@@ -87,12 +92,21 @@ func (r *RefusalReporter) Report(ctx context.Context, refusal *EnrollRefusal) {
 
 	ctx, cancel := context.WithTimeout(ctx, eventWriteTimeout)
 	defer cancel()
-	writePodWarning(ctx, r.API, r.Namespace, r.PodName, r.NodeName, &r.podUID, EnrollRefusedReason, RefusalEventMessage(refusal), now, log, "enrollment-refusal", refusal.Reason)
+	r.podUID = writePodWarning(ctx, r.API, podWarning{
+		namespace: r.Namespace,
+		podName:   r.PodName,
+		nodeName:  r.NodeName,
+		reason:    EnrollRefusedReason,
+		message:   RefusalEventMessage(refusal),
+		now:       now,
+		label:     "enrollment-refusal",
+		logReason: refusal.Reason,
+	}, r.podUID, log)
 }
 
 // ReportPodWarning writes a one-shot Warning Event on the agent's own pod,
-// used when startup refuses to proceed (for example, a host-agent conflict on
-// the state directory). Like RefusalReporter.Report, a failed write is only
+// used when startup refuses to proceed (for example, a host-agent conflict or
+// locked state directory). Like RefusalReporter.Report, a failed write is only
 // logged so missing RBAC or an unreachable API server never hides the error.
 func ReportPodWarning(ctx context.Context, api *kubeapi.Client, namespace, podName, nodeName, reason, message string, log *slog.Logger) {
 	if api == nil || namespace == "" || podName == "" || reason == "" || message == "" {
@@ -103,38 +117,58 @@ func ReportPodWarning(ctx context.Context, api *kubeapi.Client, namespace, podNa
 	}
 	ctx, cancel := context.WithTimeout(ctx, eventWriteTimeout)
 	defer cancel()
-	var podUID string
-	writePodWarning(ctx, api, namespace, podName, nodeName, &podUID, reason, message, time.Now().UTC(), log, "startup-conflict", reason)
+	_ = writePodWarning(ctx, api, podWarning{
+		namespace: namespace,
+		podName:   podName,
+		nodeName:  nodeName,
+		reason:    reason,
+		message:   message,
+		now:       time.Now().UTC(),
+		label:     "startup-conflict",
+		logReason: reason,
+	}, "", log)
 }
 
-func writePodWarning(ctx context.Context, api *kubeapi.Client, namespace, podName, nodeName string, podUID *string, reason, message string, now time.Time, log *slog.Logger, label, logReason string) {
-	if *podUID == "" {
+type podWarning struct {
+	namespace string
+	podName   string
+	nodeName  string
+	reason    string
+	message   string
+	now       time.Time
+	label     string
+	logReason string
+}
+
+func writePodWarning(ctx context.Context, api *kubeapi.Client, w podWarning, podUID string, log *slog.Logger) string {
+	if podUID == "" {
 		var pod kubeapi.Pod
-		if err := api.Get(ctx, kubeapi.PodPath(namespace, podName), &pod); err != nil {
+		if err := api.Get(ctx, kubeapi.PodPath(w.namespace, w.podName), &pod); err != nil {
 			// The event still names the pod; only its uid, which makes
 			// kubectl match it to this very pod and not an older one of the
 			// same name, is missing.
-			log.Warn("could not read the agent's own pod for the "+label+" event; writing it without a uid", "pod", podName, "err", err)
+			log.Warn("could not read the agent's own pod for the "+w.label+" event; writing it without a uid", "pod", w.podName, "err", err)
 		} else {
-			*podUID = pod.Metadata.UID
+			podUID = pod.Metadata.UID
 		}
 	}
-	stamp := now.Format(time.RFC3339)
+	stamp := w.now.Format(time.RFC3339)
 	ev := kubeapi.Event{
-		Metadata: kubeapi.ObjectMeta{Name: fmt.Sprintf("%s.%x", podName, now.UnixNano()), Namespace: namespace},
+		Metadata: kubeapi.ObjectMeta{Name: fmt.Sprintf("%s.%x", w.podName, w.now.UnixNano()), Namespace: w.namespace},
 		Involved: kubeapi.ObjectReference{
-			APIVersion: "v1", Kind: "Pod", Namespace: namespace, Name: podName, UID: *podUID,
+			APIVersion: "v1", Kind: "Pod", Namespace: w.namespace, Name: w.podName, UID: podUID,
 		},
-		Reason: reason, Type: "Warning", Message: message,
+		Reason: w.reason, Type: "Warning", Message: w.message,
 		FirstTimestamp: stamp, LastTimestamp: stamp, Count: 1,
-		Source:             kubeapi.EventSource{Component: eventComponent, Host: nodeName},
-		ReportingComponent: eventComponent, ReportingInstance: podName,
+		Source:             kubeapi.EventSource{Component: eventComponent, Host: w.nodeName},
+		ReportingComponent: eventComponent, ReportingInstance: w.podName,
 	}
 	if _, err := api.CreateEvent(ctx, ev); err != nil {
-		log.Warn("could not write the "+label+" event on the agent's pod (the manifest's Role needs events create; re-apply the manifest)", "pod", podName, "err", err)
-		return
+		log.Warn("could not write the "+w.label+" event on the agent's pod (the manifest's Role needs events create; re-apply the manifest)", "pod", w.podName, "err", err)
+		return podUID
 	}
-	log.Info("wrote the "+label+" event on the agent's pod", "pod", podName, "reason", logReason)
+	log.Info("wrote the "+w.label+" event on the agent's pod", "pod", w.podName, "reason", w.logReason)
+	return podUID
 }
 
 // RefusalEventMessage is the text of the event for a refusal: why, and what

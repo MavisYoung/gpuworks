@@ -75,8 +75,10 @@ func TestKubeDaemonSetRefusesHostInstalledAgentConf(t *testing.T) {
 	if strings.Contains(err.Error(), manualSecret) {
 		t.Fatalf("error leaked manual token: %q", err.Error())
 	}
-	if !strings.Contains(err.Error(), agentconf.Path(state)) || !strings.Contains(err.Error(), "gpuworks-agent uninstall") {
-		t.Fatalf("error = %q, want config path and uninstall guidance", err.Error())
+	if !strings.Contains(err.Error(), agentconf.Path(state)) ||
+		!strings.Contains(err.Error(), "gpuworks-agent uninstall") ||
+		!strings.Contains(err.Error(), "delete "+agentconf.Path(state)+" directly") {
+		t.Fatalf("error = %q, want config path, uninstall guidance, and direct delete fallback", err.Error())
 	}
 
 	gotTerm, readErr := os.ReadFile(termLog)
@@ -161,11 +163,11 @@ func TestKubeAcquireTokenDirectCallerAlsoRefusesHostAgentConf(t *testing.T) {
 	}
 }
 
-// TestKubePrepareRunLockConflictReportsActionableEvent verifies that when a
-// running host agent holds agent.lock on the shared state directory (even
-// without gpuworks-agent.conf, such as a legacy install), prepareKubeRun
-// preserves errAgentAlreadyRunning, writes the termination log, and emits a
-// GpuworksHostAgentConflict Warning event.
+// TestKubePrepareRunLockConflictReportsActionableEvent verifies that when
+// another agent (either a host agent or a previous DaemonSet pod still
+// shutting down) holds agent.lock on the shared state directory,
+// prepareKubeRun preserves errAgentAlreadyRunning, writes the termination log,
+// and emits a neutral GpuworksStateDirLocked Warning event.
 func TestKubePrepareRunLockConflictReportsActionableEvent(t *testing.T) {
 	k, termLog := setupKubeConflictPod(t)
 	state := t.TempDir()
@@ -187,9 +189,77 @@ func TestKubePrepareRunLockConflictReportsActionableEvent(t *testing.T) {
 		t.Fatalf("termination log = %q, %v", string(gotTerm), readErr)
 	}
 	evs := k.Events("gpuworks-system")
-	if len(evs) != 1 || evs[0].Reason != kube.HostAgentConflictReason {
-		t.Fatalf("events = %+v, want one %s event", evs, kube.HostAgentConflictReason)
+	if len(evs) != 1 || evs[0].Reason != kube.StateDirLockedReason {
+		t.Fatalf("events = %+v, want one %s event", evs, kube.StateDirLockedReason)
 	}
+}
+
+// TestKubeDaemonSetFailsClosedOnStatErrorAndInClusterClientFailure covers the
+// two remaining error paths in checkKubeHostAgentConfig and
+// reportKubeStartupWarning:
+//  1. os.Stat returns a non-NotExist error (e.g. ENOTDIR when the state path
+//     is a regular file): startup still fails closed, writes the termination
+//     log, and records a Warning event on the pod.
+//  2. kubeInClusterClient fails when reporting a host-agent conflict: startup
+//     still returns errKubeHostAgentConfig and writes the termination log
+//     without leaking the standalone token.
+func TestKubeDaemonSetFailsClosedOnStatErrorAndInClusterClientFailure(t *testing.T) {
+	t.Run("stat error fails closed with termination log and pod event", func(t *testing.T) {
+		k, termLog := setupKubeConflictPod(t)
+		notADir := filepath.Join(t.TempDir(), "state-as-file")
+		if err := os.WriteFile(notADir, []byte("not a directory\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		fs := flag.NewFlagSet("run", flag.ContinueOnError)
+		l := newLaunchFlags(fs)
+		if err := fs.Parse([]string{"--server", "https://gw.example:8800", "--state", notADir, "--driver", "kube"}); err != nil {
+			t.Fatal(err)
+		}
+
+		_, _, _, err := resolveRunConfig(discardLog(), l, os.Getenv)
+		if err == nil || errors.Is(err, os.ErrNotExist) || errors.Is(err, errKubeHostAgentConfig) {
+			t.Fatalf("resolveRunConfig = %v, want non-NotExist stat error", err)
+		}
+		gotTerm, readErr := os.ReadFile(termLog)
+		if readErr != nil || !strings.Contains(string(gotTerm), agentconf.Path(notADir)) {
+			t.Fatalf("termination log = %q, %v; want path %s", string(gotTerm), readErr, agentconf.Path(notADir))
+		}
+		evs := k.Events("gpuworks-system")
+		if len(evs) != 1 || evs[0].Reason != kube.HostAgentConflictReason {
+			t.Fatalf("events = %+v, want one %s event", evs, kube.HostAgentConflictReason)
+		}
+	})
+
+	t.Run("in-cluster client failure still refuses startup and writes termination log", func(t *testing.T) {
+		_, termLog := setupKubeConflictPod(t)
+		kubeInClusterClient = func() (*kubeapi.Client, error) {
+			return nil, errors.New("in-cluster client unavailable")
+		}
+		state := t.TempDir()
+		const manualSecret = "manual-node-secret-still-hidden"
+		if err := agentconf.Write(state, agentconf.Config{
+			Server: "https://gw.example:8800",
+			Token:  manualSecret,
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		fs := flag.NewFlagSet("run", flag.ContinueOnError)
+		l := newLaunchFlags(fs)
+		if err := fs.Parse([]string{"--server", "https://gw.example:8800", "--state", state, "--driver", "kube"}); err != nil {
+			t.Fatal(err)
+		}
+
+		_, _, _, err := resolveRunConfig(discardLog(), l, os.Getenv)
+		if !errors.Is(err, errKubeHostAgentConfig) {
+			t.Fatalf("resolveRunConfig = %v, want errKubeHostAgentConfig", err)
+		}
+		gotTerm, readErr := os.ReadFile(termLog)
+		if readErr != nil || !strings.Contains(string(gotTerm), agentconf.FileName) || strings.Contains(string(gotTerm), manualSecret) {
+			t.Fatalf("termination log = %q, %v; want conflict explanation without secret", string(gotTerm), readErr)
+		}
+	})
 }
 
 // TestKubeExplicitTokenAndStandaloneHostAgentRemainSupported verifies that

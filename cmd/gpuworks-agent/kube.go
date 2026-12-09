@@ -50,20 +50,20 @@ func checkKubeHostAgentConfig(log *slog.Logger, stateDir string, explicitToken b
 	}
 	if err != nil {
 		err = fmt.Errorf("check %s: %w", confPath, err)
-		writeTerminationLog(err.Error())
+		reportKubeStartupWarning(log, kube.HostAgentConflictReason, err.Error(), getenv)
 		return err
 	}
 	err = fmt.Errorf("%w (%s exists): a Kubernetes DaemonSet agent refuses to reuse a host-installed agent's state directory or node token. "+
-		"Uninstall the host agent (gpuworks-agent uninstall) and remove the standalone node in the GPUWorks console, "+
-		"or configure a separate state directory for this Kubernetes cluster entry", errKubeHostAgentConfig, confPath)
-	reportKubeHostAgentConflict(log, err.Error(), getenv)
+		"Uninstall the host agent (gpuworks-agent uninstall) — or, if the host agent is no longer used, delete %s directly — and remove the standalone node in the GPUWorks console, "+
+		"or configure a separate state directory for this Kubernetes cluster entry", errKubeHostAgentConfig, confPath, confPath)
+	reportKubeStartupWarning(log, kube.HostAgentConflictReason, err.Error(), getenv)
 	return err
 }
 
-// reportKubeHostAgentConflict writes the conflict reason to the container's
+// reportKubeStartupWarning writes the refusal reason to the container's
 // termination log and, when running inside a DaemonSet pod, emits a Warning
 // event on the pod so `kubectl describe pod` shows why it refused to start.
-func reportKubeHostAgentConflict(log *slog.Logger, message string, getenv func(string) string) {
+func reportKubeStartupWarning(log *slog.Logger, reason, message string, getenv func(string) string) {
 	writeTerminationLog(message)
 	ns := strings.TrimSpace(getenv("GPUWORKS_KUBE_NAMESPACE"))
 	pod := strings.TrimSpace(getenv("GPUWORKS_KUBE_POD_NAME"))
@@ -73,11 +73,11 @@ func reportKubeHostAgentConflict(log *slog.Logger, message string, getenv func(s
 	api, err := kubeInClusterClient()
 	if err != nil {
 		if log != nil {
-			log.Warn("could not open the Kubernetes API client for the host-agent conflict event", "pod", pod, "err", err)
+			log.Warn("could not open the Kubernetes API client for the startup warning event", "pod", pod, "reason", reason, "err", err)
 		}
 		return
 	}
-	kube.ReportPodWarning(context.Background(), api, ns, pod, strings.TrimSpace(getenv("GPUWORKS_KUBE_NODE_NAME")), kube.HostAgentConflictReason, message, log)
+	kube.ReportPodWarning(context.Background(), api, ns, pod, strings.TrimSpace(getenv("GPUWORKS_KUBE_NODE_NAME")), reason, message, log)
 }
 
 // kubeAcquireTokenOrStandBy prepares a Kubernetes driver's run
@@ -224,7 +224,7 @@ func prepareKubeRun(log *slog.Logger, stateDir string) error {
 	if _, err := acquireAgentLock(stateDir); err != nil {
 		if errors.Is(err, errAgentAlreadyRunning) {
 			err = fmt.Errorf("%w: if a host-installed gpuworks agent is running on this node, uninstall it (gpuworks-agent uninstall) and remove the standalone node in the GPUWorks console, or configure a separate state directory for this Kubernetes cluster entry; if a previous Kubernetes agent pod is still shutting down, this pod will recover on restart", err)
-			reportKubeHostAgentConflict(log, err.Error(), os.Getenv)
+			reportKubeStartupWarning(log, kube.StateDirLockedReason, err.Error(), os.Getenv)
 			return err
 		}
 		writeTerminationLog(err.Error())
