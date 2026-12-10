@@ -32,6 +32,11 @@ var errKubeHostAgentConfig = errors.New("state directory already belongs to a ho
 // replace it so startup conflict events can be verified against kubefake.
 var kubeInClusterClient = kubeapi.InCluster
 
+// kubeRunCLIsOnHost is gpu.RunCLIsOnHost; tests override it so exercising
+// prepareKubeRun does not flip the package-wide cliOnHost switch shared by
+// the whole test binary.
+var kubeRunCLIsOnHost = gpu.RunCLIsOnHost
+
 // checkKubeHostAgentConfig refuses to start a Kubernetes DaemonSet agent
 // (--driver=kube enrolling with GPUWORKS_KUBE_ENROLL_TOKEN, without an
 // explicit --token/GPUWORKS_TOKEN) against a state directory that already
@@ -55,7 +60,7 @@ func checkKubeHostAgentConfig(log *slog.Logger, stateDir string, explicitToken b
 	}
 	err = fmt.Errorf("%w (%s exists): a Kubernetes DaemonSet agent refuses to reuse a host-installed agent's state directory or node token. "+
 		"Uninstall the host agent (gpuworks-agent uninstall) — or, if the host agent is no longer used, delete %s directly — and remove the standalone node in the GPUWorks console, "+
-		"or configure a separate state directory for this Kubernetes cluster entry", errKubeHostAgentConfig, confPath, confPath)
+		"or delete the cluster entry and recreate it with a separate state directory", errKubeHostAgentConfig, confPath, confPath)
 	reportKubeStartupWarning(log, kube.HostAgentConflictReason, err.Error(), getenv)
 	return err
 }
@@ -217,13 +222,13 @@ func prepareKubeRun(log *slog.Logger, stateDir string) error {
 	// A Kubernetes DaemonSet pod gets no vendor mounts: every vendor's CLIs
 	// and driver libraries are the host's, found by walking the host's own
 	// file system (internal/agent/gpu's hostexec.go).
-	gpu.RunCLIsOnHost()
+	kubeRunCLIsOnHost()
 	// Only one gpuworks agent may run this node's workload at a time; see
 	// acquireAgentLock. A pod does not wait for a previous holder: the
 	// kubelet restarts a refused one.
 	if _, err := acquireAgentLock(stateDir); err != nil {
 		if errors.Is(err, errAgentAlreadyRunning) {
-			err = fmt.Errorf("%w: if a host-installed gpuworks agent is running on this node, uninstall it (gpuworks-agent uninstall) and remove the standalone node in the GPUWorks console, or configure a separate state directory for this Kubernetes cluster entry; if a previous Kubernetes agent pod is still shutting down, this pod will recover on restart", err)
+			err = fmt.Errorf("%w: if a host-installed gpuworks agent is running on this node, uninstall it (gpuworks-agent uninstall) and remove the standalone node in the GPUWorks console, or delete the cluster entry and recreate it with a separate state directory; if a previous Kubernetes agent pod is still shutting down, this pod will recover on restart", err)
 			reportKubeStartupWarning(log, kube.StateDirLockedReason, err.Error(), os.Getenv)
 			return err
 		}

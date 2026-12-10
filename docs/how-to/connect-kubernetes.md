@@ -217,7 +217,7 @@ agent 用节点自己的 DNS（`dnsPolicy: Default`），与直接装在主机�
    - 状态目录：agent 在节点上的目录，默认 `/opt/gpuworks`。节点上已经装着一个宿主机 gpuworks agent 时必须换一个目录（例如
      `/opt/gpuworks-kube`）或先卸载宿主机 agent（`gpuworks-agent uninstall`；若已停用且二进制已删，直接删除残留的 `gpuworks-agent.conf`）并在控制台移除独立节点：
      使用接入令牌启动的 DaemonSet agent 检测到状态目录里存在 `gpuworks-agent.conf` 时会拒绝启动并记录 `GpuworksHostAgentConflict` 事件，不再复用宿主机令牌。
-     此前已经处于共用目录串号状态的节点升级到本版本后，下次 Pod 重启会因此离线，按上述方式处理后自动恢复。
+     与宿主机 agent 共用状态目录、继承了其令牌的节点，agent 一启动（包括原地升级后）即拒绝并离线，不会自动回滚；按上述方式处理后恢复。
    - containerd socket：留空时 agent 自己找（containerd、k3s、RKE2、microk8s 的默认位置）；装在别处时填写。
    - API server 地址：只给节点上没有组件提供 Service 地址的集群用（没有 kube-proxy 或其替代品，例如 KubeEdge、
      OpenYurt 的边缘节点），写成 `https://host:port`，地址须在 API server 的证书里；留空时 agent 经集群的
