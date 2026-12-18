@@ -29,7 +29,7 @@ Then download the corresponding archive from Aliyun Drive. You do not need Docke
 <https://bj20013.apps.aliyunfile.com/disk/s/pweW8krgZfw?domainId=bj20013>
 
 - Directories are organized by engine and framework: `vllm-cuda/`, `sglang-cuda/`, `vllm-omni-cuda/`, `vllm-cann/`, `sglang-cann/`, `vllm-omni-cann/`,
-  `vllm-dtk/`, `sglang-dtk/`, `vllm-hggc/`, `sglang-hggc/`, and `vllm-rocm/`; the System One decision model image is in `systemone-cuda/`.
+  `vllm-dtk/`, `sglang-dtk/`, `vllm-hggc/`, `sglang-hggc/`, and `vllm-rocm/`; the System One decision model image is in `systemone-cuda/`, and the Project Maya image (DeepSeek 1214 on consumer GPUs) is in `maya-cuda/`.
 - Filenames use `gpuworks-runner_<tag>_linux-<architecture>.tar.gz`. Select `amd64` or `arm64` for the compute node's CPU architecture (most Ascend servers use `arm64`).
   In Ascend filenames, `910b`, `a3`, `310p`, and `950` identify chip models.
 - Archives already contain canonical image references, so no retagging is needed after import. Aliyun Drive usually contains only the current version of each series. For other versions, see [Export Images with Docker](#用-docker-自己导出镜像).
@@ -219,7 +219,7 @@ Configuring offline sources does not disconnect the operating system from the ne
 
 <!-- translation-source-sha256: 479cebd2adf6224f7b3ef765f14f5c36e50e01ec8142e85e196bea49078b19c0 ### 2. Add Compute Nodes -->
 
-<!-- translation-source-sha256: d5a507dc03a999b52b01f6a0f5e67d339550bc4e740e6c33c044e58e0567a7a0 ### 3. Download Images on the Online Machine -->
+<!-- translation-source-sha256: 4705036e6ecf0629fc2c48dd7e3acc8bafb0bf3b7386d36c513c61fd6fa11b25 ### 3. Download Images on the Online Machine -->
 
 <!-- translation-source-sha256: f5911ccb32c4812b04dce043ce7a574f4831e5dc771f26458f47a49fbb5dca82 ### 4. Download Models on the Online Machine -->
 
