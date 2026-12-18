@@ -16,6 +16,10 @@ DeepSeek 2026-12-12 发布的 V4.1-Flash 升级版，权重结构与 [DeepSeek-V
 | `fp4-sglang-nvidia-rtx-pro-6000-tp4-engram-host` | RTX PRO 6000 Blackwell（96 GB）× 4 | SGLang 1.0 nightly（`nightly-dev-20261214-42783e2d`，镜像 `gpuworks/gpuworks-runner:cuda13.4-sglang1.0.0.dsv41.1214.20261214-r1`）：EP4，Engram 表放主机内存（`--engram-config {"placement":"cpu"}`），128K 上下文，最多 64 个并发请求 |
 | `vq-ds4-nvidia-gb10-single` | DGX Spark（GB10，128 GB 统一内存）× 1 | ds4-dfm-rs（`b9a630f0`，镜像 `gpuworks/ds4-dfm-rs-dsv41:b9a630f0-r1`）+ Baekpica 的 1214 VQ GGUF：路由专家 VQ 编码、其余 Q4_K，带原生 MTP 头，113.6 GB 常驻；Engram 表从 NVMe 读取；带视觉塔，可输入图片。单路服务。权重约 317.6 GB，Hugging Face 与 ModelScope（`gpuworks/DeepSeek-V4.1-Flash-1214-VQ-GGUF`）两个来源 |
 | `vq-ds4-nvidia-gb10-single-relaxed` | DGX Spark（GB10）× 1 | 同上，镜像 `b9a630f0-r2`，设置 `DS41_RELAX_P=0.05`：temperature 0 时，目标模型给出概率 ≥ 5% 的草稿 token 也接受。写代码快约 25%，HumanEval 低 1–2 个点（有损）；temperature > 0 的请求不受影响 |
+| `maya-xs-nvidia-rtx4090-48g` | RTX 4090 48G × 1 | Project Maya 1.2.19（`cuda13.0-maya1.2.19-r4`）+ Maya-XS IQ1_S GGUF（专家约 1.6 bit，连同 DSpark 草稿模型与视觉塔共 283 GB）：显存放不下的专家锁定在主机内存，Engram 表从磁盘读取；开启 DSpark，4 路会话、每路 256K 上下文，可输入图片，见下文 |
+| `maya-xs-nvidia-rtx3090-x2` | RTX 3090 24G × 2 | 同上引擎与权重，层分到两张卡上 |
+| `maya-xs-nvidia-rtx5090-32g` | RTX 5090 32G × 1 | 同上引擎与权重；显存只放得下约 19% 的专家，decode 明显慢于 96G 卡，见下文 |
+| `maya-xs-nvidia-rtx5090-96g` | RTX 5090 96G（改装）× 1 | 同上引擎与权重；约 79% 的专家放进显存，单路 decode 约 150 tok/s，见下文 |
 | `w4a8-sglang-ppu-810e-tp8-dspark` | 平头哥 PPU-ZW810E（96 GB）× 8 | SGLang 0.5.23（`hggc13.0-sglang0.5.23-r1`）：直接加载官方原版 FP8/FP4 权重，启动期通过内置资产将 `[32,32]` MXFP8 稠密层转为 BF16、将路由专家按 MSE 最优截断转为对称 INT4 W4A8（直通 PPU DeepGEMM INT8×INT4 内核）并优化小批量 `wo_a` 投影，Engram 表放主机内存，开启 DSpark（block 5）与图级重叠、稀疏索引显存优化，`--chunked-prefill-size 8192`，256K 上下文，KV 池约 1,623 万 token |
 | `fp4-sglang-ppu-810e-tp8-1m` | 平头哥 PPU-ZW810E（96 GB）× 8 | 同上镜像与原版权重，保留原生 MXFP4 W4A16 专家精度，不开投机解码，原生 1M 上下文，KV 池约 1,535 万 token |
 
@@ -168,3 +172,25 @@ Vast 8 × H200 SXM（NVSwitch 全互联，2 × Xeon Platinum 8568Y+，2 TB 内�
 - 首次部署会把 40 个 GGUF 分片拼成一个文件放进状态目录并核对 sha256，之后的启动直接用。
 - ds4-dfm-rs 启动前按空闲内存估算能否装下。出租方把 `vm.min_free_kbytes` 调到 1 GiB、`vm.watermark_scale_factor` 调到 200 的机器会少约 9 GB 可用内存，引擎会拒绝启动（`quote_overflow`），改回内核默认值（67584 / 10）即可。
 - ds4-dfm-rs 不理会 `ignore_eos`，随机 token 输入时输出会提前结束，平台评测的平均输出吞吐偏低，比较速度时看逐 token 耗时。
+
+## 消费级显卡（Project Maya）
+
+RTX 4090 48G、2 × RTX 3090 24G 和 RTX 5090（32G 原厂卡与 96G 改装卡）用 [Project Maya](https://github.com/mw00/project-maya) 1.2.19 及其 Maya-XS IQ1_S GGUF（路由专家约 1.6 bit）运行本模型，另带 DSpark 草稿模型与视觉塔，共 283.3 GB。权重按设计放不进显存：引擎用专家填满显卡，其余专家锁定在主机内存，161 GB 的 Engram 表经页缓存从磁盘读取。
+
+- **主机内存**：至少 128 GB 内存（引擎自身在 4090 与双 3090 上约占 74–93 GB，在 96G 5090 上约 29 GB）；建议 256 GB 以上，让页缓存同时放下 Engram 表，否则新文本的冷 prefill 可能慢好几倍。模板无法强制这一条，部署前请自行确认。权重需要约 290 GB NVMe；首次启动先建权重索引（约一分钟），页缓存是热的时加载 30–70 s，磁盘是冷的时需要几分钟。
+- **权重**：ModelScope `gpuworks/DeepSeek-V4.1-Flash-1214-Maya-GGUF`（默认预选）正好是配方要读的九个文件。Hugging Face 仓库 `peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF` 里还有不完整的 Maya-S 目录；启动器按 `--quant Maya-XS` 只用 Maya-XS 目录，忽略它。
+- **默认值**（在 4090 与双 3090 上实测）：开启 DSpark，4 路会话（`--parallel 4`，同时让前缀缓存保留 4 路会话），每路会话 256K 上下文，开启视觉。托管目录 `/var/cache/maya` 在重启之间保留索引与引擎学到的状态。
+- **CPU 核数**：容器的 CPU 配额低于可见 CPU 的一半时，启动器自动传 `--cpu-threads <配额>`，并设 `MAYA_DS4_STREAM=0`（不经 PCIe 流式搬运内存里的专家）。否则引擎按可见 CPU 起线程被限流：96G 5090 上配额 24、可见 208 时单路 decode 只有约 45 tok/s；线程设对但保留流式搬运时为 57–124 tok/s，两项都设为 93–172 tok/s。显式传入的值优先。
+- **默认开启思考。** 单个请求用 `chat_template_kwargs.enable_thinking=false`（或 `reasoning_effort: "none"`）关闭；`chat_template_kwargs.thinking` 对这个引擎无效。
+- **适用场景**：单用户或小团队的交互使用。prompt 依次 prefill，超过几百 token 的新 prompt 在首 token 之前要等几秒，前缀缓存命中则不到一秒。
+
+### 实测（2026-12，单路，DSpark 开启，4 路会话，256K 上下文）
+
+| 硬件 | Decode | 冷 prefill（新文本，无缓存命中） |
+| --- | ---: | --- |
+| RTX 4090 48G × 1 | 60–67 tok/s | 2K / 32K / 124K：470 / 2,165 / 2,936 tok/s |
+| RTX 3090 24G × 2 | 62–67 tok/s | 2K / 8K / 28K / 124K：约 500 / 950 / 1,300 / 1,540 tok/s |
+| RTX 5090 32G × 1（1 路会话、128K） | 约 19–26 tok/s | 2K / 8K / 32K / 127K：1,161 / 2,760 / 3,648 / 4,172 tok/s |
+| RTX 5090 96G × 1（CPU 配额 24） | 142–151 tok/s | 2K / 32K / 125K / 241K：1,510 / 3,907 / 4,646 / 4,506 tok/s |
+
+精度（关闭思考，贪心）：GSM8K 前 200 题 97.5–98.5%，HumanEval 164 题 97.0–98.2%（4090、双 3090 与 96G 5090）。与官方 API（未量化）逐题对比，简单题没有差别；难题低 3.5–5 个点：GPQA Diamond（开思考 high，198 题）86.9% 对 91.9%，MMLU-Pro（980 题，关思考）81.1% 对 85.9%，主要因为量化后推理更长（GPQA 平均 7,280 对 4,029 token），难题请放宽 `max_tokens`。前缀缓存对图片同样有效：下一个请求延续同一会话或重复同一请求时，图片会被复用，所以只追加内容的多轮对话不会重读图片；同一轮里图片之后的文字变了，则会重读图片及其后的文字。
