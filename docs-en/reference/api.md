@@ -1250,7 +1250,7 @@ This endpoint does not simulate placement. Whether nodes that "appear to have fr
 
 ### Edit a Deployment
 
-`GET /api/v1/deployments/{id}/draft` returns `{"deployment": {...}, "revision": "...", "locked": [...], "template_param_keys": [...], "extra_arg_param_keys": [...]}`:
+`GET /api/v1/deployments/{id}/draft` returns `{"deployment": {...}, "revision": "...", "locked": [...], "template_param_keys": [...], "extra_arg_param_keys": [...], "composite_flag_params": [...]}`:
 
 - `deployment` has the same shape as the `POST /api/v1/deployments` request. `quick_params` is the complete launch configuration the deployment stores, less the keys a request states in a field of its own: the engine-name marker a deployment created without a served name keeps is not in the draft, and an edit keeps it. A manual placement of a single-node deployment is written as `placement_mode: "manual"` with `node_uuid`, and the vendor as `target_vendor`; neither appears in `node_requirements`.
 - For a template deployment, `model_source.provider` is the weight source the deployment mounted, provided the template spec declares it. A spec is satisfied by any ready copy of its repository, and a model imported into a storage has the source `local`, which is not a choice the spec offers: the draft then states no `provider` and the evaluation picks the ready copy again (stating it would have the evaluation refuse it with `ACQUISITION_CANDIDATE_STALE`, and the field cannot change in an edit).
@@ -1258,6 +1258,7 @@ This endpoint does not simulate placement. Whether nodes that "appear to have fr
 - `locked` lists the request fields this deployment cannot edit: model, template, engine, vendor, name and served model name, weight source, and node count. Multi-node and PD deployments also lock the per-rank nodes, replica count, the nodes each replica runs on (`placement.units`), dGPU quota, and related fields (change them with [Replica Adjustment for Regular Deployments](#普通部署的副本调整) and the PD API, which rewrite the deployment's node list with them); a PD deployment's `placement` is locked too. To change these fields, clone the deployment.
 - `template_param_keys` lists the dictionary keys of the flags the deployment's template snapshot keeps whole. A flag several keys share (such as vLLM's `--speculative-config`) is not split into `quick_params`; it stays verbatim in the template snapshot and the deployment runs with it. Every key of such a flag is listed, including keys its value does not set (a dspark spec without a draft model still lists `speculative_draft_model`). The deploy page initializes its form from this and does not treat these keys as removed; a request may still name them in `quick_params_unset`, and the server judges the removal by its unset rules. A flag of a single key is not listed. Omitted when the snapshot keeps no such flag.
 - `extra_arg_param_keys` lists the dictionary keys that share a flag in the deployment’s own `extra_args`. Editing or cloning preserves the original custom arguments. For example, an MTP `--speculative-config` still covers the algorithm, draft model and token count when its JSON omits the model. The field is omitted when there are no matches.
+- `composite_flag_params` lists each dictionary key currently governed by a composite flag kept verbatim in `extra_args` or the template snapshot (such as vLLM's `--speculative-config` or a custom `--kv-transfer-config`), with `{key, flag, value?, source}` (`source` is `extra_args` or `template_args`, with `extra_args` winning when both specify the same flag). The deploy form renders this ownership directly instead of parsing argument text. Omitted when no composite flag is active.
 
 `PUT /api/v1/deployments/{id}` request body:
 
@@ -1734,7 +1735,8 @@ For **single-node deployments**, submit the replica count: `{"replicas":N,"remov
 | Field | Semantics |
 |---|---|
 | `quick_params` | Submit values in the types declared by the `/engines` parameter dictionary; explicit `false` differs from omission. The model name the engine serves under is `served_name`: `quick_params.served_model_name` returns 400 `REQUEST_FIELD_MISPLACED` (`params.field` is the key's path, `params.use` is `served_name`), on evaluate, create and edit alike. A deployment an older server let an edit store that key on does not show it in its draft; an edit removes it with `quick_params_unset: ["served_model_name"]`, and the engine then serves under `served_name`. A create that states this returns 400 |
-| `quick_params_unset` | Array of parameter keys explicitly excluded from inheritance in this request, preventing template backfill; not written to persistent configuration |
+| `quick_params_unset` | Array of parameter keys explicitly disabled or cleared from stored, template, and default layers; supplying the same key in `quick_params` or `extra_args` in the same request returns 400 `LAUNCH_CONFIG_UNSET_CONFLICT`; not written to persistent configuration |
+| `quick_params_no_inherit` | Array of parameter keys excluded from template and dictionary-default backfill (untouched blank keys from an opened edit/clone draft); if the same request states the key in `quick_params` or `extra_args`, the request's value wins without conflict; not written to persistent configuration |
 | `placement_mode` | `auto` lets the server select nodes; `manual` uses explicit nodes. When omitted, a single-node request that names no node (`node_uuid`, PD units) is `auto` and any other is `manual`; create and evaluate follow the same rule. Single-node: only request terminology, the deployment does not store this field, and manual placement is stored as node requirement `gpuworks.ai/node: [node_uuid]`; an automatically placed create may omit `node_uuid`, in which case the server first picks a node by the same rules as evaluation and then creates as usual, answering 409 `AUTOMATIC_PLACEMENT_UNAVAILABLE` when no node fits (`params.candidates` is the number of candidate nodes, `reasons` each candidate's reason code); a create that carries the `node_uuid` evaluation selected is re-checked as before and answers `AUTOMATIC_PLACEMENT_STALE` when resources changed. Multi-node and PD: with `auto` the server picks nodes for the ranks or units the request leaves out at creation (see [Automatically Placed Multi-Node and PD Deployments](#自动放置多机与-pd-部署)), the deployment is stored as automatically placed, and `placement_mode` in the detail is `auto` |
 | `target_vendor` | Evaluation and creation use the same accelerator vendor; stored as node requirement `gpuworks.ai/vendor`. If omitted, creation fills it in using the destination node's vendor; under automatic placement with an `image` whose catalog row implies a vendor, an omitted vendor is that image's, and another vendor stated here or in `node_requirements` is 400 `NODE_REQUIREMENTS_INVALID` (ADR 0019, 2026-12-04 amendment) |
 | `node_requirements` | Node requirements: `{"<key>": ["<value>", …]}`. Multiple values for one key mean "any of these"; different keys must "all match." Keys can be node labels or system labels (see "Node Labels" above). Any key in the reserved domain other than the eight system keys is rejected (a misspelled key does not silently match 0 nodes). `gpuworks.ai/vendor` can have only one value; network key values are network IDs or `management`. Multi-node and PD deployments list nodes per rank and do not accept `gpuworks.ai/node`. Errors: `NODE_REQUIREMENTS_INVALID`; selected nodes do not meet requirements: `NODE_REQUIREMENTS_UNMET` (`params.detail` identifies the key) |
@@ -1850,7 +1852,7 @@ Independent request-level checks report their errors together. Request-level fie
 
 - Quick parameters use the dictionary key directly (the form field name), such as `max_model_len` and `gpu_memory_utilization`.
 - Request-level fields use their names in the request JSON: `replicas`, `nnodes`, `engine`, `target_vendor`, `extra_args`,
-  `quick_params_unset`, `master_port`, `placement`, `placement.gpus`, `placement.tp`, `placement.pp`, `node_requirements`,
+  `quick_params_unset`, `quick_params_no_inherit`, `master_port`, `placement`, `placement.gpus`, `placement.tp`, `placement.pp`, `node_requirements`,
   `placement_strategy`, `partition_backend`, `start_timeout_sec`, `health_check_threshold_sec`, and `container_resources`.
 - `node_uuids` (the multi-node list) maps to the `distributed_nodes` control in the form; when an automatic multi-node request cannot pick nodes or lacks `placement.tp`, the error is attributed to `placement_mode`.
 - All additional mount rows map to `container_mount_rows` (the request carries only user-added mounts, without row numbers).
@@ -1870,7 +1872,7 @@ container path parameters (`QUICK_PARAM_PATH_INVALID`), setting and removing the
 (`DOCKER_ARG_PLATFORM_MANAGED`/`DOCKER_ARG_USE_SHM_FIELD`/`DOCKER_ARG_USE_ENV_FIELD`/
 `DOCKER_ARG_USE_MOUNT_FIELD`/`DOCKER_ARG_USE_ENTRYPOINT_FIELD`/`DOCKER_ARG_USE_RESOURCE_FIELD`), Docker arguments and mounts of the deployment's own that take host access while the security setting `container_host_access` is off (`DOCKER_ARG_HOST_ACCESS_REFUSED`, `params.arg`/`option`; `MOUNT_HOST_PATH_HOST_ACCESS_REFUSED`, `params.host_path`/`protected`, see [Items That Take Host Access](deployment-launch-sources.md#取得宿主访问的项); create, edit and clone answer 400), vendor device switches turned on in the deployment's own environment keys (`ENV_HOST_ACCESS_REFUSED`, while the same setting is off) and platform-owned keys (`ENV_PLATFORM_OWNED_REFUSED`, whatever the setting), `params.key`, see [Environment Variables Vendor Runtimes Read](deployment-launch-sources.md#厂商运行时读取的环境变量), setting both shared memory size and `--ipc=host`
 (`SHM_SIZE_WITH_HOST_IPC`), shared memory size below the CPU memory tier (`SHM_BELOW_KV_CPU_TIER`), parameter conflicts (`LAUNCH_CONFIG_CONFLICT`/
-`LAUNCH_CONFIG_UNSET_CONFLICT`), and numeric bounds
+`LAUNCH_CONFIG_UNSET_CONFLICT`/`LAUNCH_CONFIG_TEMPLATE_CONFLICT`), and numeric bounds
 (`FIELD_INVALID`, with English fallback text in `detail`). The response also includes the contract version `schema_version` (currently 1).
 
 In addition to `errors[]`, the evaluation response includes the following fields as needed:
@@ -1878,6 +1880,7 @@ In addition to `errors[]`, the evaluation response includes the following fields
 | Field | Meaning |
 |---|---|
 | `form_values` | Complete values for the form to display: the effective configuration (including dictionary defaults and template projections) and the `extra_args` text after recognized parameters have been moved into structured fields |
+| `composite_flag_params` | Dictionary keys governed by composite flags kept verbatim in `extra_args` or template arguments (such as `--speculative-config` or a custom `--kv-transfer-config`), each `{key, flag, value?, source}` (`extra_args` wins when both layers specify the same flag). When `quick_params` (or stored values kept by an edit) also states an active key owned by a composite flag, evaluate, create, and edit reject the request with `LAUNCH_CONFIG_CONFLICT` (when owned by `extra_args`) or `LAUNCH_CONFIG_TEMPLATE_CONFLICT` (when owned by `template_args`). Omitted when none is active |
 | `defaults` | Form defaults: `model_mount` (`/model`), `master_port` (29500), and `engine` (the default engine) |
 | `resources` | The container limits this draft's launch resolves `{cpu_millis, memory_bytes, cpu_source, memory_source}`: a value of 0 is no limit on that resource, and the source is the layer that decided it (`deployment`, `template`, `site_default`, or `none` when no layer states one); with source `site_default` the value is already multiplied by this draft's card count. Absent when neither resource is limited |
 | `eligible_nodes` | Each node is evaluated against the draft's node requirements (including vendor; the manually selected node itself is not a requirement, because the dropdown is used to select it), the template's GPU predicate, and online status. When `eligible=false`, `reasons[]` provides the reasons (`node_offline`, `node_requirements_unmet`, `vendor_mismatch`, `chip_mismatch`; when the node requirements themselves are invalid, every node has `node_requirements_invalid`, rather than all nodes appearing eligible). In a single-node draft with no memory limit, a node that could not fit a replica even with nothing else on it is also `eligible=false`: the scheduler's `no_fit` (with the memory needed and available) when its card count or per-card memory cannot hold the replica, `placement_rejected` (`params.detail` is the error text a create naming it returns) when the launch command cannot be resolved on the cards it gives, and `model_exceeds_cache_limit` when the model is larger than the cache limit of a storage on that node. The verdict does not depend on the placement mode or on which node the draft currently has; it reads what the node is, not what runs on it (busy cards, an offline node or a full disk never make a node ineligible this way). Nodes of one hardware shape with the same applicable storages and cache limits are judged once together; one evaluation judges at most 16 such kinds, and nodes of further kinds, or of a kind whose judging failed, stay eligible. Drafts with a memory limit, multi-node drafts and PD drafts are not judged, so `eligible=true` does not guarantee that a create succeeds. The node dropdown renders only this list |
@@ -3399,7 +3402,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: df36dcd2a36134ffcf559784263272ca22672ba639f387be636a64fd8aaff8bf ### Query the Candidate Pool -->
 
-<!-- translation-source-sha256: 98769d9a4cc6fb0a959abf6b23e2923f30c4c7b8cacae5107831189b4ef5d0bc ### Edit a Deployment -->
+<!-- translation-source-sha256: 8997cf6d814b357ee87fefd1416054e3b57f8e993cda3ae8da9ecf539d47b644 ### Edit a Deployment -->
 
 <!-- translation-source-sha256: 87fa2929e5a7c7cf0fddcafe8c7b6e1f686f8af22a1f28b88c1241cf9781386f ### Modify Node Requirements -->
 
@@ -3427,7 +3430,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 1b8a1d11bf3a8befff73eb9bf32b7fc1f55acd1831414e05383716569f1f4bac ### Adjust Replicas for Regular Deployments -->
 
-<!-- translation-source-sha256: 160e867d437a83e07ad5f94ef7d7facb4a00c4f166c949164364f967e16e32d7 ### Configuration Fields for Evaluation and Creation -->
+<!-- translation-source-sha256: afbf5bf52ab01f92cfadc8dcfdcdbcaa3d6c7e0e51a3107221b6c95c5e24ceb2 ### Configuration Fields for Evaluation and Creation -->
 
 <!-- translation-source-sha256: 6d27cf4bcd03785610e54e99e53f8e07c044372464c4e4d2573916e195b9d0f4 ### Health Checks -->
 
@@ -3435,7 +3438,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 4746449fc90f7cb2d9e16e5561c9f3741478453fa0b9ef38fbeb11182ab55bf9 ### Evaluation Requests and Acquisition Estimates -->
 
-<!-- translation-source-sha256: 9b29326660544fe69f9b222fed369bd8450de62e25117493da73a03e54d767c3 ### Evaluation Field Errors (`errors[]`) and `ok=false` Semantics -->
+<!-- translation-source-sha256: a31b8912ae9a1fc039543b91df00ddd9c896101a59c6ffd009a0a0739e06e704 ### Evaluation Field Errors (`errors[]`) and `ok=false` Semantics -->
 
 <!-- translation-source-sha256: 6bcf12f225305d725f14798764df6de5aaf4e45f3b6d0e61917818240baa19d4 ### PD Disaggregation Deployments (`placement.pd`) -->
 
