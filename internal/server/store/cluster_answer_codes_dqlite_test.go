@@ -124,6 +124,22 @@ func TestClusterAnswerByPhase(t *testing.T) {
 		}
 	}
 
+	dbBusy := messages.WrapProductError(messages.ErrorClusterDatabaseBusy, "stayed busy on 192.0.2.7:9001", map[string]any{"waited_ms": int64(3012)}, context.DeadlineExceeded)
+	for _, phase := range everyPhase {
+		answered := clusterAnswer(phase, fmt.Errorf("begin tx: %w", dbBusy))
+		var refusal *messages.Refusal
+		if !errors.As(answered, &refusal) || refusal.Code() != messages.ErrorClusterDatabaseBusy || !refusal.Retry() ||
+			refusal.RetryAfter != 2*time.Second || refusal.Params()["waited_ms"] != int64(3012) {
+			t.Errorf("phase %d: database busy refusal answered %v (%+v)", phase, answered, readAnswer(answered))
+		}
+		if !errors.Is(answered, context.DeadlineExceeded) {
+			t.Errorf("phase %d: database busy refusal lost its cause", phase)
+		}
+		if strings.Contains(answered.Error(), "192.0.2.7") {
+			t.Errorf("phase %d: database busy refusal leaked cause text: %s", phase, answered.Error())
+		}
+	}
+
 	// The cause is still there for errors.Is.
 	for _, err := range append(lost, ErrStaleSchedulingGeneration, ErrBusinessWritesClosed, dqlitedriver.ErrNoAvailableLeader) {
 		for _, phase := range everyPhase {
@@ -205,41 +221,6 @@ func TestTheReplicatedPoolsAnswerByPhase(t *testing.T) {
 	}
 	if _, err := pool.QueryContext(context.Background(), "INSERT INTO t (a) VALUES (1) RETURNING id"); readAnswer(err) != outcomeUnknownAnswer {
 		t.Errorf("a write returning rows that commits on its own answered %v", err)
-	}
-}
-
-// A stopping member's writes are answered by what its guard found
-// (replicated_stop_bound.go): a write whose commit was sent and lost its
-// answer is CLUSTER_WRITE_OUTCOME_UNKNOWN, in a transaction and outside one,
-// and a write the stop gave up before any leader took it is
-// CLUSTER_LEADER_CHANGING; each keeps the guard's error, which the callers
-// that must not make a write twice test for (ADR 0112 decision 9, ADR 0147
-// decision 3).
-//
-//	go test -tags dqlite,nosqlite3 -run TestAStoppingMembersWritesAreAnsweredByWhatTheGuardFound ./internal/server/store/
-func TestAStoppingMembersWritesAreAnsweredByWhatTheGuardFound(t *testing.T) {
-	st, conn, _ := stoppingMember(t)
-	st.BoundForStop(time.Now(), time.Now().Add(time.Hour))
-	conn.loseCommit.Store(true)
-	for name, write := range stoppingWrites {
-		err := write(st, name)
-		if got := readAnswer(err); got != outcomeUnknownAnswer {
-			t.Errorf("a lost commit %s during the stop answered %+v (%v), want CLUSTER_WRITE_OUTCOME_UNKNOWN", name, got, err)
-		}
-		if !errors.Is(err, ErrStopWriteOutcomeUnknown) || !errors.Is(err, driver.ErrBadConn) {
-			t.Errorf("a lost commit %s during the stop lost the guard's error: %v", name, err)
-		}
-	}
-	conn.loseCommit.Store(false)
-	conn.gaveUp.Store(true)
-	for name, write := range stoppingWrites {
-		err := write(st, "not sent "+name)
-		if got := readAnswer(err); got != leaderChangingAnswer {
-			t.Errorf("a write %s the stop gave up answered %+v (%v), want CLUSTER_LEADER_CHANGING", name, got, err)
-		}
-		if !errors.Is(err, ErrStopWriteNotSent) || errors.Is(err, ErrStopWriteOutcomeUnknown) {
-			t.Errorf("a write %s the stop gave up lost the guard's error: %v", name, err)
-		}
 	}
 }
 

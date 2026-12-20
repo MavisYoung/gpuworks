@@ -17,6 +17,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/rpccontext"
 )
 
 // Authenticate names the caller of a /v1 request from its API key: the
@@ -24,7 +25,8 @@ import (
 // account (its role, tenant and the action restrictions in force), which
 // every route's action is checked against (V1RouteActions, ADR 0101
 // decision 2). The error is ErrInvalidAPIKey when the key is missing or
-// invalid, ErrUserDisabled when its account is disabled, and any other
+// invalid, ErrTenantDisabled when its tenant is disabled, ErrUserDisabled
+// when its account is disabled, and any other
 // error when the key could not be checked; the response has not been
 // written.
 type Authenticate func(r *http.Request) (Owner, auth.Claims, error)
@@ -35,6 +37,15 @@ var ErrInvalidAPIKey = errors.New("invalid or missing API key")
 // ErrUserDisabled is Authenticate's answer for a valid key whose account is
 // disabled (ADR 0085 decision 7).
 var ErrUserDisabled = errors.New("the API key's account is disabled")
+
+// ErrTenantDisabled is Authenticate's answer for a valid key whose tenant is
+// disabled, and the repository's for a batch created in a disabled tenant
+// (ADR 0100 decision 5).
+var ErrTenantDisabled = errors.New("the tenant is disabled")
+
+// tenantDisabled is CreateBatch's refusal in a disabled tenant: no new batch
+// is admitted, and the ones admitted before run on.
+var tenantDisabled = &Error{Status: 409, Type: "invalid_request_error", Code: CodeTenantDisabled, Message: "this tenant is disabled; ask a platform administrator to enable it"}
 
 // keyCheckRetryAfter is the Retry-After, in seconds, of a request whose key
 // could not be checked, as the gateway answers it.
@@ -133,6 +144,10 @@ func (h *v1) authenticate(next http.Handler) http.Handler {
 		owner, claims, err := h.auth(r)
 		if errors.Is(err, ErrInvalidAPIKey) {
 			writeV1Error(w, &Error{Status: 401, Type: "invalid_request_error", Code: "invalid_api_key", Message: "invalid or missing API key"})
+			return
+		}
+		if errors.Is(err, ErrTenantDisabled) {
+			writeV1Error(w, &Error{Status: 403, Type: "permission_error", Code: CodeTenantDisabled, Message: "this tenant is disabled; ask a platform administrator to enable it"})
 			return
 		}
 		if errors.Is(err, ErrUserDisabled) {
@@ -244,6 +259,7 @@ func (s *Service) UploadMultipart(ctx context.Context, owner Owner, mr *multipar
 				s.discard(owner, saved)
 				return File{}, invalid("invalid_multipart", "file", "the request has more than one file")
 			}
+			rpccontext.MarkOutcomeUnknown(ctx)
 			f, err := s.Upload(ctx, owner, part.FileName(), part)
 			if err != nil {
 				return File{}, err
@@ -338,6 +354,7 @@ func (h *v1) fileContent(w http.ResponseWriter, r *http.Request) {
 
 func (h *v1) deleteFile(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	rpccontext.MarkOutcomeUnknown(r.Context())
 	if err := h.s.DeleteFile(h.owner(r), id); err != nil {
 		h.fail(w, r, err)
 		return
@@ -363,6 +380,7 @@ func (h *v1) createBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	// A key's batch runs at the batch class: the key's binding says what its
 	// own requests may ask for, and the OpenAI request names no class.
+	rpccontext.MarkOutcomeUnknown(r.Context())
 	b, err := h.s.CreateBatch(h.owner(r), CreateRequest{
 		InputFileID: body.InputFileID, Endpoint: body.Endpoint, CompletionWindow: body.CompletionWindow, Metadata: body.Metadata, Model: body.Model,
 	})
@@ -407,6 +425,7 @@ func (h *v1) listBatches(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *v1) cancelBatch(w http.ResponseWriter, r *http.Request) {
+	rpccontext.MarkOutcomeUnknown(r.Context())
 	b, err := h.s.Cancel(h.owner(r), chi.URLParam(r, "id"))
 	if err != nil {
 		h.fail(w, r, err)

@@ -435,6 +435,7 @@ var catalog = func() []GPU {
 		finalizeGPU(GPU{Vendor: accelerator.VendorAMD, Name: "AMD Instinct MI325X", Category: CategoryDataCenter, Architecture: "CDNA 3", ArchID: "gfx942", Aliases: []string{"MI325X"}}),
 		finalizeGPU(GPU{Vendor: accelerator.VendorAMD, Name: "AMD Instinct MI300X", Category: CategoryDataCenter, Architecture: "CDNA 3", ArchID: "gfx942", Aliases: []string{"MI300X"}}),
 		finalizeGPU(GPU{Vendor: accelerator.VendorAMD, Name: "AMD Radeon 8060S (AMD395)", Category: CategoryWorkstation, Architecture: "RDNA 3.5", ArchID: "gfx1151", Aliases: []string{"8060S", "Radeon 8060S", "AMD395"}}),
+		finalizeGPU(GPU{Vendor: accelerator.VendorAMD, Name: "AMD Radeon PRO W7900", Category: CategoryWorkstation, Architecture: "RDNA 3", ArchID: "gfx1100", Aliases: []string{"W7900"}}),
 	)
 	result = append(result, apple("M5", "", "Pro", "Max")...)
 	result = append(result, apple("M4", "", "Pro", "Max")...)
@@ -468,6 +469,16 @@ var catalog = func() []GPU {
 		Category:     CategoryDomestic,
 		Architecture: "KL3",
 		Aliases:      []string{"P800", "Kunlunxin P800"},
+	}))
+	// MTT S4000: measured on real hardware (mp_22, 48 GiB). The other
+	// products of the line are not listed, because nothing has been read
+	// off one of them.
+	result = append(result, finalizeGPU(GPU{
+		Vendor:       accelerator.VendorMooreThreads,
+		Name:         "MTT S4000",
+		Category:     CategoryDomestic,
+		Architecture: "MP_22",
+		ArchID:       "mp_22",
 	}))
 	return result
 }()

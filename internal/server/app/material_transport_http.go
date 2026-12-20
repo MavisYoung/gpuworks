@@ -172,9 +172,12 @@ func registerEnrollmentMaterialReceiver(router chi.Router, bundle *enrollmentBun
 		if !servable(w, r, []string{digest}) {
 			return
 		}
-		name := filepath.Join(receiver.root, digest[:2], digest)
-		size, err := probeMaterialFile(r.Context(), name, digest)
-		if err != nil {
+		size, verdict := probeHeldMaterial(r.Context(), receiver, digest)
+		switch {
+		case verdict == materialProbeNoVerdict:
+			refuseMaterialTransferInterrupted(w, digest)
+			return
+		case verdict != materialProbeHeld:
 			http.Error(w, materialReplicaAbsentBody, http.StatusNotFound)
 			return
 		}
@@ -227,9 +230,28 @@ func registerEnrollmentMaterialReceiver(router chi.Router, bundle *enrollmentBun
 			http.Error(w, "material source identity rejected", http.StatusForbidden)
 			return
 		}
-		body, transit := admitMaterialPush(w, r, receiver.holders, bundle.info.ClusterID, sender, digest, now)
+		var body io.Reader
+		var transit string
+		if r.Header.Get(materialHoldHeader) != materialHoldMajority {
+			if manifest, ok := receiver.holders.takeTransitPush(sender, digest, now); ok {
+				body, transit = r.Body, manifest
+			} else if admitted, err := receiver.holders.admitsPublishedEntry(r.Context(), st, bundle.info.ClusterID, receiver.root, sender, digest, now); err != nil {
+				if requests.withdrawn(r) {
+					refuseMaterialTransferInterrupted(w, digest)
+					return
+				}
+				w.Header().Set(materialRefusalHeader, materialRefusalAuthorization)
+				http.Error(w, "material transfer authorization unavailable", http.StatusServiceUnavailable)
+				return
+			} else if admitted {
+				body = r.Body
+			}
+		}
 		if body == nil {
-			return
+			body, transit = admitMaterialPush(w, r, receiver.holders, bundle.info.ClusterID, sender, digest, now)
+			if body == nil {
+				return
+			}
 		}
 		if r.Header.Get(materialHeadroomHeader) == materialHeadroomReserve && !materialReceiverHasRoom(st, receiver.root, r.ContentLength) {
 			refuseMaterialReceiverFull(w)

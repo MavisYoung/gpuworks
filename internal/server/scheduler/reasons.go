@@ -20,6 +20,7 @@ const (
 	ReasonLaunchFeaturesUnknown              = "launch_features_unknown"
 	ReasonRuntimeUnreported                  = "runtime_unreported"
 	ReasonAcceleratorFeatureUnsupported      = "accelerator_feature_unsupported"
+	ReasonPDMooncakeImageUnsupported         = "pd_mooncake_image_unsupported"
 	ReasonDGPUQuotaImageUnsupported          = "dgpu_quota_image_unsupported"
 	ReasonAcceleratorDeviceSelectionRequired = "accelerator_device_selection_required"
 	ReasonServingUnavailable                 = "serving_unavailable"
@@ -78,6 +79,7 @@ const (
 	ReasonNoHealthyGPU              = "no_healthy_gpu"
 	ReasonNoFreeGPU                 = "no_free_gpu"
 	ReasonFiltersPassed             = "filters_passed"
+	ReasonGPUUtilizationTooLow      = "gpu_memory_utilization_too_low"
 	ReasonNoFit                     = "no_fit"
 	ReasonSleepResidueBlocksStartup = "sleep_residue_blocks_startup"
 	ReasonTPHeadCountNotDivisible   = "tp_head_count_not_divisible"
@@ -105,12 +107,16 @@ const (
 	// until the tenant holds less or the limit rises. What runs is never
 	// stopped to make room.
 	ReasonCountLimitReached = "count_limit_reached"
-	ReasonTopologyNVLink    = "topology_nvlink"
-	ReasonTopologyNUMA      = "topology_numa"
-	ReasonTopologyCross     = "topology_cross"
-	ReasonTopologySingle    = "topology_single"
-	ReasonPacking           = "packing"
-	ReasonTightFit          = "tight_fit"
+	// ReasonTenantDisabled: the deployment's tenant is disabled (ADR 0100
+	// decision 5); nothing was started or reserved, and the replica waits
+	// until the tenant is enabled. What runs is never stopped.
+	ReasonTenantDisabled = "tenant_disabled"
+	ReasonTopologyNVLink = "topology_nvlink"
+	ReasonTopologyNUMA   = "topology_numa"
+	ReasonTopologyCross  = "topology_cross"
+	ReasonTopologySingle = "topology_single"
+	ReasonPacking        = "packing"
+	ReasonTightFit       = "tight_fit"
 	// ReasonPlacementPreference: the catalog's placement contract ranked this
 	// candidate above the others it accepted ({preference}, {count}). Emitted
 	// only when the contract stated a non-zero preference.
@@ -157,10 +163,12 @@ const (
 	// {idle_sec} or, taking turns, at the end of {max_serve_sec}); the
 	// residency arbiter puts them to sleep by those terms.
 	ReasonWaitingForYield = "waiting_for_yield"
-	// ReasonDGPUStartupMemory remains a wire code for persisted scheduling history.
+	// ReasonDGPUStartupMemory: legacy wire code retained for persisted
+	// scheduling history.
 	ReasonDGPUStartupMemory = "dgpu_startup_memory"
-	// ReasonDGPUStartupBudgetExceeded means {required_gib} cannot fit the
-	// engine's {budget_gib} share of a {quota_gib} GiB dGPU slice.
+	// ReasonDGPUStartupBudgetExceeded: estimated per-GPU startup memory
+	// ({required_gib} GiB) exceeds the engine's effective startup budget
+	// ({budget_gib} GiB) inside a {quota_gib} GiB dGPU slice.
 	ReasonDGPUStartupBudgetExceeded = "dgpu_startup_budget_exceeded"
 	// ReasonReservedForSleepers: the replica would fit on {node}'s cards
 	// {gpus} but deployments asleep there ({sleepers}: each one's {deployment}

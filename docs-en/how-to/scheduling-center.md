@@ -27,6 +27,8 @@ The **Scheduling policy** card in deployment details keeps these settings in one
 
 ## Scheduling Board
 
+![Scheduling Analysis board showing cluster GPU heatmap, scheduling activity, and shared deployments](../assets/screenshots/readme/scheduling.webp)
+
 Open **Scheduling Analysis** from the “Overview” group of the left menu (`/scheduling`, right below “Usage analytics”). The upper half shows the whole cluster, the lower half the queues and the history:
 
 - **Summary strip**: the total number of cards in the cluster; how many are serving, asleep, free, held by a process outside the platform, faulty, or on an offline node (six disjoint classes that add up to the total); and contention - wakes waiting for room, requests the gateway holds for a wake right now, yields in the last hour - plus the deployments waiting for placement and the schedule actions in the next 24 hours. These figures are computed by the server for the whole cluster and do not change with the filters below.
@@ -435,7 +437,7 @@ Automatic actions are written to the deployment timeline (event kind `automation
 | `SCHEDULE_ACTION_FAILED` | An automatic action did not succeed and is not retried | `trigger`, `action`, `reason`, `reason_code`, `schedule_id`, `level`, `replicas`, `role` (PD); a failed yielding sleep also has `for_deployment` (replaced by `for_other_tenant` for another tenant's deployment, as in `AUTO_SLEEP`) |
 | `YIELDED_FOR_WAKE` | Recorded on the deployment put to sleep to make room: for whom, and to which level; the scheduling history links the deployment named by `for_deployment`; when it gave way to another tenant's deployment, the tenant's timeline does not name that deployment (no `deployment` or `for_deployment`, and `for_other_tenant` instead) | `deployment`, `for_deployment`, `for_other_tenant`, `instances`, `level` |
 | `RESIDENCY_OVERLAP` | The residency arbiter found two sleepable sharing deployments awake together on a card that cannot hold both (no one waiting for the card); recorded on the one whose turn of serving began earlier, which gives way by its yield policy, once while the overlap lasts, and again if it ends and comes back or the term changes. The yield that follows is recorded as an `AUTO_SLEEP` (`trigger: preempt`, with `overlap: true`) and sleeps with `mode=wait`, cutting off no request in flight (the 2026-12-09 amendment of [ADR 0059](../adr/0059-service-levels-and-the-residency-arbiter.md)) | `for_deployment` (the other one on the card; another tenant's deployment is not named, `for_other_tenant` instead), `node_id`, `gpu`, `instances` |
-| `WAKE_NOT_LANDED` | A wake did not land within 10 minutes (how long the agent gives one wake order, from the wake order; from the server's first sighting of it waking when the timeline does not tell when the wake was ordered) and counts as failed: a sleep ordered since goes ahead and no longer waits for it (decision 8 of the 2026-12-09 amendment of [ADR 0059](../adr/0059-service-levels-and-the-residency-arbiter.md)). Counted as a failure in the scheduling history; check why the instance's engine did not wake | `instances`, `limit_sec`, `waited_sec` (when the timeline tells when the wake was ordered) |
+| `WAKE_NOT_LANDED` | A wake did not land within 10 minutes (how long the agent gives one wake order, from the wake order; from the server's first sighting of it waking when neither the timeline nor the server's memory tells when the wake was ordered) and counts as failed: a sleep ordered since goes ahead and no longer waits for it (decision 8 of the 2026-12-09 amendment of [ADR 0059](../adr/0059-service-levels-and-the-residency-arbiter.md)). Counted as a failure in the scheduling history; check why the instance's engine did not wake | `instances`, `limit_sec`, `waited_sec` (when the timeline or the order the server remembers tells when the wake was ordered) |
 
 An order an operator gives through the API is also written to the deployment timeline (event kind `schedule`) with `actor` (the user name):
 
@@ -463,7 +465,7 @@ For the events of node-loss rescheduling after a node is lost and of drain moves
 
 <!-- translation-source-sha256: 500b04554c12cb8a4e7ef325340c3f601fcd51e757e700c8cf739af4b1d3b1e3 ## What Scheduling Analysis Does -->
 
-<!-- translation-source-sha256: 2a95b65b1d3ad7bf38c8d27b9d532d9f9acd880c0587d00ebbf22537b3271987 ## Scheduling Board -->
+<!-- translation-source-sha256: 78f4d7a981a1fc329ab732f453b5e6fe780a43440c4bf9817011924b61f6275d ## Scheduling Board -->
 
 <!-- translation-source-sha256: fbd5603cb0bd46bee2871c20ec703c42ab0f6428683b0834a1f07859ee15c2a8 ### Residency Timeline -->
 
@@ -491,6 +493,6 @@ For the events of node-loss rescheduling after a node is lost and of drain moves
 
 <!-- translation-source-sha256: 89794a190b6707e9fd247eb1e3ee454da99606670f835d5f928be8d781915b15 ## First Placement Nodes -->
 
-<!-- translation-source-sha256: 0ca7c2466cdd6bdb6ac4a1b073fb144e877c9abcafc2e0fb487248bc8a7f33da ## Timeline Events -->
+<!-- translation-source-sha256: eb3fcde61cc2014b731dc122d7c5c89f5d5bcf4b8e090e8cea1aae9aa5ceaf31 ## Timeline Events -->
 
 <!-- translation-source-sha256: e9bedbade3cb1769c2334b50d2ed49e70fd308e179c74a5715f105fbcda1fef5 ## Limitations -->

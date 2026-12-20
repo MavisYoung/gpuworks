@@ -210,6 +210,24 @@ func (h *Hub) InspectImage(ctx context.Context, imageID uint, targetNodeUUID str
 	return result, nil
 }
 
+// PrepareRuntimeAssets verifies that every catalog runtime asset referenced
+// by an instance to be launched is readable on this member, fetching its
+// package on demand on a cluster member (ADR 0148 decision 5).
+func (h *Hub) PrepareRuntimeAssets(assets []proto.RuntimeAsset) error {
+	if h == nil || h.runtimeAssetLoader == nil {
+		return nil
+	}
+	for _, asset := range assets {
+		if len(asset.Content) > 0 || asset.PackageDigest == "" || asset.ModelID == "" {
+			continue
+		}
+		if _, err := h.runtimeAssetLoader(asset.PackageDigest, asset.ModelID, asset.File); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Session) hydrateRuntimeAssetContent(instances []proto.InstanceDesiredState) error {
 	s.assetMu.RLock()
 	defer s.assetMu.RUnlock()
@@ -267,10 +285,39 @@ func (s *Session) omitCachedAssetContent(instances []proto.InstanceDesiredState)
 // ---- server→agent RPC ----
 
 // Call issues an RPC and waits for the response (or ctx/timeout).
+//
+// On a control-plane cluster member, a request-scoped read-only RPC carrying
+// the request's admission wait budget W (ADR 0147 decision 4) is bounded by W
+// so a briefly unreachable agent whose session is kept open by design does not
+// hold the request until the ingress times out; when W expires while the caller
+// is still waiting, it returns a coded retryable 503 NODE_RECONNECTING refusal
+// without closing the session (GWKS-908). Archive decompression previews
+// (RPCImagePreviewPath) keep their explicit scan deadline.
 func (s *Session) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(ctx, rpccontext.Timeout(ctx, 30*time.Second))
+	timeout := rpccontext.Timeout(ctx, 30*time.Second)
+	if s.hub != nil && s.hub.clusterMember && boundedClusterReadRPC(method) {
+		if budget, ok := rpccontext.AdmissionWait(ctx); ok && budget < timeout {
+			callCtx, cancel := context.WithTimeout(ctx, budget)
+			defer cancel()
+			raw, err := s.call(callCtx, method, params)
+			if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+				return nil, messages.Retryable(
+					messages.ErrorNodeReconnecting,
+					2*time.Second,
+					map[string]any{"node": s.NodeUUID},
+					fmt.Sprintf("node %s did not answer within %s; retry shortly", s.NodeUUID, budget),
+				).Because("node_reconnecting").Wrapping(context.DeadlineExceeded)
+			}
+			return raw, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return s.call(ctx, method, params)
+}
+
+func boundedClusterReadRPC(method string) bool {
+	return proto.ReadOnlyRPC(method) && method != proto.RPCImagePreviewPath
 }
 
 // CallLong issues a cancellable RPC without the ordinary 30-second management
@@ -280,42 +327,8 @@ func (s *Session) CallLong(ctx context.Context, method string, params any) (json
 }
 
 func (s *Session) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	id := s.rpcSeq.Add(1)
-	ch := make(chan proto.Envelope, 1)
-	s.pendMu.Lock()
-	s.pending[id] = ch
-	s.pendMu.Unlock()
-	defer func() {
-		s.pendMu.Lock()
-		delete(s.pending, id)
-		s.pendMu.Unlock()
-	}()
-
-	if !proto.ReadOnlyRPC(method) {
-		// Marked before it is sent: once sent, the agent may run it, so a
-		// later refusal of the request is not "nothing ran" (ADR 0147
-		// decision 3 B).
-		rpccontext.Sending(ctx, rpccontext.RPCSend)
-	}
-	req := rpcRequest{Method: method, Params: params}
-	if err := s.send(proto.TRPCReq, id, req); err != nil {
-		return nil, err
-	}
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-s.closed:
-		return nil, sessionClosed(s.NodeUUID)
-	case env := <-ch:
-		var resp rpcResponse
-		if err := json.Unmarshal(env.D, &resp); err != nil {
-			return nil, err
-		}
-		if resp.Error != "" {
-			return nil, remoteRPCError(method, resp.Code, resp.Error, resp.Params)
-		}
-		return resp.Result, nil
-	}
+	raw, _, err := s.exchange(ctx, method, params, false)
+	return raw, err
 }
 
 // dispatchRPCResp routes an rpc.resp to the waiting caller.
@@ -411,7 +424,7 @@ func (h *Hub) OpenTunnel(ctx context.Context, nodeUUID, dst string) (net.Conn, e
 func (h *Hub) OpenLogtail(ctx context.Context, nodeUUID, ref string) (net.Conn, error) {
 	s := h.session(nodeUUID)
 	if s == nil {
-		return nil, errors.New("node not connected: " + nodeUUID)
+		return nil, h.nodeNotConnectedErr(nodeUUID)
 	}
 	return s.openStream(ctx, proto.StreamHeader{Kind: proto.StreamLogtail, Ref: ref})
 }
@@ -448,7 +461,7 @@ func (h *Hub) OpenLargeFileRead(ctx context.Context, nodeUUID, path string) (net
 func (h *Hub) OpenTerminal(nodeUUID, target, ref string, rows, cols uint16, graceSec int) (net.Conn, error) {
 	s := h.session(nodeUUID)
 	if s == nil {
-		return nil, errors.New("node not connected: " + nodeUUID)
+		return nil, h.nodeNotConnectedErr(nodeUUID)
 	}
 	if target == "" {
 		target = proto.TermTargetHost
@@ -485,13 +498,24 @@ func (h *Hub) CopyModelPath(ctx context.Context, req proto.ModelSyncCopyRequest)
 	if req.TransferID == "" {
 		req.TransferID = auth.NewUUID()
 	}
+	return h.copyModelPath(ctx, req, h.archiveRelayFor(req.SourceNodeUUID, req.TargetNodeUUID, "model"))
+}
+
+// copyModelPath is CopyModelPath over archiveRelay, the relay the copy may
+// fall back to (nil when there is none).
+func (h *Hub) copyModelPath(ctx context.Context, req proto.ModelSyncCopyRequest, archiveRelay archiveRelay) (proto.ModelSyncCopyResult, error) {
 	ctx, finish := h.beginObservedPeerTransfer(ctx, prepobs.PeerTransferSpec{TransferID: req.TransferID, Kind: "model", Operation: "copy", SourceNodeUUID: req.SourceNodeUUID, TargetNodeUUID: req.TargetNodeUUID, ResourceKey: req.Key})
-	relay := h.observeArchiveRelay(req.TransferID, h.archiveRelayFor(req.SourceNodeUUID, req.TargetNodeUUID, "model"), func() {
+	relay := h.observeArchiveRelay(req.TransferID, archiveRelay, func() {
 		if file, err := h.store.ResolveModelFileKey(req.Key); err == nil {
 			_, _ = h.store.MarkModelSyncWaiting(store.FileRef{ModelID: file.ModelID, StorageID: file.StorageID, NodeID: file.NodeID}, req.TransferID, "Peer relay is busy; waiting to retry the same source.", messages.ErrorPeerRelayBusy)
 		}
 	})
-	result, err := coordinateModelCopy(ctx, req, auth.NewToken(32), h.callNodeForModelSync, relay)
+	result, err := coordinateModelCopy(ctx, req, auth.NewToken(32), h.modelSyncCallKeepingSourceAccount(req), relay)
+	if err != nil {
+		// The source's account of its own copy, when that is what err is:
+		// see modelSyncCallKeepingSourceAccount.
+		h.keepModelSourceAccount(req, err, boundedSendFailure(err.Error()))
+	}
 	finish(err, result.InProgress)
 	return result, err
 }
@@ -500,16 +524,30 @@ func (h *Hub) ProbeModelPath(ctx context.Context, req proto.ModelSyncCopyRequest
 	if req.TransferID == "" {
 		req.TransferID = auth.NewUUID()
 	}
+	// HTTP probe callers check target/source sessions in controller.probeModelSync
+	// before calling here; direct hub callers still record the observed probe failure.
 	ctx, finish := h.beginObservedPeerTransfer(ctx, prepobs.PeerTransferSpec{TransferID: req.TransferID, Kind: "model", Operation: "probe", SourceNodeUUID: req.SourceNodeUUID, TargetNodeUUID: req.TargetNodeUUID, ResourceKey: req.Key})
+	for _, uuid := range []string{req.TargetNodeUUID, req.SourceNodeUUID} {
+		if h.session(uuid) == nil {
+			err := h.nodeNotConnectedErr(uuid)
+			finish(err, false)
+			return err
+		}
+	}
 	result, err := coordinateModelCopyProbe(ctx, req, auth.NewToken(32), h.callNodeForModelSync, h.observeArchiveRelay(req.TransferID, h.archiveRelayFor(req.SourceNodeUUID, req.TargetNodeUUID, "model"), nil))
 	finish(err, result.InProgress)
 	return err
 }
 
 func (h *Hub) callNodeForModelSync(ctx context.Context, uuid, method string, params any, long bool) (json.RawMessage, error) {
+	ctx, stopEpoch := h.withSessionEpoch(ctx)
+	defer stopEpoch()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	s := h.session(uuid)
 	if s == nil {
-		return nil, nodeNotConnected(uuid)
+		return nil, h.nodeNotConnectedErr(uuid)
 	}
 	if long {
 		return s.CallLong(ctx, method, params)
@@ -527,7 +565,7 @@ func (h *Hub) StopModelSync(ctx context.Context, nodeUUID, key, transferID strin
 func (h *Hub) CallNode(ctx context.Context, uuid, method string, params any) (json.RawMessage, error) {
 	s := h.session(uuid)
 	if s == nil {
-		return nil, errors.New("node not connected: " + uuid)
+		return nil, h.nodeNotConnectedErr(uuid)
 	}
 	result, err := s.Call(ctx, method, params)
 	if method == proto.RPCNodeConnectionDiagnostics && h.session(uuid) != s {

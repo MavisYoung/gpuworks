@@ -13,7 +13,7 @@ For deployment steps, see [Multi-Node Inference](multi-node-inference.md) and [P
 ## Listen Addresses and How Others Connect
 
 The server neither stores nor infers its external address (see [ADR 0025](../adr/0025-server-holds-no-external-address.md)).
-The **Listen addresses** card under Settings → General (the `listen.*` settings in `server.yaml`; see the [configuration reference](../reference/configuration.md#在控制台修改监听地址) for how to change them) only determines which `IP:port` addresses the server binds to **locally**. Callers choose whether to connect through a domain name, reverse proxy, or NAT forwarding.
+The **Listen addresses** card under Settings → Network & security (the `listen.*` settings in `server.yaml`; see the [configuration reference](../reference/configuration.md#在控制台修改监听地址) for how to change them) only determines which `IP:port` addresses the server binds to **locally**. Callers choose whether to connect through a domain name, reverse proxy, or NAT forwarding.
 UI fields that require a server address are prefilled with the address currently used by your browser. You can change it to a domain name or reverse proxy address; the corresponding API field, `server_url`, must be supplied explicitly.
 Changing `listen.agent` affects **already installed** agents: they only dial the address in their installation command. If that address no longer forwards to the new listen address, they go offline until forwarding is fixed or the agents are reinstalled.
 
@@ -22,6 +22,8 @@ Open **Network guide** under **Compute → Networks** for example topologies of 
 The Attached to column shows names for up to five attachments. For larger sets, it shows separate counts for directly attached nodes and labels. Select the counts to open the network overview. The resolved node count includes nodes matched by labels.
 
 ## Networks
+
+![Node network management and topology view](../assets/screenshots/readme/network.webp)
 
 1. Open **Compute → Networks**, click **New network**, enter a name, select the roles and type, and configure selectors as described below. A network can carry multiple roles; Accelerator RDMA and Accelerator HCCS can only carry the Compute role.
 2. Click **Save** to open the new network's details page. Attach it to the target nodes as described in [Attach to Nodes or Labels](#加载到节点或标签).
@@ -185,7 +187,7 @@ After networks, attachments, or node labels change, the server sends updated con
 
 ## Node Proxies and Download Addresses
 
-Node outbound proxies (`http_proxy` / `https_proxy` / `no_proxy`) and model/image download addresses (mirrors, internal proxies, and disabling origin fallback) are not configured here. They are separate from the storage-sync, compute, and serving networks described above. Configure them by node label under Settings → Image & model pulls, in **Proxy** and **Source rules**, respectively. Node details include a read-only **Pull proxy** card showing the proxy this node actually uses and its dockerd status. For rules, proxies, examples, and troubleshooting, see [Configure Image and Model Pulls](configure-pull-settings.md). For the dockerd proxy on Docker nodes, see the [dockerd section](configure-pull-settings.md#dockerd).
+Node outbound proxies (`http_proxy` / `https_proxy` / `no_proxy`) and model/image download addresses (mirrors, internal proxies, and disabling origin fallback) are not configured here. They are separate from the storage-sync, compute, and serving networks described above. Configure them by node label under Settings → Online pulls, in **Proxy** and **Source rules**, respectively. Node details include a read-only **Pull proxy** card showing the proxy this node actually uses and its dockerd status. For rules, proxies, examples, and troubleshooting, see [Configure Image and Model Pulls](configure-pull-settings.md). For the dockerd proxy on Docker nodes, see the [dockerd section](configure-pull-settings.md#dockerd).
 
 Every 10 seconds, the agent collects transmit and receive rates, errors, and congestion for each interface and RDMA port, as well as node traffic by role. For metric names, labels, and measurement definitions, see [Network Metrics](../reference/network-metrics.md).
 
@@ -289,9 +291,9 @@ Click or press Enter to open a node pair: the full card matrix shows a source-ca
 
 <!-- translation-source-sha256: 51bfbaa0eaf8df0684e8466c9fe4f5b46218c11fcba5b700eacd9ddf07af8e52 # Configure Node Networks -->
 
-<!-- translation-source-sha256: 87da0dcda82bf17a5b4c55f56d6365e68bb937e3db156e9b7f16883a19f80cf5 ## Listen Addresses and How Others Connect -->
+<!-- translation-source-sha256: f86ca878e35d506706467b3701dd69cea29e7f8d9eb2cb5292bfe1c53eeef018 ## Listen Addresses and How Others Connect -->
 
-<!-- translation-source-sha256: 122f3ee7f865413c75fa818965a19469e6408d3d5f56954de59fd76e43d9453c ## Networks -->
+<!-- translation-source-sha256: 7a902fea823dfa7bf3756adebedb73fa287c58f53548d92e3967b6c41cba0837 ## Networks -->
 
 <!-- translation-source-sha256: e29db6c90ea54bf69cc9862576dd61beb68a020bc9f3e886444f89f88ad7ef9a ### RDMA Networks: Automatic Bootstrap and HCA Inference -->
 
@@ -305,7 +307,7 @@ Click or press Enter to open a node pair: the full card matrix shows a source-ca
 
 <!-- translation-source-sha256: 9894ba3099a8fa0448bcef68e8ea1c90f3b25fe775a3b5d7d3a346116c678050 ### How Each Role Takes Effect -->
 
-<!-- translation-source-sha256: 5fbaa5d7f8afa3598722cfde78023df76f941e7c3728fcf3f0b96d9cd9b8adfe ## Node Proxies and Download Addresses -->
+<!-- translation-source-sha256: f4d28139b4d5ffe22f969a2e82a105e335f04b849682783557daaad2bce9e1a6 ## Node Proxies and Download Addresses -->
 
 <!-- translation-source-sha256: a5c5abd191d70bdb36cbf7f045ffdaf9fbffe1630fb73a230dabe788485b6c7f ## Internal Tests -->
 

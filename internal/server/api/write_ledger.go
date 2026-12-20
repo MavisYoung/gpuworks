@@ -44,7 +44,8 @@ type requestScope struct {
 // decision 3 B).
 func answerScope(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(&requestScope{ResponseWriter: w, ctx: r.Context()}, r)
+		ctx := rpccontext.WithAdmissionWait(r.Context(), rpccontext.AdmissionWaitBudget)
+		next.ServeHTTP(&requestScope{ResponseWriter: w, ctx: ctx}, r.WithContext(ctx))
 	})
 }
 
@@ -109,6 +110,12 @@ func beginLedger(w http.ResponseWriter, r *http.Request, route string) (*http.Re
 	ctx, ledger, end := rpccontext.OpenLedger(r.Context())
 	if scope := requestScopeOf(w); scope != nil && scope.ledger == nil {
 		scope.route, scope.ledger = route, ledger
+	}
+	if !readRoutes[route] && !ledgerCompleteRoutes[route] {
+		// A route whose writes are not proven to reach the ledger may commit on
+		// a context of its own or change local disk; cutting it after its
+		// handler began cannot answer a retryable 503 (ADR 0147 decisions 2 and 3 B).
+		rpccontext.MarkOutcomeUnknown(ctx)
 	}
 	return r.WithContext(ctx), end
 }

@@ -77,6 +77,10 @@ type materialHolders struct {
 	// that its cleanup has not removed: data candidates, with their grace
 	// (material_sweep_copies.go).
 	kept map[string]bool
+	// knownSecrets are secret digests discovered from revoked members'
+	// manifests, local secret files, legacy peer-private index rows, or raw
+	// PEM private key copies; unlike recent, they survive cleanups.
+	knownSecrets map[string]bool
 	// interval is one full sync interval, how long a transit stays past
 	// its last push; zero is materialFullSyncInterval's default.
 	interval time.Duration
@@ -333,6 +337,23 @@ func (h *materialHolders) noteRecent(pointers []store.MaterialManifestRecord) []
 	return manifests
 }
 
+// recentOf answers the recent manifests of the sources pointers name that
+// pointers supersede, as noteRecent does, without taking pointers as
+// recent: the digest cache's admission read is not a request.
+func (h *materialHolders) recentOf(pointers []store.MaterialManifestRecord) []store.MaterialManifestRecord {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var manifests []store.MaterialManifestRecord
+	for _, pointer := range pointers {
+		for _, seen := range h.recent[pointer.SourceMemberID] {
+			if seen.SourceKey == pointer.SourceKey && seen.Digest != pointer.Digest {
+				manifests = append(manifests, seen)
+			}
+		}
+	}
+	return manifests
+}
+
 func (h *materialHolders) addRecentLocked(pointers []store.MaterialManifestRecord) {
 	for _, pointer := range pointers {
 		seen := h.recent[pointer.SourceMemberID]
@@ -385,52 +406,7 @@ func (h *materialHolders) cleanedUp(pointers []store.MaterialManifestRecord, now
 	}
 }
 
-// secretLocked answers whether digest is the master key or a member
-// identity listed by a recent publication this member holds a parse of or
-// by a manifest in transit.
-func (h *materialHolders) secretLocked(digest string, now time.Time) bool {
-	for _, seen := range h.recent {
-		for _, pointer := range seen {
-			if slices.Contains(h.manifests[pointer.Digest].secrets, digest) {
-				return true
-			}
-		}
-	}
-	for sender, transit := range h.transit {
-		if h.transitEndedLocked(sender, transit, now) {
-			continue
-		}
-		if transit.secrets[digest] {
-			return true
-		}
-	}
-	return false
-}
-
-// secretDigests answers the master key and member identity digests the
-// recent publications this member holds a parse of and the manifests in
-// transit list.
-func (h *materialHolders) secretDigests(now time.Time) map[string]bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	secret := map[string]bool{}
-	for _, seen := range h.recent {
-		for _, pointer := range seen {
-			for _, digest := range h.manifests[pointer.Digest].secrets {
-				secret[digest] = true
-			}
-		}
-	}
-	for sender, transit := range h.transit {
-		if h.transitEndedLocked(sender, transit, now) {
-			continue
-		}
-		for digest := range transit.secrets {
-			secret[digest] = true
-		}
-	}
-	return secret
-}
+// secretLocked and secretDigests live in material_holders_secrets.go.
 
 // materialManifestDigests are the digests a manifest lists, by what a
 // holder does with them: entries are its non-secret trust-root entries,

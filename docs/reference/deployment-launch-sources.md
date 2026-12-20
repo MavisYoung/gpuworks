@@ -26,6 +26,29 @@ controller 都经 `planning.PlanLaunch` 调它，产物是 `proto.ResolvedLaunch
 
 ## 各层一览
 
+```mermaid
+flowchart TB
+    subgraph Server["控制面合并点: deploy.ResolveLaunch（预览 == 下发）"]
+        direction TB
+        L1["1-3. 引擎基线 + 参数字典 + GPU 方言补缺"]
+        L2["4-5. 调度推导值 + 推理模板档位（args / env / shm / docker_args）"]
+        L3["6-7. 拓扑注入（多机 / PD / RDMA，平台所有）+ 引擎收尾"]
+        L4["8-9. 用户输入（字段 / extra_args）+ 容器覆盖（env / mounts / shm / 命令模式）"]
+        L1 --> L2 --> L3 --> L4
+    end
+    Spec["proto.ResolvedLaunch\n（写入 Instance.DesiredStateJSON）"]
+    subgraph Node["计算节点侧执行"]
+        direction TB
+        L10["10. Agent 注入: 模型挂载 / 准备脚本包装 / 设备与 dGPU env（覆盖一切）"]
+        L11["11. 运行时拼装: docker run 固定标志（--name / --restart / --network 等）"]
+        L10 --> L11
+    end
+    L4 --> Spec --> L10
+```
+
+> [!TIP]
+> **一眼记住覆盖顺序**：普通参数与环境变量按 **用户覆盖 > 推理模板档位 > 引擎基线** 生效（冲突直接报 `LAUNCH_CONFIG_CONFLICT`）；**拓扑 PD connector、Agent 设备/dGPU 环境变量与运行时固定标志**归平台所有，不可被模板或用户改写。
+
 按合并顺序列出。通常后面的层覆盖前面的层；表中标明「补缺」或「平台所有」的项按各自规则处理：
 「补缺」只在该项尚未设置时生效；「平台所有」的覆盖限制以对应行说明为准。
 
@@ -231,6 +254,17 @@ vLLM 把 CPU 内存层（字典参数 `kv_offloading_size`，GiB）放在 `/dev/
 按下面的规则推导大小，`--kv-transfer-config` 里的 `cpu_bytes_to_use` 与这里读的是同一个值
 （`deploy.KVCPUTierBytes`）：
 
+```mermaid
+flowchart LR
+    IPC{"docker_args 含\n--ipc=host?"}
+    IPC -->|是| Host["沿用宿主机 /dev/shm\n（不下发 --shm-size）"]
+    IPC -->|否| Explicit{"部署显式填了\nshm_bytes?"}
+    Explicit -->|是| Check{"shm_bytes >=\nCPU 内存层?"}
+    Check -->|否| Err["拒绝: SHM_BELOW_KV_CPU_TIER"]
+    Check -->|是| UseExp["使用部署填写的值"]
+    Explicit -->|否| Derive["取较大值:\nmax(16 GiB + CPU 内存层, 模板 shm_bytes)"]
+```
+
 | 情况 | `/dev/shm` |
 |---|---|
 | docker 参数含 `--ipc=host` | 不带大小，容器用宿主机的 `/dev/shm`（此时不校验内存层） |
@@ -261,6 +295,9 @@ vLLM 把 CPU 内存层（字典参数 `kv_offloading_size`，GiB）放在 `/dev/
 - 档位的值随部署的档位快照保存，之后改模板不影响已有部署。
 
 ### 容器 CPU 与内存上限
+
+> [!NOTE]
+> **三层回退与哨兵值语义**：按 **部署 (`container_resources`) > 模板档位快照 > 站点默认（每卡 × 卡数）> 不限** 依次取值。每层中 `0` 表示沿用下一层，`-1` 表示显式不限；请勿在 `docker_args` 中手写 `--cpus` / `--memory`（会被 `DOCKER_ARG_USE_RESOURCE_FIELD` 拒绝）。
 
 容器的 CPU 上限（CFS 配额，单位毫核，不是绑核）与内存硬上限各自取第一个给出值的层：部署 > 模板档位快照 > 站点默认 > 不限（[ADR 0121](../adr/0121-container-cpu-and-memory-limits.md)）。每层 `0` 表示沿用下一层，`-1` 表示明确不限，小于 `-1` 报 `CONTAINER_LIMIT_INVALID`（`params.resource` 为 `cpu` 或 `memory`；模板档位在导入时就报 `CATALOG_CPU_LIMIT_INVALID` / `CATALOG_MEMORY_LIMIT_INVALID`）。部署层是创建与编辑请求的 `container_resources`（编辑时不写就保持，见 [API 参考](api.md)），模板层是档位的 `cpu_limit_millis`、`memory_limit_bytes`，站点默认是设置项 `container_resources` 的每卡值乘以实例的卡数，没有卡的实例按 1 张算。评估响应的 `resources` 给出解析结果。
 
@@ -411,7 +448,7 @@ agent 不重建目录、镜像或命令语义，只做以下节点事实相关�
    - PPU：`/dev/alixpu*` 设备、`NVIDIA_VISIBLE_DEVICES=void`、`CUDA_VISIBLE_DEVICES`
    - 昆仑芯：Linux amd64 / Docker 整卡 TP；逐卡重新核对 UUID/BDF/minor 与 sysfs 后，注入所选 `/dev/xpuN` 和一个 `/dev/xpuctrl`。设备占用由公共计算进程清单上报，不以显存用量替代占用检查。模板参数遵循公共管理员契约，不另设厂商专属 Docker 参数过滤器。多机原生通信依赖见[厂商支持矩阵](support-matrix.md)。
    - `--runtime runc` 让默认运行时是某家厂商的节点不能再按环境变量加卡；Kubernetes 的 pod 不带它（kubelet 的默认运行时本来就是 runc）。
-   - 该厂商的设备开关与平台自管的键，启动配置里没写时，由运行时驱动在启动容器时写关闭值（docker、nerdctl、Kubernetes；不进工作负载的 env），盖过镜像自带的：NVIDIA 的 `NVIDIA_GDS`、`NVIDIA_MOFED`、`NVIDIA_NVSWITCH`、`NVIDIA_GDRCOPY` 写 `disabled`，`NVIDIA_IMEX_CHANNELS` 写 `void`；昇腾的 `ASCEND_VNPU_SPECS`、`ASCEND_RUNTIME_OPTIONS` 写空值。见[厂商运行时读取的环境变量](#厂商运行时读取的环境变量)。
+   - 该厂商的设备开关与平台自管的键，启动配置里没写时，由运行时驱动在启动容器时写关闭值（docker、nerdctl、Kubernetes；不进工作负载的 env），盖过镜像自带的：NVIDIA 的 `NVIDIA_GDS`、`NVIDIA_MOFED`、`NVIDIA_NVSWITCH`、`NVIDIA_GDRCOPY` 写 `disabled`，`NVIDIA_IMEX_CHANNELS` 写 `void`；昇腾的 `ASCEND_VNPU_SPECS`、`ASCEND_RUNTIME_OPTIONS` 不写，启动配置里写的空值也从组装后的启动配置中去掉，镜像自带的值保留（ascend-docker-runtime 在它已设置且同时指定 `ASCEND_VISIBLE_DEVICES` 时会创建任务失败，GWKS-965）。见[厂商运行时读取的环境变量](#厂商运行时读取的环境变量)。
 8. **dGPU 分区**：服务端只下发显存上限、算力百分比与后端名，注入全部在 agent：
    - HAMi-core：挂载 `libvgpu.so`，`LD_PRELOAD`、`CUDA_DEVICE_MEMORY_LIMIT_<i>`，以及部署带算力百分比时的 `CUDA_DEVICE_SM_LIMIT`（部署请求目前不接受算力百分比，见 [dGPU 说明](../explanation/dgpu.md)）。启动配置里 HAMi-core 读来定限额的键先去掉，再写平台的值：显存上限（`CUDA_DEVICE_MEMORY_LIMIT` 与 `_<i>`）、共享缓存路径 `CUDA_DEVICE_MEMORY_SHARED_CACHE`、`CUDA_REDIRECT` 总是去掉，算力的键（`CUDA_DEVICE_SM_LIMIT` 与 `_<i>`、`GPU_CORE_UTILIZATION_POLICY`）只在平台限制算力时去掉。部署或模板写了前一组键，而部署是 NVIDIA 切片（带显存上限，后端为 `nvidia-dgpu` 或未指定）时，评估与编辑预览警告 `ENV_PARTITION_LIMIT_IGNORED`（`key`）
    - vcann-rt：挂载 `libvruntime.so` 等，`ENPU_DSMI_HOOK=1`、`LD_LIBRARY_PATH`

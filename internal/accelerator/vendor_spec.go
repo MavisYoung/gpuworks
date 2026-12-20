@@ -199,8 +199,11 @@ var vendorSpecs = []vendorSpec{
 	ascendVendor,
 	ppuVendor,
 	hygonVendor,
+	metaxVendor,
 	appleVendor,
 	kunlunVendor,
+	iluvatarVendor,
+	mthreadsVendor,
 }
 
 // vendorsByPrecedence is vendorSpecs in the order names are tried.
@@ -219,6 +222,16 @@ func vendorSpecOf(vendor string) (vendorSpec, bool) {
 		}
 	}
 	return vendorSpec{}, false
+}
+
+// WorkloadRuntimeDeclared reports whether a vendor's definition declares a
+// runtime a workload can be given its cards on, and whether the vendor is one
+// this build knows at all. It describes the definition, not what a host has:
+// a vendor that lists none carries no workload, so its cards are found and
+// monitored only.
+func WorkloadRuntimeDeclared(vendor string) (declared, known bool) {
+	spec, known := vendorSpecOf(vendor)
+	return len(spec.runtimes) != 0, known
 }
 
 // vendorSpecByID finds a vendor's entry by its canonical name alone.

@@ -33,7 +33,7 @@ const DefaultRegistry = "gpuworks/gpuworks-runner"
 // vllm-omni must precede vllm in the alternation, or the omni ids would split
 // into engine=vllm with an engine version of "-omni…". llama.cpp numbers its
 // releases b<build> and is written llama.cpp-b<build>.
-var idGrammar = `(?P<backend>cuda|cann|dtk|hggc|metal|rocm|xre)(?P<fwver>[0-9]+(\.[0-9]+)*)(-(?P<model>910b|a3|310p|950|v100|gfx1151))?-(?:(?P<engine>` +
+var idGrammar = `(?P<backend>cuda|cann|dtk|hggc|maca|metal|musa|rocm|xre)(?P<fwver>[0-9]+(\.[0-9]+)*)(-(?P<model>910b|a3|310p|950|v100|gfx1151|s4000|s5000))?-(?:(?P<engine>` +
 	regexp.QuoteMeta(engines.VLLMOmni) + `|` + regexp.QuoteMeta(engines.VLLM) + `|` + regexp.QuoteMeta(engines.SGLang) +
 	`|mlx-vlm|mlx-audio|systemone|strata|flare|basalt|qwen4fast|maya)(?P<engver>[0-9][0-9A-Za-z.]*)|(?P<llamacpp>llama\.cpp)-(?P<llamabuild>b[0-9]+))`
 
@@ -163,11 +163,12 @@ type matrixItem struct {
 // matrixCapabilities is the one place an item declares what its image can
 // do. The generator copies each declaration to the field the catalog has
 // carried it in since its schema version: vllm_omni and kv_offload on the
-// version, dgpu under the version's capabilities.
+// version, dgpu and mooncake under the version's capabilities.
 type matrixCapabilities struct {
 	// DGPU false: the image cannot enforce a dGPU memory quota. Absent
 	// leaves admission to the node's capabilities.
-	DGPU *bool `yaml:"dgpu"`
+	DGPU     *bool `yaml:"dgpu"`
+	Mooncake *bool `yaml:"mooncake"`
 	// VLLMOmni says whether the finished image contains vLLM-Omni. Absent
 	// means unknown; an item that requires omni is declared true.
 	VLLMOmni *bool `yaml:"vllm_omni"`
@@ -253,7 +254,7 @@ func generate(data []byte, opt options) ([]byte, error) {
 		if requiresOmni && capabilities.VLLMOmni != nil && !*capabilities.VLLMOmni {
 			return nil, fmt.Errorf("%s declares capabilities.vllm_omni false but requires omni", item.ID)
 		}
-		version.Capabilities = manifest.ImageCapabilities{DGPU: capabilities.DGPU}
+		version.Capabilities = manifest.ImageCapabilities{DGPU: capabilities.DGPU, Mooncake: capabilities.Mooncake}
 		version.VLLMOmni = capabilities.VLLMOmni
 		if requiresOmni {
 			version.VLLMOmni = new(true)

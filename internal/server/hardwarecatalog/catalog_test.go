@@ -87,11 +87,14 @@ func TestCatalogVendorsAreKnownAcceleratorVendors(t *testing.T) {
 }
 
 func TestCatalogIncludesAMDWithoutNVIDIAComputeCapability(t *testing.T) {
-	want := map[string]string{"AMD Instinct MI300X": CategoryDataCenter, "AMD Radeon 8060S (AMD395)": CategoryWorkstation}
+	want := map[string]string{"AMD Instinct MI300X": CategoryDataCenter, "AMD Radeon 8060S (AMD395)": CategoryWorkstation, "AMD Radeon PRO W7900": CategoryWorkstation}
 	for _, gpu := range List() {
 		category, ok := want[gpu.Name]
 		if !ok {
 			continue
+		}
+		if gpu.Name == "AMD Radeon PRO W7900" && gpu.ArchID != "gfx1100" {
+			t.Fatalf("W7900 architecture ID = %q", gpu.ArchID)
 		}
 		if gpu.Vendor != accelerator.VendorAMD || gpu.CC != 0 || gpu.Category != category || gpu.Architecture == "" {
 			t.Fatalf("AMD choice = %+v", gpu)
@@ -142,8 +145,8 @@ func TestCatalogEntriesHaveValidKeysAndMatchFieldInvariants(t *testing.T) {
 				t.Fatalf("%s (name-matched) should not carry cc=%v", gpu.Name, gpu.CC)
 			}
 			// Name-matched catalog entries may carry informational ArchID
-			// metadata, but their ChipKey must omit both cc and arch_id
-			// slots so detected/catalog/custom keys align.
+			// metadata (e.g. MTT S4000 mp_22), but their ChipKey must omit
+			// both cc and arch_id slots so detected/catalog/custom keys align.
 			if !strings.HasSuffix(gpu.Key, "~~") {
 				t.Fatalf("%s (name-matched) key %q must leave cc and arch_id slots empty", gpu.Name, gpu.Key)
 			}

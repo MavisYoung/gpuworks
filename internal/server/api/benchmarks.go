@@ -16,8 +16,6 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/benchexec"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 
-	"gpuworks.ai/gpuworks/internal/server/api/dto"
-
 	"github.com/go-chi/chi/v5"
 
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -37,21 +35,8 @@ func (a *apiHandlers) getBenchmarkMeta(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, benchmarkMetaDTO{Meta: benchmeta.Dictionary(), QueueMaxWaitS: a.d.Store.BenchmarkQueuePolicy().MaxWaitSeconds})
 }
 
-func (a *apiHandlers) listBenchmarks(w http.ResponseWriter, r *http.Request) {
-	runs, err := a.inTenant(r).ListBenchmarkRuns()
-	if err != nil {
-		writeErr(w, 500, err)
-		return
-	}
-	out, err := a.benchmarkDTOs(runs, false)
-	if err != nil {
-		writeErr(w, 500, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, dto.NewList(out))
-}
 func (a *apiHandlers) getBenchmark(w http.ResponseWriter, r *http.Request) {
-	run, err := a.inTenant(r).GetBenchmarkRun(parseUint(chi.URLParam(r, "id")))
+	run, err := a.inTenant(r).GetBenchmarkRunContext(r.Context(), parseUint(chi.URLParam(r, "id")))
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, 404, err)
 		return
@@ -60,7 +45,7 @@ func (a *apiHandlers) getBenchmark(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err)
 		return
 	}
-	out, err := a.oneBenchmarkDTO(run, true)
+	out, err := a.oneBenchmarkDTOContext(r.Context(), run, true)
 	if err != nil {
 		writeErr(w, 500, err)
 		return
@@ -71,17 +56,24 @@ func (a *apiHandlers) getBenchmark(w http.ResponseWriter, r *http.Request) {
 func (a *apiHandlers) downloadBenchmarkDetail(w http.ResponseWriter, r *http.Request) {
 	runID := parseUint(chi.URLParam(r, "id"))
 	seq := parseUint(chi.URLParam(r, "seq"))
-	points, err := a.inTenant(r).ListBenchmarkPoints(runID)
+	points, err := a.inTenant(r).ListBenchmarkPointsContext(r.Context(), runID)
 	if err != nil {
 		writeErr(w, 500, err)
 		return
 	}
 	for _, p := range points {
 		if uint(p.Seq) == seq && p.DetailPath != "" {
-			clean := filepath.Clean(p.DetailPath)
+			// The reference resolves to a name in this member's artifact
+			// directory whichever member wrote it; one that does not resolve
+			// is no detail (ADR 0118 decisions 13 and 14).
 			root := filepath.Clean(a.d.Benchmarks.ArtifactDir)
-			if root == "." || clean == "." || !strings.HasPrefix(clean, root+string(os.PathSeparator)) {
+			clean, ok := benchexec.ResolveDetail(root, p.DetailPath, runID, p.Seq)
+			if root == "." || !ok {
 				writeErr(w, 404, store.ErrNotFound)
+				return
+			}
+			if fetchErr := a.ensureBenchmarkDetail(r.Context(), filepath.Base(clean), clean); fetchErr != nil {
+				writeErr(w, http.StatusServiceUnavailable, fetchErr)
 				return
 			}
 			// Only a whole gzip stream is served; a fragment an older writer
@@ -189,12 +181,14 @@ func (a *apiHandlers) createBenchmark(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err)
 		return
 	}
+	req.Search = benchmarkSearchLengths(req.Search, datasetConfig)
 	if req.TargetKind == "external" && strings.TrimSpace(req.Model) == "" {
 		writeErr(w, 400, benchmarkParameterError("model", "external target model required"))
 		return
 	}
 	instanceUUID := ""
 	var targetDeployment *store.Deployment
+	var targetModel *store.Model
 	var targetInstance *store.Instance
 	var targetInstances []store.Instance
 	var targetNode *store.Node
@@ -205,7 +199,7 @@ func (a *apiHandlers) createBenchmark(w http.ResponseWriter, r *http.Request) {
 			targetErr.write(w)
 			return
 		}
-		targetDeployment, targetInstances, targetInstance, targetNode = target.deployment, target.instances, target.instance, target.node
+		targetDeployment, targetModel, targetInstances, targetInstance, targetNode = target.deployment, target.modelRow, target.instances, target.instance, target.node
 		req.BaseURL, req.Model, req.LoadOrigin, entry = target.baseURL, target.model, target.origin, target.entry
 		instanceUUID = target.instanceUUID
 		if target.apiKey != "" {
@@ -240,12 +234,10 @@ func (a *apiHandlers) createBenchmark(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.TokenizerSource) == "" {
 		// No source named: the client's own reference stands, and a managed
 		// target with no reference uses its declared tokenizer or model repository.
-		if req.TargetKind == "instance" && strings.TrimSpace(req.TokenizerRef) == "" && targetDeployment != nil {
-			if model, e := a.d.Store.GetModel(targetDeployment.ModelID); e == nil {
-				req.TokenizerRef = tokenizerRefForModel(model)
-				if declared := a.declaredBenchmarkTokenizer(targetDeployment, model); declared != "" {
-					req.TokenizerRef = declared
-				}
+		if req.TargetKind == "instance" && strings.TrimSpace(req.TokenizerRef) == "" && targetDeployment != nil && targetModel != nil {
+			req.TokenizerRef = tokenizerRefForModel(targetModel)
+			if declared := a.declaredBenchmarkTokenizer(targetDeployment, targetModel); declared != "" {
+				req.TokenizerRef = declared
 			}
 		}
 	} else {
@@ -282,7 +274,7 @@ func (a *apiHandlers) createBenchmark(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err)
 		return
 	}
-	targetSnapshot, err := benchexec.TargetSnapshot(a.d.Store, benchexec.SnapshotInput{
+	targetSnapshot, err := benchexec.TargetSnapshot(ctxSnapshotReader{ctx: r.Context(), st: a.d.Store}, benchexec.SnapshotInput{
 		TargetKind: req.TargetKind, Entry: entry, BaseURL: req.BaseURL, Model: req.Model, LoadOrigin: req.LoadOrigin, NumGPUs: req.NumGPUs,
 		Deployment: targetDeployment, Leader: targetInstance, Instances: targetInstances,
 	})
@@ -306,6 +298,9 @@ func (a *apiHandlers) createBenchmark(w http.ResponseWriter, r *http.Request) {
 		writeBenchmarkConflict(w, req.LoadOrigin, conflict)
 		return
 	}
+	if writeTenantDisabled(w, err) {
+		return
+	}
 	if errors.Is(err, store.ErrPriorityClassGone) {
 		writeProductError(w, http.StatusBadRequest, messages.ErrorPriorityClassNotFound, "no request priority class is named "+req.PriorityClass, nil)
 		return
@@ -323,7 +318,7 @@ func (a *apiHandlers) createBenchmark(w http.ResponseWriter, r *http.Request) {
 	if run.State == "pending" && req.LoadOrigin != "server" && a.d.NodeSync != nil {
 		_ = a.d.NodeSync.SyncNodeContext(r.Context(), req.LoadOrigin)
 	}
-	out, err := a.oneBenchmarkDTO(run, false)
+	out, err := a.oneBenchmarkDTOContext(r.Context(), run, false)
 	if err != nil {
 		writeErr(w, 500, err)
 		return
@@ -374,7 +369,7 @@ func (a *apiHandlers) cancelBenchmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if run.State == "done" || run.State == "failed" || run.State == "canceled" {
-		out, err := a.oneBenchmarkDTO(run, false)
+		out, err := a.oneBenchmarkDTOContext(r.Context(), run, false)
 		if err != nil {
 			writeErr(w, 500, err)
 			return
@@ -421,7 +416,7 @@ func (a *apiHandlers) cancelBenchmark(w http.ResponseWriter, r *http.Request) {
 		)
 		return
 	}
-	out, err := a.oneBenchmarkDTO(updated, false)
+	out, err := a.oneBenchmarkDTOContext(r.Context(), updated, false)
 	if err != nil {
 		writeErr(w, 500, err)
 		return
@@ -541,6 +536,11 @@ func (a *apiHandlers) listBenchmarkModels(w http.ResponseWriter, r *http.Request
 }
 
 func writeBenchmarkProbeError(w http.ResponseWriter, err error, normalizedURL string) {
+	var refusal *messages.Refusal
+	if errors.As(err, &refusal) {
+		writeErr(w, http.StatusServiceUnavailable, err)
+		return
+	}
 	if errors.Is(err, loadgen.ErrModelsEndpointNotFound) || errors.Is(err, proto.ErrBenchEndpointNotFound) {
 		writeProductError(w, http.StatusConflict, ErrorBenchmarkEndpointNotFound, "The models endpoint was not found. Confirm that the URL is the root of an OpenAI-compatible endpoint.", map[string]any{"url": normalizedURL, "detail": "the endpoint could not be probed"})
 		return

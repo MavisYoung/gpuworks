@@ -10,7 +10,6 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/inferenceapi"
-	"gpuworks.ai/gpuworks/internal/server/slurmcluster"
 )
 
 // Router builds the top-level HTTP handler.
@@ -29,7 +28,7 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 	// routes and the extensions' AccessPublic routes), made before any
 	// request: a handler never creates it.
 	a.publicLimits, a.clock = newPublicLimiter(publicLimiterCapacity), now
-	a.slurm = slurmcluster.New()
+	a.slurm = a.resolveSlurmMemory()
 	a.kubeConflicts = newKubeConflictTracker(now)
 
 	r := chi.NewRouter()
@@ -80,6 +79,7 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 		// mount on sub, below, with their own checks.
 		var r chi.Router = coreRoutes{Router: sub, prefix: "/api/v1"}
 		r.Get("/readyz", a.ready)
+		r.Get("/entry-proof", a.entryProof)
 		r.Post("/auth/login", a.login)
 		a.mfaRoutes(r) // second factors, their own auth per route (auth_mfa.go)
 		// A Kubernetes node's agent authenticates with the enrollment token.
@@ -121,15 +121,7 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 			r.Post("/users/{id}/identities", a.linkUserIdentity)
 			r.Delete("/users/{id}/identities/{identityID}", a.unlinkUserIdentity)
 		})
-		// Tenants (ADR 0136 decision 11): tenants.manage, a platform
-		// administrator's, from a login session like the accounts.
-		r.Group(func(r chi.Router) {
-			r.Use(a.managementAuth, sessionOnly)
-			r.Get("/tenants", a.listTenants)
-			r.Post("/tenants", a.createTenant)
-			r.Get("/tenants/{id}", a.getTenant)
-			r.Patch("/tenants/{id}", a.renameTenant)
-		})
+		r.Group(func(r chi.Router) { a.tenantRoutes(r) })
 		// Platform tokens are managed from a login session only, so no token
 		// can mint itself a wider one.
 		r.Group(func(r chi.Router) {
@@ -139,7 +131,7 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 			r.Delete("/platform-tokens/{id}", a.deletePlatformToken)
 		})
 		// MCP serves read-only tools, so a read token may POST to it.
-		r.With(a.managementAuth).Post("/mcp", a.mcp)
+		r.With(a.managementAuth, a.requireMCPEnabled).Post("/mcp", a.mcp)
 		r.Group(func(r chi.Router) {
 			r.Use(a.managementAuth, tokensWithinScope)
 			r.Use(compressJSON)
@@ -301,7 +293,28 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 			r.Post("/storages/{id}/files/rename", a.renameStorageFile)
 
 			// Inference templates and deployments.
-			a.inferenceTemplateRoutes(r)
+			r.Get("/inference-templates", a.listInferenceTemplates)
+			r.Get("/inference-templates/index", a.listInferenceTemplateIndex)
+			a.onlineTemplateRoutes(r)
+			r.Get("/inference-templates/organizations", a.listInferenceTemplateOrganizations)
+			r.Get("/inference-templates/chips", a.listTemplateChips)
+			r.Get("/inference-templates/chips/resolve", a.resolveTemplateChip)
+			r.Get("/inference-templates/my-chips", a.listDetectedTemplateChips)
+			r.Get("/inference-templates/schema", a.inferenceTemplateSchema)
+			r.Get("/inference-templates/summary", a.summarizeInferenceTemplates)
+			r.Get("/inference-templates/weight-models", a.listTemplateWeightModels)
+			r.Get("/inference-templates/weight-source-probe", a.probeTemplateWeightSource)
+			r.Get("/inference-templates/export", a.exportTemplate)
+			r.Get("/inference-templates/export/{digest}", a.exportInferenceTemplatePackage)
+			r.Get("/inference-templates/model/*", a.getInferenceTemplate)
+			r.Get("/inference-templates/yaml", a.inferenceTemplateYAML)
+			r.Post("/inference-templates/clone", a.cloneInferenceTemplate)
+			r.Post("/inference-templates/import", a.importInferenceTemplates)
+			r.Post("/inference-templates/evaluate", a.evaluateInferenceTemplates)
+			r.Delete("/inference-templates", a.deleteInferenceTemplate)
+			r.Delete("/inference-templates/spec", a.deleteInferenceTemplateSpec)
+			r.Post("/inference-templates/sync", a.syncInferenceTemplates)
+			r.Post("/inference-templates/official", a.uploadOfficialInferenceCatalog)
 			r.Get("/deployments", a.listDeployments)
 			r.Get("/routing-policies", a.routingPolicies)
 			r.Post("/deployments/preflight", a.distributedPreflight)
@@ -504,6 +517,7 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 			r.Get("/server/listen", a.getServerListen)
 			r.Put("/server/listen", a.putServerListen)
 			r.Post("/server/restart", a.restartServer)
+			a.accessAddressRoutes(r)
 
 			// Metrics + logs.
 			r.Get("/metrics/query", a.metricsQuery)

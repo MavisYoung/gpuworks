@@ -72,7 +72,7 @@ func (e *Engine) probeAndReportStartup(ctx context.Context, spec proto.InstanceD
 			return false
 		}
 		if err == nil && st.Exists && !st.Running {
-			failure, msg := e.exitedFailure(ctx, id, st, spec.VRAMLimitBytes, proto.PhaseHealthCheck, "container OOM-killed", fmt.Sprintf("container exited (code %d)", st.ExitCode))
+			failure, msg := e.exitedFailure(ctx, id, st, spec, proto.PhaseHealthCheck, "container OOM-killed", fmt.Sprintf("container exited (code %d)", st.ExitCode))
 			e.failAfterContainer(ctx, spec, failure, msg)
 			return false
 		}
@@ -292,6 +292,7 @@ func (e *Engine) reportHealthy(ctx context.Context, client *http.Client, spec pr
 	if skipPrewarm {
 		// A prewarm would leave the engine awake; so does not running it.
 		e.setSleepLevelLocked(spec.UUID, 0)
+		process.sleepGen = spec.SleepGen
 	}
 	e.mu.Unlock()
 	if skipPrewarm {
@@ -309,9 +310,13 @@ func (e *Engine) reportHealthy(ctx context.Context, client *http.Client, spec pr
 			e.failAfterContainer(ctx, spec, failureOf(err, proto.ErrorSleepPrewarmFailed, proto.PhaseHealthCheck), "sleep prewarm failed: "+err.Error())
 			return false
 		}
+		e.mu.Lock()
+		e.processLocked(spec.UUID).sleepGen = spec.SleepGen
+		e.mu.Unlock()
 	}
 	e.mu.Lock()
-	actualSleep := e.processOfLocked(spec.UUID).sleepLevel
+	proc := e.processOfLocked(spec.UUID)
+	actualSleep, actualSleepGen := proc.sleepLevel, proc.sleepGen
 	e.mu.Unlock()
 	var measured json.RawMessage
 	if readLogs {
@@ -324,7 +329,7 @@ func (e *Engine) reportHealthy(ctx context.Context, client *http.Client, spec pr
 	e.report(proto.InstanceStatus{
 		UUID: spec.UUID, State: proto.InstRunning, ContainerID: id,
 		Ports: spec.Ports, DirectAddr: fmt.Sprintf("127.0.0.1:%d", spec.APIPort),
-		Measured: measured, SleepLevel: actualSleep,
+		Measured: measured, SleepLevel: actualSleep, SleepGen: actualSleepGen,
 		OpenAPIPaths:     paths,
 		L1HostBufferHeld: e.holdsL1HostBuffer(spec.UUID),
 	})
@@ -398,7 +403,7 @@ func (e *Engine) probeHeadlessAndReport(ctx context.Context, spec proto.Instance
 					failure, msg = proto.RuntimeFailure{Code: proto.ErrorContainerUnhealthy, Phase: proto.PhaseHealthCheck}, "headless worker is unhealthy"
 					e.attachOutput(ctx, id, spec.VRAMLimitBytes, &failure, false)
 				} else {
-					failure, msg = e.exitedFailure(ctx, id, st, spec.VRAMLimitBytes, proto.PhaseHealthCheck, "headless worker OOM-killed", fmt.Sprintf("headless worker exited (code %d)", st.ExitCode))
+					failure, msg = e.exitedFailure(ctx, id, st, spec, proto.PhaseHealthCheck, "headless worker OOM-killed", fmt.Sprintf("headless worker exited (code %d)", st.ExitCode))
 				}
 				e.failAfterContainer(ctx, spec, failure, msg)
 				return false

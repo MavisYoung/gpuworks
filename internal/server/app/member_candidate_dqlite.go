@@ -26,6 +26,9 @@ func newCandidateMaterialEligibility(a *App) *materialEligibility {
 	// An unanswered renewal carries admission over only while the peers
 	// still answer this member (ADR 0109 decision 11).
 	eligibility.setPeerContact(a.peersAnswer(time.Now, processMaterialProofTiming().interval))
+	if a != nil && a.store != nil {
+		eligibility.setLeaderWatch(a.store.WatchDatabaseNodeLeader)
+	}
 	return eligibility
 }
 
@@ -33,18 +36,59 @@ func newCandidateMaterialEligibility(a *App) *materialEligibility {
 // has the member's journal told what each attempt ended on and what the
 // worker made of it.
 func newJournalledMaterialEligibility(a *App, log *slog.Logger, now func() time.Time, measure func(context.Context) (bool, CandidateProofMetrics, error)) *materialEligibility {
+	if now == nil {
+		now = time.Now
+	}
+	tier := cluster.ProcessStorageTier()
+	timing := materialProofTimingFor(tier)
 	prove := func(ctx context.Context) (bool, error) {
 		ready, metrics, err := measure(ctx)
-		log.DebugContext(ctx, "candidate material proof completed", "ready", ready, "err_class", closedMemberErrorClass(err),
-			"failure_stage", metrics.FailureStage, "failure_class", metrics.FailureClass,
-			"total_ms", float64(metrics.Total.Duration)/float64(time.Millisecond), "metrics", metrics)
+		if metrics.Total.Duration > timing.slowRenewal {
+			// S is an assumption of the proof timing; a renewal slower
+			// than it is warned on and counted with its stage breakdown so
+			// operators can diagnose proof_headroom proactively (ADR 0109
+			// decision 10, amendment of 2026-12-12).
+			slowCount := uint64(1)
+			if a != nil {
+				slowCount = a.currentProofRenewals().recordSlow(now(), string(tier), timing.slowRenewal, ready, metrics)
+			}
+			stages := proofRenewalStagesFromMetrics(metrics)
+			log.Log(ctx, slog.LevelWarn, "candidate material proof completed",
+				"ready", ready,
+				"err_class", closedMemberErrorClass(err),
+				"failure_stage", metrics.FailureStage,
+				"failure_class", metrics.FailureClass,
+				"tier", string(tier),
+				"slow_renewal_ms", timing.slowRenewal.Milliseconds(),
+				"total_ms", float64(metrics.Total.Duration)/float64(time.Millisecond),
+				"slow_renewals", slowCount,
+				"enrollment_ms", stages.EnrollmentMS,
+				"digest_admission_ms", stages.DigestAdmissionMS,
+				"membership_grant_ms", stages.MembershipGrantMS,
+				"pointer_check_ms", stages.PointerCheckMS,
+				"local_hash_ms", stages.LocalHashMS,
+				"installed_paths_ms", stages.InstalledPathsMS,
+				"remote_batch_ms", stages.RemoteBatchMS,
+				"remote_probe_ms", stages.RemoteProbeMS,
+				"metrics", metrics,
+			)
+		} else {
+			log.Log(ctx, slog.LevelDebug, "candidate material proof completed",
+				"ready", ready,
+				"err_class", closedMemberErrorClass(err),
+				"failure_stage", metrics.FailureStage,
+				"failure_class", metrics.FailureClass,
+				"total_ms", float64(metrics.Total.Duration)/float64(time.Millisecond),
+				"metrics", metrics,
+			)
+		}
 		if a != nil {
 			a.admissionJournal.attempted(ready && err == nil, closedMemberErrorClass(err), metrics.FailureStage, metrics.FailureClass, metrics.Total.Duration)
 		}
 		return ready, err
 	}
 	eligibility := newMaterialEligibility(now, prove, materialReproofInterval)
-	eligibility.setProofTiming(processMaterialProofTiming())
+	eligibility.setProofTiming(timing)
 	if a != nil {
 		eligibility.setOnOutcome(func(proved bool) {
 			a.admissionJournal.outcome(log, proved)
@@ -89,6 +133,28 @@ func (a *App) CandidateMemberReady(ctx context.Context) (bool, error) {
 			return a.askClusterGeneration(ctx, bundle, watch, members, self)
 		})
 	}
+	// Trust-root files whose fingerprint has not changed are not read again;
+	// due ones are re-read by the cache's refresher, never here. Each proof
+	// loads the current session's cache and first replaces its admission set
+	// with what the publications list now (ADR 0109 decision 10, amendment
+	// of 2026-12-12). A failed admission read leaves the last set: keys
+	// outside it are read here, uncached. The read is its own stage: it
+	// reads the publications and every manifest's canonical copy, though
+	// no trust-root material content. It does not reuse the manifests the
+	// proof parses below: the proof reads only the other members'
+	// publications, after this set must already stand (the received
+	// manifests' copies are checked through the cache), while the set also
+	// holds this member's own publication and the holder's recent manifests.
+	if cache := a.currentMaterialDigests(); cache != nil {
+		admissionStarted := candidateProofStart(ctx)
+		err := admitMaterialDigests(ctx, a.store, a.currentMaterialHolders(), cache, bundle.info.ClusterID)
+		candidateProofObserve(ctx, proofDigestAdmission, admissionStarted, 0)
+		if err != nil {
+			a.log.Debug("material digest admission read failed", "err", err)
+		}
+		ctx = withMaterialDigests(ctx, cache)
+	}
+	ctx = withOwnCanonicalReplicaObserver(ctx, a.observeOwnCanonicalReplica)
 	// Membership is established by the material checker against a fresh live
 	// snapshot. The route supplies only the local member ID, never authority.
 	ready, err := checkJoinedStoreMaterialReadiness(ctx, a.store, bundle, memberID, a.cfg, a.log)

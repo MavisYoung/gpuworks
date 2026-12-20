@@ -62,8 +62,13 @@ func (s *Store) UpsertModel(m *Model) (*Model, error) {
 
 // GetModel loads a model by id.
 func (s *Store) GetModel(id uint) (*Model, error) {
+	return s.GetModelContext(context.Background(), id)
+}
+
+// GetModelContext loads a model by id on the read pool bounded by ctx.
+func (s *Store) GetModelContext(ctx context.Context, id uint) (*Model, error) {
 	var m Model
-	if err := s.db.First(&m, id).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := s.reader().WithContext(ctx).First(&m, id).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	} else if err != nil {
 		return nil, err
@@ -536,13 +541,19 @@ func (s *Store) applyInstanceStatus(inst *Instance, st proto.InstanceStatus, ski
 		updates["direct_addr"] = st.DirectAddr
 		// A running report is the agent's authoritative health result, including
 		// the probed sleep level after a reconnect. Progress reports carry no
-		// trustworthy level and must leave the observed value alone.
-		if st.State == proto.InstRunning || st.Phase == proto.PhaseSleep {
+		// trustworthy level and must leave the observed value alone. A report
+		// carrying an older SleepGen than already observed is stale and does
+		// not overwrite sleep_level, observed_sleep_gen or sleep_residue_bytes.
+		staleSleepGen := st.SleepGen > 0 && st.SleepGen < inst.ObservedSleepGen
+		if (st.State == proto.InstRunning || st.Phase == proto.PhaseSleep) && !staleSleepGen {
 			updates["sleep_level"] = st.SleepLevel
+			if st.SleepGen > 0 {
+				updates["observed_sleep_gen"] = st.SleepGen
+			}
 		}
 		// A sleep the agent measured replaces the last measurement; a report
 		// without one (a later probe, an older agent) keeps it.
-		if st.SleepLevel > 0 && st.SleepResidueBytes > 0 {
+		if !staleSleepGen && st.SleepLevel > 0 && st.SleepResidueBytes > 0 {
 			updates["sleep_residue_bytes"] = st.SleepResidueBytes
 		}
 		// A new process holds no host buffer yet; once an L1 sleep pinned one,
@@ -552,6 +563,9 @@ func (s *Store) applyInstanceStatus(inst *Instance, st proto.InstanceStatus, ski
 		switch {
 		case st.State == proto.InstPending || st.State == proto.InstPulling || st.State == proto.InstStarting:
 			updates["l1_host_buffer_held"] = false
+			if inst.ObservedSleepGen != 0 {
+				updates["observed_sleep_gen"] = uint64(0)
+			}
 		case st.L1HostBufferHeld && (st.State == proto.InstRunning || st.Phase == proto.PhaseSleep):
 			updates["l1_host_buffer_held"] = true
 		}
@@ -619,8 +633,10 @@ func (s *Store) applyInstanceStatus(inst *Instance, st proto.InstanceStatus, ski
 	}
 	guarded := terminalAttemptGuarded(inst, st)
 	prev, prevPhase, prevSleep := inst.State, inst.Phase, inst.SleepLevel
-	sleepLevelReported := st.State == proto.InstRunning || st.Phase == proto.PhaseSleep
+	staleSleepGen := st.SleepGen > 0 && st.SleepGen < inst.ObservedSleepGen
+	sleepLevelReported := (st.State == proto.InstRunning || st.Phase == proto.PhaseSleep) && !staleSleepGen
 	sleepLevelChanged := sleepLevelReported && st.State == proto.InstRunning && inst.SleepLevel != st.SleepLevel
+	observedSleepGenChanged := sleepLevelReported && st.SleepGen > inst.ObservedSleepGen
 	if inst.State == proto.InstRemoving && st.State != proto.InstRemoving && st.State != proto.InstStopped {
 		return nil
 	}
@@ -689,7 +705,7 @@ func (s *Store) applyInstanceStatus(inst *Instance, st proto.InstanceStatus, ski
 	// The change is announced below, after more writes; a reader that trusts
 	// the instance generation must stop trusting it now (Bus.Advance).
 	_, rebound := updates["GPUIdents"]
-	if rebound || rolledBack || (st.State != "" && (prev != st.State || prevPhase != st.Phase || st.SleepLevel != prevSleep)) {
+	if rebound || rolledBack || observedSleepGenChanged || (st.State != "" && (prev != st.State || prevPhase != st.Phase || (!staleSleepGen && st.SleepLevel != prevSleep))) {
 		s.Bus.Advance("instance")
 	}
 	if sleepLevelChanged {
@@ -720,7 +736,7 @@ func (s *Store) applyInstanceStatus(inst *Instance, st proto.InstanceStatus, ski
 		s.Bus.PublishChange("instance", st.UUID, st.State)
 		return nil
 	}
-	if st.State != "" && st.SleepLevel != prevSleep {
+	if st.State != "" && ((!staleSleepGen && st.SleepLevel != prevSleep) || observedSleepGenChanged) {
 		s.Bus.PublishChange("instance", st.UUID, "sleep")
 		return nil
 	}

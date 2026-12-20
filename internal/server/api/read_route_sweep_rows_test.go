@@ -51,7 +51,7 @@ func newSweepFiles(t *testing.T) sweepFiles {
 // wire gives the router the directories, as the server does.
 func (f sweepFiles) wire(d *Deps) {
 	d.Benchmarks = BenchmarkHooks{ArtifactDir: f.artifacts}
-	d.ModelLogoDir = f.logos
+	d.ModelLogos = ModelLogoHooks{Dir: f.logos}
 	d.CatalogPackages = f.packages
 }
 
@@ -65,7 +65,10 @@ func (r *sweepRig) seedRows(t *testing.T, files sweepFiles, node *store.Node, mo
 	st := r.st
 
 	// The benchmark run's first point keeps its request detail.
-	detail := filepath.Join(files.artifacts, "sweep-detail.jsonl.gz")
+	// A detail reference is the published name of the point's own file
+	// (benchexec.DetailReferenceName); anything else answers as no detail.
+	detailName := fmt.Sprintf("run-%d-point-1.jsonl.gz", run.ID)
+	detail := filepath.Join(files.artifacts, detailName)
 	out, err := os.Create(detail)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +83,7 @@ func (r *sweepRig) seedRows(t *testing.T, files sweepFiles, node *store.Node, mo
 	if err := out.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InTenant(store.DefaultTenantID).UpsertBenchmarkPoint(&store.BenchmarkPoint{RunID: run.ID, Seq: 1, State: "done", DetailPath: detail, Errors: 1}); err != nil {
+	if err := st.InTenant(store.DefaultTenantID).UpsertBenchmarkPoint(&store.BenchmarkPoint{RunID: run.ID, Seq: 1, State: "done", DetailPath: detailName, Errors: 1}); err != nil {
 		t.Fatal(err)
 	}
 	r.params["/points/{seq}"] = "/points/1"
@@ -171,11 +174,13 @@ func (r *sweepRig) seedRows(t *testing.T, files sweepFiles, node *store.Node, mo
 	r.requests["GET /api/v1/pull/metadata-sources"] = sweepRequest{query: "source=huggingface"}
 	r.requests["GET /api/v1/scheduling/timeline"] = sweepRequest{query: "node=" + node.UUID}
 	r.requests["POST /api/v1/kube/precheck"] = sweepRequest{body: `{"server_url":"https://gpuworks.example"}`}
+	r.requests["GET /api/v1/entry-proof"] = sweepRequest{query: "nonce=0123456789abcdef0123456789abcdef"}
+	r.requests["POST /api/v1/access-address/check"] = sweepRequest{body: `{"url":"https://gpuworks.example"}`}
 	r.requests["POST /api/v1/server/outbound-policy/check"] = sweepRequest{body: `{"hosts":["127.0.0.1"]}`}
 	r.requests["POST /api/v1/deployments/preflight"] = sweepRequest{body: fmt.Sprintf(`{"node_uuids":[%q,%q]}`, node.UUID, second.UUID)}
 	r.requests["POST /api/v1/pull/source-rules/test"] = sweepRequest{body: fmt.Sprintf(`{"match":"https://huggingface.co","allow_upstream":true,"node_uuid":%q}`, node.UUID)}
 	r.requests["POST /api/v1/storages/probe"] = sweepRequest{body: fmt.Sprintf(`{"type":"local","path":"/sweep","node_uuid":%q}`, node.UUID)}
-	r.requests["GET /api/v1/monitor/series"] = sweepRequest{query: "metric=gpu_util&range=1h"}
+	r.requests["GET /api/v1/monitor/series"] = sweepRequest{query: "metric=gpuworks_gpu_utilization&range=1h"}
 	r.requests["GET /api/v1/metrics/query"] = sweepRequest{query: "metric=gpuworks_gpu_utilization&range=1h"}
 	r.requests["GET /api/v1/logs/context"] = sweepRequest{query: "instance=sweep-instance&ts=1&id=1&before=5&after=5"}
 	r.requests["GET /api/v1/monitor/deployments/{id}/signals"] = sweepRequest{query: "start=1"}

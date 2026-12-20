@@ -26,14 +26,19 @@ type CandidateProofStage struct {
 // CandidateProofMetrics contains aggregate measurements for one on-demand
 // candidate proof. It deliberately contains no member IDs, paths or digests.
 type CandidateProofMetrics struct {
-	FailureStage    string
-	FailureClass    string
-	Total           CandidateProofStage
-	Enrollment      CandidateProofStage
+	FailureStage string
+	FailureClass string
+	Total        CandidateProofStage
+	Enrollment   CandidateProofStage
+	// DigestAdmission is the digest cache's admission read before the
+	// proof: the publications' database read and the read of each
+	// manifest's canonical copy (ADR 0109 decision 10, amendment of
+	// 2026-12-12). It reads no trust-root material content.
+	DigestAdmission CandidateProofStage
 	MembershipGrant CandidateProofStage
 	PointerCheck    CandidateProofStage
 	LocalHash       CandidateProofStage
-	RemoteGet       CandidateProofStage
+	RemoteProbe     CandidateProofStage
 	RemoteBatch     CandidateProofStage
 	InstalledPaths  CandidateProofStage
 }
@@ -95,10 +100,11 @@ type candidateProofStage uint8
 
 const (
 	proofEnrollment candidateProofStage = iota
+	proofDigestAdmission
 	proofMembershipGrant
 	proofPointerCheck
 	proofLocalHash
-	proofRemoteGet
+	proofRemoteProbe
 	proofRemoteBatch
 	proofInstalledPaths
 )
@@ -125,14 +131,16 @@ func candidateProofObserve(ctx context.Context, stage candidateProofStage, start
 	switch stage {
 	case proofEnrollment:
 		target = &metrics.Enrollment
+	case proofDigestAdmission:
+		target = &metrics.DigestAdmission
 	case proofMembershipGrant:
 		target = &metrics.MembershipGrant
 	case proofPointerCheck:
 		target = &metrics.PointerCheck
 	case proofLocalHash:
 		target = &metrics.LocalHash
-	case proofRemoteGet:
-		target = &metrics.RemoteGet
+	case proofRemoteProbe:
+		target = &metrics.RemoteProbe
 	case proofRemoteBatch:
 		target = &metrics.RemoteBatch
 	case proofInstalledPaths:
@@ -145,43 +153,40 @@ func candidateProofObserve(ctx context.Context, stage candidateProofStage, start
 	target.Duration += time.Since(started)
 }
 
-func grantMaterialProofMembership(ctx context.Context, st *store.Store, expected store.ClusterIdentity, key string) (uint64, []store.ClusterTransportMember, error) {
+func grantMaterialProofMembership(ctx context.Context, st *store.Store, expected store.ClusterIdentity, key string) (uint64, store.ClusterMembershipGrant, error) {
 	started := candidateProofStart(ctx)
-	revision, members, err := st.GrantClusterMembership(ctx, expected, key)
+	revision, grant, err := st.GrantClusterMembership(ctx, expected, key)
 	candidateProofObserve(ctx, proofMembershipGrant, started, 0)
-	return revision, members, err
+	return revision, grant, err
 }
 
 // grantMaterialProofMembershipKeys observes one multi-key grant as a single
 // membership grant stage: the proof's bracket cost no longer scales with the
 // number of published sources.
-func grantMaterialProofMembershipKeys(ctx context.Context, st *store.Store, expected store.ClusterIdentity, keys []string) (uint64, []store.ClusterTransportMember, error) {
+func grantMaterialProofMembershipKeys(ctx context.Context, st *store.Store, expected store.ClusterIdentity, keys []string) (uint64, store.ClusterMembershipGrant, error) {
 	started := candidateProofStart(ctx)
-	revision, members, err := st.GrantClusterMembershipKeys(ctx, expected, keys)
+	revision, grant, err := st.GrantClusterMembershipKeys(ctx, expected, keys)
 	candidateProofObserve(ctx, proofMembershipGrant, started, 0)
-	return revision, members, err
+	return revision, grant, err
 }
 
+// verifyCandidateRemoteReplica has the holder of a file too large for a
+// batch check its own copy, with the HEAD probe replication uses, instead of
+// reading the whole file back (ADR 0109 decision 10, amendment of
+// 2026-12-12). A HEAD answer has no body: the holder's 404 stands for a copy
+// it lacks and for one that differs alike, and either way the holder does not
+// vote (ADR 0137 decision 7), as a holder without a copy never did.
 func verifyCandidateRemoteReplica(ctx context.Context, client *http.Client, endpoint, digest string, size int64, memberID uint64) error {
 	started := candidateProofStart(ctx)
-	err := verifyRemoteMaterialReplica(ctx, client, endpoint, digest, size, memberID)
+	err := probeRemoteMaterialReplica(ctx, client, endpoint, digest, size, memberID)
+	var status *materialReceiverStatus
+	if errors.As(err, &status) && status.status == http.StatusNotFound {
+		err = &materialPeerUnanswered{reason: peerHoldsNoCopy, status: http.StatusNotFound}
+	}
 	verified := int64(0)
 	if err == nil {
 		verified = size
 	}
-	candidateProofObserve(ctx, proofRemoteGet, started, verified)
-	return err
-}
-
-func verifyCandidateRemoteBatch(ctx context.Context, client *http.Client, endpoint string, files []materialBatchItem, memberID uint64) error {
-	started := candidateProofStart(ctx)
-	err := verifyRemoteMaterialBatch(ctx, client, endpoint, files, memberID)
-	verified := int64(0)
-	if err == nil {
-		for _, file := range files {
-			verified += file.Bytes
-		}
-	}
-	candidateProofObserve(ctx, proofRemoteBatch, started, verified)
+	candidateProofObserve(ctx, proofRemoteProbe, started, verified)
 	return err
 }

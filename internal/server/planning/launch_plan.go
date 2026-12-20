@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"strings"
 
+	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/deploy"
+	"gpuworks.ai/gpuworks/internal/server/estimate"
 	"gpuworks.ai/gpuworks/internal/server/inferenceapi"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/netplan"
@@ -226,7 +228,15 @@ func PlanLaunch(ctx context.Context, st *store.Store, networks Networks, req Lau
 		req.SiteResources = SiteResourceDefault(st.ContainerResourcePolicy())
 	}
 	req.ImageKV = req.catalogImage.kvOffload()
-	if refusal := targetLaunchRefusal(deploy.ValidateImageDGPUMemoryQuota(req.Source.Image, req.catalogImage.capabilities(), req.VRAMLimitBytes)); refusal != nil {
+	capabilities := req.catalogImage.capabilities()
+	imageErr := deploy.ValidateImageMooncake(req.Source.Image, capabilities, req.PD)
+	if imageErr != nil && req.Preview {
+		return LaunchPlan{}, imageErr
+	}
+	if imageErr == nil {
+		imageErr = deploy.ValidateImageDGPUMemoryQuota(req.Source.Image, capabilities, req.VRAMLimitBytes)
+	}
+	if refusal := targetLaunchRefusal(imageErr); refusal != nil {
 		return LaunchPlan{Output: Output{Result: scheduler.Result{
 			Message: *refusal, Explain: scheduler.Explain{Filters: []scheduler.Reason{*refusal}},
 		}}, Topology: req.Topology, Source: req.Source}, nil
@@ -418,7 +428,7 @@ func launchInput(st *store.Store, req LaunchRequest) (Input, error) {
 		if err != nil {
 			return Input{}, err
 		}
-		customCommand = command.Mode != deploy.CommandEngine || overrides.CmdDisplay != "" || overrides.EntrypointDisplay != ""
+		customCommand = command.HasCustomCommand(overrides)
 	}
 	return Input{
 		KVDiskMinKernel: kvDiskMinKernel,
@@ -452,6 +462,24 @@ func launchInput(st *store.Store, req LaunchRequest) (Input, error) {
 		RequestedFeatures:    features, TargetRequests: requests, ValidateGPU: validator,
 		ModelRules: req.ModelRules,
 	}, nil
+}
+
+// dgpuStartupBudgetFor returns the dGPU slice startup budget, per-GPU CPU
+// offload deduction, and slice-internal reserve when the engine sizes its
+// default KV pool from the slice's visible memory.
+func dgpuStartupBudgetFor(in Input, residentBytes int64, util float64, reserveBase int64, arch string, graphs bool) (budget, offload, reserve int64) {
+	reserve = estimate.ReserveBytes(reserveBase, arch, graphs, util)
+	backend, _ := accelerator.Lookup(in.PartitionBackend)
+	if in.VRAMLimitBytes <= 0 || residentBytes <= 0 || in.CustomCommand ||
+		!accelerator.ReportsSliceCapacity(backend) || !deploy.UsesDeviceMemoryStartupBudget(in.Engine) ||
+		in.Quick.KVCacheMemoryBytes != 0 {
+		return 0, 0, reserve
+	}
+	// The whole-card driver shortfall is outside the slice and accounted for in
+	// its claim. CPU weight offload reduces the GPU-resident startup weight.
+	budget = int64(float64(in.VRAMLimitBytes) * util)
+	offload = deploy.CPUOffloadBytes(in.Engine, in.Quick)
+	return budget, offload, estimate.ReserveBytes(reserveBase, arch, graphs, 0)
 }
 
 // runtimeImageCached is the node's cache fact for the runtime image. A caller

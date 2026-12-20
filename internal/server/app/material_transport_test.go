@@ -122,8 +122,20 @@ func TestMaterialReceiverRejectsInterruptedCorruptAndExistingBadBytes(t *testing
 	if err := os.WriteFile(final, []byte("tampered bytes"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := receiver.receive(t.Context(), digest, strings.NewReader(string(body))); err != nil {
+		t.Fatalf("corrupt existing receiver file was not repaired: %v", err)
+	}
+	if got, err := os.ReadFile(final); err != nil || string(got) != string(body) {
+		t.Fatalf("repaired receiver file has wrong bytes: %q %v", got, err)
+	}
+	if err := os.Remove(final); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(final, 0700); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := receiver.receive(t.Context(), digest, strings.NewReader(string(body))); err == nil {
-		t.Fatal("corrupt existing receiver file was acknowledged")
+		t.Fatal("directory at canonical receiver path was acknowledged")
 	}
 	if err := os.Remove(final); err != nil {
 		t.Fatal(err)
@@ -390,8 +402,8 @@ func TestMaterialTransferUsesRealMemberTLSAndPersistsOnReceiver(t *testing.T) {
 	if err := verifyCandidateRemoteReplica(proofCtx, client, server.URL, digest, int64(len(body)), 7); err != nil {
 		t.Fatalf("authenticated remote read failed: %v", err)
 	}
-	if got := recorder.snapshot().RemoteGet; got.Calls != 1 || got.VerifiedBytes != int64(len(body)) || got.Duration <= 0 {
-		t.Fatalf("remote GET metrics=%+v", got)
+	if got := recorder.snapshot().RemoteProbe; got.Calls != 1 || got.VerifiedBytes != int64(len(body)) || got.Duration <= 0 {
+		t.Fatalf("remote probe metrics=%+v", got)
 	}
 	if err := probeRemoteMaterialReplica(t.Context(), client, server.URL, digest, int64(len(body)), 7); err != nil {
 		t.Fatalf("authenticated current-byte probe failed: %v", err)
@@ -484,14 +496,20 @@ func TestMaterialTransferUsesRealMemberTLSAndPersistsOnReceiver(t *testing.T) {
 	if err := probeRemoteMaterialReplica(t.Context(), client, server.URL, digest, int64(len(body)), 7); err == nil {
 		t.Fatal("remote probe accepted corrupted current bytes")
 	}
+	// The failed corrupt-wire receive above ended the sender's transit; push
+	// the manifest again as the next pass does before repairing target.
+	pushMaterialManifestForTest(t, client, server.URL, clusterID, 11, senderKey, listed, 7)
+	repairedTransfers := 0
+	if transferred, err := ensureRemoteMaterialReplica(t.Context(), st, client, server.URL, source, digest, int64(len(body)), 7, func() { repairedTransfers++ }); err != nil || !transferred || repairedTransfers != 1 {
+		t.Fatalf("corrupt remote replica was not repaired: transferred=%t notices=%d err=%v", transferred, repairedTransfers, err)
+	}
+	if got, err := os.ReadFile(target); err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("repaired remote replica bytes differ: %q %v", got, err)
+	}
 	rejectedTransfers := 0
-	if transferred, err := ensureRemoteMaterialReplica(t.Context(), st, client, server.URL, source, digest, int64(len(body)), 7, func() { rejectedTransfers++ }); err == nil || transferred || rejectedTransfers != 0 {
+	if transferred, err := ensureRemoteMaterialReplica(t.Context(), st, client, server.URL, source, digest, int64(len(body)), 8, func() { rejectedTransfers++ }); err == nil || transferred || rejectedTransfers != 0 {
 		t.Fatalf("rejected remote transfer counted as a transfer: transferred=%t notices=%d err=%v", transferred, rejectedTransfers, err)
 	}
-	// The failed receives above ended the sender's transit; its next pass
-	// pushes the manifest again before the files it lists (ADR 0148
-	// decision 4).
-	pushMaterialManifestForTest(t, client, server.URL, clusterID, 11, senderKey, listed, 7)
 	if err := st.DB().Migrator().DropTable(&store.MaterialReplica{}); err != nil {
 		t.Fatal(err)
 	}

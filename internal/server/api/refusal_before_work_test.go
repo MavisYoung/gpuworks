@@ -19,7 +19,6 @@ import (
 	"gpuworks.ai/gpuworks/internal/debuglog"
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/diagnostics"
-	"gpuworks.ai/gpuworks/internal/server/imagecatalog/community"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
@@ -45,16 +44,14 @@ func newRefusalRig(t *testing.T, tweak func(*Deps)) refusalRig {
 	if tweak != nil {
 		tweak(&d)
 	}
-	// The release channel is a local one (the update routes read it); the
-	// community registries are refused on every request, so the rig never
-	// reaches a public source.
+	// The release channel is a local one (the update routes read it); a
+	// public source the rig has no stand-in for is refused under this
+	// test's name (publicSourceRecorder.forTest), as in tokenRig.
 	if d.Outside.Channel == nil {
 		d.Outside.Channel = newTestChannel(t).sources().Channel
 	}
 	if d.Outside.Community == nil {
-		d.Outside.Community = community.NewBrowser(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			return nil, fmt.Errorf("refusal rig: no public source (%s)", r.URL.Host)
-		})})
+		d.Outside.Community = publicSources.forTest(t).browser()
 	}
 	h := Router(d)
 	if _, err := st.RegisterNode("1", store.HashToken("token"), "1"); err != nil {
@@ -142,12 +139,21 @@ var refusalsProvenElsewhere = map[refusalPair]string{
 	{"GET /api/v1/storages/{id}/files/download", "STORAGE_FILE_DATA_LANE_UNAVAILABLE"}:         "TestDownloadStorageFileRefusals",
 	{"PUT /api/v1/storages/{id}/files/upload", "STORAGE_FILE_DATA_LANE_UNAVAILABLE"}:           "TestUploadStorageFilePrechecksBeforeReadingTheBody",
 	{"POST /api/v1/storages/{id}/remount", "NODE_RPC_UNAVAILABLE"}:                             "TestRemountStorageWithoutNodeRPCIsUnavailable",
+	{"POST /api/v1/tenants", "TENANT_CAPACITY_NOT_READ"}:                                       "TestTenantCreationBeforeTheCapacityIsReadIsARefusalBeforeWork",
 	{"POST /api/v1/cluster/invitations", "CLUSTER_UNAVAILABLE"}:                                "TestEnrollmentIdentityRefusalComesBeforeWork",
 	{"POST /api/v1/cluster/enrollment/certificate", "CLUSTER_UNAVAILABLE"}:                     "TestEnrollmentIdentityRefusalComesBeforeWork",
 	{"POST /api/v1/cluster/enrollment/certificate/recover", "CLUSTER_UNAVAILABLE"}:             "TestEnrollmentIdentityRefusalComesBeforeWork",
 	{"GET /api/v1/cluster/members", "CLUSTER_MEMBERSHIP_UNAVAILABLE"}:                          "TestClusterMembershipUnavailableIsARefusalOnlyBeforeTheChange",
 	{"POST /api/v1/cluster/members/remove", "CLUSTER_MEMBERSHIP_UNAVAILABLE"}:                  "TestClusterMembershipUnavailableIsARefusalOnlyBeforeTheChange",
 	{"POST /api/v1/cluster/members/replace", "CLUSTER_MEMBERSHIP_UNAVAILABLE"}:                 "TestClusterMembershipUnavailableIsARefusalOnlyBeforeTheChange",
+	{"POST /api/v1/deployments", "MATERIAL_NOT_ON_THIS_MEMBER"}:                                "TestDeploymentCreateMissingCatalogPackageIsRefusalBeforeWork",
+	{"POST /api/v1/deployments/{id}/catalog-template", "MATERIAL_NOT_ON_THIS_MEMBER"}:          "TestDeploymentCatalogTemplateExportMissingAssetIsRefusalBeforeWork",
+	{"POST /api/v1/deployments/{id}/sleep", "SLEEP_TERM_NOT_READY"}:                            "TestRegainedLeaderAPISleepWaitsForTermResetBeforeCrossingFreshWake",
+	{"POST /api/v1/deployments/{id}/wake", "SLEEP_TERM_NOT_READY"}:                             "TestRegainedLeaderAPISleepWaitsForTermResetBeforeCrossingFreshWake",
+	{"POST /api/v1/instances/{uuid}/sleep", "SLEEP_TERM_NOT_READY"}:                            "TestRegainedLeaderAPISleepWaitsForTermResetBeforeCrossingFreshWake",
+	{"POST /api/v1/instances/{uuid}/wake", "SLEEP_TERM_NOT_READY"}:                             "TestRegainedLeaderAPISleepWaitsForTermResetBeforeCrossingFreshWake",
+	{"POST /api/v1/inference-templates/clone", "MATERIAL_NOT_ON_THIS_MEMBER"}:                  "TestTemplateCloneMissingCatalogPackageIsRefusalBeforeWork",
+	{"POST /api/v1/inference-templates/import", "MATERIAL_NOT_ON_THIS_MEMBER"}:                 "TestTemplateImportOverwriteMissingCatalogPackageIsRefusalBeforeWork",
 	{"DELETE /api/v1/x/{plugin}/*", "PLUGIN_BUSY"}:                                             "TestAPluginRouteRefusalStandsOnlyBeforeTheCallIsSent",
 	{"DELETE /api/v1/x/{plugin}/*", "PLUGIN_UNAVAILABLE"}:                                      "TestAPluginRouteRefusalStandsOnlyBeforeTheCallIsSent",
 	{"GET /api/v1/x/{plugin}/*", "PLUGIN_BUSY"}:                                                "TestAPluginRouteRefusalStandsOnlyBeforeTheCallIsSent",
@@ -158,6 +164,38 @@ var refusalsProvenElsewhere = map[refusalPair]string{
 	{"POST /api/v1/x/{plugin}/*", "PLUGIN_UNAVAILABLE"}:                                        "TestAPluginRouteRefusalStandsOnlyBeforeTheCallIsSent",
 	{"PUT /api/v1/x/{plugin}/*", "PLUGIN_BUSY"}:                                                "TestAPluginRouteRefusalStandsOnlyBeforeTheCallIsSent",
 	{"PUT /api/v1/x/{plugin}/*", "PLUGIN_UNAVAILABLE"}:                                         "TestAPluginRouteRefusalStandsOnlyBeforeTheCallIsSent",
+	{"POST /api/v1/benchmarks/models", "NODE_SESSION_RECONNECTING"}:                            "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/benchmarks/probe", "NODE_SESSION_RECONNECTING"}:                             "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/instances/{uuid}/logs", "NODE_SESSION_RECONNECTING"}:                         "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/images/{id}/nodes/{uuid}/sync/probe", "NODE_SESSION_RECONNECTING"}:          "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/models/local", "NODE_SESSION_RECONNECTING"}:                                 "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/models/local/preview", "NODE_SESSION_RECONNECTING"}:                         "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/models/{id}/nodes/{uuid}/sync/probe", "NODE_SESSION_RECONNECTING"}:          "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/models/{id}/register-path", "NODE_SESSION_RECONNECTING"}:                    "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"PATCH /api/v1/nodes/{uuid}/accelerator", "NODE_SESSION_RECONNECTING"}:                    "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/nodes/{uuid}/doctor", "NODE_SESSION_RECONNECTING"}:                          "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/nodes/{uuid}/fs", "NODE_SESSION_RECONNECTING"}:                               "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/nodes/{uuid}/gpus/recheck", "NODE_SESSION_RECONNECTING"}:                    "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/nodes/{uuid}/health-checks/detail", "NODE_SESSION_RECONNECTING"}:             "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"PATCH /api/v1/nodes/{uuid}/runtime", "NODE_SESSION_RECONNECTING"}:                        "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/nodes/{uuid}/terminal", "NODE_SESSION_RECONNECTING"}:                         "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/nodes/{uuid}/upgrade", "NODE_SESSION_RECONNECTING"}:                         "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/storages", "NODE_SESSION_RECONNECTING"}:                                     "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/storages/probe", "NODE_SESSION_RECONNECTING"}:                               "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"DELETE /api/v1/storages/{id}/files", "NODE_SESSION_RECONNECTING"}:                        "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/storages/{id}/files", "NODE_SESSION_RECONNECTING"}:                           "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/storages/{id}/files/mkdir", "NODE_SESSION_RECONNECTING"}:                    "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/storages/{id}/files/rename", "NODE_SESSION_RECONNECTING"}:                   "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/storages/{id}/scan", "NODE_SESSION_RECONNECTING"}:                           "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/nodes/{uuid}/fs", "NODE_RECONNECTING"}:                                       "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/images/nodes/{uuid}/runtime-images", "NODE_RECONNECTING"}:                    "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/images/nodes/{uuid}/runtime-images/inspect", "NODE_RECONNECTING"}:           "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/images/{id}/nodes/{uuid}/inspect", "NODE_RECONNECTING"}:                     "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/storages/{id}/files", "NODE_RECONNECTING"}:                                   "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/models/local/preview", "NODE_RECONNECTING"}:                                 "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/models/local", "NODE_RECONNECTING"}:                                         "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
+	{"POST /api/v1/models/{id}/register-path", "NODE_RECONNECTING"}:                            "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
+	{"DELETE /api/v1/models/{id}/nodes/{uuid}", "NODE_RECONNECTING"}:                           "TestNodeReadRPCReconnectingIsARefusalBeforeWork",
 }
 
 // refusalProofDeps are the routes whose registered refusal comes from a

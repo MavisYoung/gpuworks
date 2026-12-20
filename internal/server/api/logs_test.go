@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -166,7 +167,7 @@ func TestInstanceLogsStreamsTheAgentLines(t *testing.T) {
 	}
 	// An agent that writes no end frame (an older one, or a stream cut off)
 	// ends with a reason the console may follow again after.
-	want := "data: first\n\ndata: second\n\n" +
+	want := string(pingFrame) + "data: first\n\ndata: second\n\n" +
 		"event: end\ndata: " + `{"code":"LOG_STREAM_ENDED","error":"the live log ended without a reason; following again","retry":true}` + "\n\n"
 	if got := rec.Body.String(); got != want {
 		t.Fatalf("body = %q, want %q", got, want)
@@ -219,10 +220,118 @@ func TestInstanceLogsEndsWithTheAgentsReason(t *testing.T) {
 		t.Run(tc.end.Code, func(t *testing.T) {
 			h, _ := newLogtailHandlers(t, agentStream(lines.String()+frame(tc.end)))
 			rec := serveInstanceLogs(h, "inst-logs")
-			want := "data: ready\n\ndata: \x1e{\"code\":\"LOG_FOLLOW_BROKEN\"}\n\n" + "event: end\ndata: " + tc.want + "\n\n"
+			want := string(pingFrame) + "data: ready\n\ndata: \x1e{\"code\":\"LOG_FOLLOW_BROKEN\"}\n\n" + "event: end\ndata: " + tc.want + "\n\n"
 			if got := rec.Body.String(); got != want {
 				t.Fatalf("body\n%q\nwant\n%q", got, want)
 			}
 		})
+	}
+}
+
+// A node the server has recorded offline for longer than
+// logStreamNodeAwayLimit is not a state that passes by itself: the answer
+// names it (NODE_OFFLINE) and carries no Retry-After, so the console stops
+// asking and shows the reason. One recorded offline a moment ago (an agent
+// restart, a network blip) still gets Retry-After (GWKS-798).
+func TestInstanceLogsNodeLongOfflineGivesNoRetryAfter(t *testing.T) {
+	h, node := newLogtailHandlers(t, func(nodeUUID, ref string) (net.Conn, error) {
+		return nil, errors.New("node not connected: " + nodeUUID)
+	})
+	if err := h.d.Store.SetNodeState(node.UUID, store.NodeStateOffline); err != nil {
+		t.Fatal(err)
+	}
+	rec := serveInstanceLogs(h, "inst-logs")
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "2" {
+		t.Fatalf("just offline: status = %d, Retry-After = %q; want 503 with Retry-After 2", rec.Code, rec.Header().Get("Retry-After"))
+	}
+
+	long := time.Now().UTC().Add(-logStreamNodeAwayLimit - time.Second)
+	if err := h.d.Store.DB().Model(&store.Node{}).Where("uuid = ?", node.UUID).Update("last_seen_at", long).Error; err != nil {
+		t.Fatal(err)
+	}
+	rec = serveInstanceLogs(h, "inst-logs")
+	if rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") != "" {
+		t.Fatalf("long offline: status = %d, Retry-After = %q; want 409 without Retry-After", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	var body struct {
+		Code   string         `json:"code"`
+		Error  string         `json:"error"`
+		Params map[string]any `json:"params"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q is not JSON: %v", rec.Body, err)
+	}
+	if body.Code != "NODE_OFFLINE" || body.Params["node"] != "gpu1" {
+		t.Fatalf("body = %+v, want NODE_OFFLINE naming the node", body)
+	}
+
+	// The node's row says online again (its agent registered with another
+	// member, or is about to here): that passes.
+	if err := h.d.Store.SetNodeState(node.UUID, store.NodeStateOnline); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.d.Store.DB().Model(&store.Node{}).Where("uuid = ?", node.UUID).Update("last_seen_at", long).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rec = serveInstanceLogs(h, "inst-logs"); rec.Header().Get("Retry-After") != "2" {
+		t.Fatalf("online without a session here: Retry-After = %q, want 2", rec.Header().Get("Retry-After"))
+	}
+}
+
+// Opening the stream can wait several seconds for the agent. A node that was
+// long offline when the request came and registered during that wait is not
+// answered as gone: the row is read after the wait, and the answer says to
+// ask again.
+func TestInstanceLogsNodeBackDuringTheOpenGetsRetryAfter(t *testing.T) {
+	var h *apiHandlers
+	var node *store.Node
+	h, node = newLogtailHandlers(t, func(nodeUUID, ref string) (net.Conn, error) {
+		// The agent registers while the open waits, and the open still fails
+		// (its data lane is not attached yet).
+		if err := h.d.Store.SetNodeState(nodeUUID, store.NodeStateOnline); err != nil {
+			t.Error(err)
+		}
+		return nil, errors.New("data lane unavailable: " + nodeUUID)
+	})
+	if err := h.d.Store.SetNodeState(node.UUID, store.NodeStateOffline); err != nil {
+		t.Fatal(err)
+	}
+	long := time.Now().UTC().Add(-logStreamNodeAwayLimit - time.Minute)
+	if err := h.d.Store.DB().Model(&store.Node{}).Where("uuid = ?", node.UUID).Update("last_seen_at", long).Error; err != nil {
+		t.Fatal(err)
+	}
+	rec := serveInstanceLogs(h, "inst-logs")
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "2" {
+		t.Fatalf("status = %d, Retry-After = %q, body %s; want 503 with Retry-After 2", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
+	}
+}
+
+func TestInstanceLogsEmitsKeepalivePingWhileQuiet(t *testing.T) {
+	if logStreamKeepalive != 2*time.Second {
+		t.Fatalf("logStreamKeepalive = %v, want 2s", logStreamKeepalive)
+	}
+	old := logStreamKeepalive
+	logStreamKeepalive = 20 * time.Millisecond
+	defer func() { logStreamKeepalive = old }()
+
+	h, _ := newLogtailHandlers(t, func(string, string) (net.Conn, error) {
+		server, client := net.Pipe()
+		go func() {
+			_, _ = server.Write([]byte("booting\n"))
+			time.Sleep(65 * time.Millisecond)
+			_ = server.Close()
+		}()
+		return client, nil
+	})
+	rec := serveInstanceLogs(h, "inst-logs")
+	if rec.Code != http.StatusOK || rec.Header().Get("X-Accel-Buffering") != "no" {
+		t.Fatalf("status=%d headers=%v", rec.Code, rec.Header())
+	}
+	body := rec.Body.String()
+	if !strings.HasPrefix(body, string(pingFrame)) {
+		t.Fatalf("expected immediate initial keepalive ping on open, got %q", body)
+	}
+	if !strings.Contains(body, "data: booting\n\n") || strings.Count(body, string(pingFrame)) < 2 {
+		t.Fatalf("expected initial + periodic keepalive pings alongside log line, got %q", body)
 	}
 }

@@ -41,19 +41,10 @@ func (o materialHolderOpening) open(ctx context.Context) error {
 	if o.holders == nil || o.holders.opened() {
 		return nil
 	}
-	read := o.read
-	if read == nil {
-		read = o.store.WithMaterialReadTx
-	}
-	var wanted materialWanted
-	if err := read(ctx, func(tx *store.MaterialReadTx) error {
-		var err error
-		wanted, err = materialWantedAt(ctx, tx)
-		return err
-	}); err != nil {
+	wanted, err := o.completion.deriveWanted(ctx, o.store, o.read)
+	if err != nil {
 		return fmt.Errorf("derive the wanted material set: %w", err)
 	}
-	o.completion.remember(wanted)
 	copies := &materialCopySweep{holders: o.holders, clusterID: o.clusterID, self: o.self}
 	if _, err := o.completion.sweepCanonicalCopies(ctx, o.store, o.dataDir, wanted, time.Now(), copies); err != nil {
 		return fmt.Errorf("remove the canonical copies no member may read: %w", err)
@@ -66,7 +57,7 @@ func (o materialHolderOpening) open(ctx context.Context) error {
 // openMaterialHolders opens the App's holder routes (materialHolderOpening).
 func (a *App) openMaterialHolders(ctx context.Context, bundle *enrollmentBundle, self uint64) error {
 	return materialHolderOpening{store: a.store, completion: &a.materialCompletion, dataDir: a.cfg.DataDir,
-		holders: a.materialHolders.Load(), clusterID: bundle.info.ClusterID, self: self}.open(ctx)
+		holders: a.currentMaterialHolders(), clusterID: bundle.info.ClusterID, self: self}.open(ctx)
 }
 
 // openMaterialHoldersLogged is openMaterialHolders for the replication

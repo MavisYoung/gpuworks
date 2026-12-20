@@ -65,6 +65,13 @@ func coordinateModelCopy(ctx context.Context, req proto.ModelSyncCopyRequest, to
 	// retry answer InProgress until the receiver's 10-minute TTL expires,
 	// leaving the model file in syncing with nothing downloaded (todo T23).
 	stop := func() {
+		// When ctx already ended (leadership term ended, StopSessions, target
+		// terminal report, or operator cancel which sends RPCModelSyncStop
+		// itself), do not stall shutdown or tear down a receiver the next term
+		// can adopt.
+		if ctx.Err() != nil {
+			return
+		}
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_, _ = call(cleanupCtx, req.TargetNodeUUID, proto.RPCModelSyncStop, proto.ModelSyncStopParams{
@@ -110,7 +117,7 @@ func coordinateModelCopy(ctx context.Context, req proto.ModelSyncCopyRequest, to
 	}, true, req.AllowRelay, call, relays)
 	if err != nil {
 		stop()
-		return proto.ModelSyncCopyResult{TransferID: req.TransferID}, fmt.Errorf("send peer model archive: %w", messages.PeerRemountRefused(false, err))
+		return proto.ModelSyncCopyResult{TransferID: req.TransferID}, fmt.Errorf(modelSendFailedPrefix+": %w", messages.PeerRemountRefused(false, err))
 	}
 	var sent proto.ModelSyncTransferResult
 	if err := json.Unmarshal(sendRaw, &sent); err != nil {

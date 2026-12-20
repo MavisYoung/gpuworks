@@ -379,11 +379,21 @@ func New(st plane.Source, networks Networks, hub Tunneler, log *slog.Logger, max
 			var clusterRefusal *messages.Refusal
 			isRefusal := errors.As(err, &clusterRefusal)
 			code := upstreamErrorCode(err)
+			if probe := probeFrom(r.Context()); probe != nil && code == ErrorDataLaneUnavailable {
+				probe.dataLaneUnavailable = true
+			}
 			status := gatewayErrors[code].status
 			if isRefusal {
 				status = http.StatusServiceUnavailable
 			} else if status == http.StatusServiceUnavailable {
-				w.Header().Set("Retry-After", strconv.Itoa(dataLaneUnavailableRetryAfterSeconds))
+				params := map[string]any{"detail": err.Error()}
+				clusterRefusal = messages.Retryable(
+					code,
+					dataLaneUnavailableRetryAfterSeconds*time.Second,
+					params,
+					renderGatewayMessage(gatewayErrors[code].template, params),
+				).Because(upstreamRefusalReason(code))
+				isRefusal = true
 			}
 			// RoundTrip failed before any response arrived (e.g. the tunnel
 			// dial itself failed), so ModifyResponse never ran and the normal
@@ -530,13 +540,15 @@ func (p *Proxy) serveSelectedTarget(w http.ResponseWriter, r *http.Request, publ
 // and its owner, received now. A request without a key is refused unless an
 // administrator turned open access on (open_access.go), in which case the
 // caller is anonymous. A missing or invalid key is answered 401, the key of
-// a disabled account 403 USER_DISABLED, and a key the store could not check
-// 503 with Retry-After.
+// a disabled tenant 403 TENANT_DISABLED, of a disabled account 403
+// USER_DISABLED, and a key the store could not check 503 with Retry-After.
 func (p *Proxy) authenticate(w http.ResponseWriter, r *http.Request) (uxrecord.Caller, store.APIKeyIdentity, bool) {
 	caller, identity, err := p.identifyKey(r)
 	switch {
 	case err == nil:
 		return caller, identity, true
+	case errors.Is(err, store.ErrTenantDisabled):
+		writeAPIError(w, r, ErrorTenantDisabled, nil)
 	case errors.Is(err, store.ErrUserDisabled):
 		writeAPIError(w, r, ErrorUserDisabled, nil)
 	case errors.Is(err, store.ErrInvalidAPIKey):

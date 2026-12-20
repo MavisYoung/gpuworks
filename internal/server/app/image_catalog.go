@@ -27,7 +27,12 @@ import (
 // copy on every restart (ADR 0040). It also returns the build to record once
 // both catalogs are applied.
 func EmbeddedCatalogsDue(st *store.Store, log *slog.Logger) (bool, string, error) {
-	build := version.String()
+	due, build, _, err := embeddedCatalogsDueWithSeeded(st, log)
+	return due, build, err
+}
+
+func embeddedCatalogsDueWithSeeded(st *store.Store, log *slog.Logger) (due bool, build, seededBuild string, err error) {
+	build = version.String()
 	state, err := st.OfficialCatalogState()
 	if store.IsInvalidSetting(err) {
 		// An unreadable record must not keep every member from starting: it
@@ -37,12 +42,12 @@ func EmbeddedCatalogsDue(st *store.Store, log *slog.Logger) (bool, string, error
 		// value itself is not logged.
 		log.Warn("official catalogs record is unreadable; applying the embedded catalogs in its place",
 			"setting", store.SettingOfficialCatalogs.String(), "build", build)
-		return true, build, nil
+		return true, build, "", nil
 	}
 	if err != nil {
-		return false, build, err
+		return false, build, "", err
 	}
-	return state.SeededBuild != build, build, nil
+	return state.SeededBuild != build, build, state.SeededBuild, nil
 }
 
 // embeddedCatalogs is one start's decision about the embedded catalogs. The
@@ -80,6 +85,19 @@ func (e embeddedCatalogs) finish(st *store.Store) error {
 	return st.RecordEmbeddedCatalogsApplied(e.build)
 }
 
+// replayEmbeddedCatalogs applies both embedded catalogs and records the build
+// using the same shared path as single-node startup (ADR 0151 decision 1).
+func replayEmbeddedCatalogs(st *store.Store, log *slog.Logger) (applied bool, build string, err error) {
+	embedded, err := startEmbeddedCatalogs(st, log)
+	if err != nil {
+		return false, "", err
+	}
+	if err := embedded.finish(st); err != nil {
+		return false, embedded.build, err
+	}
+	return embedded.due, embedded.build, nil
+}
+
 // SyncImageCatalog brings the system image catalog to the embedded seed, logs
 // what changed and records the catalog version. Callers run it when
 // EmbeddedCatalogsDue says so, before anything resolves an image.
@@ -98,12 +116,17 @@ func SyncImageCatalog(st *store.Store, log *slog.Logger) error {
 // outsideSources builds what the API reads from outside: one community
 // browser for the process, so its tag cache is shared by every request, and
 // the distribution channel of the edition's profile (the zero profile is the
-// community one on the built-in sources).
-func outsideSources(st *store.Store, readPrivateHosts func() []string, profile distribution.Profile) api.OutsideSources {
-	transport := outbound.TransportWithPrivateHosts(func() (proto.NetworkConfig, error) { return planning.ControlPlaneNetwork(st) }, readPrivateHosts)
-	channelTransport := outbound.TransportWithPrivateHosts(func() (proto.NetworkConfig, error) { return planning.ControlPlaneNetwork(st) }, readPrivateHosts)
-	channelTransport.TLSHandshakeTimeout = 10 * time.Second
-	channelTransport.ResponseHeaderTimeout = 15 * time.Second
+// community one on the built-in sources). A harness's transport (Config.
+// OutsideTransport) carries both in place of the server's outbound one.
+func outsideSources(st *store.Store, readPrivateHosts func() []string, profile distribution.Profile, harness http.RoundTripper) api.OutsideSources {
+	var transport, channel http.RoundTripper = harness, harness
+	if harness == nil {
+		transport = outbound.TransportWithPrivateHosts(func() (proto.NetworkConfig, error) { return planning.ControlPlaneNetwork(st) }, readPrivateHosts)
+		channelTransport := outbound.TransportWithPrivateHosts(func() (proto.NetworkConfig, error) { return planning.ControlPlaneNetwork(st) }, readPrivateHosts)
+		channelTransport.TLSHandshakeTimeout = 10 * time.Second
+		channelTransport.ResponseHeaderTimeout = 15 * time.Second
+		channel = channelTransport
+	}
 	browser := community.NewBrowser(&http.Client{Transport: transport})
 	browser.Credentials = func(host string) (string, string, error) {
 		logins, err := st.SourceAuths()
@@ -119,7 +142,7 @@ func outsideSources(st *store.Store, readPrivateHosts func() []string, profile d
 	}
 	return api.OutsideSources{
 		Community: browser,
-		Channel:   profile.Client(&http.Client{Transport: channelTransport}),
+		Channel:   profile.Client(&http.Client{Transport: channel}),
 	}
 }
 

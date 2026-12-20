@@ -23,6 +23,30 @@ The KV cache stores keys and values for tokens in request history. Sleep discard
 
 L2 has no setting to choose which disk to use. Wake still reads the model directory mounted by the deployment. If NFS is unavailable, rereading may stall or fail.
 
+> [!WARNING] Host memory and model-directory availability requirements
+> - **L1 sleep** requires host RAM to hold offloaded weights (typically 1.4–1.9× weight size); if available memory is insufficient, the server returns `409 SLEEP_HOST_MEMORY_INSUFFICIENT` and you should use L2.
+> - **L2 sleep** reloads weights from the mounted model directory on wake; if NFS is offline or unmounted, wake can stall or fail.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client / Operator
+  participant GW as Gateway & Controller
+  participant A as Node Agent
+  participant E as vLLM Instance
+  C->>GW: Issue sleep (L1/L2, wait/abort)
+  GW->>GW: Stop dispatching new traffic
+  GW->>A: Forward sleep command
+  A->>E: Drain in-flight requests and free VRAM (L1 to RAM / L2 discard)
+  E-->>GW: State becomes asleep (container stays running)
+  Note over C,E: When a new request arrives with wake-on-request enabled
+  C->>GW: POST /v1/chat/completions
+  GW->>A: Hold request and issue wake command
+  A->>E: Restore weights and KV cache (L1 ~2.5s / L2 reload from disk)
+  E-->>GW: Instance ready
+  GW->>E: Release held request and stream response
+```
+
 ## What Happens to In-Flight Requests During Sleep
 
 Choose an option in the sleep confirmation page:
@@ -177,6 +201,8 @@ When one instance fails to sleep, only its own desired state and any still-activ
 | Actual sleep state can be confirmed | The platform preserves the confirmed actual sleep level and failure reason, and rolls back only the desired state still associated with this failed command to that level. Resolve the cause, then click the corresponding button again; failed commands are not retried automatically |
 | State cannot be confirmed, an L2 wake fails after partially allocating GPU memory, or the engine answers the sleep command with an error yet reports itself asleep (its weights may be only partly offloaded) | The instance is marked failed, continues to account for full GPU memory usage, and is blocked from gateway forwarding. The platform removes and recreates this instance generation. Wait for the recreation result; do not estimate available GPU memory using the sleep residual |
 
+Each sleep or wake order carries a monotonic generation (`sleep_gen`) that an agent advertising `instance.sleep_order_gen` echoes back in its status reports; the server counts an order as landed only when the echoed generation matches the current order (older agents without this capability fall back to level comparison). In a control-plane cluster, both per-instance order generations and pending scheduled sleep intents are stored in the replicated database so a new leader resumes tracking in-flight orders and deadlines after failover without relying on leader-local memory.
+
 ## Limitations
 
 - Only vLLM is supported. SGLang cannot sleep (declaring sleep capability is rejected at creation).
@@ -190,7 +216,7 @@ When one instance fails to sleep, only its own desired state and any still-activ
 
 <!-- translation-source-sha256: 08c97b9f46bfe9a8b1db54975f8541a892d916a877caa6026374d2b158397abc # Sleep and Wake Operations -->
 
-<!-- translation-source-sha256: aee82febe4ad2bb01f40b34913247a7259ce9e47b7c8713a61fbe612d04287a6 ## Two Levels -->
+<!-- translation-source-sha256: 03e1d8ca71f273047770c7461ce469e2c2e37f70a4f4b87d58b814f517e96ead ## Two Levels -->
 
 <!-- translation-source-sha256: 57d4b8d83c57417d18ea01e14b781a6bf53fdd6c6d3a468d9117805d2d91389b ## What Happens to In-Flight Requests During Sleep -->
 
@@ -206,6 +232,8 @@ When one instance fails to sleep, only its own desired state and any still-activ
 
 <!-- translation-source-sha256: 429e30b3456894eaaa49950c7f2247b237aeff858d8b490f82b263077d603105 ## Wake -->
 
-<!-- translation-source-sha256: dd3bbc936eaa29ee801e3695cfe58ad7faa58d88355ebed4f67806765abd7564 ### Wait or Yield When It Does Not Fit -->
+<!-- translation-source-sha256: e5436b89612b2f66812f5af32f8580c85f214ce7799db300e5d168d1438f488c ### Wait or Yield When It Does Not Fit -->
 
 <!-- translation-source-sha256: 3a1a8bf02970cc5000540d3a63c8a591f8a264eb111301e9e8ff3134170521ce ## Limitations -->
+
+<!-- translation-localized-code-block: 1659ebb39abe9fe48407ed374617ee63e8e070163ef3d65c2ea6a48fe4afcb00 5b4be8d28a1df0896d120cef699398ecd89b40e7473b79f7b438ee85a96645c5 -->

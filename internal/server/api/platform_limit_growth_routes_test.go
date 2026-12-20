@@ -51,6 +51,7 @@ served CONNECT /api/v1/playground/v1/*
 served CONNECT /serve/*
 served CONNECT /v1/*
 served DELETE /*
+served DELETE /api/v1/access-address
 served DELETE /api/v1/ai/configs/{id}
 served DELETE /api/v1/apikeys/{prefix}
 served DELETE /api/v1/benchmarks/{id}
@@ -110,6 +111,8 @@ served PATCH /api/v1/tenants/{id}
 served PATCH /serve/*
 served PATCH /v1/*
 served POST /*
+served POST /api/v1/access-address/check
+served POST /api/v1/access-address/retry
 served POST /api/v1/agent-upgrades
 served POST /api/v1/agent-upgrades/preview
 served POST /api/v1/agent-upgrades/{id}/continue-preview
@@ -244,6 +247,8 @@ served POST /api/v1/storages/{id}/remount
 served POST /api/v1/storages/{id}/scan
 served POST /api/v1/telemetry/export/test
 served POST /api/v1/tenants
+served POST /api/v1/tenants/{id}/disable
+served POST /api/v1/tenants/{id}/enable
 served POST /api/v1/updates/prefetch
 served POST /api/v1/updates/server
 served POST /api/v1/updates/server/upload
@@ -262,6 +267,7 @@ served POST /api/v1/x/sample/things
 served POST /serve/*
 served POST /v1/*
 served PUT /*
+served PUT /api/v1/access-address
 served PUT /api/v1/apikeys/{prefix}/priority
 served PUT /api/v1/apikeys/{prefix}/scope
 served PUT /api/v1/auth/display-name

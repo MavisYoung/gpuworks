@@ -711,6 +711,10 @@ _Avoid_: 公网地址（只指地址本身，不含托管与状态）、反向�
 一种发布公网入口的实现：当前对用户开放的是 `cloudflare-quick`（免账号临时地址、不支持 SSE）；`cloudflare-named`（token + 已发布路由、固定域名、支持 SSE）已实现并有离线用例，但因首次使用需要用户自备 Cloudflare 域名与已发布路由而暂不开放。两者共用 cloudflared 获取与进程托管；与云资源 provider（租机）不是一套概念，也不是多入口并存。
 _Avoid_: 厂商（提供方不要求与厂商一一对应）、隧道类型（会与 server–agent 隧道混淆）、profile（本功能不做多 profile）
 
+**访问地址 — Access Address**:
+复制到控制面平台的统一入口 URL（设置键 `access_address`，`// Ownership: platform.`，ADR 0153）。保存前经七步核对与 `/api/v1/entry-proof` 验真（集群模式下拒绝成员直连地址并校验投票成员签名与代际），按监听功能为控制台下发默认地址预填，并由 leader 侧 `Converger` 驱动支持 `access_address` 能力的 agent 在验证公钥钉扎与同连接入口证明后渐进收敛（拒绝从 `https` 降级到 `http`，支持 10–20 分钟回退窗口与超期 `stranded` 诊断），同时在保存事务中改写 Kubernetes 与 Slurm 条目的 `server_url`。
+_Avoid_: 公网入口（那是隧道发布功能）、成员监听地址（单成员本地配置，不复制到集群）
+
 ### PD 分离部署
 
 **PD 部署 — PD Deployment**:
@@ -776,7 +780,7 @@ _Avoid_: 运行失败（`runtime_failure` 是持久化的失败原因）、把�
 _Avoid_: 用标签代替芯片探测事实
 
 **系统标签 — System Label**:
-平台从节点事实现算的标签，键是保留域下固定的八个（节点、厂商、CPU 架构、GPU 型号与架构、三种网络角色），不落库；一个键可以有多个值（混卡节点、多个网络）。
+平台从节点事实现算的标签，键是保留域下固定的一组（节点、硬件、网络角色、存储，以及租用节点与 Kubernetes、Slurm 接入节点的来源；清单见 `nodelabel.SystemKeys`），不落库；一个键可以有多个值（混卡节点、多个网络）。
 _Avoid_: 把系统标签写进节点标签、为它建表
 
 **节点条件 — Node Requirement**:
@@ -1006,11 +1010,11 @@ ADR 0100 定名（机制已存在）。`api/auth_throttle.go` 的 `loginThrottle
 _Avoid_: 锁定、锁定账号
 
 **停用租户 — Disabled Tenant**:
-ADR 0100（尚未实施）。`tenants.disabled_at` 不为空的[[租户]]：账号登录、管理会话、平台令牌与 API key 都以 `TENANT_DISABLED` 拒绝，新的工作被拒绝；运行中的实例与已提交的批处理照常继续，账号的行不改写。[[默认租户]]不能停用（`TENANT_DEFAULT_PROTECTED`）。
+ADR 0100（已实施，迁移 318）。`tenants.disabled_at` 不为空的[[租户]]，由平台管理员经 `POST /api/v1/tenants/{id}/disable` 写下，原因取[[状态原因]]之一：管理会话在停用的事务里删除，账号登录、平台令牌与 API key 都以 `TENANT_DISABLED` 拒绝，新的工作（新建、克隆与启动部署，增加副本，唤醒，批处理，评测）被拒绝，控制器不为它放置副本（等待原因 `tenant_disabled`，节点故障失去的副本在重新启用之前不补）；运行中的实例与已提交的批处理照常继续，账号的行不改写。登录与新工作的写入读租户的行，立即生效；平台令牌与 API key 读每个成员的停用租户快照，在别的成员上一分钟内生效。[[默认租户]]不能停用（`TENANT_DEFAULT_PROTECTED`）。
 _Avoid_: 暂停租户、冻结租户、删除租户
 
 **状态原因 — State Reason**:
-ADR 0100（锁定账号已实施，停用租户尚未实施）。锁定账号与停用租户时记下的原因码，取封闭集合 `admin`、`policy`、`security`；`admin` 只由核心管理接口写入（扩展写它以 `STATE_REASON_INVALID` 拒绝），控制台按码显示文案，不存自由文字。
+ADR 0100（已实施）。锁定账号与停用租户时记下的原因码，取封闭集合 `admin`、`policy`、`security`；`admin` 只由核心管理接口写入（扩展写它以 `STATE_REASON_INVALID` 拒绝），控制台按码显示文案，不存自由文字。
 _Avoid_: 备注、说明文字
 
 **动作 — Action**:
@@ -1054,15 +1058,15 @@ ADR 0102（`internal/server/countlimit`）。控制器已放行、但用量的�
 _Avoid_: 预留（指平台为实例预留的外部资源）、占位
 
 **计量事实 — Metering Fact**:
-ADR 0103（尚未实施）。核心在主库里按使用时的归属记下的用量：token（`usage_hourly`、`usage_daily`）与[[卡时]]（`card_time_hourly`、`card_time_daily`）；口径由核心定义，扩展只读关闭的[[计量周期]]，定价不在核心。
+ADR 0103（事实与周期已实施，扩展的读面尚未实施）。核心在主库里按使用时的归属记下的用量：token（`usage_hourly`、`usage_daily`）与[[卡时]]（`card_time_hourly`、`card_time_daily`）；口径由核心定义，扩展只读关闭的[[计量周期]]，定价不在核心。
 _Avoid_: 账单数据；把 `stats.db` 的卡时或 `ux.db` 的请求记录当计量事实
 
 **计量周期 — Metering Period**:
-ADR 0103（尚未实施）。一个整点小时（`metering_periods` 的一行，带当小时的卡时采样次数）：还有进程可能往里加时是开着的；每个活着的[[计量写出者]]的水位都越过这一小时之后，由调度 leader 的写出把它关闭。关闭后永不改、不回填，迟到的增量计入第一个开着的小时。
+ADR 0103（已实施）。一个整点小时（`metering_periods` 的一行，带当小时的卡时采样次数）：还有进程可能往里加时是开着的；每个活着的[[计量写出者]]的水位都越过这一小时之后，由调度 leader 的写出把它关闭。关闭后永不改、不回填，迟到的增量计入第一个开着的小时。
 _Avoid_: 账期、结算周期
 
 **计量写出者 — Metering Writer**:
-ADR 0103（尚未实施）。往主库写 token 增量的一个 server 进程，在 `metering_writers` 里有一行：启动时生成的随机 id、所在成员、它已完整写出到哪一小时（水位）与最近一次写出时间。最近 5 分钟内写出过的才算活着；正常停止时删掉自己的行。
+ADR 0103（已实施）。往主库写 token 增量的一个 server 进程，在 `metering_writers` 里有一行：启动时生成的随机 id、所在成员、它已完整写出到哪一小时（水位）与最近一次写出的戳（严格递增）。最近 5 分钟内写出过的才算活着；正常停止时把自己的行标为已停止，停写超过一天的行被删除。
 _Avoid_: 采样者（卡时只由调度 leader 采样）、成员（一个成员可以有多个进程）
 
 **跨租户读授予 — Cross-Tenant Read Grant**:
@@ -1070,7 +1074,7 @@ ADR 0103（尚未实施）。扩展按调用请求读租户数据之外、跨所
 _Avoid_: 全量读、管理员读
 
 **卡时 — Card Time**:
-ADR 0055、ADR 0103（计量部分尚未实施）。部署持卡的时长，每分钟采样一次，精度一分钟；dGPU 按显存份额折算，另有整卡时长与实例时长。`stats.db` 里的一份供分析、可以关闭；主库里的一份是[[计量事实]]，按租户与部署的所属账号记。
+ADR 0055、ADR 0103。部署持卡的时长，每分钟采样一次，精度一分钟；dGPU 按显存份额折算，另有整卡时长与实例时长。`stats.db` 里的一份供分析、可以关闭；主库里的一份是[[计量事实]]，按租户与部署的所属账号记。
 _Avoid_: GPU 小时、算力时
 
 **审计事件 — Audit Event**:

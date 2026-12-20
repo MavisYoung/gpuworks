@@ -145,8 +145,7 @@ func (h *Hub) startImageSync(ctx context.Context, imageID uint, targetNodeUUID, 
 	// what tells a live copy from one whose driver is gone, so a concurrent
 	// start that reads the row once it names this attempt must already find
 	// the attempt owned, or it would take over a copy that is just starting.
-	copyCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	stopEpoch := context.AfterFunc(epoch, cancel)
+	copyCtx, cancel := context.WithCancel(epoch)
 	h.imageSyncMu.Lock()
 	if h.imageSyncOwners == nil {
 		h.imageSyncOwners = make(map[string]context.CancelFunc)
@@ -157,7 +156,6 @@ func (h *Hub) startImageSync(ctx context.Context, imageID uint, targetNodeUUID, 
 		h.imageSyncMu.Lock()
 		delete(h.imageSyncOwners, transferID)
 		h.imageSyncMu.Unlock()
-		stopEpoch()
 		cancel()
 	}
 	var targetRow *store.ImageNode
@@ -206,7 +204,6 @@ func (h *Hub) startImageSync(ctx context.Context, imageID uint, targetNodeUUID, 
 		orphanID = orphan.TransferID
 	}
 	h.trackSessionWork(func() {
-		defer stopEpoch()
 		h.runDirectImageSync(copyCtx, image, target, sourceNode, target.ID, transferID, orphanID, sizeBytes, rateLimitKiB, confirmationWait, relay)
 	})
 	return targetRow, nil
@@ -304,6 +301,7 @@ func (h *Hub) runDirectImageSync(ctx context.Context, image *store.Image, target
 			}
 			if err != nil {
 				h.failOwnedImageSync(image.ID, nodeID, transferID, err.Error(), messages.PeerTransferFailureCode(err))
+				h.keepImageSourceAccount(image.ID, nodeID, transferID, err)
 				return
 			}
 			break
@@ -407,6 +405,17 @@ func (h *Hub) failOwnedImageSync(imageID, nodeID uint, transferID, message, code
 	_ = h.store.FailImageSyncIfActiveCode(imageID, nodeID, transferID, message, code)
 }
 
+// keepImageSourceAccount is for a copy whose send the source refused because
+// of its own copy, after the target already reported the attempt failed: the
+// write above found no syncing row, and the source's code and reason replace
+// a report that only said the copy did not arrive (ADR 0127 decision 5). Any
+// other err changes nothing.
+func (h *Hub) keepImageSourceAccount(imageID, nodeID uint, transferID string, err error) {
+	if code := messages.PeerSourceRefusalCode(err); code != "" {
+		_ = h.store.KeepImageSourceAccount(imageID, nodeID, transferID, err.Error(), code)
+	}
+}
+
 // finishDirectImageSync records what a peer copy that returned without an
 // error did, and waits for the target to confirm its load.
 func (h *Hub) finishDirectImageSync(ctx context.Context, imageID, nodeID uint, transferID string, result proto.ImageSyncCopyResult, confirmationWait time.Duration) {
@@ -478,6 +487,7 @@ func (h *Hub) trackImageTransfer(ctx context.Context, imageID, nodeID uint, tran
 		if copyErr != nil {
 			persistProgress(bytes, true)
 			_ = h.store.FailImageSyncIfActiveCode(imageID, nodeID, transferID, copyErr.Error(), messages.PeerTransferFailureCode(copyErr))
+			h.keepImageSourceAccount(imageID, nodeID, transferID, copyErr)
 			return
 		}
 		// The target agent reports present/failed only after its load returns.

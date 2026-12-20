@@ -15,6 +15,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/featuregate"
 	"gpuworks.ai/gpuworks/internal/server/holdpass"
 	"gpuworks.ai/gpuworks/internal/server/leaderterm"
+	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/planning"
 	"gpuworks.ai/gpuworks/internal/server/pushstate"
 	"gpuworks.ai/gpuworks/internal/server/serverconfig"
@@ -109,8 +110,12 @@ func startExtensions(cfg Config, a *App, master string, deps *api.Deps) (err err
 			a.proxy.Close()
 		}
 	}()
+	acctReg := accounts.NewRegistry(accountStore{a.store}, cfg.AuthExternalProvision, a.log.With("component", "accounts"))
+	if a.settings != nil {
+		acctReg.SetProvisionReader(a.settings.AuthExternalProvision)
+	}
 	set := &extensionSet{holds: holdpass.NewScoped(applySchedulingHolds(a.termStore), a.log.With("component", "scheduling_holds"), holdPassFloor),
-		accounts: accounts.NewRegistry(accountStore{a.store}, cfg.AuthExternalProvision, a.log.With("component", "accounts"))}
+		accounts: acctReg}
 	set.recovery = store.NewRecoveryCounts(store.RecoveryRule{Count: planning.RecoverableByNode, Attempts: a.ctrl.Retries().MaxAttempts, Returned: a.ctrl.Retries().ReturnedRanks}, store.NodeWorkMaxAge)
 	set.work = store.NewNodeWorkWatch(a.store, a.log.With("component", "node_work"), store.NodeWorkFloor, store.NodeWorkMaxAge, set.recovery)
 	set.services = append(set.services, leaderterm.Every("extension_node_work",
@@ -174,6 +179,9 @@ func startExtensions(cfg Config, a *App, master string, deps *api.Deps) (err err
 	if deps.Extensions, err = set.apiDeps(); err != nil {
 		return err
 	}
+	if b := a.storageHeadroomBannerSource(); b != nil {
+		deps.Extensions.Banners = append(deps.Extensions.Banners, b)
+	}
 	if set.state.Load() != nil {
 		deps.Extensions.CountLimits = countLimitsView{a.countLimits()}
 	}
@@ -192,6 +200,12 @@ func startExtensions(cfg Config, a *App, master string, deps *api.Deps) (err err
 		deps.Extensions.Finish = &set.finish
 	}
 	a.ext = set
+	if limiter := set.platform; limiter != nil {
+		// A node that joins is growth (ADR 0131): under a limit that refuses
+		// growth, the first connection of a node that never joined is
+		// refused with the limit's code; joined nodes keep reconnecting.
+		a.hub.SetJoinRefusal(func() *messages.ProductError { return limiter.PlatformLimit().Refusal() })
+	}
 	// The counter reads the limits through a.ext: it counts only once the
 	// set is the app's.
 	set.startCountLimits(a)
@@ -277,5 +291,5 @@ func tenantLimit(c *pushstate.TenantCapacity) *store.TenantLimit {
 	if c == nil {
 		return nil
 	}
-	return &store.TenantLimit{Max: c.Max, Refuse: c.Refuse}
+	return &store.TenantLimit{Max: c.Max, Refuse: c.Refuse, NotRead: c.NotRead}
 }

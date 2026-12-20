@@ -99,6 +99,9 @@ type Config struct {
 	// token (the node was deleted or its token regenerated), so the node comes
 	// back by itself; nil for an agent that holds a node token of its own.
 	Reenroll func(ctx context.Context) (string, error)
+	// ServerURLSource classifies how ServerURL was obtained (conn.ServerSource*).
+	// Empty means gpuworks-agent.conf (persistable for access-address convergence).
+	ServerURLSource string
 }
 
 // Agent owns the reconnect lifecycle.
@@ -237,6 +240,20 @@ func (a *Agent) Run(ctx context.Context) error {
 
 	// Start metrics/log background loops once the node identity is known.
 	var bgOnce sync.Once
+	// Run returns only once the background work that writes the state
+	// directory as the agent stops has finished (StartBackground), so that
+	// a stopped agent writes nothing more there. A Run that ends for another
+	// reason than its context leaves that work running, as before.
+	var bgMu sync.Mutex
+	var bgStopped <-chan struct{}
+	defer func() {
+		bgMu.Lock()
+		stopped := bgStopped
+		bgMu.Unlock()
+		if ctx.Err() != nil && !waitStopped(stopped, backgroundStopWait) {
+			a.log.Warn("agent stopped before its node log follower did; the node log position may not be saved", "waited", backgroundStopWait)
+		}
+	}()
 	ownerStateDir := a.cfg.StateDir
 	if abs, err := filepath.Abs(ownerStateDir); err == nil {
 		ownerStateDir = abs
@@ -252,7 +269,12 @@ func (a *Agent) Run(ctx context.Context) error {
 	startBG := func(uuid string) {
 		setOwner(uuid)
 		if uuid != "" {
-			bgOnce.Do(func() { node.StartBackground(ctx, uuid) })
+			bgOnce.Do(func() {
+				stopped := node.StartBackground(ctx, uuid)
+				bgMu.Lock()
+				bgStopped = stopped
+				bgMu.Unlock()
+			})
 		}
 	}
 	var nodeUUID string
@@ -268,9 +290,38 @@ func (a *Agent) Run(ctx context.Context) error {
 	// end (ADR 0096); they belong to the process, and end with it.
 	retiring := conn.NewRetiringLanes(connectionLog)
 	defer retiring.Close()
+	accessAddr := conn.NewAccessAddressMigration(conn.AccessAddressConfig{
+		StateDir:         stateDir,
+		ServerSource:     a.cfg.ServerURLSource,
+		InitialServerURL: serverURL,
+		Log:              a.log,
+		Now:              a.now,
+	})
+	// iterMu holds the cancel function of the active dial/backoff iteration so
+	// WatchActiveSwitch (running under ctx across fast dial failures and
+	// backoffs) can interrupt whichever dial or backoff sleep is active when a
+	// revert commits.
+	var iterMu sync.Mutex
+	var cancelIter context.CancelFunc
+	cancelCurrentIter := func() {
+		iterMu.Lock()
+		fn := cancelIter
+		iterMu.Unlock()
+		if fn != nil {
+			fn()
+		}
+	}
 	for {
 		if ctx.Err() != nil {
 			return nil
+		}
+		if cur := accessAddr.CurrentServerURL(); cur != "" && cur != serverURL {
+			serverURL = cur
+			node.serverURL = serverURL
+			setOwner(nodeUUID)
+		}
+		if accessAddr.HasActiveSwitch() {
+			go accessAddr.WatchActiveSwitch(ctx, cancelCurrentIter)
 		}
 		creds := conn.Credentials{
 			ServerURL:      serverURL,
@@ -299,26 +350,46 @@ func (a *Agent) Run(ctx context.Context) error {
 
 		c := conn.New(creds, onReg, a.handlers(node), prober, connectionLog)
 		c.SetRetiringLanes(retiring)
+		c.SetAccessAddressMigration(accessAddr)
 		accepts := c.ServerAccepts
 		serverAccepts.Store(&accepts)
-		err := c.Run(ctx)
+		attemptCtx, cancelAttempt := context.WithCancel(ctx)
+		iterMu.Lock()
+		cancelIter = cancelAttempt
+		iterMu.Unlock()
+		err := c.Run(attemptCtx)
 		if ctx.Err() != nil {
+			cancelAttempt()
 			return nil
+		}
+		if accessAddr.ConsumeImmediateReconnect() {
+			cancelAttempt()
+			policy = newReconnectPolicy()
+			continue
+		}
+		if err != nil && registeredAt.IsZero() {
+			accessAddr.RecordDialFailure(err)
 		}
 		if err != nil {
 			var reject *conn.RejectError
 			if errors.As(err, &reject) {
-				logConnectionFailure(a.log, c, true)
+				logConnectionFailure(a.log, c, reject)
 				if token, ok := a.reenrollAfterReject(ctx, reject, nodeToken); ok {
+					cancelAttempt()
 					nodeToken = token
 					node.SetNodeToken(token)
 					continue
 				}
 				d := 5 * time.Minute
 				c.RecordReconnect(d)
-				a.log.Info("reconnecting", "in", d.String())
-				if !a.sleep(ctx, d) {
+				logReconnect(a.log, d, c, err)
+				woke := a.sleep(attemptCtx, d)
+				cancelAttempt()
+				if ctx.Err() != nil {
 					return nil
+				}
+				if !woke && accessAddr.ConsumeImmediateReconnect() {
+					policy = newReconnectPolicy()
 				}
 				continue
 			}
@@ -338,9 +409,14 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		d := policy.next(now, !registeredAt.IsZero(), served, err)
 		c.RecordReconnect(d)
-		logReconnect(a.log, d, err)
-		if !a.sleep(ctx, d) {
+		logReconnect(a.log, d, c, err)
+		woke := a.sleep(attemptCtx, d)
+		cancelAttempt()
+		if ctx.Err() != nil {
 			return nil
+		}
+		if !woke && accessAddr.ConsumeImmediateReconnect() {
+			policy = newReconnectPolicy()
 		}
 	}
 }
@@ -429,9 +505,11 @@ func (a *Agent) runServerDial(ctx context.Context, serverURL, nodeToken string, 
 		}
 		return conn.New(creds, onReg, a.handlers(node), prober, connectionLog)
 	}
-	return conn.ServeServerDial(ctx, ln, factory, func(c *conn.Conn, _ error) {
+	return conn.ServeServerDial(ctx, ln, factory, func(c *conn.Conn, err error) {
 		if ctx.Err() == nil {
-			logConnectionFailure(a.log, c, false)
+			var reject *conn.RejectError
+			errors.As(err, &reject)
+			logConnectionFailure(a.log, c, reject)
 		}
 	})
 }
