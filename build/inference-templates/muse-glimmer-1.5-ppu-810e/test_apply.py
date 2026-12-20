@@ -48,11 +48,11 @@ class MuseGlimmer15PatchBundleTest(unittest.TestCase):
             self.assertEqual(len(after_sha), 64)
             self.assertNotEqual(before_sha, after_sha)
 
-    def test_python_fallback_applies_and_verifies_context(self):
+    def test_python_fallback_applies_multi_hunk_and_rejects_mismatches(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             sample = root / "sample.py"
-            sample.write_text("line1\nline2\nline3\n", encoding="utf-8")
+            sample.write_text("line1\nline2\nline3\nline4\nline5\nline6\n", encoding="utf-8")
             patch_file = root / "sample.patch"
             patch_file.write_text(
                 "--- a/sample.py\n"
@@ -62,14 +62,49 @@ class MuseGlimmer15PatchBundleTest(unittest.TestCase):
                 "-line2\n"
                 "+line2_patched\n"
                 "+line2_extra\n"
-                " line3\n",
+                " line3\n"
+                "@@ -4,3 +5,3 @@\n"
+                " line4\n"
+                "-line5\n"
+                "+line5_patched\n"
+                " line6\n",
                 encoding="utf-8",
             )
             patch_apply.apply_unified_patch_python(sample, patch_file)
             self.assertEqual(
                 sample.read_text(encoding="utf-8"),
-                "line1\nline2_patched\nline2_extra\nline3\n",
+                "line1\nline2_patched\nline2_extra\nline3\nline4\nline5_patched\nline6\n",
             )
+
+            # Context mismatch must raise RuntimeError
+            bad_ctx = root / "bad_ctx.patch"
+            bad_ctx.write_text(
+                "--- a/sample.py\n"
+                "+++ b/sample.py\n"
+                "@@ -1,2 +1,2 @@\n"
+                " wrong_context\n"
+                "-line2_patched\n"
+                "+x\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(RuntimeError) as ctx_err:
+                patch_apply.apply_unified_patch_python(sample, bad_ctx)
+            self.assertIn("Context mismatch", str(ctx_err.exception))
+
+            # Delete mismatch must raise RuntimeError
+            bad_del = root / "bad_del.patch"
+            bad_del.write_text(
+                "--- a/sample.py\n"
+                "+++ b/sample.py\n"
+                "@@ -1,2 +1,2 @@\n"
+                " line1\n"
+                "-wrong_deleted_line\n"
+                "+x\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(RuntimeError) as del_err:
+                patch_apply.apply_unified_patch_python(sample, bad_del)
+            self.assertIn("Delete mismatch", str(del_err.exception))
 
     def test_install_rejects_unexpected_source_sha(self):
         with tempfile.TemporaryDirectory() as td:

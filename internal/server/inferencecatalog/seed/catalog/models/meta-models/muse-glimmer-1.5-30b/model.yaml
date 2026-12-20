@@ -13,9 +13,6 @@ specs:
   scenario: latency
   engine: vllm
   image: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1
-  image_sources:
-  - swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1
-  - quay.io/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1
   weights:
     quantization: bf16
     sources:
@@ -73,7 +70,7 @@ specs:
     weight_bytes: 59581842628
     mount_path: /model
   - name: draft
-    role: auxiliary
+    role: speculative_draft
     model_id: meta-models/muse-glimmer-1.5-30b-assistant
     weights:
       quantization: bf16
@@ -109,9 +106,6 @@ specs:
   scenario: balanced
   engine: vllm
   image: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1
-  image_sources:
-  - swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1
-  - quay.io/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1
   weights:
     quantization: bf16
     sources:

@@ -138,7 +138,7 @@ func TestMuseGlimmer15PPUSourcesAndComponents(t *testing.T) {
 		t.Fatalf("expected 2 components on %s, got %d", museGlimmer15PPUDFlashSpec, len(dfSpec.Components))
 	}
 	draft := dfSpec.Components[1]
-	if draft.Name != "draft" || draft.Role != "auxiliary" || draft.ModelID != museGlimmer15DraftModelID || draft.MountPath != "/models/draft" {
+	if draft.Name != "draft" || draft.Role != "speculative_draft" || draft.ModelID != museGlimmer15DraftModelID || draft.MountPath != "/models/draft" {
 		t.Fatalf("unexpected draft component: %+v", draft)
 	}
 	if len(draft.Weights.Sources) < 2 || draft.Weights.Sources[0].Provider != "modelscope" {
@@ -167,27 +167,7 @@ func TestMuseGlimmer15PPUShippedPatch(t *testing.T) {
 		if got := hex.EncodeToString(sum[:]); got != asset.SHA256 {
 			t.Fatalf("%s sha256 = %s, want %s", asset.File, got, asset.SHA256)
 		}
-		gz, err := gzip.NewReader(bytes.NewReader(raw))
-		if err != nil {
-			t.Fatalf("gzip reader: %v", err)
-		}
-		defer gz.Close()
-		tr := tar.NewReader(gz)
-		entries := map[string][]byte{}
-		for {
-			hdr, err := tr.Next()
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				t.Fatalf("tar next: %v", err)
-			}
-			data, err := io.ReadAll(tr)
-			if err != nil {
-				t.Fatalf("tar read %s: %v", hdr.Name, err)
-			}
-			entries[hdr.Name] = data
-		}
+		entries := readGzipTarEntries(t, raw)
 		if len(entries) != 4 || len(entries["apply.py"]) == 0 {
 			t.Fatalf("expected apply.py and three patches, got %d files", len(entries))
 		}
@@ -224,4 +204,30 @@ func TestMuseGlimmer15PPUShippedPatch(t *testing.T) {
 			}
 		}
 	}
+}
+
+func readGzipTarEntries(t *testing.T, raw []byte) map[string][]byte {
+	t.Helper()
+	gz, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	entries := map[string][]byte{}
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("tar next: %v", err)
+		}
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatalf("tar read %s: %v", hdr.Name, err)
+		}
+		entries[hdr.Name] = data
+	}
+	return entries
 }
