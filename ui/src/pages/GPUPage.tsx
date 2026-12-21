@@ -447,7 +447,7 @@ function DGPUView({ rows, loading, error, onOpen, onEditQuota, onRefresh }: { ro
       render: (_, row) => (
         <span className="inline-flex items-center gap-0.5" onClick={(event) => event.stopPropagation()}>
           <TableAction icon="manifest" label={t("action.details")} onClick={() => onOpen(row)} />
-          <TableAction icon="edit" label={t("action.editQuota")} onClick={() => onEditQuota(row)} />
+          {!row.physical_function_bdf && <TableAction icon="edit" label={t("action.editQuota")} onClick={() => onEditQuota(row)} />}
           <Tooltip content={t("action.openDeployment")}>
             <Button asChild variant="ghost" size="sm" iconOnly>
               <Link to={`/deployments?deployment=${row.deployment_id}`} aria-label={t("action.openDeployment")}>
@@ -493,6 +493,7 @@ function SliceSummary({ gpu }: { gpu: PhysicalGPU }) {
       </Tooltip>
     );
   }
+  if (gpu.physical_function_bdf) return <span>SR-IOV · {formatGPUCapacity(gpu, fmtGiB)}</span>;
   if (!gpu.schedulable || !gpu.partition_capabilities?.length) return <>-</>;
   return (
     <div className="flex flex-col gap-0.5">
