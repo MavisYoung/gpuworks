@@ -192,3 +192,11 @@ jemalloc 预加载路径）没有带入。
 仅上报 BW 系列名的节点不会自动匹配。驱动需要上报 BW1000 或 BW1100 的具体型号。
 
 三个规格均使用海光 vLLM 0.28.1 / DTK 26.10、原版 BF16 权重和单机 TP8。K100_AI（64 GiB）使用 Triton MoE，上下文为 131072。BW1000（64 GiB）使用 AITER MoE 和 FP8 E5M2 KV。以上两档都将 PLE 嵌入表卸载到 CPU，需为锁页内存预留充足的主机内存。BW1100（96 GiB）使用 AITER MoE 和 Triton QSA，嵌入表保留在卡上。宿主驱动须兼容 DTK 26.10。
+
+## V100（1CatRT 2.0）
+
+2026-12-21 在 4 × Tesla V100-SXM2-32GB（NVLink 全互联，驱动 580.178.04）上经 GPUWorks 部署与网关实测，镜像 `cuda12.8-v100-onecat2.0.0-r1`（1CatRT 2.0.0，原 1Cat-vLLM）。单路 decode 为闲聊 / 代码 / 数学三类提示词、512 token 输出、temperature 0 的范围；32 路为每请求 256 token 的合计输出；冷预填为约 6.6K / 26K token 提示词的输入 tok/s（提示词 token ÷ 首 token 时间）；GSM8K 为测试集前 100 题（关闭思考）。
+
+| 卡数 | 单路 decode（tok/s） | 32 路合计（tok/s） | 冷预填 8K / 32K（tok/s） | GSM8K | 说明 |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 4 | 215–546 | 1,203 | 9,294 / 9,666 | 97/100 | `nvfp4-onecat-v100-dflash2`；首次启动连打包 133 GB 权重约 2 分钟 |

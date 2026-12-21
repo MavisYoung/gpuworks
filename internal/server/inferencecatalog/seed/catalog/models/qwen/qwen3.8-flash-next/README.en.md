@@ -217,3 +217,11 @@ proot, and the engine had not finished starting after 14 minutes; use Docker or 
 Nodes reporting only the BW family name do not match automatically. The driver must report the specific BW1000 or BW1100 model.
 
 All three profiles use Hygon vLLM 0.28.1 / DTK 26.10 with the original BF16 weights and TP8 on one node. K100_AI (64 GiB) uses Triton MoE and a 131072-token context. BW1000 (64 GiB) uses AITER MoE and FP8 E5M2 KV. Both profiles offload the PLE embedding table to the CPU and need sufficient host RAM for pinned allocations. BW1100 (96 GiB) uses AITER MoE and Triton QSA and keeps the embeddings on the DCUs. The host driver must support DTK 26.10.
+
+## V100 (1CatRT 2.0)
+
+Measured on 2026-12-21 through GPUWorks on 4 × Tesla V100-SXM2-32GB (full NVLink mesh, driver 580.178.04) with `cuda12.8-v100-onecat2.0.0-r1` (1CatRT 2.0.0, formerly 1Cat-vLLM). Single-stream decode is the range over chat / code / math prompts with 512 output tokens at temperature 0; 32 requests is the aggregate output at 256 tokens each; cold prefill is input tok/s (prompt tokens / time to first token) for ~6.6K / 26K-token prompts; GSM8K is the first 100 test questions with thinking off.
+
+| Cards | Single-stream decode (tok/s) | 32 requests (tok/s) | Cold prefill 8K / 32K (tok/s) | GSM8K | Notes |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 4 | 215–546 | 1,203 | 9,294 / 9,666 | 97/100 | `nvfp4-onecat-v100-dflash2`; first start, packing 133 GB of weights included, about 2 minutes |
