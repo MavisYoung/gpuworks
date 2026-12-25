@@ -740,7 +740,7 @@ The core's part of the first five pushed tables (`availability`, `fleet_capacity
 
 <!-- translation-source-sha256: 63b1fad827c71af8350cfc32563f2ef3626aa24fa245cf3c10575c00bf753d6e ## Tenants -->
 
-<!-- translation-source-sha256: 5b78299bf1962d0047adf59b41488dcdcac90d333988a1ff963e4d2e62310b3a ## Reading audit events -->
+<!-- translation-source-sha256: aae1d4a8c5bef8dc3454b2ac7d5738784fde996701a6fd0cdf7441d79ba18261 ## Reading audit events -->
 
 <!-- translation-source-sha256: 4ae6c783942232690aaca56e9e4a5788c45162e113ef31e26f3d30165bb45d96 ## Tables and migrations -->
 
