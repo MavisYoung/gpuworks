@@ -3,6 +3,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net"
@@ -119,6 +120,46 @@ func clusterAnswer(phase statementPhase, err error) error {
 		return writeOutcomeUnknown(err)
 	}
 	return leaderChanging(err)
+}
+
+// clusterCapAnswer answers what clusterTransactionLimit cut. clusterAnswer
+// does not know a deadline: it cannot tell whose it was. Here the phase and
+// both contexts are known. An expired deadline whose COMMIT may have been
+// sent leaves the outcome unknown, whoever set it; before that the
+// transaction committed nothing, and a wait the cap ended is
+// CLUSTER_DATABASE_BUSY. The caller's own expired deadline and its
+// cancellation stay as they are, and so does a verdict fn returned. The
+// deadline stays wrapped, for the grant and proof policies that look for it.
+func clusterCapAnswer(caller, capped context.Context, phase statementPhase, waited time.Duration, err error) error {
+	if err == nil || alreadyAnswered(err) || !cutByDeadline(capped, err) {
+		return err
+	}
+	// database/sql answers ErrTxDone for a COMMIT it did not send because
+	// the context had already ended the transaction.
+	if phase == phaseCommit && !errors.Is(err, sql.ErrTxDone) {
+		return writeOutcomeUnknown(err)
+	}
+	if expired(caller) {
+		return err
+	}
+	return databaseBusy(waited, err)
+}
+
+// cutByDeadline reports an error that is the expiry of ctx's deadline, as
+// the context, the connection (whose read deadline is the context's) or
+// database/sql says it.
+func cutByDeadline(ctx context.Context, err error) bool {
+	if errors.Is(ctx.Err(), context.Canceled) || !expired(ctx) {
+		return false
+	}
+	return errors.Is(err, sql.ErrTxDone) || Causes(err, CauseDeadline|CauseIODeadline|CauseNetTimeout) != 0
+}
+
+// expired reports a context whose deadline has passed, though its timer may
+// not have fired yet, or that ended for another reason.
+func expired(ctx context.Context) bool {
+	deadline, ok := ctx.Deadline()
+	return ctx.Err() != nil || (ok && !time.Now().UTC().Before(deadline))
 }
 
 const (
