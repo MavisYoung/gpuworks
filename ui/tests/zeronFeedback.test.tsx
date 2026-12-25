@@ -89,3 +89,32 @@ test("queued confirmations show one at a time, in order, and an update touches o
   fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
   await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
 });
+
+for (const language of ["en", "zh"] as const) {
+  test(`confirm blocks every user exit while pending and Escape cancels after failure (${language})`, async () => {
+    const { i18n: locale } = await createI18n([], language);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    render(<I18nextProvider i18n={locale}><FeedbackHost /></I18nextProvider>);
+    let reject!: (error: Error) => void;
+    let calls = 0;
+    let cancellations = 0;
+    let handle!: ReturnType<typeof confirm>;
+    act(() => { handle = confirm({ title: "Save", onOk: () => { calls++; return new Promise((_, fail) => { reject = fail; }); }, onCancel: () => { cancellations++; } }); });
+    try {
+      const accept = await screen.findByRole("button", { name: locale.t("actions.confirm") });
+      await user.click(accept);
+      fireEvent.click(accept);
+      fireEvent.click(screen.getByRole("button", { name: locale.t("actions.cancel") }));
+      fireEvent.click(screen.getByRole("button", { name: locale.t("actions.close") }));
+      await user.keyboard("{Escape}");
+      assert.equal(!!screen.getByRole("dialog", { name: "Save" }), true);
+      assert.equal(calls, 1);
+      assert.equal(cancellations, 0);
+      await act(async () => reject(new Error("Not saved")));
+      assert.equal((await screen.findByRole("alert")).textContent, "Not saved");
+      await user.keyboard("{Escape}");
+      await waitFor(() => assert.equal(!!screen.queryByRole("dialog"), false));
+      assert.equal(cancellations, 1);
+    } finally { act(() => handle.destroy()); }
+  });
+}

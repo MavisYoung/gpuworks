@@ -126,17 +126,67 @@ func (t *TenantStore) GetBenchmarkRunContext(ctx context.Context, id uint) (*Ben
 }
 
 // BenchmarkRunFilter narrows a page of runs: a run matches when its state is
-// one of States, an empty list matching every state. Only what an index of
-// (tenant_id, …) answers is a filter here: counting the matches of any other
-// column would read the tenant's whole history on every poll of the list.
+// one of States, an empty list matching every state, and its name or its
+// target (the deployment's name, an external endpoint's address) contains
+// Search, an empty one matching every run.
+// An index of (tenant_id, …) answers States alone; Search reads the tenant's
+// history, so only a list someone is searching pays for it.
 type BenchmarkRunFilter struct {
 	States []string
+	Search string
+}
+
+// benchmarkedDeploymentsNamed is the deployments the tenant's runs target
+// whose name matches pattern. A deleted deployment keeps its name, which its
+// runs still show.
+func (t *TenantStore) benchmarkedDeploymentsNamed(pattern string) ([]uint, error) {
+	var targets, named []uint
+	if err := t.benchmarkRuns(t.reader()).Where("deployment_id > 0").Distinct().Pluck("deployment_id", &targets).Error; err != nil {
+		return nil, err
+	}
+	for ids := range slices.Chunk(targets, 500) {
+		for _, names := range []*gorm.DB{t.deployments(t.reader()), t.deletedDeployments(t.reader())} {
+			var found []uint
+			if err := names.Where(`id IN ? AND name LIKE ? ESCAPE '\'`, ids, pattern).Pluck("id", &found).Error; err != nil {
+				return nil, err
+			}
+			named = append(named, found...)
+		}
+	}
+	return named, nil
+}
+
+// searchBenchmarkRuns is BenchmarkRunPage with a search text. A run without a
+// name is found by the one the console shows for it, "Run #<id>".
+func (t *TenantStore) searchBenchmarkRuns(states []string, search string, offset, limit int) ([]BenchmarkRun, int64, error) {
+	pattern := likeContains(search)
+	targets, err := t.benchmarkedDeploymentsNamed(pattern)
+	if err != nil {
+		return nil, 0, err
+	}
+	matching := func() *gorm.DB {
+		q := t.benchmarkRuns(t.reader()).Where(`(CASE WHEN name = '' THEN 'Run #' || id ELSE name END LIKE ? ESCAPE '\'
+			OR deployment_id IN ? OR (target_kind <> 'instance' AND base_url LIKE ? ESCAPE '\'))`, pattern, targets, pattern)
+		if len(states) > 0 {
+			q = q.Where("state IN ?", states)
+		}
+		return q
+	}
+	out := []BenchmarkRun{}
+	var total int64
+	if err := matching().Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if limit <= 0 || int64(offset) >= total {
+		return out, total, nil
+	}
+	return out, total, matching().Order("id desc").Offset(offset).Limit(limit).Find(&out).Error
 }
 
 // BenchmarkRunPage reads limit of the tenant's runs matching filter, newest
 // first, after skipping offset of them, and counts every match.
 //
-// Every statement is an equality walk of idx_benchmark_runs_tenant or
+// Without a search text, every statement is an equality walk of idx_benchmark_runs_tenant or
 // idx_benchmark_runs_tenant_state in id order, cut by LIMIT, so the rows a
 // page reads do not depend on how long the history is. Several states are
 // never one "state IN (…)" query: with no planner statistics (the store
@@ -149,6 +199,9 @@ type BenchmarkRunFilter struct {
 // row, but it does read one index entry per matching run.
 func (t *TenantStore) BenchmarkRunPage(filter BenchmarkRunFilter, offset, limit int) ([]BenchmarkRun, int64, error) {
 	states := slices.Compact(slices.Sorted(slices.Values(filter.States)))
+	if filter.Search != "" {
+		return t.searchBenchmarkRuns(states, filter.Search, offset, limit)
+	}
 	out := []BenchmarkRun{}
 	if len(states) == 0 {
 		var total int64
