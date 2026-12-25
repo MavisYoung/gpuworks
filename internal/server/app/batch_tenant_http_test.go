@@ -48,11 +48,11 @@ func TestBatchAPIStaysInTheKeysTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin := env.API(t)
-	mineKey, err := st.InTenant(store.DefaultTenantID).CreateAPIKey("mine", 1)
+	mineKey, err := st.InTenant(store.DefaultTenantID).CreateAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "mine", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	theirKey, err := second.CreateAPIKey("theirs", carol.ID)
+	theirKey, err := second.CreateAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "theirs", carol.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

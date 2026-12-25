@@ -55,7 +55,7 @@ func TestManagementHealthUsesClusterClockForCredentials(t *testing.T) {
 	}
 
 	// Platform token with the same leader-frame expiry.
-	ptFull, _, err := r.st.InTenant(store.DefaultTenantID).CreatePlatformToken(admin.ID, "health-skew", store.PlatformTokenRead, &sessionExpiry)
+	ptFull, _, err := r.st.InTenant(store.DefaultTenantID).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), admin.ID, "health-skew", store.PlatformTokenRead, &sessionExpiry)
 	if err != nil {
 		t.Fatal(err)
 	}

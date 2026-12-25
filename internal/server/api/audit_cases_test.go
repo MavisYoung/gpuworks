@@ -81,7 +81,7 @@ var auditCases = map[string][]auditCase{
 		return ""
 	}),
 	"POST /api/v1/users/{id}/revoke-api-keys": accountCases("/revoke-api-keys", func(t *testing.T, rig *tokenRig, u *store.User) string {
-		_, err := rig.st.InTenant(u.TenantID).CreateAPIKey("ann-key", u.ID)
+		_, err := rig.st.InTenant(u.TenantID).CreateAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "ann-key", u.ID)
 		return prepared(t, "", err)
 	}),
 	"PUT /api/v1/users/{id}/display-name": accountCases("/display-name", func(*testing.T, *tokenRig, *store.User) string {
@@ -101,6 +101,18 @@ var auditCases = map[string][]auditCase{
 		_, err := st.DisableTenant(context.Background(), fixtureAudit(), 2, store.LockReasonAdmin)
 		return err
 	}),
+	"POST /api/v1/platform-tokens":        platformTokenCases(false),
+	"DELETE /api/v1/platform-tokens/{id}": platformTokenCases(true),
+	"POST /api/v1/apikeys":                createAPIKeyCases(),
+	"DELETE /api/v1/apikeys/{prefix}":     apiKeyCases("", func(*testing.T, *tokenRig, store.TenantID) string { return "" }),
+	"PUT /api/v1/apikeys/{prefix}/scope": apiKeyCases("/scope", func(t *testing.T, rig *tokenRig, tenant store.TenantID) string {
+		dep := &store.Deployment{TenantID: tenant, Name: "d", ServedName: "d", Engine: "vllm", State: store.DeployActive}
+		prepared(t, "", rig.st.DB().Create(dep).Error)
+		return fmt.Sprintf(`{"all_deployments":false,"deployment_ids":[%d]}`, dep.ID)
+	}),
+	"PUT /api/v1/apikeys/{prefix}/priority": apiKeyCases("/priority", func(*testing.T, *tokenRig, store.TenantID) string {
+		return `{"class":"high","policy":"fixed"}`
+	})[:1],
 	auditSettingsRoute: {
 		settingCase("tests.setting", "ordinary row", nil, `"`+auditSentinel+`"`),
 		settingCase("auth_policy", "server.yaml", saveInFile, `{"local_password":"local_admin","external_provision":"existing"}`),

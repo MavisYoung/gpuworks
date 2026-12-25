@@ -91,7 +91,7 @@ func TestRefusedWritesAreRecorded(t *testing.T) {
 	}
 	tokens := map[string]string{}
 	for _, scope := range []string{store.PlatformTokenWrite, store.PlatformTokenRead} {
-		value, _, err := st.InTenant(store.DefaultTenantID).CreatePlatformToken(claims.UserID, scope, scope, nil)
+		value, _, err := st.InTenant(store.DefaultTenantID).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), claims.UserID, scope, scope, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -339,7 +339,7 @@ func TestNothingIsRecordedFor401ExemptRoutesAndClientsThatLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := read.CreatePlatformToken(claims.UserID, "ci", store.PlatformTokenRead, nil)
+	token, _, err := read.CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), claims.UserID, "ci", store.PlatformTokenRead, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

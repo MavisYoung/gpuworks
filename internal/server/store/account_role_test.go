@@ -35,10 +35,10 @@ func newRoleRig(t *testing.T) roleRig {
 		t.Fatal(err)
 	}
 	var err error
-	if rig.token, _, err = st.InTenant(2).CreatePlatformToken(rig.worker.ID, "ci", PlatformTokenRead, nil); err != nil {
+	if rig.token, _, err = st.InTenant(2).CreatePlatformToken(SystemAudit(AuditSourceSeed, "tests.prepare"), rig.worker.ID, "ci", PlatformTokenRead, nil); err != nil {
 		t.Fatal(err)
 	}
-	if rig.apiKey, err = st.InTenant(2).CreateAPIKey("worker-key", rig.worker.ID); err != nil {
+	if rig.apiKey, err = st.InTenant(2).CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "worker-key", rig.worker.ID); err != nil {
 		t.Fatal(err)
 	}
 	return rig

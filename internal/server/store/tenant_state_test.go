@@ -43,11 +43,11 @@ func newTenantCredentials(t *testing.T) *tenantCredentials {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := tenant.CreatePlatformToken(u.ID, "tess-token", PlatformTokenWrite, nil)
+	token, _, err := tenant.CreatePlatformToken(SystemAudit(AuditSourceSeed, "tests.prepare"), u.ID, "tess-token", PlatformTokenWrite, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := tenant.CreateAPIKey("tess-key", u.ID)
+	key, err := tenant.CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "tess-key", u.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

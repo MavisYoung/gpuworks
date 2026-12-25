@@ -49,6 +49,9 @@ type auditCase struct {
 	// and the object the event must name. It may sign the rig in as someone
 	// else.
 	request func(t *testing.T, rig *tokenRig) (path, body string, object auditCaseObject)
+	// objectID reads the created object's id from the answer, when the server
+	// generated it (such as an API key's prefix).
+	objectID func(*testing.T, *httptest.ResponseRecorder) string
 	// also are the objects of the further events the write leaves, in their
 	// order. They differ from the first event in nothing else.
 	also []auditCaseObject
@@ -311,6 +314,9 @@ func auditCaseProblems(t *testing.T, route string, c auditCase, change func(*sto
 	rec := run.send()
 	if !c.succeeded(rec) {
 		return []string{fmt.Sprintf("the write did not succeed: %d %s", rec.Code, rec.Body)}
+	}
+	if c.objectID != nil {
+		object.id = c.objectID(t, rec)
 	}
 
 	claims, err := rig.signer.Verify(rig.session)

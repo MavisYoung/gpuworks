@@ -32,7 +32,7 @@ func administeredAccount(t *testing.T, s *Store) (in *TenantStore, u *User, sess
 	if _, session, err = s.CreateManagementSession(t.Context(), by, u, time.Hour, time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := in.CreateAPIKey("ann-key", u.ID); err != nil {
+	if _, err := in.CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "ann-key", u.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := in.LinkIdentity(by, u.ID, "acme", "subject-1"); err != nil {
@@ -262,11 +262,11 @@ func TestCachedCredentialsAreDroppedAfterAnUnknownCommit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newAuditStore(t)
 			in, u, _ := administeredAccount(t, s)
-			token, _, err := in.CreatePlatformToken(u.ID, "ci", PlatformTokenRead, nil)
+			token, _, err := in.CreatePlatformToken(SystemAudit(AuditSourceSeed, "tests.prepare"), u.ID, "ci", PlatformTokenRead, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			key, err := in.CreateAPIKey("cached", u.ID)
+			key, err := in.CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "cached", u.ID)
 			if err != nil {
 				t.Fatal(err)
 			}

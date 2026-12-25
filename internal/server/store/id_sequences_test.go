@@ -45,7 +45,7 @@ func TestRaiseIDSequencesGivesOutIDsAboveTheFloor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.InTenant(DefaultTenantID).CreateAPIKey("after-floor", user.ID); err != nil {
+	if _, err := s.InTenant(DefaultTenantID).CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "after-floor", user.ID); err != nil {
 		t.Fatal(err)
 	}
 	keys, err := s.InTenant(DefaultTenantID).ListAPIKeys()

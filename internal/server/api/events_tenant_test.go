@@ -284,7 +284,7 @@ func TestEventStreamKeepsAnotherTenantsKeyPrefix(t *testing.T) {
 	streams := map[string]<-chan sseFrame{"owner": rig.open(t, theirs), "member": rig.open(t, member), "administrator": rig.open(t, admin)}
 
 	second := rig.st.InTenant(2)
-	if _, err := second.CreateScopedAPIKey("ci", owner.ID, store.APIKeyScope{}); err != nil {
+	if _, err := second.CreateScopedAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "ci", owner.ID, store.APIKeyScope{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	keys, err := second.ListAPIKeys()
@@ -292,10 +292,10 @@ func TestEventStreamKeepsAnotherTenantsKeyPrefix(t *testing.T) {
 		t.Fatalf("keys = %+v, %v", keys, err)
 	}
 	prefix := keys[0].Prefix
-	if err := second.SetAPIKeyScope(prefix, store.APIKeyScope{}); err != nil {
+	if err := second.SetAPIKeyScope(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), prefix, store.APIKeyScope{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := second.RevokeAPIKey(prefix); err != nil {
+	if err := second.RevokeAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), prefix); err != nil {
 		t.Fatal(err)
 	}
 	for who, frames := range streams {

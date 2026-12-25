@@ -181,7 +181,7 @@ func TestCredentialsReadTheirAccountInTheirOwnTenant(t *testing.T) {
 		t.Fatalf("a session naming another tenant than its account's = %v, want ErrNotFound", err)
 	}
 
-	token, row, err := second.CreatePlatformToken(carol.ID, "ci", PlatformTokenRead, nil)
+	token, row, err := second.CreatePlatformToken(SystemAudit(AuditSourceSeed, "tests.prepare"), carol.ID, "ci", PlatformTokenRead, nil)
 	if err != nil || row.TenantID != 2 {
 		t.Fatalf("a token of the second tenant's account = %+v, %v", row, err)
 	}
@@ -191,7 +191,7 @@ func TestCredentialsReadTheirAccountInTheirOwnTenant(t *testing.T) {
 	if rows, err := first.ListPlatformTokens(carol.ID); err != nil || len(rows) != 0 {
 		t.Fatalf("the default tenant lists the second tenant's tokens: %+v, %v", rows, err)
 	}
-	if _, err := first.DeletePlatformToken(carol.ID, row.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := first.DeletePlatformToken(SystemAudit(AuditSourceSeed, "tests.prepare"), carol.ID, row.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the default tenant deleting the second tenant's token = %v, want ErrNotFound", err)
 	}
 	if rows, err := second.ListPlatformTokens(carol.ID); err != nil || len(rows) != 1 || rows[0].ID != row.ID {
@@ -229,7 +229,7 @@ func TestCredentialsReadTheirAccountInTheirOwnTenant(t *testing.T) {
 	// A disabled owner refuses its key; a key whose
 	// owner has no row in the key's tenant, and the user 0 keys, are not
 	// refused.
-	key, err := second.CreateAPIKey("carol-key", carol.ID)
+	key, err := second.CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "carol-key", carol.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

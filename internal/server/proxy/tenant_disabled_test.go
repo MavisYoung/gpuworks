@@ -28,7 +28,7 @@ func TestGatewayRefusesADisabledTenantsKeyWithTenantDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := rig.st.InTenant(2).CreateAPIKey("tess", owner.ID)
+	key, err := rig.st.InTenant(2).CreateAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "tess", owner.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

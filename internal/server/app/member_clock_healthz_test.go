@@ -113,7 +113,7 @@ func TestClockSkewFollowerHealthzAuthenticatesAgainstLeaderClock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ptFull, _, err := st.InTenant(store.DefaultTenantID).CreatePlatformToken(admin.ID, "ha-n31", store.PlatformTokenRead, &liveExpiry)
+	ptFull, _, err := st.InTenant(store.DefaultTenantID).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), admin.ID, "ha-n31", store.PlatformTokenRead, &liveExpiry)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -255,7 +255,7 @@ func TestEventsNameTheTenantOfItsBatchesRunsAndKeys(t *testing.T) {
 
 	user := User{TenantID: 2, Username: "carol", Role: "user"}
 	must(t, "user", st.db.Create(&user).Error)
-	full, err := second.CreateScopedAPIKey("theirs", user.ID, APIKeyScope{})
+	full, err := second.CreateScopedAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "theirs", user.ID, APIKeyScope{}, nil)
 	must(t, "create key", err)
 	keys, err := second.ListAPIKeys()
 	must(t, "list keys", err)
@@ -263,13 +263,13 @@ func TestEventsNameTheTenantOfItsBatchesRunsAndKeys(t *testing.T) {
 		t.Fatalf("keys = %+v", keys)
 	}
 	seen.expect("create key", 2, "apikey/created")
-	must(t, "scope key", second.SetAPIKeyScope(keys[0].Prefix, APIKeyScope{}))
+	must(t, "scope key", second.SetAPIKeyScope(SystemAudit(AuditSourceSeed, "tests.prepare"), keys[0].Prefix, APIKeyScope{}))
 	seen.expect("scope key", 2, "apikey/updated")
-	must(t, "key priority", second.SetAPIKeyPriority(keys[0].Prefix, APIKeyPriority{}))
+	must(t, "key priority", second.SetAPIKeyPriority(SystemAudit(AuditSourceSeed, "tests.prepare"), keys[0].Prefix, APIKeyPriority{}))
 	seen.expect("key priority", 2, "apikey/updated")
-	must(t, "revoke key", second.RevokeAPIKey(keys[0].Prefix))
+	must(t, "revoke key", second.RevokeAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), keys[0].Prefix))
 	seen.expect("revoke key", 2, "apikey/revoked")
-	_, err = second.CreateScopedAPIKey("another", user.ID, APIKeyScope{})
+	_, err = second.CreateScopedAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "another", user.ID, APIKeyScope{}, nil)
 	must(t, "create key", err)
 	_, revoked, err := second.RevokeUserAPIKeys(SystemAudit(AuditSourceSeed, "tests.prepare"), user.ID)
 	if err != nil || revoked != 1 {

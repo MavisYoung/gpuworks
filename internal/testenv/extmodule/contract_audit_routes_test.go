@@ -10,6 +10,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/app"
 	"gpuworks.ai/gpuworks/internal/server/auditlog"
 	"gpuworks.ai/gpuworks/internal/server/featuregate"
+	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/testenv"
 )
 
@@ -69,7 +70,7 @@ func TestAModulesRoutesAreRecorded(t *testing.T) {
 		t.Fatal("no administrator")
 	}
 	var err error
-	if reader.Token, _, err = e.Store().InTenant(1).CreatePlatformToken(account.ID, "ci", "read", nil); err != nil {
+	if reader.Token, _, err = e.Store().InTenant(1).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), account.ID, "ci", "read", nil); err != nil {
 		t.Fatal(err)
 	}
 

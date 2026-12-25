@@ -169,11 +169,11 @@ func TestDisableDeletesSessionsAndRefusesEveryCredentialUntilEnabled(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := st.InTenant(DefaultTenantID).CreateAPIKey("alice-key", u.ID)
+	key, err := st.InTenant(DefaultTenantID).CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "alice-key", u.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := st.InTenant(DefaultTenantID).CreatePlatformToken(u.ID, "alice-token", "write", nil)
+	token, _, err := st.InTenant(DefaultTenantID).CreatePlatformToken(SystemAudit(AuditSourceSeed, "tests.prepare"), u.ID, "alice-token", "write", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,11 +226,11 @@ func TestDisableDeletesSessionsAndRefusesEveryCredentialUntilEnabled(t *testing.
 func TestOnlyAValidCredentialLearnsItsOwnerIsDisabled(t *testing.T) {
 	st := openUserIdentitiesStore(t)
 	u := insertUser(t, st, "dora", "user", false)
-	key, err := st.InTenant(DefaultTenantID).CreateAPIKey("dora-key", u.ID)
+	key, err := st.InTenant(DefaultTenantID).CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "dora-key", u.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := st.InTenant(DefaultTenantID).CreatePlatformToken(u.ID, "dora-token", PlatformTokenWrite, nil)
+	token, _, err := st.InTenant(DefaultTenantID).CreatePlatformToken(SystemAudit(AuditSourceSeed, "tests.prepare"), u.ID, "dora-token", PlatformTokenWrite, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,11 +253,11 @@ func TestOnlyAValidCredentialLearnsItsOwnerIsDisabled(t *testing.T) {
 func TestADisabledOwnersRefusalIsNotCached(t *testing.T) {
 	st := openUserIdentitiesStore(t)
 	u := insertUser(t, st, "erin", "user", false)
-	key, err := st.InTenant(DefaultTenantID).CreateAPIKey("erin-key", u.ID)
+	key, err := st.InTenant(DefaultTenantID).CreateAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare"), "erin-key", u.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := st.InTenant(DefaultTenantID).CreatePlatformToken(u.ID, "erin-token", PlatformTokenRead, nil)
+	token, _, err := st.InTenant(DefaultTenantID).CreatePlatformToken(SystemAudit(AuditSourceSeed, "tests.prepare"), u.ID, "erin-token", PlatformTokenRead, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

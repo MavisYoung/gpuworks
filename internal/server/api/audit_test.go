@@ -52,7 +52,7 @@ func TestPriorityClassRoutesRecordWhoAsked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := rig.st.InTenant(store.DefaultTenantID).CreatePlatformToken(claims.UserID, "ci", store.PlatformTokenWrite, nil)
+	token, _, err := rig.st.InTenant(store.DefaultTenantID).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), claims.UserID, "ci", store.PlatformTokenWrite, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

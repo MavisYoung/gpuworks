@@ -135,7 +135,7 @@ func TestADisabledTenantsSessionsEndAndItsSignInIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := rig.st.InTenant(2).CreatePlatformToken(boss.ID, "boss-ci", store.PlatformTokenRead, nil)
+	token, _, err := rig.st.InTenant(2).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), boss.ID, "boss-ci", store.PlatformTokenRead, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

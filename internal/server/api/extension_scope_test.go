@@ -95,7 +95,7 @@ func TestExtensionRoutesRefuseCallersOutsideTheDefaultTenant(t *testing.T) {
 	if err := rig.st.DB().Where("tenant_id = ? AND username = ?", 2, "carol").First(&carol).Error; err != nil {
 		t.Fatal(err)
 	}
-	carolToken, _, err := rig.st.InTenant(2).CreatePlatformToken(carol.ID, "carol-ci", store.PlatformTokenWrite, nil)
+	carolToken, _, err := rig.st.InTenant(2).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), carol.ID, "carol-ci", store.PlatformTokenWrite, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

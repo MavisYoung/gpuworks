@@ -27,6 +27,14 @@ func administrationRoutes() map[string]string {
 			routes[route] = "tenants"
 			continue
 		}
+		if strings.HasPrefix(pattern, "/api/v1/platform-tokens") {
+			routes[route] = "platform_tokens"
+			continue
+		}
+		if strings.HasPrefix(pattern, "/api/v1/apikeys") {
+			routes[route] = "api_keys"
+			continue
+		}
 		if !strings.HasPrefix(pattern, "/api/v1/users") {
 			continue
 		}
@@ -84,8 +92,12 @@ func TestAdministrationDoesNotDependOnTheAuditStorage(t *testing.T) {
 				}
 				before := auditedTables(t, st)
 				storage.breaks(t, memory)
-				if rec := run.send(); !c.succeeded(rec) {
+				rec := run.send()
+				if !c.succeeded(rec) {
 					t.Fatalf("answered %d %s", rec.Code, rec.Body)
+				}
+				if c.objectID != nil {
+					want[0].ObjectID = c.objectID(t, rec)
 				}
 				changed := false
 				for table, rows := range auditedTables(t, st) {
@@ -115,7 +127,7 @@ func TestAnUnknownOutcomeOfAdministrationIsRecorded(t *testing.T) {
 			run := newAuditCaseRunOn(t, st, route, auditCases[route][0])
 			want := administrationEvent(t, run, route, auditlog.ResultFailed, messages.ErrorClusterWriteOutcomeUnknown)
 			want.ObjectName = "" // nobody looked it up
-			if !strings.Contains(route, "{id}") {
+			if !strings.Contains(route, "{") {
 				want.ObjectKind, want.ObjectID = "", ""
 			}
 			loseCommitOf(t, st, table)
@@ -242,7 +254,7 @@ func TestAdministrationEventsHoldNoSecret(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	rig := newTokenRigOn(t, st, withAccountServices)
 	ann := signInAccount(t, st, "second", "ann")
-	key, err := st.InTenant(2).CreateAPIKey("ann-key", ann.ID)
+	key, err := st.InTenant(2).CreateAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "ann-key", ann.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
