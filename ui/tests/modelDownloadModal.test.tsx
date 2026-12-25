@@ -16,7 +16,7 @@ const apiModule = await import("../src/api.ts");
 const { DownloadModal } = await import("../src/pages/ModelsPageParts.tsx");
 const { FeedbackHost, message: feedback } = await import("../src/ui-kit/feedback");
 const { APIError } = await import("../src/apiError.ts");
-const { chooseOption, openSelect } = await import("./helpers/zeronSelect.ts");
+const { chooseOption, openSelect, pressInList } = await import("./helpers/zeronSelect.ts");
 
 const api = apiModule.api;
 const original = { storages: api.storages, downloadModelToStorage: api.downloadModelToStorage, nodesPage: api.nodesPage, nodes: api.nodes };
@@ -119,7 +119,8 @@ test("the storage can be chosen from the keyboard", async () => {
   renderModal();
   const combo = await screen.findByRole("combobox", { name: models.download.storage });
   combo.focus();
-  await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  await userEvent.keyboard("{ArrowDown}");
+  await pressInList("ArrowDown", "Enter");
   assert.ok(await screen.findByText(models.download.sharedHint), "Enter on the highlighted option picked the NFS storage");
   const writer = await screen.findByRole("combobox", { name: models.download.writer });
   writer.focus();

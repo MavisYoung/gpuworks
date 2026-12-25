@@ -467,6 +467,7 @@ for (const action of ["Enter", "Tab"]) {
     assert.equal(trigger.textContent, "chat-model");
     const search = await screen.findByLabelText(locale.common.resourceTable.searchOptions);
     assert.equal((search as HTMLInputElement).value, "o");
+    await waitFor(() => assert.ok(document.activeElement === search, "the search field has the focus"));
     await user.keyboard("ther");
     stream.push("still generating");
     await screen.findByText("still generating");
@@ -499,6 +500,8 @@ test("model choices expose their full labels and an unmatched search keeps the c
   assert.equal(trigger.title, name);
   await user.click(trigger);
   assert.equal((await screen.findByRole("option", { name })).title, name);
+  const search = screen.getByLabelText(locale.common.resourceTable.searchOptions);
+  await waitFor(() => assert.ok(document.activeElement === search, "the search field has the focus"));
   await user.keyboard("absent");
   await waitFor(() => assert.equal(screen.queryAllByRole("option").length, 0));
   assert.equal(screen.queryByText(pane.noModels) === null, true);

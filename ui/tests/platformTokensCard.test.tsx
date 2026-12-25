@@ -1,3 +1,4 @@
+import { clickable } from "./helpers/zeronSelect.ts";
 import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 import React from "react";
@@ -127,7 +128,7 @@ test("a write token with a lifetime", async () => {
   await user.type(within(dialog).getByRole("textbox"), "ops");
   await user.click(within(dialog).getByRole("radio", { name: p.scopes.write }));
   await user.click(within(dialog).getByRole("combobox", { name: p.expiresAt }));
-  await user.click(await screen.findByText(i18n.t("apikeys:platform.days", { count: 30 })));
+  await user.click(await clickable(() => screen.queryByText(i18n.t("apikeys:platform.days", { count: 30 }))));
   await user.click(within(dialog).getByRole("button", { name: k.actions.create }));
   await waitFor(() => assert.deepEqual(api.created, [{ name: "ops", scope: "write", expires_in_days: 30 }]));
 });

@@ -65,7 +65,9 @@ test("completion typeahead leaves the draft and fractional token count intact", 
   await user.keyboard("b");
   assert.equal(trigger.textContent, "alpha");
   assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  await waitFor(() => assert.ok(document.activeElement !== trigger, "the list has the focus"));
   await user.keyboard("{Escape}");
+  await waitFor(() => assert.ok(document.activeElement === trigger, "focus is back on the button"));
   assert.ok(screen.getByDisplayValue("edited"));
   const tokens = screen.getByRole("spinbutton");
   await user.clear(tokens);

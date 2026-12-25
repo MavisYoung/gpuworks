@@ -586,14 +586,17 @@ test("locating a runtime and reselecting auto send no update", async context => 
   const drawer = await openDrawer({ ...onlineNode, runtime_preference: "auto", runtime_driver: "udocker" });
   const trigger = drawer.getByRole("combobox", { name: "Select runtime" });
   await user.click(trigger);
+  await waitFor(() => assert.ok(document.activeElement !== trigger, "the list has the focus"));
   await user.click(await screen.findByRole("option", { name: "auto (now runveil)" }));
   assert.equal(update.mock.callCount(), 0);
-  trigger.focus();
+  await waitFor(() => assert.ok(trigger.getAttribute("aria-expanded") === "false" && document.activeElement === trigger, "focus is back on the select"));
   await user.keyboard("d");
   assert.equal(update.mock.callCount(), 0);
   assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  await waitFor(() => assert.ok(document.activeElement !== trigger, "the list has the focus"));
   await user.keyboard("{Escape}");
   assert.equal(update.mock.callCount(), 0);
+  await waitFor(() => assert.ok(trigger.getAttribute("aria-expanded") === "false" && document.activeElement === trigger, "focus is back on the select"));
   await user.click(trigger);
   await user.click(await screen.findByRole("option", { name: "docker" }));
   assert.deepEqual(update.mock.calls.map(call => call.arguments), [[onlineNode.uuid, "docker"]]);

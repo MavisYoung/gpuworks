@@ -310,6 +310,7 @@ test("caller popup handlers run first and can opt out of the built-in hover and 
   const prevent = (name: string) => (event: React.SyntheticEvent) => { calls.push(name); event.preventDefault(); };
   render(<Engine defaultOpen contentProps={{ animated: false, onMouseEnter: prevent("enter"), onMouseMove: prevent("move"), onMouseLeave: prevent("leave"), onFocus: prevent("focus"), onBlur: prevent("blur") }} />);
   const list = await screen.findByRole("listbox");
+  await waitFor(() => assert.ok(calls.includes("focus"), "the opening list took the focus"));
   await frame(80);
   fireEvent.mouseEnter(list);
   fireEvent.mouseMove(list, { clientX: 5, clientY: 40 });
@@ -412,6 +413,21 @@ test("closed letter opens without choosing and Escape keeps the value", async ()
   await listFocused();
   await user.keyboard("{Escape}");
   await waitFor(() => assert.equal(isOpen(), false));
+  assert.deepEqual(changes, []);
+  assert.equal(trigger().textContent, "vLLM");
+});
+
+test("a letter typed while the list closes does not commit a value", async () => {
+  const changes: string[] = [];
+  render(<Engine defaultValue="vllm" onValueChange={v => changes.push(v)} />);
+  trigger().focus();
+  await userEvent.setup().keyboard("{Enter}");
+  await listFocused();
+  const option = screen.getByRole("option", { name: "vLLM" });
+  fireEvent.keyDown(option, { key: "Escape" });
+  assert.equal(trigger().getAttribute("aria-expanded"), "false");
+  assert.ok(option.isConnected, "the closing list is still on the page");
+  fireEvent.keyDown(option, { key: "s" });
   assert.deepEqual(changes, []);
   assert.equal(trigger().textContent, "vLLM");
 });

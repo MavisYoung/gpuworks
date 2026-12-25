@@ -1,4 +1,4 @@
-import { openSelect } from "./helpers/zeronSelect.ts";
+import { openSelect, pressInList } from "./helpers/zeronSelect.ts";
 // The weights row of the deploy form. A request can say only two things about
 // the model's files: which of the template's public weight sources to run
 // (model_source.provider) and which storage a node saves the model into when it
@@ -86,7 +86,8 @@ test("two public weight sources ask which to run, default to the recommended one
 
   // Open the list (the highlight starts on its first entry) and pick with the keyboard alone.
   select.focus();
-  await userEvent.setup().keyboard("{ArrowDown}{Home}{Enter}");
+  await userEvent.setup().keyboard("{ArrowDown}");
+  await pressInList("Home", "Enter");
   await waitFor(() => assert.deepEqual(requested(), { provider: "huggingface" }));
   assert.equal(document.querySelector("[data-slot=select-value]")?.textContent, "huggingface");
 });
@@ -115,7 +116,8 @@ test("a provider the next evaluation no longer offers gives way to the recommend
   await waitFor(() => assert.deepEqual(requested(), { provider: "modelscope" }));
   const select = screen.getByRole("combobox", { name: text("modelProvider") });
   select.focus();
-  await userEvent.setup().keyboard("{ArrowDown}{Home}{Enter}");
+  await userEvent.setup().keyboard("{ArrowDown}");
+  await pressInList("Home", "Enter");
   await waitFor(() => assert.deepEqual(requested(), { provider: "huggingface" }));
 
   view.rerender(tree(acq({ providers: [modelscope, { ...huggingface, label: "gitee" }] })));
@@ -155,7 +157,8 @@ test("several writable storages ask where to save, default to the recommended on
   assert.ok(screen.getByText(targetName("default", "local")), "the default storage is preselected");
 
   saveTo.focus();
-  await userEvent.setup().keyboard("{ArrowDown}{Home}{ArrowDown}{Enter}");
+  await userEvent.setup().keyboard("{ArrowDown}");
+  await pressInList("Home", "ArrowDown", "Enter");
   await waitFor(() => assert.deepEqual(requested(), { storage_id: 3 }));
   assert.equal(form.getFieldValue(["model_source", "storage_picked"]), true);
 

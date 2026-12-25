@@ -471,15 +471,15 @@ test("the cancel confirmation works from the keyboard: Tab moves between its but
   trigger.focus();
   await user.keyboard("{Enter}");
   let modal = await confirmation();
-  await waitFor(() => assert.ok(modal.parentElement?.parentElement?.contains(document.activeElement), "focus moves into the confirmation"));
+  await waitFor(() => assert.ok(modal.contains(document.activeElement), "focus moves into the confirmation"));
   escape();
   await confirmGone();
   assert.deepEqual(cancels, []);
-  assert.ok(screen.getByRole("dialog", { name: b.detail.title.replace("{{id}}", "batch_run") }), "Escape closed only the confirmation");
+  assert.ok(await screen.findByRole("dialog", { name: b.detail.title.replace("{{id}}", "batch_run") }), "Escape closed only the confirmation");
   trigger.focus();
   await user.keyboard("{Enter}");
   modal = await confirmation();
-  await waitFor(() => assert.ok(modal.parentElement?.parentElement?.contains(document.activeElement), "focus moves into the confirmation"));
+  await waitFor(() => assert.ok(modal.contains(document.activeElement), "focus moves into the confirmation"));
   const keep = within(modal).getByRole("button", { name: b.action.cancelKeep });
   const ok = within(modal).getByRole("button", { name: b.action.cancelOk });
   keep.focus();

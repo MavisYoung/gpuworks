@@ -1,4 +1,4 @@
-import { openSelect } from "./helpers/zeronSelect.ts";
+import { clickable, openSelect } from "./helpers/zeronSelect.ts";
 import assert from "node:assert/strict";
 import { fakeFleet } from "./helpers/fakeFleet.ts";
 import { fakeModels } from "./helpers/fakeModels.ts";
@@ -387,7 +387,7 @@ test("the yield policy is chosen only for a sleepable single-node deployment, ta
   await screen.findByText(deployLocale.yieldPolicy.help);
 
   await user.click(select);
-  await user.click(await screen.findByText(policyOptionText("timeslice")));
+  await user.click(await clickable(() => screen.queryByText(policyOptionText("timeslice"))));
   const timeslice = { policy: "timeslice", idle_sec: 30, sleep_level: "auto", max_serve_sec: 120, unfinished: "wait", unfinished_wait_sec: 30, hold_max_sec: 600 };
   await waitFor(() => assert.deepEqual((calls.evaluate.at(-1) as Record<string, unknown>).yield_policy, timeslice));
 
@@ -437,7 +437,7 @@ test("turning sleep off keeps the chosen policy with the server's reason, until 
   const card = screen.getByText(deployLocale.workbench.resource.sleepable);
   await user.click(card);
   await user.click(await screen.findByRole("combobox", { name: label }));
-  await user.click(await screen.findByText(policyOptionText("anytime")));
+  await user.click(await clickable(() => screen.queryByText(policyOptionText("anytime"))));
   const anytime = { policy: "anytime", idle_sec: 30, sleep_level: "auto", unfinished: "abort", unfinished_wait_sec: 30, hold_max_sec: 3600 };
   await waitFor(() => assert.deepEqual((calls.evaluate.at(-1) as Record<string, unknown>).yield_policy, anytime));
 

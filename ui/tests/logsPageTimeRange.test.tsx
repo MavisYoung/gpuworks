@@ -1,3 +1,4 @@
+import { clickable, pressInList } from "./helpers/zeronSelect.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { JSDOM } from "jsdom";
@@ -131,7 +132,7 @@ function mount(path = "/logs") {
 async function pickRange(label: string) {
   const user = userEvent.setup({ document });
   await user.click(screen.getByTestId("range-select"));
-  await user.click(await screen.findByRole("option", { name: label }));
+  await user.click(await clickable(() => screen.queryByRole("option", { name: label })));
 }
 
 async function expectRange(from: string | null, to: string | null) {
@@ -162,7 +163,7 @@ test("the console defaults to 24h; seven days and all share bounds with totals a
   const user = userEvent.setup({ document });
   await user.click(combo);
   await screen.findByRole("option", { name: "最近 24 小时", selected: true });
-  await user.keyboard("{ArrowDown}{Enter}");
+  await pressInList("ArrowDown", "Enter");
   await screen.findByText("命中 2 条");
   const weekFrom = requests.filter((r) => r.pathname.endsWith("search")).at(-1)!.searchParams.get("from");
   assert.ok(Number(weekFrom) >= now - 7 * dayMS && Number(weekFrom) <= Date.now() - 7 * dayMS);

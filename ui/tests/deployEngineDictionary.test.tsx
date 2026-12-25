@@ -1,3 +1,4 @@
+import { clickable, pressInList } from "./helpers/zeronSelect.ts";
 import { createDeployForm } from "../src/ui-kit/form/deployFormStore.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -451,9 +452,9 @@ test("SGLang logging is visible in Features, defaults from the real dictionary, 
   const select = screen.getByRole("combobox", { name: label });
   await user.click(select);
   await user.click(
-    screen
-      .getAllByText(deployLocale.workbench.unset)
-      .find((el) => el.closest("[role=option]"))!,
+    await clickable(() => screen
+      .queryAllByText(deployLocale.workbench.unset)
+      .find((el) => el.closest("[role=option]"))),
   );
   await waitFor(() => {
     const built = buildPayload(form!.getFieldsValue(true), profile);
@@ -480,7 +481,7 @@ test("SGLang logging is visible in Features, defaults from the real dictionary, 
   );
   const nextSelect = screen.getByRole("combobox", { name: label });
   await user.click(nextSelect);
-  await user.keyboard("{ArrowDown}{Enter}");
+  await pressInList("ArrowDown", "Enter");
   await waitFor(() =>
     assert.equal(
       buildPayload(form!.getFieldsValue(true), profile).quick.log_level,

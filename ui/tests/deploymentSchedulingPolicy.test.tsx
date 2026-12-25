@@ -1,3 +1,4 @@
+import { clickable } from "./helpers/zeronSelect.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { after, afterEach, test } from "node:test";
@@ -247,7 +248,7 @@ test("saving the yield policy on its tab calls the yield policy API and updates 
   await user.click(tabs.getByRole("tab", { name: y.title }));
   const section = within(await screen.findByRole("region", { name: y.title }));
   await user.click(await section.findByRole("combobox", { name: y.policyLabel }));
-  await user.click(await screen.findByText(`${y.policy.name.idle} - ${y.policy.description.idle}`));
+  await user.click(await clickable(() => screen.queryByText(`${y.policy.name.idle} - ${y.policy.description.idle}`)));
   await user.click(tabs.getByRole("tab", { name: n.title }));
   await user.click(tabs.getByRole("tab", { name: y.title }));
   assert.equal(reads, 1);
@@ -291,7 +292,7 @@ test("a refused save is shown and leaves the summary as it was", async () => {
   await user.click(dialog.getByRole("tab", { name: y.title }));
   const section = within(await screen.findByRole("region", { name: y.title }));
   await user.click(await section.findByRole("combobox", { name: y.policyLabel }));
-  await user.click(await screen.findByText(`${y.policy.name.anytime} - ${y.policy.description.anytime}`));
+  await user.click(await clickable(() => screen.queryByText(`${y.policy.name.anytime} - ${y.policy.description.anytime}`)));
   await user.click(labelled(section, a.save));
   await screen.findByText(i18n.t("deployments:yieldPolicy.saveFailed", { detail: i18n.t("common:apiError.SLEEP_NOT_ENABLED") }));
   assert.equal(changed, 0);
@@ -325,7 +326,7 @@ test("a pending yield save blocks dismissal and keeps the rejected draft", async
   const section = within(await screen.findByRole("region", { name: y.title }));
   const choice = await section.findByRole("combobox", { name: y.policyLabel });
   await user.click(choice);
-  await user.click(await screen.findByText(`${y.policy.name.idle} - ${y.policy.description.idle}`));
+  await user.click(await clickable(() => screen.queryByText(`${y.policy.name.idle} - ${y.policy.description.idle}`)));
   await user.click(labelled(section, a.save));
   await user.keyboard("{Escape}");
   assert.equal(modal.isConnected, true);

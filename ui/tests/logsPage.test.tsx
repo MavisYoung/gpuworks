@@ -114,10 +114,13 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 	return new Response("{}", { status: 200 });
 }) as typeof fetch;
 const { default: LogsPage, buildQuery, highlightTokens, levelColor } = await import("../src/pages/LogsPage.tsx");
+// Base UI would wait forever for a frame dropped here, and no later list would open.
+const { resetAnimationFrameScheduler } = await import("@base-ui/utils/useAnimationFrame");
 afterEach(() => {
 	pendingFrames.forEach(timer => clearTimeout(timer));
 	pendingFrames.clear();
 	cleanup();
+	resetAnimationFrameScheduler();
 	failContext = false;
 });
 test("buildQuery combines chips with OR and quotes multi-word signatures", () => {

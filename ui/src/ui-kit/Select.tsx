@@ -59,10 +59,15 @@ export const SelectTrigger = forwardRef<HTMLButtonElement, SelectTriggerProps>(f
 });
 
 export const SelectContent = forwardRef<HTMLDivElement, SelectContentProps>(function SelectContent(
-  { onKeyDownCapture, onPointerMoveCapture, ...props }, ref,
+  { onKeyDown, onKeyDownCapture, onPointerMoveCapture, ...props }, ref,
 ) {
-  const { arrow } = useContext(Keyboard)!;
+  const { arrow, open } = useContext(Keyboard)!;
   return <ZeronContent {...props} ref={ref}
+    onKeyDown={(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) => {
+      onKeyDown?.(event);
+      // Focus leaves the list a frame after it closes; a letter typed meanwhile must not commit a value.
+      if (!open && event.key.length === 1) event.preventBaseUIHandler();
+    }}
     onKeyDownCapture={event => {
       onKeyDownCapture?.(event);
       if (event.key !== "Tab" && event.key !== "Shift")

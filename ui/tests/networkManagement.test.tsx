@@ -1,3 +1,4 @@
+import { clickable } from "./helpers/zeronSelect.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { after, afterEach, test } from "node:test";
@@ -499,8 +500,7 @@ test("an administrator filters by search and label, selects the result and sets 
 
   const choose = async (role: "serving" | "compute", label: string) => {
     await userEvent.click(screen.getByRole("combobox", { name: `${n.management.bulk.title} ${n.role[role]}` }));
-    const options = await screen.findAllByRole("option", { name: label });
-    await userEvent.click(options[options.length - 1]);
+    await userEvent.click(await clickable(() => screen.queryAllByRole("option", { name: label }).at(-1)));
   };
   await choose("compute", n.management.bulk.deny);
   await choose("serving", n.management.bulk.allow);
@@ -678,6 +678,7 @@ test("the port picker can be left while it loads, retried after a failure and cl
   await user.click(await add());
   answer!.resolve(inventory);
   await screen.findByRole("option", { name: "mlx5_9:1 · —" });
+  await waitFor(() => assert.ok(Boolean(document.activeElement !== document.body && document.activeElement?.querySelector("[role=option]")), "the list has the focus"));
   await user.keyboard("{ArrowDown}{Enter}");
   await waitFor(() => assert.deepEqual(calls, [{ op: "add", hca: "mlx5_9:1", node_uuid: "uuid-h5" }]));
   assert.ok(await screen.findByText("Failed: agent offline"));
