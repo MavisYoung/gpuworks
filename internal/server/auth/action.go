@@ -121,8 +121,11 @@ var actionsByName = func() map[string]Action {
 // 0104), and grant or refuse nothing. They are not actions: ParseAction does
 // not know them and no route names them.
 const (
-	AuditSignIn           = "auth.sign_in"
-	AuditMFASignIn        = "auth.mfa_sign_in"
+	AuditSignIn    = "auth.sign_in"
+	AuditMFASignIn = "auth.mfa_sign_in"
+	// AuditPasswordAccepted is a right password that still needs a second
+	// factor: there is no session yet.
+	AuditPasswordAccepted = "auth.password_accepted"
 	AuditSignOut          = "auth.sign_out"
 	AuditPassword         = "auth.password"
 	AuditDisplayName      = "auth.display_name"
@@ -136,7 +139,7 @@ const (
 // AuditOnlyActions lists the audit-only names.
 func AuditOnlyActions() []string {
 	return []string{
-		AuditSignIn, AuditMFASignIn, AuditSignOut, AuditPassword, AuditDisplayName,
+		AuditSignIn, AuditMFASignIn, AuditPasswordAccepted, AuditSignOut, AuditPassword, AuditDisplayName,
 		AuditMFAEnrollStart, AuditMFAEnrollConfirm, AuditMFARemove, AuditNoticesRead, AuditTrim,
 	}
 }

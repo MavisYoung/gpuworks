@@ -2,7 +2,7 @@
 
 A build that keeps audit events stores each event as one row of the table `audit_events` in the main database, and the rows form one hash chain ([ADR 0104](../adr/0104-audit-events.md)). This page is the exact description of the table, the encoding of the chain and the rules for verifying it, for tools that compute the hashes again elsewhere.
 
-Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, and signing in and out ([see below](#登录与登出)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
+Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, signing in and out ([see below](#登录与登出)), and what users change of their own account ([see below](#用户对自己账号的改动)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
 
 ## What a row holds
 
@@ -47,14 +47,31 @@ The events of signing in and out are filed in the account's tenant. Their object
 | Action | When |
 |---|---|
 | `auth.sign_in` | A sign-in with a password or through an identity source opened a session |
+| `auth.password_accepted` | The password was right and a second factor is still needed; there is no session yet, so there is no `credential_ref` |
 | `auth.mfa_sign_in` | A sign-in completed with a second factor opened a session |
 | `auth.sign_out` | A sign-out ended a session. Nothing is recorded when the session was already gone |
 
 - **Credential reference**: the sign-in, the sign-out and every write made with the session in between have the same `credential_ref`, so a write leads to its sign-in and to the address of that sign-in.
 - **A refused sign-in** is recorded as `refused` with the `code` `INVALID_CREDENTIALS`, `USER_DISABLED`, `ACCOUNT_LOCKED`, `TENANT_DISABLED`, `LOCAL_PASSWORD_DISABLED` or `LOGIN_THROTTLED`, and has no `credential_ref`. Nobody has proved who they are at that point: the actor means "somebody at this address tried to sign in as this account", not that its owner did.
+- **A refused second step** has the action `auth.mfa_sign_in`; the sign-in ticket names the account, and `code` can also be `MFA_CODE_INVALID`. Whoever gets this far has already given the right password.
 - **What leaves no event**: a username or a tenant that does not exist (people often type a password into the username field, and recording it would store the password in the table), and a sign-in ticket that is invalid or expired. The answer to a sign-in does not say whether the account exists, and whether there is an event does not change the answer.
 - **A throttled sign-in** is refused before its account is read. To record it, the server looks the account up once by username, and makes the same single look-up for a username or a tenant that does not exist, so the time of the answer does not tell whether they do. The look-ups are limited by client address: 20, then 1 every 10 seconds; and in all: 60, then 1 a second. What is over the limit is neither looked up nor recorded, and is counted as `rate_limited` whether or not the username exists.
 - When the session was opened but the token of the answer could not be signed, the server ends the session: that leaves one `ok` event each for the sign-in and the sign-out, and one `failed` event.
+
+## What users change of their own account
+
+The actor and the object are both the account, and the event is filed in its tenant:
+
+| Action | When |
+|---|---|
+| `auth.password` | The user changed their own password, which ends every session of the account (no sign-out is recorded for them) |
+| `auth.display_name` | The user changed their own display name. Nothing is recorded when it is the same as before |
+| `auth.mfa_enroll_start` | The user started to add an authenticator app: the answer gives the new secret and nothing in the database has changed yet. The event is appended before the answer, within at most 2 seconds; when it cannot be stored, the answer stays the same and the event is counted as lost |
+| `auth.mfa_enroll_confirm` | The user finished adding it with a code |
+| `auth.mfa_remove` | The user removed their second factor |
+| `auth.notices_read` | The user marked notices as read. Nothing is recorded when all of them were read before |
+
+The old and the new password, the text of the display name, the secret and the address of the authenticator app, the enrollment token, the sign-in ticket and the codes are not written to any column. When such a request is refused or fails, it is recorded as described [above](#被拒绝与失败的请求), without an object.
 
 ## Extension routes
 
@@ -170,13 +187,15 @@ The chain detects changes made without computing the hashes again: a row in the 
 
 The first two are found with a chain head kept outside the database (the `id` and `hash` of the last row of a verification): in later verifications the `hash` of that `id` must be the same. The third is found only with a copy of the events kept outside the database. Restoring a backup also takes the chain back to its head at the time of the backup, and later rows use those `id`s again.
 
-<!-- translation-source-sha256: af950035572317abcb31de4de549db67cdebd1b9f0d935a0c15cfd3dc14f36e1 # Audit Event Storage and Hash Chain -->
+<!-- translation-source-sha256: 8b03d9bf928998e8997d4aa6f271b828f7a03217a81977550b7534804d32cd3b # Audit Event Storage and Hash Chain -->
 
 <!-- translation-source-sha256: 618cb487a33f9c704d24f3c6641c725c0e9b2f08941544ee373ef6722877e5f9 ## What a row holds -->
 
 <!-- translation-source-sha256: 012f1a8e190da9a1ef9611c685ddddc4faf9fe7e5dc6fea58dfda39bb87f88bd ## Refused and failed requests -->
 
-<!-- translation-source-sha256: 0f114b59270101d835c5a5f7f1191640abde799026883eddb51960585411df3d ## Signing in and out -->
+<!-- translation-source-sha256: 1b3bae376bde9d77543e65634bd0d0ee8cf9a6e207c3c31a9d509d515a6d8981 ## Signing in and out -->
+
+<!-- translation-source-sha256: 46de8032dab8c5f2cea70a69c12bc0eedd5884cb5fe400c528ca394b0c572c55 ## What users change of their own account -->
 
 <!-- translation-source-sha256: 3552082f4a9d2ce3bb8f62b52678a72df5bcefa5b953f23d089370973bd89be3 ## Extension routes -->
 

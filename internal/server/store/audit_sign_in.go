@@ -81,3 +81,16 @@ func sessionOwner(tx *gorm.DB, hash string) (*User, error) {
 	}
 	return &owner, nil
 }
+
+// recordAccount records that the write of rec changed the tenant's account id,
+// which it has not read. Only a store that keeps audit events reads it.
+func (t *TenantStore) recordAccount(tx *gorm.DB, rec *auditTx, id uint) error {
+	if !t.s.keepsAudit() {
+		return nil
+	}
+	var u User
+	if err := t.users(tx).First(&u, id).Error; err != nil {
+		return sessionLookupError(err)
+	}
+	return rec.ok(UserAuditObject(&u))
+}

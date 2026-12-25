@@ -88,28 +88,28 @@ func TestAnAccountNamesItselfOnlyWhileUnlinked(t *testing.T) {
 	if may, err := first.MaySetOwnDisplayName(local.ID); err != nil || !may {
 		t.Fatalf("an unlinked account may = %v, %v; want true", may, err)
 	}
-	if u, err := first.SetOwnDisplayName(local.ID, " Lucy "); err != nil || u.DisplayName != "Lucy" {
+	if u, err := first.SetOwnDisplayName(SystemAudit(AuditSourceSeed, "tests.prepare"), local.ID, " Lucy "); err != nil || u.DisplayName != "Lucy" {
 		t.Fatalf("own set = %+v, %v", u, err)
 	}
 
 	if may, err := first.MaySetOwnDisplayName(carol.ID); err != nil || may {
 		t.Fatalf("a linked account may = %v, %v; want false", may, err)
 	}
-	if _, err := first.SetOwnDisplayName(carol.ID, "Carol"); !errors.Is(err, ErrDisplayNameFromIdentitySource) {
+	if _, err := first.SetOwnDisplayName(SystemAudit(AuditSourceSeed, "tests.prepare"), carol.ID, "Carol"); !errors.Is(err, ErrDisplayNameFromIdentitySource) {
 		t.Fatalf("a linked account naming itself = %v, want ErrDisplayNameFromIdentitySource", err)
 	}
 
 	if _, err := first.LinkIdentity(local.ID, "acme", "corp:11"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := first.SetOwnDisplayName(local.ID, "Lucy L"); !errors.Is(err, ErrDisplayNameFromIdentitySource) {
+	if _, err := first.SetOwnDisplayName(SystemAudit(AuditSourceSeed, "tests.prepare"), local.ID, "Lucy L"); !errors.Is(err, ErrDisplayNameFromIdentitySource) {
 		t.Fatalf("after a link = %v, want ErrDisplayNameFromIdentitySource", err)
 	}
 	if got, _ := first.UserByID(local.ID); got.DisplayName != "Lucy" {
 		t.Fatalf("display name after the refusal = %q, want Lucy", got.DisplayName)
 	}
 	// The rule is checked first: an invalid value is that, linked or not.
-	if _, err := first.SetOwnDisplayName(carol.ID, "C\x00"); !errors.Is(err, ErrDisplayNameInvalid) {
+	if _, err := first.SetOwnDisplayName(SystemAudit(AuditSourceSeed, "tests.prepare"), carol.ID, "C\x00"); !errors.Is(err, ErrDisplayNameInvalid) {
 		t.Fatalf("invalid own value = %v, want ErrDisplayNameInvalid", err)
 	}
 }

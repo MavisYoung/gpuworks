@@ -92,7 +92,7 @@ func TestTerminalSessionRevocationClosesConnection(t *testing.T) {
 
 			switch mode {
 			case "password-reset":
-				if err := h.store.SetUserPassword("admin", "gpuworks-new-test-password-2026"); err != nil {
+				if err := h.store.SetUserPassword(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-new-test-password-2026"); err != nil {
 					t.Fatal(err)
 				}
 			case "logout":
@@ -117,7 +117,7 @@ func TestTerminalSessionRevocationClosesConnection(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = other.Close() })
-				if err := other.SetUserPassword("admin", "gpuworks-new-test-password-2026"); err != nil {
+				if err := other.SetUserPassword(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-new-test-password-2026"); err != nil {
 					t.Fatal(err)
 				}
 			}

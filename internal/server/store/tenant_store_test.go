@@ -297,8 +297,8 @@ func TestEveryHandleMethodStaysInItsTenant(t *testing.T) {
 		t.Fatalf("unlinking in tenant 2 reached the default tenant's links: %+v, %v", links, err)
 	}
 
-	if err := second.setUserPassword("carol", "carol-test-password-2026", false); err != nil {
-		t.Fatalf("second.setUserPassword: %v", err)
+	if err := second.SetUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), "carol", "carol-test-password-2026"); err != nil {
+		t.Fatalf("second.SetUserPassword: %v", err)
 	}
 	if u, err := second.AuthenticateUser("carol", "carol-test-password-2026"); err != nil || u.ID != carol2.ID {
 		t.Fatalf("tenant 2's carol with her new password = %+v, %v", u, err)

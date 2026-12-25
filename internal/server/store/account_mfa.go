@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"time"
@@ -140,13 +141,16 @@ func (t *TenantStore) verifyMFATx(tx *gorm.DB, userID uint, method mfa.Method, c
 
 // RemoveMFA removes the account's own factor of method with a current code
 // of it (VerifyMFA's errors otherwise).
-func (t *TenantStore) RemoveMFA(userID uint, method mfa.Method, code string, now time.Time) error {
-	return t.db().Transaction(func(tx *gorm.DB) error {
+func (t *TenantStore) RemoveMFA(a Audit, userID uint, method mfa.Method, code string, now time.Time) error {
+	return t.s.auditedTx(context.Background(), a, txOn(t.db()), func(tx *gorm.DB, rec *auditTx) error {
 		f, err := t.verifyMFATx(tx, userID, method, code, now)
 		if err != nil {
 			return err
 		}
-		return t.deleteFactorsTx(tx, []MFAFactor{*f})
+		if err := t.deleteFactorsTx(tx, []MFAFactor{*f}); err != nil {
+			return err
+		}
+		return t.recordAccount(tx, rec, userID)
 	})
 }
 

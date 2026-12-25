@@ -10,6 +10,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/auditlog"
 	"gpuworks.ai/gpuworks/internal/server/auth"
+	"gpuworks.ai/gpuworks/internal/server/mfa"
 )
 
 func signInTestUser(t *testing.T, s *Store) *User {
@@ -161,4 +162,81 @@ func TestSignInsWithoutAuditReadNothingMore(t *testing.T) {
 	if got := s.InTenant(DefaultTenantID).ThrottledAccount(context.Background(), "admin", "192.0.2.1"); got != nil || reads != 0 {
 		t.Errorf("found %+v after %d reads", got, reads)
 	}
+}
+
+// What people do to their own account is recorded with the write, wherever the
+// events are, and rolled back with it in the main database.
+func TestOwnAccountWritesRecordTheirEvents(t *testing.T) {
+	const next = "gpuworks-new-test-password-2026"
+	at := time.Now().Add(-time.Hour)
+	writes := func(t *testing.T, s *Store) []struct {
+		action string
+		do     func(Audit) error
+	} {
+		box, err := auth.NewSecretbox("audit-own-account")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.SetSecretbox(box)
+		u := signInTestUser(t, s)
+		in := s.InTenant(u.TenantID)
+		e, err := in.BeginTOTPEnrollment(u.ID, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []struct {
+			action string
+			do     func(Audit) error
+		}{
+			{auth.AuditNoticesRead, func(a Audit) error { return in.MarkNoticesRead(a, u.ID, []string{"cve-1"}, at) }},
+			{auth.AuditDisplayName, func(a Audit) error { _, err := in.SetOwnDisplayName(a, u.ID, "Ann"); return err }},
+			{auth.AuditMFAEnrollConfirm, func(a Audit) error {
+				return in.EnableTOTP(a, u.ID, e.Token, totpCodeAt(t, e.Secret, at), at)
+			}},
+			{auth.AuditPasswordAccepted, func(a Audit) error { _, _, _, err := in.BeginMFAChallenge(a, u, at); return err }},
+			{auth.AuditMFARemove, func(a Audit) error {
+				later := at.Add(5 * time.Minute)
+				return in.RemoveMFA(a, u.ID, mfa.MethodTOTP, totpCodeAt(t, e.Secret, later), later)
+			}},
+			{auth.AuditPassword, func(a Audit) error { return in.SetUserPassword(a, u.Username, next) }},
+		}
+	}
+	for _, k := range everyAuditStore(t) {
+		t.Run(k.name, func(t *testing.T) {
+			all := writes(t, k.s)
+			for _, w := range all {
+				a := SystemAudit(AuditSourceSeed, w.action)
+				a.Mark = &AuditMark{}
+				if err := w.do(a); err != nil || !a.Mark.Recorded() {
+					t.Fatalf("%s = %v, recorded %v", w.action, err, a.Mark.Recorded())
+				}
+			}
+			got := k.events()
+			if len(got) != len(all) {
+				t.Fatalf("%d events, want %d: %+v", len(got), len(all), got)
+			}
+			for i, e := range got {
+				if e.Action != all[i].action || e.ObjectKind != auditObjectUser || e.ObjectID != "1" || e.ObjectName != "admin" || e.Result != auditlog.ResultOK {
+					t.Errorf("event %d = %+v, want %s", i, e, all[i].action)
+				}
+			}
+			for _, again := range all[:2] { // the same notices, the same name
+				a := SystemAudit(AuditSourceSeed, again.action)
+				a.Mark = &AuditMark{}
+				if err := again.do(a); err != nil || !a.Mark.Unchanged() {
+					t.Errorf("%s again = %v, unchanged %v", again.action, err, a.Mark.Unchanged())
+				}
+			}
+			if n := len(k.events()); n != len(all) {
+				t.Errorf("%d events after writes that changed nothing", n)
+			}
+		})
+	}
+	t.Run("without audit events", func(t *testing.T) {
+		for _, w := range writes(t, newTestStore(t)) {
+			if err := w.do(Audit{}); err != nil {
+				t.Errorf("%s = %v", w.action, err)
+			}
+		}
+	})
 }

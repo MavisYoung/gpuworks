@@ -146,7 +146,7 @@ func TestBenchmarkGatewayCredentialsRemainRevocable(t *testing.T) {
 				cookie, _ := sessionLogin(t, router, "password")
 				request.AddCookie(cookie)
 				revoke = func() {
-					if err := fixture.store.SetUserPassword("admin", "gpuworks-new-test-password-2026"); err != nil {
+					if err := fixture.store.SetUserPassword(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-new-test-password-2026"); err != nil {
 						t.Fatal(err)
 					}
 				}

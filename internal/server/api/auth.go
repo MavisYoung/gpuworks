@@ -115,7 +115,7 @@ func (a *apiHandlers) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// The second step, after the password and the policy, so only
 	// someone who proved the password learns the account has factors.
-	if a.beginSecondStep(w, a.d.Store.InTenant(tenant.ID), u, finish) {
+	if a.beginSecondStep(w, r, a.d.Store.InTenant(tenant.ID), u, finish) {
 		return
 	}
 	finish(store.CheckAccepted, time.Now().UTC())

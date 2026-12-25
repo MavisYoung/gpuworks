@@ -33,6 +33,16 @@ func newAuditedSignInRig(t *testing.T, with ...func(*Deps)) auditedSignInRig {
 	return auditedSignInRig{newTokenRigOn(t, st, append([]func(*Deps){withIdentitySource}, with...)...), memory}
 }
 
+// eventsNow are the events stored so far: those that do not wait for the next
+// batch of refusals.
+func (r auditedSignInRig) eventsNow() []auditlog.Event {
+	got := r.memory.Events()
+	for i := range got {
+		got[i].At, got[i].RequestID = 0, ""
+	}
+	return got
+}
+
 func (r auditedSignInRig) login(t *testing.T, slug, username, password string) *httptest.ResponseRecorder {
 	t.Helper()
 	return r.do("", http.MethodPost, "/api/v1/auth/login", signInBody(t, map[string]string{"username": username, "password": password, "tenant": slug}))
@@ -298,12 +308,7 @@ func TestAnUnknownOutcomeOfASessionIsRecorded(t *testing.T) {
 					t.Fatalf("logout = %d %s", rec.Code, rec.Body)
 				}
 			}
-			var got []auditlog.Event
-			for _, e := range rig.memory.Events() { // at once, not with the refusals
-				e.At, e.RequestID = 0, ""
-				got = append(got, e)
-			}
-			wantEvents(t, got, []auditlog.Event{want})
+			wantEvents(t, rig.eventsNow(), []auditlog.Event{want})
 		})
 	}
 }

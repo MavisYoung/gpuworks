@@ -31,7 +31,26 @@ var auditCases = map[string][]auditCase{
 	"PUT /api/v1/priority-classes/{name}/default": {{request: func(t *testing.T, rig *tokenRig) (string, string, auditCaseObject) {
 		return addPriorityClass(t, rig) + "/default", "", priorityClassObject("gold")
 	}}},
-	"POST /api/v1/auth/login":   {passwordCase("the default tenant", ""), passwordCase("another tenant", "second")},
+	"POST /api/v1/auth/login":     {passwordCase("the default tenant", ""), passwordCase("another tenant", "second"), firstStepCase},
+	"POST /api/v1/auth/login/mfa": {secondStepCase("the default tenant", ""), secondStepCase("another tenant", "second")},
+	"POST /api/v1/auth/password": {ownCase(func(t *testing.T, _ *tokenRig) (string, string) {
+		return "/api/v1/auth/password", signInBody(t, map[string]string{"current_password": testPassword, "new_password": "gpuworks-new-test-password-2026"})
+	})},
+	"PUT /api/v1/auth/display-name": {ownCase(func(*testing.T, *tokenRig) (string, string) {
+		return "/api/v1/auth/display-name", `{"display_name":"Ann"}`
+	})},
+	"POST /api/v1/auth/mfa/totp/enrollment": {enrollmentCase},
+	"POST /api/v1/auth/mfa/totp": {ownCase(func(t *testing.T, rig *tokenRig) (string, string) {
+		e := startTOTP(t, rig.st, store.DefaultTenantID, 1, time.Now())
+		return "/api/v1/auth/mfa/totp", signInBody(t, map[string]string{"token": e.Token, "code": codeNow(t, e.Secret), "current_password": testPassword})
+	})},
+	"POST /api/v1/auth/mfa/{method}/remove": {ownCase(func(t *testing.T, rig *tokenRig) (string, string) {
+		secret := enrollTOTP(t, rig.st, store.DefaultTenantID, 1)
+		return "/api/v1/auth/mfa/totp/remove", signInBody(t, map[string]string{"code": codeNow(t, secret), "current_password": testPassword})
+	})},
+	"POST /api/v1/notices/read": {ownCase(func(*testing.T, *tokenRig) (string, string) {
+		return "/api/v1/notices/read", `{"ids":["cve-1"]}`
+	})},
 	"GET /api/v1/auth/complete": {connectorCase("the default tenant", ""), connectorCase("another tenant", "second")},
 	"POST /api/v1/auth/logout": {{action: auth.AuditSignOut, request: func(*testing.T, *tokenRig) (string, string, auditCaseObject) {
 		return "/api/v1/auth/logout", "", adminObject

@@ -95,7 +95,7 @@ func TestManagementSessionPasswordChangeRevokesAllAndRejectsOldSnapshot(t *testi
 	_, second := createTestManagementSession(t, s, u)
 	sub := s.Bus.Subscribe(4, "management-session")
 	defer sub.Close()
-	if err := s.SetUserPassword(u.Username, "gpuworks-new-test-password-2026"); err != nil {
+	if err := s.SetUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), u.Username, "gpuworks-new-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	for _, hash := range []string{first.TokenHash, second.TokenHash} {
@@ -187,7 +187,7 @@ func TestManagementSessionPasswordChangeRollback(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetUserPassword(u.Username, "gpuworks-new-test-password-2026"); !errors.Is(err, want) {
+	if err := s.SetUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), u.Username, "gpuworks-new-test-password-2026"); !errors.Is(err, want) {
 		t.Fatalf("err=%v", err)
 	}
 	if _, ok := s.VerifyUser(u.Username, "gpuworks-test-password-2026"); !ok {
@@ -233,7 +233,7 @@ func TestManagementSessionPersistsAcrossRestartAndExternalPasswordChange(t *test
 		t.Fatal(err)
 	}
 	defer external.Close()
-	if err := external.SetUserPassword("admin", "gpuworks-changed-by-cli-2026"); err != nil {
+	if err := external.SetUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-changed-by-cli-2026"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.ManagementSessionByHash(session.TokenHash); !errors.Is(err, ErrNotFound) {

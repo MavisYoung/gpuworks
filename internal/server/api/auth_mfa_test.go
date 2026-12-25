@@ -237,7 +237,7 @@ func TestMFACodeGuessesAreThrottled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := rig.st.InTenant(store.DefaultTenantID).EnableTOTP(1, e.Token, rig.code(t, e.Secret, -1), rig.now); err != nil {
+	if err := rig.st.InTenant(store.DefaultTenantID).EnableTOTP(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), 1, e.Token, rig.code(t, e.Secret, -1), rig.now); err != nil {
 		t.Fatal(err)
 	}
 	ticket := func() string {
@@ -278,7 +278,7 @@ func TestRemovingAFactorCountsWrongCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := rig.st.InTenant(store.DefaultTenantID).EnableTOTP(1, e.Token, rig.code(t, e.Secret, -1), rig.now); err != nil {
+	if err := rig.st.InTenant(store.DefaultTenantID).EnableTOTP(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), 1, e.Token, rig.code(t, e.Secret, -1), rig.now); err != nil {
 		t.Fatal(err)
 	}
 	rig.restart()
@@ -326,7 +326,7 @@ func TestResetUserMFAOnTheWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tenant.EnableTOTP(bob.ID, e.Token, rig.code(t, e.Secret, 0), rig.now); err != nil {
+	if err := tenant.EnableTOTP(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), bob.ID, e.Token, rig.code(t, e.Secret, 0), rig.now); err != nil {
 		t.Fatal(err)
 	}
 	cookie := mfaSessionCookie(t, rig.login(`{"username":"admin","password":"`+testPassword+`"}`))
