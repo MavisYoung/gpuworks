@@ -42,6 +42,12 @@ const test = (name: string, fn: () => unknown) => nodeTest(name, async () => {
 const frame = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
 const trigger = (name = "Engine") => screen.getByRole("combobox", { name });
 const isOpen = () => screen.queryByRole("listbox") !== null;
+// The list opens a frame before focus enters it. A key pressed in between goes to
+// the trigger, which no one does by hand but a loaded CI runner can.
+const listFocused = async () => {
+  const list = await screen.findByRole("listbox");
+  await waitFor(() => assert.ok(list.contains(document.activeElement), "focus is not in the list yet"));
+};
 
 // The acknowledgment window (selectionAckMs, 0ms in select.tsx) is shorter than
 // one click and the next assertion can take on a loaded CI runner, so a test about
@@ -147,7 +153,7 @@ test("Escape closes the popup immediately without changing the value", async () 
   assert.equal(trigger().textContent, "vLLM", "the initial label resolves before the popup ever mounts");
   const user = userEvent.setup();
   await user.click(trigger());
-  await screen.findByRole("listbox");
+  await listFocused();
   await user.keyboard("{Escape}");
   await waitFor(() => assert.equal(trigger().getAttribute("aria-expanded"), "false"));
   assert.equal(changes, 0);
@@ -269,7 +275,7 @@ test("a rich option label is shown in the closed trigger, and textValue drives t
   assert.equal(trigger("Model").textContent, "Beta (label)", "label wins over children for nested items");
   const user = userEvent.setup();
   await user.click(trigger("Model"));
-  await screen.findByRole("listbox");
+  await listFocused();
   assert.ok(screen.getByRole("group", { name: "Families" }));
   assert.ok(screen.getByRole("separator"));
   await user.keyboard("a");
@@ -390,7 +396,7 @@ test("Tab without navigation leaves an empty choice empty", async () => {
   const user = userEvent.setup();
   trigger().focus();
   await user.keyboard("{Enter}");
-  await screen.findByRole("listbox");
+  await listFocused();
   await user.tab();
   assert.deepEqual(changes, []);
   await waitFor(() => assert.ok(document.activeElement === screen.getByText("Next")));
@@ -403,7 +409,7 @@ test("closed letter opens without choosing and Escape keeps the value", async ()
   trigger().focus();
   await user.keyboard("s");
   assert.deepEqual(changes, []);
-  await screen.findByRole("listbox");
+  await listFocused();
   await user.keyboard("{Escape}");
   await waitFor(() => assert.equal(isOpen(), false));
   assert.deepEqual(changes, []);
@@ -416,7 +422,7 @@ test("Tab after typeahead does not commit the focused match", async () => {
   const user = userEvent.setup();
   trigger().focus();
   await user.keyboard("{Enter}");
-  await screen.findByRole("listbox");
+  await listFocused();
   await user.keyboard("s");
   await waitFor(() => assert.ok(document.activeElement === screen.getByRole("option", { name: "SGLang" })));
   await user.tab();
