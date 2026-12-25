@@ -1,3 +1,4 @@
+import { HelpTip } from "../../../ui-kit/HelpTip";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { api, type PullProxy, type PullProxyRequest } from "../../../api";
@@ -105,13 +106,13 @@ export default function PullProxyDrawer({
       }
     >
       <form noValidate className="flex flex-col gap-4" onSubmit={(event) => event.preventDefault()}>
-        <FormField control={form.control} name="http_proxy" label={t("pull.proxies.httpProxy")} description={t("pull.proxies.httpProxyHelp")}>
+        <FormField control={form.control} name="http_proxy" label={t("pull.proxies.httpProxy")} description={t("pull.proxies.httpProxyHint")}>
           {(field) => <Input {...field} autoFocus autoComplete="off" placeholder="http://proxy.corp.example:3128" />}
         </FormField>
-        <FormField control={form.control} name="https_proxy" label={t("pull.proxies.httpsProxy")} description={t("pull.proxies.httpsProxyHelp")}>
+        <FormField control={form.control} name="https_proxy" label={t("pull.proxies.httpsProxy")} description={t("pull.proxies.httpsProxyHint")}>
           {(field) => <Input {...field} autoComplete="off" placeholder="http://proxy.corp.example:3128" />}
         </FormField>
-        <FormField control={form.control} name="no_proxy" label={t("pull.proxies.noProxy")} description={t("pull.proxies.noProxyHelp")}>
+        <FormField control={form.control} name="no_proxy" label={t("pull.proxies.noProxy")} description={<>{t("pull.proxies.noProxyHint")} <HelpTip content={t("pull.proxies.noProxyHelp")} /></>}>
           {(field) => <Input {...field} autoComplete="off" placeholder="localhost,10.0.0.0/8,.corp" />}
         </FormField>
         <FormField control={form.control} name="username" label={t("pull.proxies.username")}>
@@ -148,7 +149,7 @@ export default function PullProxyDrawer({
               aria-invalid={field["aria-invalid"]} aria-describedby={field["aria-describedby"]} />
           )}
         </FormField>
-        <CheckboxField control={form.control} name="control_plane" label={t("pull.proxies.controlPlaneLabel")} description={t("pull.proxies.controlPlaneHelp")} checked={servesManagement(form.watch())} />
+        <CheckboxField control={form.control} name="control_plane" label={t("pull.proxies.controlPlaneLabel")} description={<>{t("pull.proxies.controlPlaneHint")} <HelpTip content={t("pull.proxies.controlPlaneHelp")} /></>} checked={servesManagement(form.watch())} />
         <FormField control={form.control} name="note" label={t("pull.proxies.note")}>
           {(field) => <AutoTextarea {...field} minRows={2} maxRows={6} placeholder={t("pull.proxies.notePlaceholder")} />}
         </FormField>

@@ -259,10 +259,10 @@ test("a new rule chooses its type first: image has no management option, a model
 
   await user.click(within(type).getByRole("radio", { name: text.kindUrl }));
   assert.equal(within(drawer).getByLabelText(text.match).getAttribute("placeholder"), text.matchPlaceholderUrl);
-  assert.ok(within(drawer).getByText(text.matchHelpUrl));
+  assert.ok(within(drawer).getByText(text.matchHintUrl));
   const control = within(drawer).getByRole("checkbox", { name: text.controlPlane });
   assert.equal(checked(control), true);
-  assert.ok(within(drawer).getByText(text.controlPlaneHelp));
+  assert.ok(within(drawer).getByText(text.controlPlaneHint));
   await user.type(within(drawer).getByLabelText(text.match), "https://huggingface.co");
   await user.type(within(drawer).getByLabelText(fill(text.endpointN, { n: 1 })), "https://hf-mirror.com");
   await user.click(within(drawer).getByRole("button", { name: saveName }));

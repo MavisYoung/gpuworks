@@ -121,7 +121,7 @@ export default function CredentialDrawer({
       }
     >
       <form ref={root} noValidate className="flex flex-col gap-4" onSubmit={(event) => event.preventDefault()}>
-        <FormField control={form.control} name="kind" label={t("pull.credentials.type")} description={t(site ? "pull.credentials.typeSiteHelp" : "pull.credentials.typeRegistryHelp")}>
+        <FormField control={form.control} name="kind" label={t("pull.credentials.type")} description={t(site ? "pull.credentials.typeSiteHint" : "pull.credentials.typeRegistryHint")}>
           {(field) => (credential ? (
             <span className="text-body text-fg-default">{t(site ? "pull.credentials.typeSite" : "pull.credentials.typeRegistry")}</span>
           ) : (
@@ -164,7 +164,7 @@ export default function CredentialDrawer({
           control={form.control}
           name="secret"
           label={t(site ? "pull.credentials.token" : "pull.credentials.secret")}
-          description={hadSecret ? t(site ? "pull.credentials.tokenKeepHelp" : "pull.credentials.secretKeepHelp") : t(site ? "pull.credentials.tokenHelp" : "pull.credentials.secretHelp")}
+          description={hadSecret ? t(site ? "pull.credentials.tokenKeepHelp" : "pull.credentials.secretKeepHelp") : t(site ? "pull.credentials.tokenHelp" : "pull.credentials.secretHint")}
         >
           {({ value: _secret, ref, ...field }) => (
             <InputGroup>

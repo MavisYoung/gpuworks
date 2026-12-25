@@ -193,7 +193,7 @@ test("a model site token is created with only a host and a token, and an empty u
   assert.ok(within(drawer).getByLabelText(text.username), "a registry login is the default type");
   await user.click(within(drawer).getByRole("radio", { name: text.typeSite }));
   assert.equal(within(drawer).queryByLabelText(text.username), null, "a token has no user name field");
-  assert.ok(within(drawer).getByText(text.typeSiteHelp));
+  assert.ok(within(drawer).getByText(text.typeSiteHint));
   const host = within(drawer).getByLabelText(text.host) as HTMLInputElement;
   assert.equal(host.placeholder, text.hostPlaceholderSite);
   await user.type(host, " huggingface.co ");

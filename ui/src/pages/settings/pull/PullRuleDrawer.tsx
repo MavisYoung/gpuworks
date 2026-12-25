@@ -116,7 +116,7 @@ export default function PullRuleDrawer({
       }
     >
       <form noValidate className="flex flex-col gap-4" onSubmit={(event) => event.preventDefault()}>
-        <FormField control={form.control} name="kind" label={t("pull.rules.type")} description={t("pull.rules.typeHelp")}>
+        <FormField control={form.control} name="kind" label={t("pull.rules.type")} description={t("pull.rules.typeHint")}>
           {(field) => (
             <RadioGroup aria-label={t("pull.rules.type")} aria-describedby={field["aria-describedby"]} value={field.value} disabled={Boolean(rule)} onValueChange={field.onChange} className="flex flex-wrap gap-x-6 gap-y-2">
               {[
@@ -132,7 +132,7 @@ export default function PullRuleDrawer({
           )}
         </FormField>
 
-        <FormField control={form.control} name="match" label={t("pull.rules.match")} description={t(`pull.rules.matchHelp${suffix}`)}>
+        <FormField control={form.control} name="match" label={t("pull.rules.match")} description={t(`pull.rules.matchHint${suffix}`)}>
           {(field) => <Input {...field} autoFocus autoComplete="off" placeholder={t(`pull.rules.matchPlaceholder${suffix}`)} onKeyDown={enter} />}
         </FormField>
 
@@ -209,7 +209,7 @@ export default function PullRuleDrawer({
           )}
         </FormField>
 
-        {site && <CheckboxField control={form.control} name="control_plane" label={t("pull.rules.controlPlane")} description={t("pull.rules.controlPlaneHelp")} checked={controlPlane} />}
+        {site && <CheckboxField control={form.control} name="control_plane" label={t("pull.rules.controlPlane")} description={t("pull.rules.controlPlaneHint")} checked={controlPlane} />}
         <OutboundHostAccess access={outboundAccess} />
 
         <FormField control={form.control} name="note" label={t("pull.rules.note")}>
