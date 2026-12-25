@@ -379,7 +379,8 @@ for (const kind of ["Select", "OptionSelect"]) {
     await user.tab();
     assert.deepEqual(changes, ["sglang"]);
     await waitFor(() => assert.ok(document.activeElement === screen.getByText("Next")));
-    assert.equal(isOpen(), false);
+    // Focus moves on before the list has finished closing.
+    await waitFor(() => assert.equal(isOpen(), false));
   });
 }
 
