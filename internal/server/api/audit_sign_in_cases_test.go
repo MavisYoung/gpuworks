@@ -30,7 +30,7 @@ func signInAccount(t *testing.T, st *store.Store, slug, username string) *store.
 	t.Helper()
 	tenant := store.DefaultTenantID
 	if slug != "" {
-		created, err := st.CreateTenant(context.Background(), store.NewTenant{Slug: slug, Name: slug}, func() *store.TenantLimit { return nil })
+		created, err := st.CreateTenant(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), store.NewTenant{Slug: slug, Name: slug}, func() *store.TenantLimit { return nil })
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -75,7 +75,7 @@ func TestADisabledTenantStartsNoNewWork(t *testing.T) {
 	if err := st.OrderDeploymentSleep(r.active.ID, 1, proto.SleepModeWait); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.DisableTenant(context.Background(), 2, LockReasonPolicy); err != nil {
+	if _, err := st.DisableTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), 2, LockReasonPolicy); err != nil {
 		t.Fatal(err)
 	}
 
@@ -131,7 +131,7 @@ func TestADisabledTenantStartsNoNewWork(t *testing.T) {
 		t.Fatalf("a sleep = %v", err)
 	}
 
-	if _, err := st.EnableTenant(context.Background(), 2); err != nil {
+	if _, err := st.EnableTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), 2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.StartDeployment(r.stopped.ID); err != nil {
@@ -206,7 +206,7 @@ func TestTheDefaultTenantsNewWorkNeverReadsATenantState(t *testing.T) {
 func TestADisabledTenantsEditsStartNoNewWork(t *testing.T) {
 	r := newNewWorkRig(t)
 	st, tenant := r.st, r.tenant
-	if _, err := st.DisableTenant(context.Background(), 2, LockReasonAdmin); err != nil {
+	if _, err := st.DisableTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), 2, LockReasonAdmin); err != nil {
 		t.Fatal(err)
 	}
 	edit := func(id uint, change func(*Deployment, *DeploymentEdit)) error {
@@ -299,7 +299,7 @@ func TestADisabledTenantsEditsStartNoNewWork(t *testing.T) {
 func TestADisabledTenantsRankEditsUseEffectiveCards(t *testing.T) {
 	r := newNewWorkRig(t)
 	st, tenant := r.st, r.tenant
-	if _, err := st.DisableTenant(t.Context(), 2, LockReasonAdmin); err != nil {
+	if _, err := st.DisableTenant(t.Context(), SystemAudit(AuditSourceSeed, "tests.prepare"), 2, LockReasonAdmin); err != nil {
 		t.Fatal(err)
 	}
 	placementWith := func(pins string) string {

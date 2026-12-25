@@ -36,6 +36,11 @@ var auditRouteNames = map[string]string{
 	"PUT /api/v1/users/{id}/display-name":               auth.AuditUserSetDisplayName,
 	"POST /api/v1/users/{id}/identities":                auth.AuditUserLinkIdentity,
 	"DELETE /api/v1/users/{id}/identities/{identityID}": auth.AuditUserUnlinkIdentity,
+
+	"POST /api/v1/tenants":              auth.AuditTenantCreate,
+	"PATCH /api/v1/tenants/{id}":        auth.AuditTenantRename,
+	"POST /api/v1/tenants/{id}/disable": auth.AuditTenantDisable,
+	"POST /api/v1/tenants/{id}/enable":  auth.AuditTenantEnable,
 }
 
 // auditRouteObjects is what a refused or failed request was about: the kind of

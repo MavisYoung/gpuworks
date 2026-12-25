@@ -94,6 +94,13 @@ var auditCases = map[string][]auditCase{
 		_, err := rig.st.InTenant(u.TenantID).LinkIdentity(fixtureAudit(), u.ID, "acme", auditSentinel)
 		return prepared(t, "", err)
 	}),
+	"POST /api/v1/tenants":              {newTenantCase, newTenantAloneCase},
+	"PATCH /api/v1/tenants/{id}":        tenantCases("", `{"name":"`+auditSentinel+`"}`, nil),
+	"POST /api/v1/tenants/{id}/disable": tenantCases("/disable", `{"reason":"security"}`, nil),
+	"POST /api/v1/tenants/{id}/enable": tenantCases("/enable", "", func(st *store.Store) error {
+		_, err := st.DisableTenant(context.Background(), fixtureAudit(), 2, store.LockReasonAdmin)
+		return err
+	}),
 	auditSettingsRoute: {
 		settingCase("tests.setting", "ordinary row", nil, `"`+auditSentinel+`"`),
 		settingCase("auth_policy", "server.yaml", saveInFile, `{"local_password":"local_admin","external_provision":"existing"}`),

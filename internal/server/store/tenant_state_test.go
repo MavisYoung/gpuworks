@@ -80,7 +80,7 @@ func TestADisabledTenantRefusesEveryCredentialOfItsAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	disabled, err := st.DisableTenant(context.Background(), 2, LockReasonSecurity)
+	disabled, err := st.DisableTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), 2, LockReasonSecurity)
 	if err != nil || disabled.Disabled == nil || disabled.Disabled.Reason != LockReasonSecurity || disabled.Disabled.Since.IsZero() {
 		t.Fatalf("disable = %+v, %v", disabled, err)
 	}
@@ -115,7 +115,7 @@ func TestADisabledTenantRefusesEveryCredentialOfItsAccounts(t *testing.T) {
 		t.Fatalf("the refusal's code = %v %v, want %s", pe, ok, messages.ErrorTenantDisabled)
 	}
 
-	if _, err := st.EnableTenant(context.Background(), 2); err != nil {
+	if _, err := st.EnableTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), 2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tenant.AuthenticateUser("tess", tenantTwoPassword); err != nil {
@@ -156,7 +156,7 @@ func TestTheTenantIsRefusedBeforeItsAccount(t *testing.T) {
 	if _, err := tenant.LockUser(SystemAudit(AuditSourceSeed, "tests.prepare"), locked.ID, LockReasonPolicy, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.DisableTenant(context.Background(), 2, LockReasonAdmin); err != nil {
+	if _, err := st.DisableTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), 2, LockReasonAdmin); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"tess", "lou"} {
@@ -164,7 +164,7 @@ func TestTheTenantIsRefusedBeforeItsAccount(t *testing.T) {
 			t.Fatalf("%s's sign-in = %v, want ErrTenantDisabled first", name, err)
 		}
 	}
-	if _, err := st.EnableTenant(context.Background(), 2); err != nil {
+	if _, err := st.EnableTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), 2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tenant.AuthenticateUser("tess", tenantTwoPassword); !errors.Is(err, ErrUserDisabled) {
@@ -192,22 +192,22 @@ func TestDisableAndEnableTenantWriteOnceAndAnnounce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.DisableTenant(ctx, DefaultTenantID, LockReasonAdmin); !errors.Is(err, ErrTenantDefaultProtected) {
+	if _, err := st.DisableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), DefaultTenantID, LockReasonAdmin); !errors.Is(err, ErrTenantDefaultProtected) {
 		t.Fatalf("disable the default tenant = %v, want ErrTenantDefaultProtected", err)
 	}
-	if _, err := st.DisableTenant(ctx, 2, "billing"); !errors.Is(err, ErrStateReasonInvalid) {
+	if _, err := st.DisableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 2, "billing"); !errors.Is(err, ErrStateReasonInvalid) {
 		t.Fatalf("disable for billing = %v, want ErrStateReasonInvalid", err)
 	}
-	if _, err := st.DisableTenant(ctx, 9, LockReasonAdmin); !errors.Is(err, ErrTenantNotFound) {
+	if _, err := st.DisableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 9, LockReasonAdmin); !errors.Is(err, ErrTenantNotFound) {
 		t.Fatalf("disable tenant 9 = %v, want ErrTenantNotFound", err)
 	}
-	if _, err := st.EnableTenant(ctx, 9); !errors.Is(err, ErrTenantNotFound) {
+	if _, err := st.EnableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 9); !errors.Is(err, ErrTenantNotFound) {
 		t.Fatalf("enable tenant 9 = %v, want ErrTenantNotFound", err)
 	}
 
 	sub := st.Bus.Subscribe(16, TenantStateTopic, "management-session")
 	defer sub.Close()
-	first, err := st.DisableTenant(ctx, 2, LockReasonAdmin)
+	first, err := st.DisableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 2, LockReasonAdmin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,11 +237,11 @@ func TestDisableAndEnableTenantWriteOnceAndAnnounce(t *testing.T) {
 		t.Fatalf("the default tenant's session = %v, want it kept", err)
 	}
 
-	again, err := st.DisableTenant(ctx, 2, LockReasonPolicy)
+	again, err := st.DisableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 2, LockReasonPolicy)
 	if err != nil || again.Disabled == nil || again.Disabled.Reason != LockReasonAdmin || !again.Disabled.Since.Equal(first.Disabled.Since) {
 		t.Fatalf("a second disable = %+v, %v; want the first one kept", again, err)
 	}
-	if _, err := st.EnableTenant(ctx, 2); err != nil {
+	if _, err := st.EnableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 2); err != nil {
 		t.Fatal(err)
 	}
 	enableTimer := time.NewTimer(2 * time.Second)
@@ -255,7 +255,7 @@ func TestDisableAndEnableTenantWriteOnceAndAnnounce(t *testing.T) {
 	if enableEvent.Topic != TenantStateTopic || enableEvent.Key != "2" || enableEvent.Reason != string(TenantStateEnabled) {
 		t.Fatalf("enable event = %+v (a second disable must announce nothing)", enableEvent)
 	}
-	if again, err := st.EnableTenant(ctx, 2); err != nil || again.Disabled != nil {
+	if again, err := st.EnableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 2); err != nil || again.Disabled != nil {
 		t.Fatalf("a second enable = %+v, %v", again, err)
 	}
 	select {
@@ -322,7 +322,7 @@ func TestATenantMissingFromTheSnapshotIsEnabled(t *testing.T) {
 	if err := st.LoadTenantStates(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	created, err := st.CreateTenant(context.Background(), NewTenant{Slug: "late", Name: "Late"}, func() *TenantLimit { return &TenantLimit{Max: 10} })
+	created, err := st.CreateTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), NewTenant{Slug: "late", Name: "Late"}, func() *TenantLimit { return &TenantLimit{Max: 10} })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestTenantRefusalAllocatesNothing(t *testing.T) {
 	if err := st.DB().Create(&Tenant{ID: 3, Slug: "third", Name: "Third"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.DisableTenant(context.Background(), 3, LockReasonAdmin); err != nil {
+	if _, err := st.DisableTenant(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), 3, LockReasonAdmin); err != nil {
 		t.Fatal(err)
 	}
 	if n := testing.AllocsPerRun(100, func() {

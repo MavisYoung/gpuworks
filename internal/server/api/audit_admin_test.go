@@ -17,12 +17,16 @@ import (
 	"gpuworks.ai/gpuworks/internal/testenv/memdb"
 )
 
-// administrationRoutes are the covered routes that administer accounts, with
+// administrationRoutes are the covered routes that administer accounts and tenants, with
 // the table each one writes.
 func administrationRoutes() map[string]string {
 	routes := map[string]string{}
 	for route := range auditCases {
 		_, pattern, _ := strings.Cut(route, " ")
+		if strings.HasPrefix(pattern, "/api/v1/tenants") {
+			routes[route] = "tenants"
+			continue
+		}
 		if !strings.HasPrefix(pattern, "/api/v1/users") {
 			continue
 		}
@@ -74,7 +78,10 @@ func TestAdministrationDoesNotDependOnTheAuditStorage(t *testing.T) {
 				t.Parallel() // each blocked one waits as long as an append may take
 				st, memory := auditedStore(t)
 				run := newAuditCaseRunOn(t, st, route, c)
-				want := administrationEvent(t, run, route, auditlog.ResultOK, "")
+				want := []auditlog.Event{administrationEvent(t, run, route, auditlog.ResultOK, "")}
+				for _, run.object = range c.also {
+					want = append(want, administrationEvent(t, run, route, auditlog.ResultOK, ""))
+				}
 				before := auditedTables(t, st)
 				storage.breaks(t, memory)
 				if rec := run.send(); !c.succeeded(rec) {
@@ -88,11 +95,11 @@ func TestAdministrationDoesNotDependOnTheAuditStorage(t *testing.T) {
 					t.Error("the write did not happen")
 				}
 				if storage.lost == "" {
-					wantEvents(t, recorded(t, st, memory), []auditlog.Event{want})
+					wantEvents(t, recorded(t, st, memory), want)
 					return
 				}
-				if counters, _ := st.AuditCounters(); counters.Dropped[storage.lost] != 1 || counters.Unreported != 0 {
-					t.Errorf("counters = %+v, want one %s", counters, storage.lost)
+				if counters, _ := st.AuditCounters(); counters.Dropped[storage.lost] != uint64(len(want)) || counters.Unreported != 0 {
+					t.Errorf("counters = %+v, want %d %s", counters, len(want), storage.lost)
 				}
 			})
 		}

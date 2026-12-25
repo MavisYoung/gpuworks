@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -48,6 +49,9 @@ type auditCase struct {
 	// and the object the event must name. It may sign the rig in as someone
 	// else.
 	request func(t *testing.T, rig *tokenRig) (path, body string, object auditCaseObject)
+	// also are the objects of the further events the write leaves, in their
+	// order. They differ from the first event in nothing else.
+	also []auditCaseObject
 }
 
 // auditSignInCase is what differs for a sign-in. Its actor is the account that
@@ -334,7 +338,17 @@ func auditCaseProblems(t *testing.T, route string, c auditCase, change func(*sto
 			want["credential_ref"] = auth.SessionRef(store.HashToken(sessionOf(t, rec).Value))
 		}
 	}
-	problems := auditEventProblems(auditRows(t, st)[had:], want)
+	rows := auditRows(t, st)[had:]
+	var problems []string
+	if len(rows) == 1+len(c.also) {
+		for i, object := range c.also {
+			other := maps.Clone(want)
+			other["tenant_id"], other["object_kind"], other["object_id"], other["object_name"] = fmt.Sprint(object.tenant), object.kind, object.id, object.name
+			problems = append(problems, auditEventProblems(rows[i+1:i+2], other)...)
+		}
+		rows = rows[:1]
+	}
+	problems = append(problems, auditEventProblems(rows, want)...)
 	if n := unreported(st) - missed; n != 0 {
 		problems = append(problems, fmt.Sprintf("the request was counted as unreported %d times", n))
 	}

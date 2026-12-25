@@ -103,7 +103,7 @@ func TestBatchAuthTellsAnUncheckedKeyFromAnInvalidOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.DisableTenant(context.Background(), 2, store.LockReasonAdmin); err != nil {
+	if _, err := st.DisableTenant(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), 2, store.LockReasonAdmin); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := authenticate(request(tenantKey)); !errors.Is(err, batch.ErrTenantDisabled) || errors.Is(err, batch.ErrInvalidAPIKey) {

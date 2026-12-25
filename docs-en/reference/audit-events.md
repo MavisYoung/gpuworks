@@ -2,7 +2,7 @@
 
 A build that keeps audit events stores each event as one row of the table `audit_events` in the main database, and the rows form one hash chain ([ADR 0104](../adr/0104-audit-events.md)). This page is the exact description of the table, the encoding of the chain and the rules for verifying it, for tools that compute the hashes again elsewhere.
 
-Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, signing in and out ([see below](#登录与登出)), what users change of their own account ([see below](#用户对自己账号的改动)), and what administrators change of accounts ([see below](#管理员对账号的改动)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
+Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, signing in and out ([see below](#登录与登出)), what users change of their own account ([see below](#用户对自己账号的改动)), what administrators change of accounts ([see below](#管理员对账号的改动)), and what platform administrators change of tenants ([see below](#平台管理员对租户的改动)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
 
 ## What a row holds
 
@@ -94,6 +94,22 @@ The actor is the administrator and the object is the account that was changed. T
 - Disabling, locking, resetting the password and removing the second factors end every session of the account. That is part of the same event; no sign-out is recorded.
 - Passwords, the text of the display name, API keys, the reason and the end of a lock, and the source and the subject of an external identity are not written to any column.
 - A refused or failed request has the same action name and is filed in the administrator's own tenant, as described [above](#被拒绝与失败的请求).
+
+## What platform administrators change of tenants
+
+The actor is the platform administrator and the object is the tenant, named by its slug. A tenant is platform data, so the event is filed in the default tenant.
+
+| Action | When |
+|---|---|
+| `tenants.create` | A tenant was created |
+| `tenants.rename` | The display name of the tenant changed. Nothing is recorded when it is the same as before |
+| `tenants.disable`, `tenants.enable` | The tenant was disabled or enabled. Nothing is recorded when it already was |
+
+- A tenant created together with its first administrator leaves another `tenants.create` whose object is that account, filed in the new tenant: the new tenant's record so begins with who created its administrator. The two events are stored together.
+- These names are for audit only: who is allowed is still decided by the action `tenants.manage` ([ADR 0101](../adr/0101-action-authorization.md)).
+- Disabling a tenant ends all of its sessions. That is part of the same event; no sign-out is recorded.
+- The display name of the tenant, the reason of a disable, and the password and the display name of the first administrator are not written to any column.
+- A refused or failed request has the same action name and is filed in the actor's own tenant, as described [above](#被拒绝与失败的请求).
 
 ## Extension routes
 
@@ -209,7 +225,7 @@ The chain detects changes made without computing the hashes again: a row in the 
 
 The first two are found with a chain head kept outside the database (the `id` and `hash` of the last row of a verification): in later verifications the `hash` of that `id` must be the same. The third is found only with a copy of the events kept outside the database. Restoring a backup also takes the chain back to its head at the time of the backup, and later rows use those `id`s again.
 
-<!-- translation-source-sha256: e8496f59391f190b78d96eafcd46063e143e19b6b65c7dd96ddd991c7aba4f5b # Audit Event Storage and Hash Chain -->
+<!-- translation-source-sha256: 467543540c6614eac587c56902e58aa8103333c201653bd1cdf8dc0b84f75a1e # Audit Event Storage and Hash Chain -->
 
 <!-- translation-source-sha256: 618cb487a33f9c704d24f3c6641c725c0e9b2f08941544ee373ef6722877e5f9 ## What a row holds -->
 
@@ -220,6 +236,8 @@ The first two are found with a chain head kept outside the database (the `id` an
 <!-- translation-source-sha256: 46de8032dab8c5f2cea70a69c12bc0eedd5884cb5fe400c528ca394b0c572c55 ## What users change of their own account -->
 
 <!-- translation-source-sha256: c47fee0cddcd3c8e1b792997b8ad4d863277075d7fc8091265131eac9cae7ffd ## What administrators change of accounts -->
+
+<!-- translation-source-sha256: d464bd6ce5a4c5f3cddd5b295975d159ce1c499c5c624143cd757e166b61ab96 ## What platform administrators change of tenants -->
 
 <!-- translation-source-sha256: 3552082f4a9d2ce3bb8f62b52678a72df5bcefa5b953f23d089370973bd89be3 ## Extension routes -->
 

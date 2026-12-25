@@ -425,6 +425,11 @@ func (r tenantRow) summary() TenantSummary {
 	return out
 }
 
+// auditObject is the tenant as the object of an audit event.
+func (r tenantRow) auditObject() AuditObject {
+	return TenantAuditObject(&Tenant{ID: r.ID, Slug: r.Slug})
+}
+
 // LoadTenantStates builds the snapshot of the disabled tenants from the
 // table.
 func (s *Store) LoadTenantStates(ctx context.Context) error {
@@ -482,7 +487,7 @@ func tenantOpenTx(tx *gorm.DB, id TenantID) error {
 // is ErrTenantDefaultProtected, a missing one ErrTenantNotFound, another
 // reason ErrStateReasonInvalid. A disabled tenant is answered as it is,
 // with nothing written.
-func (s *Store) DisableTenant(ctx context.Context, id TenantID, reason string) (TenantSummary, error) {
+func (s *Store) DisableTenant(ctx context.Context, a Audit, id TenantID, reason string) (TenantSummary, error) {
 	if id == DefaultTenantID {
 		return TenantSummary{}, ErrTenantDefaultProtected
 	}
@@ -492,10 +497,14 @@ func (s *Store) DisableTenant(ctx context.Context, id TenantID, reason string) (
 	var row tenantRow
 	var sessions []ManagementSession
 	changed := false
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.auditedTx(ctx, a, txOn(s.db), func(tx *gorm.DB, rec *auditTx) error {
 		var err error
-		if row, err = tenantRowTx(tx, id); err != nil || row.DisabledAt != nil {
+		if row, err = tenantRowTx(tx, id); err != nil {
 			return err
+		}
+		if row.DisabledAt != nil {
+			rec.unchanged()
+			return nil
 		}
 		now := time.Now().UTC()
 		if err := tx.Model(&Tenant{}).Where("id = ?", id).Updates(map[string]any{"disabled_at": now, "disable_reason": reason}).Error; err != nil {
@@ -507,13 +516,19 @@ func (s *Store) DisableTenant(ctx context.Context, id TenantID, reason string) (
 		if err := t.sessions(ttx).Find(&sessions).Error; err != nil {
 			return err
 		}
-		return t.sessions(ttx).Delete(&ManagementSession{}).Error
+		if err := t.sessions(ttx).Delete(&ManagementSession{}).Error; err != nil {
+			return err
+		}
+		rec.afterCommit(func() { s.tenantChanged(id, TenantStateDisabled, sessions) })
+		return rec.ok(row.auditObject())
 	})
 	if err != nil {
+		if changed {
+			// It may have been committed all the same: what this process holds
+			// is read again. When that fails too, the next regular read has it.
+			_ = s.LoadTenantStates(context.Background())
+		}
 		return TenantSummary{}, err
-	}
-	if changed {
-		s.tenantChanged(id, TenantStateDisabled, sessions)
 	}
 	return row.summary(), nil
 }
@@ -521,25 +536,26 @@ func (s *Store) DisableTenant(ctx context.Context, id TenantID, reason string) (
 // EnableTenant enables tenant id; each account is back exactly as it was.
 // A missing tenant is ErrTenantNotFound; an enabled one is answered as it
 // is, with nothing written.
-func (s *Store) EnableTenant(ctx context.Context, id TenantID) (TenantSummary, error) {
+func (s *Store) EnableTenant(ctx context.Context, a Audit, id TenantID) (TenantSummary, error) {
 	var row tenantRow
-	changed := false
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.auditedTx(ctx, a, txOn(s.db), func(tx *gorm.DB, rec *auditTx) error {
 		var err error
-		if row, err = tenantRowTx(tx, id); err != nil || row.DisabledAt == nil {
+		if row, err = tenantRowTx(tx, id); err != nil {
 			return err
+		}
+		if row.DisabledAt == nil {
+			rec.unchanged()
+			return nil
 		}
 		if err := tx.Model(&Tenant{}).Where("id = ?", id).Updates(map[string]any{"disabled_at": nil, "disable_reason": nil}).Error; err != nil {
 			return err
 		}
-		row.DisabledAt, row.DisableReason, changed = nil, nil, true
-		return nil
+		row.DisabledAt, row.DisableReason = nil, nil
+		rec.afterCommit(func() { s.tenantChanged(id, TenantStateEnabled, nil) })
+		return rec.ok(row.auditObject())
 	})
 	if err != nil {
 		return TenantSummary{}, err
-	}
-	if changed {
-		s.tenantChanged(id, TenantStateEnabled, nil)
 	}
 	return row.summary(), nil
 }

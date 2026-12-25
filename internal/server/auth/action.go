@@ -117,7 +117,8 @@ var actionsByName = func() map[string]Action {
 }()
 
 // Audit-only names: they name the audit events of signing in and out, of what
-// people do to their own account, of what an administrator does to an account,
+// people do to their own account, of what an administrator does to an account
+// or a tenant,
 // and of the trimming of the audit log (ADR 0104), and grant or refuse nothing.
 // They are not actions: ParseAction does not know them, and a route whose
 // events have one of the finer names is still allowed by its own action.
@@ -151,6 +152,12 @@ const (
 	AuditUserSetDisplayName = "users.set_display_name"
 	AuditUserLinkIdentity   = "users.link_identity"
 	AuditUserUnlinkIdentity = "users.unlink_identity"
+
+	// The parts of tenants.manage.
+	AuditTenantCreate  = "tenants.create"
+	AuditTenantRename  = "tenants.rename"
+	AuditTenantDisable = "tenants.disable"
+	AuditTenantEnable  = "tenants.enable"
 )
 
 // AuditOnlyActions lists the audit-only names.
@@ -160,5 +167,6 @@ func AuditOnlyActions() []string {
 		AuditMFAEnrollStart, AuditMFAEnrollConfirm, AuditMFARemove, AuditNoticesRead, AuditTrim,
 		AuditUserCreate, AuditUserDisable, AuditUserEnable, AuditUserLock, AuditUserUnlock, AuditUserGrantAdmin, AuditUserRevokeAdmin,
 		AuditUserResetPassword, AuditUserResetMFA, AuditUserRevokeAPIKeys, AuditUserSetDisplayName, AuditUserLinkIdentity, AuditUserUnlinkIdentity,
+		AuditTenantCreate, AuditTenantRename, AuditTenantDisable, AuditTenantEnable,
 	}
 }

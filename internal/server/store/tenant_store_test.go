@@ -356,7 +356,7 @@ func TestAnExternalAccountNeedsAnOpenTenant(t *testing.T) {
 	st := openUserIdentitiesStore(t)
 	second := secondTenant(t, st)
 	ctx := context.Background()
-	if _, err := st.DisableTenant(ctx, 2, LockReasonAdmin); err != nil {
+	if _, err := st.DisableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 2, LockReasonAdmin); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -377,7 +377,7 @@ func TestAnExternalAccountNeedsAnOpenTenant(t *testing.T) {
 	if users != 0 || links != 0 {
 		t.Fatalf("the refusals left %d accounts and %d links", users, links)
 	}
-	if _, err := st.EnableTenant(ctx, 2); err != nil {
+	if _, err := st.EnableTenant(ctx, SystemAudit(AuditSourceSeed, "tests.prepare"), 2); err != nil {
 		t.Fatal(err)
 	}
 	if u, _, err := second.CreateNamedExternalUser("carol", "Carol", "acme", "corp:9"); err != nil || u.TenantID != 2 {

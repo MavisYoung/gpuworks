@@ -8,8 +8,8 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
-// The cases of auditCases for what administrators do to the accounts of a
-// tenant, and what they and the tests of refusals prepare.
+// The cases of auditCases for what administrators do to tenants and to their
+// accounts, and what they and the tests of refusals prepare.
 
 // fixtureAudit is who prepares a test.
 func fixtureAudit() store.Audit { return store.SystemAudit(store.AuditSourceSeed, fixtureAction) }
@@ -76,4 +76,36 @@ func accountCases(path string, body func(*testing.T, *tokenRig, *store.User) str
 		}}
 	}
 	return []auditCase{by("by the tenant's administrator", "", true), by("by a platform administrator", "?tenant_id=2", false)}
+}
+
+// withTenants lets a rig create tenants without a limit.
+func withTenants(d *Deps) {
+	withAccountServices(d)
+	d.Extensions.TenantCapacity = func() *store.TenantLimit { return nil }
+}
+
+// newTenantCase creates the tenant acme with its first administrator: one event
+// in the default tenant's record, and one that begins the new tenant's.
+var newTenantCase = auditCase{storage: "with its first administrator", deps: withTenants,
+	request: func(*testing.T, *tokenRig) (string, string, auditCaseObject) {
+		return "/api/v1/tenants", `{"slug":"acme","name":"` + auditSentinel + `","admin":{"username":"boss","display_name":"` + auditSentinel + `","password":"` + auditSentinel + `-Aa1"}}`,
+			auditCaseObject{kind: "tenant", id: "2", name: "acme"}
+	},
+	also: []auditCaseObject{{kind: "user", id: "2", name: "boss", tenant: 2}},
+}
+
+var newTenantAloneCase = auditCase{storage: "alone", deps: withTenants, request: func(*testing.T, *tokenRig) (string, string, auditCaseObject) {
+	return "/api/v1/tenants", `{"slug":"acme","name":"` + auditSentinel + `"}`, auditCaseObject{kind: "tenant", id: "2", name: "acme"}
+}}
+
+// tenantCases is the write to the tenant second, or below it for a path, once
+// prepare, when set, has run.
+func tenantCases(path, body string, prepare func(*store.Store) error) []auditCase {
+	return []auditCase{{deps: withTenants, request: func(t *testing.T, rig *tokenRig) (string, string, auditCaseObject) {
+		signInAccount(t, rig.st, "second", "ann")
+		if prepare != nil {
+			prepared(t, "", prepare(rig.st))
+		}
+		return "/api/v1/tenants/2" + path, body, auditCaseObject{kind: "tenant", id: "2", name: "second"}
+	}}}
 }

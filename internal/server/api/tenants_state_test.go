@@ -288,7 +288,7 @@ func TestADisabledTenantsWakeIsRefused(t *testing.T) {
 	}
 	dep := f.deployment(t, &store.Deployment{TenantID: 2, OwnerAccountID: carol.ID, Name: "dozer", ServedName: "dozer", Engine: "vllm", Sleepable: true, DesiredSleep: 1})
 	f.instance(t, dep, "dozer-1", 1)
-	if _, err := f.st.DisableTenant(context.Background(), 2, store.LockReasonAdmin); err != nil {
+	if _, err := f.st.DisableTenant(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), 2, store.LockReasonAdmin); err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()

@@ -100,7 +100,7 @@ func TestADisabledTenantsEditsAndRestartsAreRefused(t *testing.T) {
 		t.Fatalf("an edit of the configuration alone = %d %s, want it served", rec.Code, rec.Body)
 	}
 	// Once the tenant is enabled, the same replica's restart is served.
-	if _, err := st.EnableTenant(t.Context(), 2); err != nil {
+	if _, err := st.EnableTenant(t.Context(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), 2); err != nil {
 		t.Fatal(err)
 	}
 	rec = httptest.NewRecorder()
