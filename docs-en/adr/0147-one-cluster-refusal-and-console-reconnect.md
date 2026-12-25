@@ -29,6 +29,7 @@ Date: 2026-12-10 · Status: Proposed
    | The one classifier of database errors | `CLUSTER_LEADER_CHANGING` | 1 s | The statement did not run: no leader, or the connection dropped by a leader change on a read, on `BEGIN`, or on a statement in a transaction whose `COMMIT` was not sent |
    | Same | `CLUSTER_MEMBER_NOT_READY` | 2 s | This member's business write gate is closed (`business_writes_closed`) |
    | Same | `CLUSTER_DATABASE_BUSY` (param `waited_ms`) | 2 s | Decision 4's wait bound was reached, and nothing committed |
+   | Same | `CLUSTER_DATABASE_BUSY` (param `waited_ms`) | 2 s | The statement met the leader rebuilding its WAL index (`SQLITE_BUSY_RECOVERY`) and still had not run when the resend limit was reached (amended 2026-12-25) |
    | Same | `CLUSTER_DATABASE_CHECKPOINT_BUSY` | Unchanged | Now produced as this type |
    | Same | `CLUSTER_WRITE_OUTCOME_UNKNOWN` (500) | — | `COMMIT` was sent and the answer was lost |
    | Node session | `NODE_RECONNECTING` (param `node`) | 2 s | The RPC was not sent yet, or a read-only RPC's session ended after it was sent |
@@ -82,6 +83,10 @@ Date: 2026-12-10 · Status: Proposed
 - [ADR 0120](0120-member-local-data-in-a-cluster.md) (2026-12-11, the product owner's decision): a console batch upload that cannot reach a majority answers 500. **A known exception to decision 2**: the OpenAI-compatible upload (`POST /v1/files`) still answers 503 `BATCH_FILE_NOT_REPLICATED`, kept by the product owner's decision.
 - readyz answering 503 within the proof's readiness margin while business is still served is deliberate (the product owner chose A on 2026-12-10): the margin is advance notice for the entry. The behaviour is described in [the control plane cluster](../explanation/control-plane-cluster.md).
 
+## Amendment (2026-12-25)
+
+- **`SQLITE_BUSY_RECOVERY` falls under decision 3 A.** SQLite gives it only while a statement opens its snapshot, so that statement ran nothing. The connection layer resends a `BEGIN`, a read and a single statement within the limit and backoff of the checkpoint resend; still refused at the limit, the answer is `CLUSTER_DATABASE_BUSY`. A text sent with several statements and the statement that ends a transaction are not resent: inside a transaction whose `COMMIT` was not sent the answer is `CLUSTER_DATABASE_BUSY`, and for one that commits on its own it is `CLUSTER_WRITE_OUTCOME_UNKNOWN`.
+
 ## What business code no longer needs to know about the cluster
 
 - Handlers do not write `Retry-After` or the refusal header, do not map driver errors to statuses, and do not decide whether their own failure may be sent again.
@@ -117,9 +122,11 @@ Date: 2026-12-10 · Status: Proposed
 
 <!-- translation-source-sha256: 69ec0e9b7a0312c35ca815e49aafde4142d9349c6392ab4598772c94750d88ac ## Background -->
 
-<!-- translation-source-sha256: 0d85cad69b74398dd73f8f903178a2b9598051d46cb86d6dc024960a2a2f1228 ## Decision -->
+<!-- translation-source-sha256: 21a168ca21eaf077fe3c35e5f92611b8da2f8e14af75454db360415f0dbbc5e4 ## Decision -->
 
 <!-- translation-source-sha256: a958e26e16ef924a791314081fdefc603d6fea7833bebb6c0a13aa451ec6d423 ## Existing decisions amended or reversed -->
+
+<!-- translation-source-sha256: 563cadb5d134f22217cf33f4be6a2ef72dfef0f25049da4260626adae4a448ad ## Amendment (2026-12-25) -->
 
 <!-- translation-source-sha256: efc611ac1985fe51ddd0f8a2afeb12c1aa20ea7b52398ff7574989d6d79df048 ## What business code no longer needs to know about the cluster -->
 

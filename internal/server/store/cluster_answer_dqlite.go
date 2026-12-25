@@ -8,6 +8,8 @@ import (
 	"net"
 	"time"
 
+	dqlitedriver "github.com/canonical/go-dqlite/v3/driver"
+
 	"gpuworks.ai/gpuworks/internal/server/cluster"
 	"gpuworks.ai/gpuworks/internal/server/materials/materialmodel"
 	"gpuworks.ai/gpuworks/internal/server/messages"
@@ -103,6 +105,14 @@ func clusterAnswer(phase statementPhase, err error) error {
 		return leaderChanging(err)
 	case errors.Is(err, ErrStopWriteOutcomeUnknown):
 		return writeOutcomeUnknown(err)
+	case walRecovery(err):
+		// The connection layer sends again what it can prove did not run and
+		// answers CLUSTER_DATABASE_BUSY past its limit, so what arrives here
+		// is a text with several statements or the end of a transaction.
+		if phase == phaseCommit {
+			return writeOutcomeUnknown(err)
+		}
+		return databaseBusy(0, err)
 	case !lostLeader(err):
 		return err
 	case phase == phaseCommit:
@@ -118,6 +128,18 @@ const (
 )
 
 const refusalBusinessWritesClosed = "business_writes_closed"
+
+// walRecovery reports SQLite's SQLITE_BUSY_RECOVERY: the statement met
+// another connection of the leader rebuilding the WAL index.
+func walRecovery(err error) bool {
+	var native dqlitedriver.Error
+	return errors.As(err, &native) && native.Code == dqlitedriver.ErrBusyRecovery
+}
+
+func databaseBusy(waited time.Duration, err error) error {
+	return messages.Retryable(messages.ErrorClusterDatabaseBusy, databaseBusyRetry, map[string]any{"waited_ms": waited.Milliseconds()},
+		"the cluster database is busy; nothing was written, try again").Wrapping(err)
+}
 
 func writeOutcomeUnknown(err error) error {
 	return messages.WrapProductError(messages.ErrorClusterWriteOutcomeUnknown,
