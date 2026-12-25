@@ -84,15 +84,13 @@ export default function OutboundPolicyCard() {
             <form className="flex flex-col gap-4 items-start" onSubmit={(event) => { event.preventDefault(); void save(); }}>
               <div>
                 <Switch label={t("outboundPolicy.restrict")} id="outbound-restrict" checked={restrict} disabled={!editable} onCheckedChange={(value) => { setRestrict(value); setSaved(false); }} />
-                <div className="text-label text-fg-muted">{t("outboundPolicy.restrictHelp")}</div>
               </div>
               <div className="w-full">
                 <label className="text-body" htmlFor="outbound-hosts">{t("outboundPolicy.hosts")}</label>
                 <AutoTextarea id="outbound-hosts" minRows={4} maxRows={12} value={hosts} disabled={!editable}
                   onChange={(event) => { setHosts(event.target.value); setSaved(false); }} />
-                <div className="text-label text-fg-muted">{t("outboundPolicy.hostsHelp")}</div>
+                <div className="text-label text-fg-muted">{t("outboundPolicy.hostsHint")}</div>
               </div>
-              <p className="text-fg-muted">{t("outboundPolicy.persisted")}</p>
               <Button type="submit" loading={saving} disabled={!editable || !dirty || conflict}>{t("common.save")}</Button>
             </form>
           </>}

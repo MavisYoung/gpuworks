@@ -123,19 +123,16 @@ export default function SecurityCard() {
           <div className="flex flex-col gap-4">
             {switches.map(({ id, label, risk, help, checked, onChange }) => (
               <Field key={id}>
-                <div className="inline-flex items-center gap-1.5">
-                  <Switch
-                    id={id}
-                    label={label}
-                    className="w-fit p-0"
-                    checked={checked ?? false}
-                    aria-busy={!loaded && !loadError}
-                    disabled={!isAdmin || !loaded}
-                    onCheckedChange={onChange}
-                  />
-                  <HelpTip content={help} />
-                </div>
-                <FieldDescription>{risk}</FieldDescription>
+                <Switch
+                  id={id}
+                  label={label}
+                  className="w-fit p-0"
+                  checked={checked ?? false}
+                  aria-busy={!loaded && !loadError}
+                  disabled={!isAdmin || !loaded}
+                  onCheckedChange={onChange}
+                />
+                <FieldDescription>{risk} <HelpTip content={help} /></FieldDescription>
               </Field>
             ))}
           </div>

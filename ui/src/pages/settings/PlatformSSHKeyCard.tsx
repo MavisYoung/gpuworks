@@ -89,7 +89,7 @@ export default function PlatformSSHKeyCard() {
       <Dialog open={importOpen} onOpenChange={(next) => { if (!importing) setImportOpen(next); }}>
         <DialogContent size="lg" closeButtonLabel={tCommon("actions.close")} closeButtonDisabled={importing}>
           <DialogHeader><DialogTitle>{t("sshKey.importTitle")}</DialogTitle></DialogHeader>
-          <p className="text-fg-muted">{t("sshKey.importHelp")}</p>
+          <p className="text-fg-muted">{t("sshKey.importHint")}</p>
           <AutoTextarea
             minRows={8} maxRows={8} spellCheck={false} autoComplete="off"
             value={importPEM}

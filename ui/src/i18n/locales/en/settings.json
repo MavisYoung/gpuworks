@@ -59,15 +59,13 @@
   "outboundPolicy": {
     "title": "Outbound access policy",
     "description": "The management node may reach private hosts; strict mode limits it to the allowlist.",
-    "permanent": "Cloud metadata, link-local and special reserved addresses are always blocked, even when strict mode is off or an allowlist entry matches.",
+    "permanent": "Cloud metadata, link-local and other reserved addresses are always blocked.",
     "adminOnly": "Administrator permission is required to view or change the outbound policy.",
     "loading": "Loading outbound policy…",
     "restrict": "Restrict access to private hosts",
-    "restrictHelp": "Off by default. When enabled, private destinations must match the allowlist. Turning this off preserves the list.",
     "hosts": "Allowed private hosts",
-    "hostsHelp": "One hostname, IP address or CIDR per line. No wildcard hostnames. This list is used only in strict mode.",
-    "persisted": "Saving writes outbound_restrict_private_hosts and outbound_allow_private_hosts to server.yaml and applies them immediately.",
-    "readOnly": "The server configuration is read-only or has no writable configuration file. An administrator must make server.yaml writable before saving.",
+    "hostsHint": "Enter one hostname, IP or CIDR per line without wildcards.",
+    "readOnly": "Cannot save. Ask an admin to make server.yaml writable and retry.",
     "retry": "Retry",
     "reload": "Reload and discard draft",
     "failed": "The outbound policy could not be loaded or saved. Retry without changing the draft.",
@@ -129,7 +127,7 @@
     "title": "Version and updates",
     "check": "Check for updates",
     "unavailable": "Updates cannot be checked right now",
-    "unavailableHelp": "Make sure the server can reach the internet (set HTTPS_PROXY on its host if it needs a proxy). Without internet access, upload the system image catalog and the inference template catalog here, and upgrade the server with an uploaded release or gpuworks upgrade --archive.", "checking": "Checking…", "unpublished": "Nothing has been published on the {{channel}} channel yet", "unpublishedHelp": "The sources can be reached; this channel just has nothing on it yet. Switch to the other channel, or check again once a release is published. The system image catalog and the inference template catalog can still be updated here by uploading a file.", "invalidIndex": "The sources answered with something that did not pass signature verification", "invalidIndexHelp": "The server reached the sources but did not get a valid release index back, which usually means a gateway or proxy that requires signing in intercepted the request. Check the outbound proxy and gateway of the server's host and check again later; meanwhile, update by uploading files here.", "noChannelFix": "No online updates. Use a server archive and upload image and template catalogs.",
+    "unavailableHint": "Check internet access or set HTTPS_PROXY. Offline, upload catalogs and packages.", "checking": "Checking…", "unpublished": "Nothing has been published on the {{channel}} channel yet", "unpublishedHint": "Switch channels or wait for a release. You can still upload both catalogs.", "invalidIndex": "The sources answered with something that did not pass signature verification", "invalidIndexHint": "A login page may block the index. Check the server proxy or upload files.", "noChannelFix": "No online updates. Use a server archive and upload image and template catalogs.",
     "item": "Item",
     "current": "Current",
     "latest": "Latest",
@@ -156,7 +154,7 @@
     "templatesApplied": "Inference template catalog updated to {{version}} ({{count}} models)",
     "templatesSkipped_one": "{{count}} inference template needs a newer server and was not updated",
     "templatesSkipped_other": "{{count}} inference templates need a newer server and were not updated",
-    "templatesSkippedHelp": "Everything else was updated. The models and specs below are written in a form this server does not support yet: the ones you already have are unchanged and still usable, new ones are not shown. Install a newer server, then update again.",
+    "templatesSkippedHint": "Existing entries still work. Update the server and retry these models or specs.",
     "templatesSkippedList": "Models and specs not updated",
     "templatesSkippedMore_one": "{{count}} more not listed",
     "templatesSkippedMore_other": "{{count}} more not listed",
@@ -193,12 +191,12 @@
     "channelRelease": "Release",
     "channelNightly": "Nightly",
     "channelReleaseNote": "Only tagged releases: fewer updates, more stable.",
-    "channelNightlyNote": "Every main-branch build: frequent updates, for early adopters and internal testing.",
+    "channelNightlyNote": "Every main branch build, for early adopters and internal testing.",
     "autoCheck": "Check for new versions automatically",
     "autoCheckOnHelp": "When on, opening the console checks the release sources for updates (the server asks at most once an hour), sending the server and agent version numbers.",
     "autoCheckOffHelp": "Off: the server does not check by itself. \"Check for updates\" still reads the version index when you ask.",
     "notChecked": "Not checked yet",
-    "notCheckedHelp": "Automatic checks are off. Use \"Check for updates\" at the top right, or upload files here.",
+    "notCheckedHint": "Automatic checks are off. Click “Check for updates” or upload files.",
     "currentBuild": "Current version information",
     "checkedAt": "Checked {{time}}"
   },
@@ -268,20 +266,20 @@
     "title": "Branding",
     "adminOnly": "Only administrators can change the branding.",
     "logo": "Logo",
-    "logoHelp": "Shown at the left of the top bar and on the sign-in page, scaled with its proportions to at most 160 px wide and 24 px high; wide or square images both work. PNG, JPEG, WebP, or SVG. You can crop it after uploading; raster images are scaled down to 256 px and compressed, and a small uncropped SVG is kept as is.",
+    "logoHint": "Use PNG, JPEG, WebP or SVG for the top bar and sign-in page.", "logoHelp": "The logo fits within 160 × 24 px without stretching. You can crop it after upload. Raster images are reduced to at most 256 px on the longest side.",
     "uploadLogo": "Upload image",
     "restoreDefault": "Restore default",
     "productName": "Product name",
-    "productNameHelp": "Shown in the browser tab title; once set, also shown under the logo on the sign-in page.",
+    "productNameHint": "Shown in the tab title and, if set, below the logo on the sign-in page.",
     "consoleTitle": "Header title",
-    "consoleTitleHelp": "Shown to the right of the logo in the top bar. Leave it empty to show the logo alone.",
+    "consoleTitleHint": "Shown beside the top bar logo, or leave blank for the logo alone.",
     "consoleTitlePlaceholder": "Empty: not shown",
     "loginDescription": "Sign-in page text",
     "loginDescriptionHelp": "Shown on the left of the sign-in page; line breaks are kept.",
     "saved": "Branding saved",
     "crop": {
       "title": "Crop logo",
-      "help": "Drag the selection to move it, drag a corner or edge to resize it, or drag outside it to draw a new one; arrow keys nudge it.",
+      "help": "Drag to move, drag an edge or corner to resize, or use arrow keys to nudge.",
       "area": "Crop area",
       "handle": "Resize the crop area",
       "image": "Image to crop",
@@ -535,7 +533,7 @@
       "previewFailed": "Cannot preview: {{detail}}"
     }
   },
-  "sshKey": { "title": "SSH Key", "description": "The SSH key pair the platform signs in to nodes with. Authorize it once per node.", "descriptionHelp": "Used for adding nodes, prechecks and out-of-band recovery. The private key is stored encrypted and never shown.", "publicKey": "Public key", "fingerprint": "Fingerprint", "createdAt": "Created", "authorizeCommand": "Authorize command", "import": "Import key", "importTitle": "Import an existing private key", "importHelp": "Use a key your nodes already trust as the platform key. Only unencrypted OpenSSH or PKCS#8 private keys are accepted; it replaces the current key.", "privateKey": "Private key", "imported": "Platform SSH key imported", "importFailed": "Import failed: {{detail}}", "rotate": "Regenerate", "rotateConfirm": "Regenerate the platform SSH key?", "rotateWarning": "Nodes that only authorized the current public key will stop accepting the server, and their out-of-band recovery fails until they authorize the new one.", "rotated": "Platform SSH key regenerated", "rotateFailed": "Regenerating failed: {{detail}}", "loadFailed": "Could not load the platform SSH key: {{detail}}" },
+  "sshKey": { "title": "SSH Key", "description": "The SSH key pair the platform signs in to nodes with. Authorize it once per node.", "descriptionHelp": "Used for adding nodes, prechecks and out-of-band recovery. The private key is stored encrypted and never shown.", "publicKey": "Public key", "fingerprint": "Fingerprint", "createdAt": "Created", "authorizeCommand": "Authorize command", "import": "Import key", "importTitle": "Import an existing private key", "importHint": "An unencrypted OpenSSH or PKCS#8 private key replaces the current key on import.", "privateKey": "Private key", "imported": "Platform SSH key imported", "importFailed": "Import failed: {{detail}}", "rotate": "Regenerate", "rotateConfirm": "Regenerate the platform SSH key?", "rotateWarning": "Nodes that only authorized the current public key will stop accepting the server, and their out-of-band recovery fails until they authorize the new one.", "rotated": "Platform SSH key regenerated", "rotateFailed": "Regenerating failed: {{detail}}", "loadFailed": "Could not load the platform SSH key: {{detail}}" },
   "deployment": {"title": "Deployment", "saved": "Deployment settings saved", "description": "Defaults for all deployments; each can set its own under Runtime Environment.", "startTimeout": "Start timeout (default)", "startTimeoutInvalid": "Enter a whole number between {{min}} and {{max}} seconds.", "startTimeoutHelp": "How long a started instance may take to pass the engine health check before the start counts as failed and is retried. Deployments that set no timeout of their own use this value; a change applies to instances started afterwards. Range {{min}}–{{max}} s.", "seconds": "s", "foreignHeadroom": "Headroom beside outside processes", "foreignHeadroomHint": "Memory left unallocated beside processes outside the platform on a card shared with them.", "foreignHeadroomHelp": "The larger of the share of the card and the minimum.\nThe memory of processes outside the platform is read once a minute; when it grows, the headroom keeps them and the instances on the card from running out of memory.\nA change applies to placements made afterwards.", "foreignHeadroomTipLabel": "About the headroom", "warning": {"noForeignHeadroom": "With no headroom, growth of an outside process can make it and the instances on its card run out of memory. Use only when those processes hold a fixed amount."}, "foreignHeadroomPct": "Share of card", "foreignHeadroomMin": "Minimum", "foreignHeadroomInvalid": "Enter a whole share from 0 to {{pctMax}} and a minimum from 0 to {{gibMax}} GiB."},
   "terminal": { "title": "Web Terminal", "saved": "Web terminal settings saved", "description": "Opens a node's host shell in the browser, for administrators only.", "auditHelp": "Auditing records metadata only: operator, node, duration and transferred bytes.", "privacy": "No terminal input or output content is recorded.", "enabled": "Enable Web Terminal", "enabledHelp": "When disabled, terminal entry points on all nodes stop working immediately and existing sessions are denied reconnection.", "idle": "Idle Timeout (minutes)", "idleHelp": "Only operator input counts as activity; continuously producing commands such as watch nvidia-smi do not renew the timeout.", "grace": "Process Cleanup Grace Period (seconds)", "graceHelp": "Closing a session sends SIGTERM first. If the process does not exit within this period, the entire session receives SIGKILL to prevent leftover processes from occupying VRAM.", "nodeLimit": "Per-node Concurrency Limit", "nodeLimitHelp": "New terminal requests return 429 after this limit is reached.", "globalLimit": "Platform Concurrency Limit", "globalLimitHelp": "Must not be lower than the per-node limit." },
   "orphanCleanup": { "title": "Orphan Container Cleanup", "description": "Automatically removes gpuworks containers on nodes that belong to no deployment.", "enabled": "Enable orphan container cleanup" },
@@ -570,7 +568,7 @@
       "gateway": "inference API"
     }
   },
-  "ai": { "empty": "No AI service configured", "service": "AI Services", "notice": "Configure a service to use deployment advice, error diagnosis and model Q&A.", "egressNotice": "The assistant reads the platform data the asking user can see - nodes, deployments, models, logs and metrics - and sends what it reads to the AI service in use ({{host}}). To keep it inside the platform, use a model served by this platform.", "name": "Name", "preset": "Preset", "model": "Model", "default": "Default", "deleteConfirm": "Delete “{{name}}”? The assistant stops using it in this configuration.", "deleted": "Configuration deleted", "deletedPromoted": "Configuration deleted. The assistant now uses “{{name}}”.", "addService": "Add AI Service", "added": "AI service added", "baseUrl": "Base URL", "upstreamKey": "Upstream API Key", "setDefault": "Set as Default", "defaultLocked": "This is the service the assistant uses. Mark another service as the default to move it.", "nameRequired": "Enter a name", "namePlaceholder": "For example, deepseek-primary", "baseUrlRequired": "Enter the base URL", "modelRequired": "Enter a model name", "keyRequired": "Enter the upstream API key", "editService": "Edit AI Service", "updated": "AI service updated", "baseUrlHint": "Fill the address up to /v1. Do not include /chat/completions: the platform appends it.", "keyKeep": "Leave blank to keep the stored key", "test": "Test connection", "testOk": "The service answered", "testConnection": "Cannot reach the address: check the host, the port and the network", "testBlocked": "The platform's outbound policy refuses this address; an administrator must allow the host", "testAuth": "The API key was rejected: check the upstream key", "testPath": "The address answered 404 but named no model, so the path is wrong. Fill it up to /v1, without /chat/completions", "testModel": "The service does not serve this model: check the model name", "testHttp": "The service answered with an unexpected status", "testAddress": "Address tested: {{url}}", "testLatency": "{{ms}} ms", "proxy": "Outbound proxy", "proxyMode": {"management": "Management node outbound proxy", "direct": "Direct", "custom": "Custom proxy"}, "proxyModeHint": {"management": "Uses the proxy marked “Use for management node outbound access” under Online pulls → Proxies, as image catalog and model metadata requests do; without one, the server process's proxy environment variables apply.", "direct": "Calls the service without any proxy, ignoring the server process's proxy environment variables too.", "custom": "A proxy for this AI service only."}, "proxyUrl": "Proxy URL", "proxyUrlHint": "http, https, socks5 or socks5h, login allowed, such as http://user:password@proxy.example.com:3128. Stored encrypted.", "proxyUrlStored": "Stored: {{url}}. Leave blank to keep it.", "proxyUrlRequired": "Enter the proxy URL", "imageInput": "Accepts image input", "imageInputHint": "Turn on when the model can read images; only then does the assistant accept pasted images. Upstream models change: Check sends a small image with the current address, model and proxy to find out.", "imageCheck": "Check", "imageAccepted": "The model accepted the image; image input is on", "imageIgnored": "The model answered without seeing the image (the upstream may have dropped it silently); image input is off", "imageRejected": "The model refused the image; image input is off", "imageUnknown": "Could not tell whether the model accepts images; the switch is unchanged", "presetsLoading": "Loading presets", "presetsFailed": "Could not load presets: {{detail}}", "retry": "Retry", "presetName": { "deepseek": "DeepSeek (default)", "bailian": "Alibaba Cloud Model Studio", "siliconflow": "SiliconFlow", "openrouter": "OpenRouter", "poe": "Poe", "custom": "Custom" } },
+  "ai": { "empty": "No AI service configured", "service": "AI Services", "notice": "Configure a service to use deployment advice, error diagnosis and model Q&A.", "egressNotice": "AI sends platform data to {{host}}. Use a model hosted here to keep it local.", "name": "Name", "preset": "Preset", "model": "Model", "default": "Default", "deleteConfirm": "Delete “{{name}}”? The assistant stops using it in this configuration.", "deleted": "Configuration deleted", "deletedPromoted": "Configuration deleted. The assistant now uses “{{name}}”.", "addService": "Add AI Service", "added": "AI service added", "baseUrl": "Base URL", "upstreamKey": "Upstream API Key", "setDefault": "Set as Default", "defaultLocked": "To switch the assistant to another service, set that service as the default.", "nameRequired": "Enter a name", "namePlaceholder": "For example, deepseek-primary", "baseUrlRequired": "Enter the base URL", "modelRequired": "Enter a model name", "keyRequired": "Enter the upstream API key", "editService": "Edit AI Service", "updated": "AI service updated", "baseUrlHint": "End the URL at /v1, leaving out /chat/completions.", "keyKeep": "Leave blank to keep the stored key", "test": "Test connection", "testOk": "The service answered", "testConnection": "Cannot reach the address: check the host, the port and the network", "testBlocked": "The platform's outbound policy refuses this address; an administrator must allow the host", "testAuth": "The API key was rejected: check the upstream key", "testPath": "The address answered 404 but named no model, so the path is wrong. Fill it up to /v1, without /chat/completions", "testModel": "The service does not serve this model: check the model name", "testHttp": "The service answered with an unexpected status", "testAddress": "Address tested: {{url}}", "testLatency": "{{ms}} ms", "proxy": "Outbound proxy", "proxyMode": {"management": "Management node outbound proxy", "direct": "Direct", "custom": "Custom proxy"}, "proxyModeHint": {"management": "Use the management node proxy or fall back to the server’s proxy environment.", "direct": "Connect directly, ignoring the server’s proxy environment variables.", "custom": "A proxy for this AI service only."}, "proxyUrl": "Proxy URL", "proxyUrlHint": "Supports http, https, socks5 and socks5h. Optional logins are stored encrypted.", "proxyUrlStored": "Stored: {{url}}. Leave blank to keep it.", "proxyUrlRequired": "Enter the proxy URL", "imageInput": "Accepts image input", "imageInputHint": "Enable for models that accept images, or click Check to find out.", "imageCheck": "Check", "imageAccepted": "The model accepted the image; image input is on", "imageIgnored": "The model answered without seeing the image (the upstream may have dropped it silently); image input is off", "imageRejected": "The model refused the image; image input is off", "imageUnknown": "Could not tell whether the model accepts images; the switch is unchanged", "presetsLoading": "Loading presets", "presetsFailed": "Could not load presets: {{detail}}", "retry": "Retry", "presetName": { "deepseek": "DeepSeek (default)", "bailian": "Alibaba Cloud Model Studio", "siliconflow": "SiliconFlow", "openrouter": "OpenRouter", "poe": "Poe", "custom": "Custom" } },
   "dataRetention": {
     "title": "Data retention",
     "description": "Set how long data is kept and how much space it may use. Data past a new limit is deleted.",
@@ -579,7 +577,7 @@
     "reset": "Reset",
     "saved": "Saved and applied",
     "shrinkTitle": "Shorten retention",
-    "shrinkBody": "After shortening these, what they no longer keep is deleted in the background and cannot be recovered: {{fields}}.",
+    "shrinkBody": "Excess data for {{fields}} will be permanently deleted in batches.",
     "shrinkOk": "Save and delete",
     "listSeparator": ", ",
     "passFailed": "A background cleanup or roll-up failed",
@@ -587,7 +585,7 @@
     "fileSize": "{{file}} uses {{size}}",
     "rows": "{{hourly}} hourly rows, {{daily}} daily rows",
     "earliest": "available from {{time}}",
-    "requestsNote": "Whichever limit is reached first applies; under heavy traffic the size limit usually comes first. Today's data is never deleted.",
+    "requestsNote": "The first limit reached applies, keeping today’s data intact.",
     "serverZone": "{{zone}} (the server's zone)",
     "unit": {
       "hours": "hours",
@@ -615,12 +613,12 @@
       "gpu_time": "GPU hours: cards each deployment held × hours"
     },
     "alwaysOn": {
-      "scheduling": "Scheduling activity: scheduling events by reason, card switches, sharing deployments' awake time (always counted)"
+      "scheduling": "Always tracks scheduling by reason, card switches and shared jobs’ awake time."
     },
     "groups": {
       "metrics": {
         "title": "Raw metric samples",
-        "description": "Raw samples of nodes, GPUs, engines and the gateway; the monitoring charts read them."
+        "description": "Raw node, GPU, engine and gateway samples for monitoring charts."
       },
       "logs": {
         "title": "Container logs",
@@ -628,19 +626,19 @@
       },
       "requests": {
         "title": "Request records",
-        "description": "The gateway's record of every request (timing, tokens, outcome); the monitoring request view reads it."
+        "description": "Gateway request details in Monitoring include timing, token counts and outcomes."
       },
       "usage": {
         "title": "Token usage",
-        "description": "Tokens every API key used on every deployment, by hour and by day, never sampled; usage analytics and billing read it."
+        "description": "Hourly and daily token totals per API key and deployment, without sampling."
       },
       "stats": {
         "title": "Service quality / GPU utilization / GPU hours / scheduling activity",
-        "description": "The long-term statistics of usage analytics and scheduling analysis share one retention; the first three can be switched off one by one, and a statistic switched off stops counting and what it has ages out."
+        "description": "All share one retention period. Disabled stats stop growing and expire normally."
       },
       "zone": {
         "title": "Statistics time zone",
-        "description": "Where days start for daily statistics. A change applies to days rolled up after it; days already rolled up stay."
+        "description": "This time zone sets day boundaries for future summaries only."
       }
     }
   },
@@ -651,7 +649,7 @@
     "address": "Entry",
     "user": "User",
     "password": "Password",
-    "portHint": "Uses port {{port}}; open it in the firewall to reach it from other computers. Each time it is turned on, the initial data is restored and a new password is generated.",
+    "portHint": "Each start resets data and password. Open port {{port}} for remote access.",
     "reset": "Restore initial data",
     "resetConfirm": "Discard what was done in the experience environment and restore the initial data?",
     "changePassword": "Change password",

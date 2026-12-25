@@ -383,7 +383,7 @@ test("a template update names what needs a newer server and keeps it on the page
     await userEvent.click(apply);
     const list = await waitFor(() => screen.getByRole("list", { name: u.templatesSkippedList }));
     assert.ok(screen.getByText(u.templatesSkipped_other.replace("{{count}}", "23")));
-    assert.ok(screen.getByText(u.templatesSkippedHelp));
+    assert.ok(screen.getByText(u.templatesSkippedHint));
     assert.ok(within(list).getByText("org/whole"));
     assert.equal(within(list).getByText("org/partial · bf16-next").closest("li")?.title, skipped[1].reason);
     assert.equal(within(list).getAllByRole("listitem").length, 20, "a long list is cut");

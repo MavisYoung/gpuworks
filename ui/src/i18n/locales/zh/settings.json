@@ -59,15 +59,13 @@
   "outboundPolicy": {
     "title": "出站访问策略",
     "description": "默认允许管理节点访问内网主机；严格模式下只能访问白名单内的地址。",
-    "permanent": "云元数据、链路本地和特殊保留地址始终禁止访问，关闭严格模式或加入白名单也不例外。",
+    "permanent": "云元数据、链路本地等保留地址始终禁止访问。",
     "adminOnly": "查看或修改出站策略需要管理员权限。",
     "loading": "正在加载出站策略…",
     "restrict": "限制私网主机访问",
-    "restrictHelp": "默认关闭。开启后，私网目标必须匹配白名单；关闭时保留已填写的白名单。",
     "hosts": "允许访问的私网主机",
-    "hostsHelp": "每行一个主机名、IP 地址或 CIDR 网段，不支持通配主机名。仅在严格模式下使用此列表。",
-    "persisted": "保存会将 outbound_restrict_private_hosts 和 outbound_allow_private_hosts 写入 server.yaml 并立即生效。",
-    "readOnly": "服务配置为只读或没有可写配置文件，请管理员先确保 server.yaml 可写后再保存。",
+    "hostsHint": "每行一个主机名、IP 或 CIDR 网段，不支持通配符。",
+    "readOnly": "无法保存，请管理员确保 server.yaml 可写后重试。",
     "retry": "重试",
     "reload": "重新加载并丢弃草稿",
     "failed": "无法加载或保存出站策略。请保留草稿后重试。",
@@ -129,7 +127,7 @@
     "title": "版本与更新",
     "check": "检查更新",
     "unavailable": "暂时无法检查更新",
-    "unavailableHelp": "请确认服务端能访问外网（需要代理时在服务端主机上设置 HTTPS_PROXY）。不能联网时，系统镜像目录与推理模板目录可以在这里上传文件更新，服务端可以上传升级包或用 gpuworks upgrade --archive 升级。", "checking": "正在检查…", "unpublished": "{{channel}}渠道还没有发布任何版本", "unpublishedHelp": "发布源都能访问，只是这个渠道里还没有内容。可以切回另一个渠道，或等正式版本发布后再检查；系统镜像目录与推理模板目录仍可以在这里上传文件更新。", "invalidIndex": "发布源返回的内容没有通过签名校验", "invalidIndexHelp": "服务端连上了发布源，但收到的不是有效的发布索引：常见于需要登录认证的网关或代理拦截了请求。请检查服务端主机的出网代理与网关设置，稍后再检查；期间可以在这里上传文件更新。", "noChannelFix": "此版本不支持在线更新。用升级包升级服务端，上传文件更新系统镜像和推理模板目录。",
+    "unavailableHint": "请检查外网连接和 HTTPS_PROXY，离线时可上传目录文件和升级包。", "checking": "正在检查…", "unpublished": "{{channel}}渠道还没有发布任何版本", "unpublishedHint": "请切换渠道或等版本发布后再检查，仍可上传文件更新镜像和模板目录。", "invalidIndex": "发布源返回的内容没有通过签名校验", "invalidIndexHint": "登录网关或代理可能拦截了发布索引，请检查服务端代理设置或上传文件更新。", "noChannelFix": "此版本不支持在线更新。用升级包升级服务端，上传文件更新系统镜像和推理模板目录。",
     "item": "项目",
     "current": "当前",
     "latest": "最新",
@@ -156,7 +154,7 @@
     "templatesApplied": "推理模板目录已更新到 {{version}}（{{count}} 个模型）",
     "templatesSkipped_one": "有 {{count}} 项推理模板需要更新版本的服务端，本次未更新",
     "templatesSkipped_other": "有 {{count}} 项推理模板需要更新版本的服务端，本次未更新",
-    "templatesSkippedHelp": "其余模板已更新。下列模型或档位使用了当前服务端还不支持的写法：已有的保持原样、仍可使用，新增的暂不可见。升级服务端后再次更新即可。",
+    "templatesSkippedHint": "下列模型或档位需要新版服务端，已有的仍可用，请升级服务端后再更新。",
     "templatesSkippedList": "未更新的模型与档位",
     "templatesSkippedMore_one": "另有 {{count}} 项未列出",
     "templatesSkippedMore_other": "另有 {{count}} 项未列出",
@@ -193,12 +191,12 @@
     "channelRelease": "正式发布版（release）",
     "channelNightly": "滚动预览版（nightly）",
     "channelReleaseNote": "只接收打过版本号的正式版本，更新少、更稳。",
-    "channelNightlyNote": "每次主干构建都会推送，更新快，适合尝鲜和内部测试。",
+    "channelNightlyNote": "主分支每次构建都会更新，适合尝鲜和内部测试。",
     "autoCheck": "自动检测新版本",
     "autoCheckOnHelp": "开启时，打开控制台会自动向发布源检查更新（服务端每小时最多一次），并附带 server 与 agent 的版本号。",
     "autoCheckOffHelp": "已关闭：服务端不再自动检查。点「检查更新」时仍会读取版本索引。",
     "notChecked": "尚未检查更新",
-    "notCheckedHelp": "自动检测已关闭。点右上角「检查更新」手动检查，或在这里上传文件更新。",
+    "notCheckedHint": "自动检查已关闭，请点击「检查更新」或上传文件。",
     "currentBuild": "当前版本信息",
     "checkedAt": "检查于 {{time}}"
   },
@@ -268,20 +266,20 @@
     "title": "品牌外观",
     "adminOnly": "只有管理员可以修改品牌外观。",
     "logo": "Logo",
-    "logoHelp": "显示在顶栏左侧和登录页上，按原比例缩放，最宽 160 像素、最高 24 像素，横版或方形图片都可以。支持 PNG、JPEG、WebP、SVG。上传后可以裁切；位图会自动缩小到 256 像素以内并压缩，未裁切且体积较小的 SVG 原样保留。",
+    "logoHint": "显示在顶栏和登录页，支持 PNG、JPEG、WebP、SVG。", "logoHelp": "按原比例缩放，最宽 160 像素、最高 24 像素。上传后可裁切，位图最长边会缩至 256 像素以内。",
     "uploadLogo": "上传图片",
     "restoreDefault": "恢复默认",
     "productName": "产品名称",
-    "productNameHelp": "显示在浏览器标签页标题上；填写后也显示在登录页 Logo 下方。",
+    "productNameHint": "显示在浏览器标签页标题中，填写后也会显示在登录页的 Logo 下方。",
     "consoleTitle": "顶栏标题",
-    "consoleTitleHelp": "显示在顶栏 Logo 右侧。留空则顶栏只显示 Logo。",
+    "consoleTitleHint": "显示在顶栏 Logo 右侧，留空只显示 Logo。",
     "consoleTitlePlaceholder": "留空则不显示",
     "loginDescription": "登录页介绍文字",
     "loginDescriptionHelp": "显示在登录页左侧，可以换行。",
     "saved": "品牌外观已保存",
     "crop": {
       "title": "裁切 Logo",
-      "help": "拖动选框可以移动，拖动四角或四边可以调整大小，在选框外拖动可以重新框选；方向键可以微调。",
+      "help": "拖动选框移动，拖动边角调整大小，也可用方向键微调。",
       "area": "裁切区域",
       "handle": "调整裁切区域",
       "image": "待裁切的图片",
@@ -535,7 +533,7 @@
       "previewFailed": "无法预览：{{detail}}"
     }
   },
-  "sshKey": { "title": "SSH 密钥", "description": "平台登录节点所用的 SSH 密钥对，节点只需授权一次公钥。", "descriptionHelp": "添加节点、预检查和带外恢复都用它登录。私钥加密保存，不会显示。", "publicKey": "公钥", "fingerprint": "指纹", "createdAt": "创建时间", "authorizeCommand": "授权命令", "import": "导入密钥", "importTitle": "导入已有私钥", "importHelp": "把节点已经信任的一把密钥用作平台密钥。只接受未加密的 OpenSSH 或 PKCS#8 私钥，导入后替换当前密钥。", "privateKey": "私钥", "imported": "平台 SSH 密钥已导入", "importFailed": "导入失败：{{detail}}", "rotate": "重新生成", "rotateConfirm": "重新生成平台 SSH 密钥？", "rotateWarning": "只授权了当前公钥的节点将不再接受平台登录，带外恢复会失败，直到它们授权新公钥。", "rotated": "平台 SSH 密钥已重新生成", "rotateFailed": "重新生成失败：{{detail}}", "loadFailed": "读取平台 SSH 密钥失败：{{detail}}" },
+  "sshKey": { "title": "SSH 密钥", "description": "平台登录节点所用的 SSH 密钥对，节点只需授权一次公钥。", "descriptionHelp": "添加节点、预检查和带外恢复都用它登录。私钥加密保存，不会显示。", "publicKey": "公钥", "fingerprint": "指纹", "createdAt": "创建时间", "authorizeCommand": "授权命令", "import": "导入密钥", "importTitle": "导入已有私钥", "importHint": "导入将替换当前密钥，仅支持未加密的 OpenSSH 或 PKCS#8 私钥。", "privateKey": "私钥", "imported": "平台 SSH 密钥已导入", "importFailed": "导入失败：{{detail}}", "rotate": "重新生成", "rotateConfirm": "重新生成平台 SSH 密钥？", "rotateWarning": "只授权了当前公钥的节点将不再接受平台登录，带外恢复会失败，直到它们授权新公钥。", "rotated": "平台 SSH 密钥已重新生成", "rotateFailed": "重新生成失败：{{detail}}", "loadFailed": "读取平台 SSH 密钥失败：{{detail}}" },
   "deployment": {"title": "部署", "saved": "部署设置已保存", "description": "所有部署的默认值，单个部署可在「运行环境」里另设。", "startTimeout": "启动超时（默认）", "startTimeoutInvalid": "请输入 {{min}}–{{max}} 秒之间的整数。", "startTimeoutHelp": "实例启动后等待引擎健康检查通过的最长时间，超时即判定这次启动失败并按重试策略重启。没有自行设置的部署使用这个值；修改只影响之后启动的实例。范围 {{min}}–{{max}} 秒。", "seconds": "秒", "foreignHeadroom": "平台外进程旁的预留余量", "foreignHeadroomHint": "与平台外进程共用的卡上，在它们的占用之外不分配的显存。", "foreignHeadroomHelp": "取卡显存的比例与最小值中较大的一个。\n平台外进程的显存每分钟读取一次，它增长时由余量承接，避免它和同卡实例显存不足。\n修改只影响之后的放置。", "foreignHeadroomTipLabel": "预留余量的说明", "warning": {"noForeignHeadroom": "不留余量时，平台外进程显存一增长，它和同卡实例都可能因显存不足失败。仅在这些进程显存固定时使用。"}, "foreignHeadroomPct": "占卡显存比例", "foreignHeadroomMin": "最小值", "foreignHeadroomInvalid": "比例填 0–{{pctMax}} 的整数，最小值填 0–{{gibMax}} GiB。"},
   "terminal": { "title": "Web 终端", "saved": "Web 终端设置已保存", "description": "在浏览器中直接打开计算节点的宿主机 shell，仅管理员可用。", "auditHelp": "审计只记录元数据：操作者、节点、时长、传输字节数。", "privacy": "不记录任何终端输入与输出内容。", "enabled": "启用 Web 终端", "enabledHelp": "关闭后所有节点的终端入口立即失效，已建立的会话也会被拒绝重连。", "idle": "空闲超时（分钟）", "idleHelp": "仅按操作者输入判定；持续输出的命令（如 watch nvidia-smi）不会续期。", "grace": "进程回收宽限（秒）", "graceHelp": "关闭会话后先发 SIGTERM，超过该时间仍未退出则 SIGKILL 整个会话，避免残留进程占用显存。", "nodeLimit": "单节点并发上限", "nodeLimitHelp": "超出后新建终端返回 429。", "globalLimit": "平台并发上限", "globalLimitHelp": "不得小于单节点上限。" },
   "orphanCleanup": { "title": "孤儿容器清理", "description": "开启后，自动清除节点上不属于任何部署的 gpuworks 容器。", "enabled": "启用孤儿容器清理" },
@@ -570,7 +568,7 @@
       "gateway": "推理 API"
     }
   },
-  "ai": { "empty": "尚未配置 AI 服务", "service": "AI 服务", "notice": "配置后可使用部署建议、错误诊断和模型问答。", "egressNotice": "AI 助手会读取提问用户能看到的平台数据（节点、部署、模型、日志与指标），并把读到的内容发送给当前使用的 AI 服务（{{host}}）。如需数据不出平台，请改用本平台部署的模型。", "name": "名称", "preset": "预设", "model": "模型", "default": "默认", "deleteConfirm": "删除“{{name}}”？助手将不再使用该配置。", "deleted": "已删除", "deletedPromoted": "已删除。助手现在使用“{{name}}”。", "addService": "添加 AI 服务", "added": "已添加", "baseUrl": "Base URL", "upstreamKey": "上游 API 密钥", "setDefault": "设为默认", "defaultLocked": "这是助手正在使用的服务。要把默认改到别的服务，请在那边打开“设为默认”。", "nameRequired": "请输入名称", "namePlaceholder": "例如 deepseek-primary", "baseUrlRequired": "请输入 Base URL", "modelRequired": "请输入模型名", "keyRequired": "请输入上游 API 密钥", "editService": "编辑 AI 服务", "updated": "已更新", "baseUrlHint": "地址填到 /v1 为止，不要带 /chat/completions（平台会自动补上）。", "keyKeep": "留空表示不修改", "test": "测试连接", "testOk": "服务正常应答", "testConnection": "连不上该地址：请检查主机、端口与网络", "testBlocked": "平台的出站策略拒绝了该地址，需要管理员放行该主机", "testAuth": "API 密钥未通过：请检查上游密钥", "testPath": "地址返回 404 且未提到模型，说明路径不对：请填到 /v1 为止，不要带 /chat/completions", "testModel": "服务端没有该模型：请检查模型名", "testHttp": "服务返回了预期之外的状态", "testAddress": "测试地址：{{url}}", "testLatency": "{{ms}} 毫秒", "proxy": "出站代理", "proxyMode": {"management": "管理节点出站代理", "direct": "直连", "custom": "自定义代理"}, "proxyModeHint": {"management": "使用「在线拉取 → 代理」中勾选了「用于管理节点出站访问」的代理，与镜像目录、模型元数据请求相同；没有这样的代理时，使用服务端进程的代理环境变量。", "direct": "不经过任何代理直接访问该服务，服务端进程的代理环境变量也不使用。", "custom": "只为这个 AI 服务指定一个代理。"}, "proxyUrl": "代理地址", "proxyUrlHint": "支持 http、https、socks5、socks5h，可带登录信息，如 http://user:password@proxy.example.com:3128；加密保存。", "proxyUrlStored": "已保存：{{url}}。留空则保留。", "proxyUrlRequired": "请输入代理地址", "imageInput": "支持图片输入", "imageInputHint": "模型能看图时打开，助手才允许贴图。上游模型会更新，可以点「检测」按当前的地址、模型和代理实际发一张小图来判断。", "imageCheck": "检测", "imageAccepted": "模型接受了图片，已打开「支持图片输入」", "imageIgnored": "模型应答了，但没有看到图片（上游可能静默丢弃了图片），已关闭「支持图片输入」", "imageRejected": "模型拒绝了图片，已关闭「支持图片输入」", "imageUnknown": "无法判断模型是否接受图片，开关未改动", "presetsLoading": "正在加载预设", "presetsFailed": "预设加载失败：{{detail}}", "retry": "重试", "presetName": { "deepseek": "DeepSeek（默认）", "bailian": "百炼", "siliconflow": "硅基流动", "openrouter": "OpenRouter", "poe": "Poe", "custom": "自定义" } },
+  "ai": { "empty": "尚未配置 AI 服务", "service": "AI 服务", "notice": "配置后可使用部署建议、错误诊断和模型问答。", "egressNotice": "助手读取的平台数据会发给 {{host}}，避免外发请用本平台部署的模型。", "name": "名称", "preset": "预设", "model": "模型", "default": "默认", "deleteConfirm": "删除“{{name}}”？助手将不再使用该配置。", "deleted": "已删除", "deletedPromoted": "已删除。助手现在使用“{{name}}”。", "addService": "添加 AI 服务", "added": "已添加", "baseUrl": "Base URL", "upstreamKey": "上游 API 密钥", "setDefault": "设为默认", "defaultLocked": "助手正在使用此服务，如需切换，请将其他服务设为默认。", "nameRequired": "请输入名称", "namePlaceholder": "例如 deepseek-primary", "baseUrlRequired": "请输入 Base URL", "modelRequired": "请输入模型名", "keyRequired": "请输入上游 API 密钥", "editService": "编辑 AI 服务", "updated": "已更新", "baseUrlHint": "填到 /v1 为止，不含 /chat/completions。", "keyKeep": "留空表示不修改", "test": "测试连接", "testOk": "服务正常应答", "testConnection": "连不上该地址：请检查主机、端口与网络", "testBlocked": "平台的出站策略拒绝了该地址，需要管理员放行该主机", "testAuth": "API 密钥未通过：请检查上游密钥", "testPath": "地址返回 404 且未提到模型，说明路径不对：请填到 /v1 为止，不要带 /chat/completions", "testModel": "服务端没有该模型：请检查模型名", "testHttp": "服务返回了预期之外的状态", "testAddress": "测试地址：{{url}}", "testLatency": "{{ms}} 毫秒", "proxy": "出站代理", "proxyMode": {"management": "管理节点出站代理", "direct": "直连", "custom": "自定义代理"}, "proxyModeHint": {"management": "使用管理节点的出站代理，未配置时使用服务端的代理环境变量。", "direct": "直接连接，忽略服务端的代理环境变量。", "custom": "只为这个 AI 服务指定一个代理。"}, "proxyUrl": "代理地址", "proxyUrlHint": "支持 http、https、socks5、socks5h，可含凭据，加密保存。", "proxyUrlStored": "已保存：{{url}}。留空则保留。", "proxyUrlRequired": "请输入代理地址", "imageInput": "支持图片输入", "imageInputHint": "模型支持图片输入时开启，不确定可点「检测」。", "imageCheck": "检测", "imageAccepted": "模型接受了图片，已打开「支持图片输入」", "imageIgnored": "模型应答了，但没有看到图片（上游可能静默丢弃了图片），已关闭「支持图片输入」", "imageRejected": "模型拒绝了图片，已关闭「支持图片输入」", "imageUnknown": "无法判断模型是否接受图片，开关未改动", "presetsLoading": "正在加载预设", "presetsFailed": "预设加载失败：{{detail}}", "retry": "重试", "presetName": { "deepseek": "DeepSeek（默认）", "bailian": "百炼", "siliconflow": "硅基流动", "openrouter": "OpenRouter", "poe": "Poe", "custom": "自定义" } },
   "dataRetention": {
     "title": "数据保留",
     "description": "设置各类数据的保留时长和空间上限，保存后立即生效，超出新期限的数据会被删除。",
@@ -579,7 +577,7 @@
     "reset": "重置",
     "saved": "已保存，立即生效",
     "shrinkTitle": "缩短保留期",
-    "shrinkBody": "以下各项改短后，超出部分会在后台分批删除，删除后不可恢复：{{fields}}。",
+    "shrinkBody": "{{fields}} 超出新上限的数据将分批删除，无法恢复。",
     "shrinkOk": "确认并保存",
     "listSeparator": "、",
     "passFailed": "后台清理或汇总出错",
@@ -587,7 +585,7 @@
     "fileSize": "{{file}} 占用 {{size}}",
     "rows": "按小时 {{hourly}} 行，按天 {{daily}} 行",
     "earliest": "最早可查 {{time}}",
-    "requestsNote": "两项哪个先到按哪个清理；流量大时容量上限通常先到。当天的数据不会被清理。",
+    "requestsNote": "按先达到的上限清理，保留当天的数据。",
     "serverZone": "{{zone}}（server 所在时区）",
     "unit": {
       "hours": "小时",
@@ -615,12 +613,12 @@
       "gpu_time": "卡时：各部署占用的卡数 × 小时"
     },
     "alwaysOn": {
-      "scheduling": "调度活动：各原因的调度次数、每张卡的切换、共卡部署的醒着时长（始终统计）"
+      "scheduling": "始终统计调度原因、每张卡的切换次数和共卡部署的醒着时长。"
     },
     "groups": {
       "metrics": {
         "title": "指标原始样本",
-        "description": "节点、GPU、引擎与网关的原始采集点，监控中心的曲线读它。"
+        "description": "监控曲线使用的节点、GPU、引擎和网关原始采样数据。"
       },
       "logs": {
         "title": "容器日志",
@@ -628,19 +626,19 @@
       },
       "requests": {
         "title": "逐请求记录",
-        "description": "网关每个请求的明细（耗时、token、结果），监控中心的请求视图读它。"
+        "description": "监控中心展示的网关请求明细，包括耗时、token 数和结果。"
       },
       "usage": {
         "title": "Token 用量",
-        "description": "每个 API Key 在每个部署上用了多少 token，按小时和按天汇总、不抽样，用量分析与对账读它。"
+        "description": "按小时和天汇总每个 API Key 在各部署的 token 用量，不抽样。"
       },
       "stats": {
         "title": "服务质量 / GPU 利用 / 卡时 / 调度活动",
-        "description": "用量分析与调度分析的长期统计，共用一组保留期；前三类可分别关闭，关闭后不再累计，已有数据按保留期清理。"
+        "description": "用量与调度统计共用保留期，可关闭前三项，关闭后停止累计，已有数据按期清理。"
       },
       "zone": {
         "title": "统计时区",
-        "description": "按天汇总的日界线。改动只影响之后汇总的天，已经汇总好的不重算。"
+        "description": "按此时区划分统计日，修改只影响之后的汇总。"
       }
     }
   },
@@ -651,7 +649,7 @@
     "address": "入口",
     "user": "账号",
     "password": "密码",
-    "portHint": "使用端口 {{port}}，其他电脑访问需放行该端口。每次开启都会恢复初始数据并生成新密码。",
+    "portHint": "每次开启都重置数据和密码，外部访问需放行端口 {{port}}。",
     "reset": "恢复初始数据",
     "resetConfirm": "清空体验环境中的操作，恢复初始数据？",
     "changePassword": "更换密码",
