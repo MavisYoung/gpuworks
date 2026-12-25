@@ -87,3 +87,25 @@ func TestServerDialEndpoint(t *testing.T) {
 		t.Fatalf("canceled read: %v", err)
 	}
 }
+
+func TestServerDialEndpointUsesReaderPool(t *testing.T) {
+	s := openFileBackedTestStore(t)
+	n, token, err := s.CreateNodePending("dialed", "server_dial")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetNodeServerDialAddress(n.UUID, "10.0.0.5:18800"); err != nil {
+		t.Fatal(err)
+	}
+	writerSQLDB, err := s.db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writerSQLDB.Close(); err != nil {
+		t.Fatalf("close writer connection: %v", err)
+	}
+	addr, secret, err := s.ServerDialEndpoint(t.Context(), n.UUID)
+	if err != nil || addr != "10.0.0.5:18800" || secret != token {
+		t.Fatalf("ServerDialEndpoint after closing writer: addr=%q secret_match=%v err=%v", addr, secret == token, err)
+	}
+}
