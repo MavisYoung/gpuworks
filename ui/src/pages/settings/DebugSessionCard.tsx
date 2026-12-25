@@ -102,7 +102,7 @@ export default function DebugSessionCard() {
   return (
     <div id={DIAGNOSTICS_ANCHOR}>
       <SettingsSection title={t("diagnostics.debug.title")} extra={open ? <Badge status="info">{t("diagnostics.debug.collecting")}</Badge> : null}>
-        <p className="text-fg-muted">{t("diagnostics.debug.description")} <HelpTip content={t("diagnostics.debug.descriptionHelp")} /></p>
+        <p className="mb-3 text-fg-muted">{t("diagnostics.debug.description")} <HelpTip content={t("diagnostics.debug.descriptionHelp")} /></p>
         {state.error && <Notice tone="danger" title={apiErrorText(tCommon, state.error)} className="mb-3" />}
         {!isAdmin && <Notice tone="info" title={t("diagnostics.adminOnly")} className="mb-3" />}
         {session && (

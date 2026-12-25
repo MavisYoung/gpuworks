@@ -86,7 +86,7 @@ export default function DeploymentPolicyCard() {
       title={t("deployment.title")}
       extra={<Button loading={saving} disabled={!valid} onClick={save}>{t("common.save")}</Button>}
     >
-      <div className="flex flex-col gap-1" style={{ width: "100%", maxWidth: 720 }}>
+      <div className="flex flex-col w-full gap-1">
         <span className="text-fg-muted">{t("deployment.description")}</span>
         {loadError && <Notice tone="danger" title={loadError} />}
         <div className="mt-2 mb-3 flex flex-col gap-1.5">

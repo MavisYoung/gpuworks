@@ -164,7 +164,7 @@ export default function AccessAddressCard() {
         </div>
       }
     >
-      <div className="flex w-full max-w-[860px] flex-col gap-3">
+      <div className="flex w-full flex-col gap-3 settings-fields">
         {loading && <Spinner label={t("accessAddress.title")} />}
         {loadError && <Notice tone="danger" title={loadError} />}
 

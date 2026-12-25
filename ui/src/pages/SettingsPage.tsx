@@ -419,7 +419,7 @@ function TerminalCard() {
   };
   return (
     <SettingsSection title={t("terminal.title")} extra={<Button variant="primary" loading={saving} onClick={() => void save()}>{t("common.save")}</Button>}>
-      <div className="flex w-full max-w-[720px] flex-col gap-3">
+      <div className="flex w-full flex-col gap-3">
         <p className="m-0 text-body text-fg-muted">
           {t("terminal.description")}{" "}
           <strong className="font-semibold text-fg-default">{t("terminal.privacy")}</strong>{" "}
@@ -504,7 +504,7 @@ function OrphanCleanupCard() {
   };
   return (
     <SettingsSection title={t("orphanCleanup.title")} extra={<Button variant="primary" loading={saving} onClick={() => void save()}>{t("common.save")}</Button>}>
-      <div className="flex w-full max-w-[720px] flex-col gap-3">
+      <div className="flex w-full flex-col gap-3">
         <p className="m-0 text-body text-fg-muted">{t("orphanCleanup.description")}</p>
         <Switch
           id="orphan-cleanup-enabled"

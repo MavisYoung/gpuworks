@@ -69,7 +69,7 @@ export default function BrandingCard() {
       title={t("branding.title")}
       extra={<Button loading={saving} disabled={disabled} onClick={() => void save()}>{t("common.save")}</Button>}
     >
-      <div className="flex flex-col gap-2" style={{ width: "100%", maxWidth: 720 }}>
+      <div className="flex flex-col w-full gap-2 settings-fields">
         {loadError && <Notice tone="danger" title={loadError} action={<Button variant="secondary" size="sm" onClick={() => void load()}>{tCommon("actions.retry")}</Button>} />}
         {!isAdmin && <Notice tone="info" title={t("branding.adminOnly")} />}
         <div className="mt-2 flex flex-col gap-5">

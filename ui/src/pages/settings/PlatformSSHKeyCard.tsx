@@ -1,4 +1,5 @@
 import CopyButton from "../../components/CopyButton";
+import { HelpTip } from "../../ui-kit/HelpTip";
 import { message } from "../../ui-kit/feedback";
 import { ConfirmPopover } from "../../ui-kit/ConfirmPopover";
 import { AutoTextarea } from "../../ui-kit/AutoTextarea";
@@ -74,7 +75,7 @@ export default function PlatformSSHKeyCard() {
         </div>
       }
     >
-      <p className="text-fg-muted">{t("sshKey.description")}</p>
+      <p className="text-fg-muted">{t("sshKey.description")} <HelpTip content={t("sshKey.descriptionHelp")} /></p>
       {loadError && <Notice tone="danger" title={t("sshKey.loadFailed", { detail: loadError })} />}
       {!loadError && !key && <Spinner label={tCommon("picker.loading")} />}
       {key && (

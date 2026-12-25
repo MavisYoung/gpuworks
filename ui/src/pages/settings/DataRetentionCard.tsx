@@ -1,3 +1,4 @@
+import { HelpTip } from "../../ui-kit/HelpTip";
 import { confirm, message } from "../../ui-kit/feedback";
 import { NumberInput } from "../../ui-kit/NumberInput";
 import { Notice } from "../../ui-kit/Notice";
@@ -166,12 +167,11 @@ export default function DataRetentionCard() {
       }
     >
       <div className="flex flex-col gap-3" style={{ width: "100%" }}>
-        <span className="text-fg-muted">{t("dataRetention.description")}</span>
+        <span className="text-fg-muted">{t("dataRetention.description")} <HelpTip content={t("dataRetention.descriptionHelp")} /></span>
         {loadError && <Notice tone="danger" title={loadError} />}
         {!draft && !loadError && <Skeleton className="w-full h-48" />}
         {draft && (
           <>
-            <Notice tone="info" title={t("dataRetention.configNote")} />
             {GROUPS.map((g) => (
               <SettingsSection key={g.key} group title={
                 <div className="flex items-center gap-2">

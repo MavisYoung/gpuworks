@@ -122,7 +122,7 @@ export default function ServerListenCard() {
       title={t("listen.title")}
       extra={<Button loading={saving} disabled={!editable} onClick={() => void save()}>{t("common.save")}</Button>}
     >
-      <div className="flex flex-col gap-3" style={{ width: "100%", maxWidth: 860 }}>
+      <div className="flex flex-col w-full gap-3 settings-fields">
         <span className="text-fg-muted">{t("listen.description")} <HelpTip content={t("listen.descriptionHelp")} /></span>
         {loadError && <Notice tone="danger" title={loadError} />}
         {listen && !listen.editable && (

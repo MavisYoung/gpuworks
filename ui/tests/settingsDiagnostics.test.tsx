@@ -291,7 +291,7 @@ test("each card states what it does in one line and keeps the details behind the
   stub({});
   for (const [card, description, help] of [
     [<DebugSessionCard />, d.debug.description, d.debug.descriptionHelp],
-    [<DiagnosticsBundleCard />, d.bundle.description.replace("{{days}}", "7"), d.bundle.descriptionHelp],
+    [<DiagnosticsBundleCard />, d.bundle.description, d.bundle.descriptionHelp.replace("{{days}}", "7")],
   ] as const) {
     const user = renderWith(card);
     assert.ok(await screen.findByText(description));

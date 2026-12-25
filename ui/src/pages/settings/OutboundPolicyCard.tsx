@@ -69,7 +69,7 @@ export default function OutboundPolicyCard() {
 
   return (
     <SettingsSection id={OUTBOUND_POLICY_ANCHOR} title={t("outboundPolicy.title")}>
-      <div className="flex flex-col gap-3" style={{ width: "100%", maxWidth: 760 }}>
+      <div className="flex flex-col w-full gap-3 settings-fields">
         <span className="text-fg-muted">{t("outboundPolicy.description")}</span>
         <Notice tone="info" title={t("outboundPolicy.permanent")} />
         {!isAdmin ? <Notice tone="info" title={t("outboundPolicy.adminOnly")} /> : <>

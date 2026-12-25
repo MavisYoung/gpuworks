@@ -134,7 +134,7 @@ test("the card explains defaults and permanent bans in Chinese", async () => {
   render(<I18nextProvider i18n={chinese.i18n}><Card /></I18nextProvider>);
   const toggle = await screen.findByRole("switch", { name: "限制私网主机访问" });
   assert.equal(toggle.getAttribute("aria-checked"), "false");
-  assert.ok(screen.getByText(/普通内网主机默认允许访问/));
+  assert.ok(screen.getByText(/默认允许管理节点访问内网主机/));
   assert.ok(screen.getByText(/关闭严格模式或加入白名单也不例外/));
   assert.ok(screen.getByRole("textbox", { name: "允许访问的私网主机" }));
 });
