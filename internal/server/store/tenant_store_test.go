@@ -57,16 +57,16 @@ func TestTenantsKeepTheirOwnAccountsAndIdentities(t *testing.T) {
 	if _, err := first.UserByID(carol2.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("first tenant reading the second's account = %v, want ErrNotFound", err)
 	}
-	if _, err := first.DisableUser(carol2.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := first.DisableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), carol2.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("first tenant disabling the second's account = %v, want ErrNotFound", err)
 	}
-	if _, err := first.EnableUser(carol2.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := first.EnableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), carol2.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("first tenant enabling the second's account = %v, want ErrNotFound", err)
 	}
-	if _, err := first.LinkIdentity(carol2.ID, "acme", "corp:11"); !errors.Is(err, ErrNotFound) {
+	if _, err := first.LinkIdentity(SystemAudit(AuditSourceSeed, "tests.prepare"), carol2.ID, "acme", "corp:11"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("first tenant linking the second's account = %v, want ErrNotFound", err)
 	}
-	if _, err := first.UnlinkIdentity(carol2.ID, link2.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := first.UnlinkIdentity(SystemAudit(AuditSourceSeed, "tests.prepare"), carol2.ID, link2.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("first tenant unlinking the second's link = %v, want ErrNotFound", err)
 	}
 	if links, err := first.ExternalIdentities(carol2.ID); err != nil || len(links) != 0 {
@@ -125,10 +125,10 @@ func TestLocalAdministratorFloorIsTheDefaultTenants(t *testing.T) {
 	if err := st.DB().Create(other).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.DisableUser(admin.ID); !errors.Is(err, ErrLastLocalAdmin) {
+	if _, err := st.DisableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), admin.ID); !errors.Is(err, ErrLastLocalAdmin) {
 		t.Fatalf("disabling the installation's only local administrator = %v, want ErrLastLocalAdmin", err)
 	}
-	if _, err := second.DisableUser(other.ID); err != nil {
+	if _, err := second.DisableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), other.ID); err != nil {
 		t.Fatalf("disabling the second tenant's administrator, not a local one: %v", err)
 	}
 }
@@ -240,7 +240,7 @@ func TestCredentialsReadTheirAccountInTheirOwnTenant(t *testing.T) {
 	if _, err := apiKeyOwnerRefused(st.db, 2, carol.ID); err != nil {
 		t.Fatalf("the key of the second tenant's enabled account = %v, want accepted", err)
 	}
-	if _, err := second.DisableUser(carol.ID); err != nil {
+	if _, err := second.DisableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), carol.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := apiKeyOwnerRefused(st.db, 2, carol.ID); !errors.Is(err, ErrInvalidAPIKey) || !errors.Is(err, ErrUserDisabled) {
@@ -251,7 +251,7 @@ func TestCredentialsReadTheirAccountInTheirOwnTenant(t *testing.T) {
 			t.Fatalf("the key of owner %d, which has no account = %v, want accepted", owner, err)
 		}
 	}
-	if _, err := st.DisableUser(admin.ID); !errors.Is(err, ErrLastLocalAdmin) {
+	if _, err := st.DisableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), admin.ID); !errors.Is(err, ErrLastLocalAdmin) {
 		t.Fatalf("disabling the only local administrator = %v", err)
 	}
 }
@@ -280,17 +280,17 @@ func TestEveryHandleMethodStaysInItsTenant(t *testing.T) {
 	if u, l, err := second.LinkedAccount("acme", "corp:9"); err != nil || u.ID != carol2.ID || l.ID != link2.ID {
 		t.Fatalf("second.LinkedAccount = %+v %+v %v", u, l, err)
 	}
-	extra, err := second.LinkIdentity(carol2.ID, "acme", "corp:10")
+	extra, err := second.LinkIdentity(SystemAudit(AuditSourceSeed, "tests.prepare"), carol2.ID, "acme", "corp:10")
 	if err != nil || extra.TenantID != 2 {
 		t.Fatalf("second.LinkIdentity = %+v, %v", extra, err)
 	}
-	if _, err := first.LinkIdentity(carol1.ID, "acme", "corp:10"); err != nil {
+	if _, err := first.LinkIdentity(SystemAudit(AuditSourceSeed, "tests.prepare"), carol1.ID, "acme", "corp:10"); err != nil {
 		t.Fatalf("the same identity in the default tenant: %v", err)
 	}
 	if links, err := second.ExternalIdentities(carol2.ID); err != nil || len(links) != 2 {
 		t.Fatalf("second.ExternalIdentities = %+v, %v", links, err)
 	}
-	if removed, err := second.UnlinkIdentity(carol2.ID, extra.ID); err != nil || removed.ID != extra.ID {
+	if removed, err := second.UnlinkIdentity(SystemAudit(AuditSourceSeed, "tests.prepare"), carol2.ID, extra.ID); err != nil || removed.ID != extra.ID {
 		t.Fatalf("second.UnlinkIdentity = %+v, %v", removed, err)
 	}
 	if links, err := first.ExternalIdentities(carol1.ID); err != nil || len(links) != 2 {
@@ -318,10 +318,10 @@ func TestEveryHandleMethodStaysInItsTenant(t *testing.T) {
 		t.Fatalf("signing tenant 2's carol out ended the default tenant's session: %v", err)
 	}
 
-	if _, err := second.DisableUser(carol2.ID); err != nil {
+	if _, err := second.DisableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), carol2.ID); err != nil {
 		t.Fatal(err)
 	}
-	if u, err := second.EnableUser(carol2.ID); err != nil || u.DisabledAt != nil {
+	if u, err := second.EnableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), carol2.ID); err != nil || u.DisabledAt != nil {
 		t.Fatalf("second.EnableUser = %+v, %v", u, err)
 	}
 	if _, err := second.DisableLinkedAccount("acme", "corp:9"); err != nil {

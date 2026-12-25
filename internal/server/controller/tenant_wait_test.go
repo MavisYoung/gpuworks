@@ -18,7 +18,7 @@ func tenantController(t *testing.T, name string, replicas int) (*Controller, *st
 	if err := st.DB().Create(&store.Tenant{ID: 2, Slug: "second", Name: "Second"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	owner, err := st.InTenant(2).CreateLocalUser("tess", "", "tenant-two-password-2026")
+	owner, err := st.InTenant(2).CreateLocalUser(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "tess", "", "tenant-two-password-2026")
 	if err != nil {
 		t.Fatal(err)
 	}

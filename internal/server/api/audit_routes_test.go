@@ -39,13 +39,14 @@ type auditCase struct {
 	// afterEffect: the write takes effect outside the main database, so its
 	// event is appended afterwards and cannot take the write back.
 	afterEffect bool
-	// action is what the event names on a route without an action of ADR 0101
-	// or an entry in auditRouteNames.
+	// action is what the event names on a route without an entry in
+	// auditRouteNames or an action of ADR 0101.
 	action string
 	// signIn is set for a sign-in: nobody is signed in when it is sent.
 	signIn *auditSignInCase
 	// request prepares what the write needs, and returns its path and body
-	// and the object the event must name.
+	// and the object the event must name. It may sign the rig in as someone
+	// else.
 	request func(t *testing.T, rig *tokenRig) (path, body string, object auditCaseObject)
 }
 
@@ -206,6 +207,12 @@ func newAuditCaseRun(t *testing.T, route string, c auditCase) auditCaseRun {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	_ = captureLog(t)
+	return newAuditCaseRunOn(t, st, route, c)
+}
+
+// newAuditCaseRunOn is newAuditCaseRun over a store the test opened.
+func newAuditCaseRunOn(t *testing.T, st *store.Store, route string, c auditCase) auditCaseRun {
+	t.Helper()
 	var with []func(*Deps)
 	if c.deps != nil {
 		with = append(with, c.deps)
@@ -336,11 +343,11 @@ func auditCaseProblems(t *testing.T, route string, c auditCase, change func(*sto
 
 // auditRouteAction is the action the event of a covered route names.
 func auditRouteAction(method, pattern string) string {
-	act, ok := coreRouteAction(method, pattern)
-	if !ok {
-		return auditRouteNames[method+" "+pattern] // no event has an empty action, so a case without one fails
+	if name := auditRouteNames[method+" "+pattern]; name != "" {
+		return name
 	}
-	return act.Name()
+	act, _ := coreRouteAction(method, pattern)
+	return act.Name() // no event has an empty action, so a case without one fails
 }
 
 // auditRows are the stored events, oldest first, each column as text. NULL is

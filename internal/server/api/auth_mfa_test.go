@@ -318,7 +318,7 @@ func TestRemovingAFactorCountsWrongCodes(t *testing.T) {
 func TestResetUserMFAOnTheWire(t *testing.T) {
 	rig := newMFARig(t)
 	tenant := rig.st.InTenant(store.DefaultTenantID)
-	bob, err := tenant.CreateLocalUser("bob", "", "bob-test-password-2026")
+	bob, err := tenant.CreateLocalUser(store.SystemAudit(store.AuditSourceSeed, fixtureAction), "bob", "", "bob-test-password-2026")
 	if err != nil {
 		t.Fatal(err)
 	}

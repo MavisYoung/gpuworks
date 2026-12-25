@@ -99,7 +99,7 @@ func withIdentitySource(d *Deps) {
 func signInTicket(t *testing.T, rig *tokenRig, u *store.User) string {
 	t.Helper()
 	in := rig.st.InTenant(u.TenantID)
-	link, err := in.LinkIdentity(u.ID, "acme", auditSentinel)
+	link, err := in.LinkIdentity(store.SystemAudit(store.AuditSourceSeed, fixtureAction), u.ID, "acme", auditSentinel)
 	if err != nil {
 		t.Fatal(err)
 	}

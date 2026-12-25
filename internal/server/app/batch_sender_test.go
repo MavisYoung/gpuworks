@@ -84,7 +84,7 @@ func TestBatchAuthTellsAnUncheckedKeyFromAnInvalidOne(t *testing.T) {
 	}
 	// The key of a disabled account is batch's ErrUserDisabled, not an
 	// invalid key and not a store failure.
-	if _, err := st.DisableUser(owner.ID); err != nil {
+	if _, err := st.DisableUser(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := authenticate(request(disabledKey)); !errors.Is(err, batch.ErrUserDisabled) || errors.Is(err, batch.ErrInvalidAPIKey) {
@@ -95,7 +95,7 @@ func TestBatchAuthTellsAnUncheckedKeyFromAnInvalidOne(t *testing.T) {
 	if err := st.DB().Create(&store.Tenant{ID: 2, Slug: "second", Name: "Second"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	tess, err := st.InTenant(2).CreateLocalUser("tess", "", "tenant-two-password-2026")
+	tess, err := st.InTenant(2).CreateLocalUser(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "tess", "", "tenant-two-password-2026")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,7 +24,7 @@ func TestGatewayRefusesADisabledTenantsKeyWithTenantDisabled(t *testing.T) {
 	if err := rig.st.DB().Create(&store.Tenant{ID: 2, Slug: "second", Name: "Second"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	owner, err := rig.st.InTenant(2).CreateLocalUser("tess", "", "tenant-two-password-2026")
+	owner, err := rig.st.InTenant(2).CreateLocalUser(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "tess", "", "tenant-two-password-2026")
 	if err != nil {
 		t.Fatal(err)
 	}

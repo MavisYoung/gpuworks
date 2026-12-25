@@ -25,7 +25,7 @@ func newNewWorkRig(t *testing.T) *newWorkRig {
 	t.Helper()
 	st := openUserIdentitiesStore(t)
 	tenant := secondTenant(t, st)
-	owner, err := tenant.CreateLocalUser("tess", "", tenantTwoPassword)
+	owner, err := tenant.CreateLocalUser(SystemAudit(AuditSourceSeed, "tests.prepare"), "tess", "", tenantTwoPassword)
 	if err != nil {
 		t.Fatal(err)
 	}

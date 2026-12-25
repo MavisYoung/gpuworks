@@ -246,19 +246,19 @@ func TestResetUserMFA(t *testing.T) {
 	if _, _, err := st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), bob, time.Hour, time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tenant.ResetUserMFA(1, 1); !errors.Is(err, ErrOwnMFAReset) {
+	if _, err := tenant.ResetUserMFA(SystemAudit(AuditSourceSeed, "tests.prepare"), 1, 1); !errors.Is(err, ErrOwnMFAReset) {
 		t.Fatalf("own = %v", err)
 	}
-	if _, err := tenant.ResetUserMFA(bob.ID, 1); !errors.Is(err, ErrLocalAdminMFAReset) {
+	if _, err := tenant.ResetUserMFA(SystemAudit(AuditSourceSeed, "tests.prepare"), bob.ID, 1); !errors.Is(err, ErrLocalAdminMFAReset) {
 		t.Fatalf("a local administrator's = %v", err)
 	}
-	if _, err := tenant.ResetUserMFA(1, 999); !errors.Is(err, ErrNotFound) {
+	if _, err := tenant.ResetUserMFA(SystemAudit(AuditSourceSeed, "tests.prepare"), 1, 999); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a missing account = %v", err)
 	}
-	if _, err := st.InTenant(TenantID(2)).ResetUserMFA(1, bob.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := st.InTenant(TenantID(2)).ResetUserMFA(SystemAudit(AuditSourceSeed, "tests.prepare"), 1, bob.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another tenant's = %v", err)
 	}
-	if _, err := tenant.ResetUserMFA(1, bob.ID); err != nil {
+	if _, err := tenant.ResetUserMFA(SystemAudit(AuditSourceSeed, "tests.prepare"), 1, bob.ID); err != nil {
 		t.Fatal(err)
 	}
 	assertNoMFARows(t, st)
@@ -266,7 +266,7 @@ func TestResetUserMFA(t *testing.T) {
 	if err := st.DB().Model(&ManagementSession{}).Where("user_id = ?", bob.ID).Count(&sessions).Error; err != nil || sessions != 0 {
 		t.Fatalf("sessions after the reset = %d, %v", sessions, err)
 	}
-	if _, err := tenant.ResetUserMFA(1, bob.ID); err != nil {
+	if _, err := tenant.ResetUserMFA(SystemAudit(AuditSourceSeed, "tests.prepare"), 1, bob.ID); err != nil {
 		t.Fatalf("resetting again = %v", err)
 	}
 }
@@ -420,7 +420,7 @@ func TestAPasswordChangeEndsThePendingSecondSteps(t *testing.T) {
 			return tenant.SetUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), "bob", "gpuworks-test-password-2027")
 		},
 		"reset by an administrator": func() error {
-			_, err := tenant.ResetUserPassword(1, bob.ID, "gpuworks-test-password-2028")
+			_, err := tenant.ResetUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), 1, bob.ID, "gpuworks-test-password-2028")
 			return err
 		},
 	} {

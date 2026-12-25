@@ -198,6 +198,10 @@ func checkLock(reason string, until *time.Time, now time.Time) error {
 // (Store.accountChanged): nothing when changed is false.
 type accountChange struct {
 	changed bool
+	// wrote says that the write changed what is stored, for its audit event. It
+	// is not changed: clearing a lock that has expired changes no state, and
+	// locking again for the same reason and end stores what was there.
+	wrote bool
 	// event names the change on the management-session events of the
 	// sessions it deleted ("user-disabled", "user-locked").
 	event    string
@@ -234,7 +238,7 @@ func (t *TenantStore) disableUserTx(tx *gorm.DB, u *User) (accountChange, error)
 	}
 	u.DisabledAt = &now
 	sessions, err := t.endSessionsTx(tx, u)
-	return accountChange{changed: true, event: "user-disabled", sessions: sessions, keys: true, state: AccountStateOf(u, now).State}, err
+	return accountChange{changed: true, wrote: true, event: "user-disabled", sessions: sessions, keys: true, state: AccountStateOf(u, now).State}, err
 }
 
 // enableUserTx enables u, read in tx; an enabled account is left as it is.
@@ -248,7 +252,7 @@ func (t *TenantStore) enableUserTx(tx *gorm.DB, u *User) (accountChange, error) 
 		return accountChange{}, err
 	}
 	u.DisabledAt = nil
-	return accountChange{changed: true, keys: true, state: AccountStateOf(u, now).State}, nil
+	return accountChange{changed: true, wrote: true, keys: true, state: AccountStateOf(u, now).State}, nil
 }
 
 // lockUserTx locks u, read in tx, for reason until until (nil: until it is
@@ -272,12 +276,13 @@ func (t *TenantStore) lockUserTx(tx *gorm.DB, u *User, reason string, until *tim
 	if lockedAt(u, now) && (until == nil || until.After(*u.LockedAt)) {
 		since = *u.LockedAt
 	}
+	same := u.LockedAt != nil && since.Equal(*u.LockedAt) && u.LockReason != nil && *u.LockReason == reason && sameTime(u.LockedUntil, until)
 	if err := t.updateUserTx(tx, u, map[string]any{"locked_at": since, "locked_until": until, "lock_reason": reason}, now); err != nil {
 		return accountChange{}, err
 	}
 	u.LockedAt, u.LockedUntil, u.LockReason = &since, until, &reason
 	sessions, err := t.endSessionsTx(tx, u)
-	return accountChange{changed: true, event: "user-locked", sessions: sessions, state: AccountStateOf(u, now).State}, err
+	return accountChange{changed: true, wrote: !same || len(sessions) > 0, event: "user-locked", sessions: sessions, state: AccountStateOf(u, now).State}, err
 }
 
 // connectorMayChangeLock refuses, with ErrAdminLockInForce, a connector's
@@ -313,9 +318,9 @@ func (t *TenantStore) unlockUserTx(tx *gorm.DB, u *User, now time.Time) (account
 	if !inForce {
 		// An expired lock read as no lock already: clearing it changes no
 		// state, so nothing is announced.
-		return accountChange{}, nil
+		return accountChange{wrote: true}, nil
 	}
-	return accountChange{changed: true, state: AccountStateOf(u, now).State}, nil
+	return accountChange{changed: true, wrote: true, state: AccountStateOf(u, now).State}, nil
 }
 
 // signInAdmins is db limited to the local administrators who can sign in at
@@ -378,11 +383,20 @@ func (s *Store) accountChanged(tenant TenantID, id uint, c accountChange) {
 	for _, session := range c.sessions {
 		s.publishManagementSession(session.TokenHash, c.event)
 	}
+	s.forgetCredentials(id, c)
+	s.publishAccountState(tenant, id, c.state)
+}
+
+// forgetCredentials drops what this process holds of the credentials of the
+// account id that c changed.
+func (s *Store) forgetCredentials(id uint, c accountChange) {
+	if !c.changed {
+		return
+	}
 	if c.keys {
 		s.apiKeys.forgetUser(id)
 	}
 	s.platformTokens.forgetUser(id)
-	s.publishAccountState(tenant, id, c.state)
 }
 
 // Tenant states (ADR 0100 decision 5). A disabled tenant's accounts cannot

@@ -117,9 +117,10 @@ var actionsByName = func() map[string]Action {
 }()
 
 // Audit-only names: they name the audit events of signing in and out, of what
-// people do to their own account, and of the trimming of the audit log (ADR
-// 0104), and grant or refuse nothing. They are not actions: ParseAction does
-// not know them and no route names them.
+// people do to their own account, of what an administrator does to an account,
+// and of the trimming of the audit log (ADR 0104), and grant or refuse nothing.
+// They are not actions: ParseAction does not know them, and a route whose
+// events have one of the finer names is still allowed by its own action.
 const (
 	AuditSignIn    = "auth.sign_in"
 	AuditMFASignIn = "auth.mfa_sign_in"
@@ -134,6 +135,22 @@ const (
 	AuditMFARemove        = "auth.mfa_remove"
 	AuditNoticesRead      = "auth.notices_read"
 	AuditTrim             = "audit.trim"
+
+	// Each part of users.manage by itself: who disabled an account must not
+	// read like who renamed it.
+	AuditUserCreate         = "users.create"
+	AuditUserDisable        = "users.disable"
+	AuditUserEnable         = "users.enable"
+	AuditUserLock           = "users.lock"
+	AuditUserUnlock         = "users.unlock"
+	AuditUserGrantAdmin     = "users.grant_admin"
+	AuditUserRevokeAdmin    = "users.revoke_admin"
+	AuditUserResetPassword  = "users.reset_password"
+	AuditUserResetMFA       = "users.reset_mfa"
+	AuditUserRevokeAPIKeys  = "users.revoke_api_keys"
+	AuditUserSetDisplayName = "users.set_display_name"
+	AuditUserLinkIdentity   = "users.link_identity"
+	AuditUserUnlinkIdentity = "users.unlink_identity"
 )
 
 // AuditOnlyActions lists the audit-only names.
@@ -141,5 +158,7 @@ func AuditOnlyActions() []string {
 	return []string{
 		AuditSignIn, AuditMFASignIn, AuditPasswordAccepted, AuditSignOut, AuditPassword, AuditDisplayName,
 		AuditMFAEnrollStart, AuditMFAEnrollConfirm, AuditMFARemove, AuditNoticesRead, AuditTrim,
+		AuditUserCreate, AuditUserDisable, AuditUserEnable, AuditUserLock, AuditUserUnlock, AuditUserGrantAdmin, AuditUserRevokeAdmin,
+		AuditUserResetPassword, AuditUserResetMFA, AuditUserRevokeAPIKeys, AuditUserSetDisplayName, AuditUserLinkIdentity, AuditUserUnlinkIdentity,
 	}
 }

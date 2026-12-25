@@ -47,7 +47,7 @@ func (a *apiHandlers) setUserDisplayName(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	u, err := tenant.SetUserDisplayName(id, value)
+	u, err := tenant.SetUserDisplayName(a.audit(r), id, value)
 	if errors.Is(err, store.ErrDisplayNameInvalid) {
 		writeDisplayNameInvalid(w)
 		return

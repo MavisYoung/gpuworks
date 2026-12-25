@@ -271,7 +271,7 @@ func TestEventsNameTheTenantOfItsBatchesRunsAndKeys(t *testing.T) {
 	seen.expect("revoke key", 2, "apikey/revoked")
 	_, err = second.CreateScopedAPIKey("another", user.ID, APIKeyScope{})
 	must(t, "create key", err)
-	_, revoked, err := second.RevokeUserAPIKeys(user.ID)
+	_, revoked, err := second.RevokeUserAPIKeys(SystemAudit(AuditSourceSeed, "tests.prepare"), user.ID)
 	if err != nil || revoked != 1 {
 		t.Fatalf("revoke the account's keys = %d, %v", revoked, err)
 	}

@@ -67,7 +67,7 @@ func TestLiveAuthAndSessionPolicySettingsAreEnforcedWithoutRestart(t *testing.T)
 	if _, _, _, err := st.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.InTenant(store.DefaultTenantID).CreateLocalUser("member", "Member", "gpuworks-test-password-2026"); err != nil {
+	if _, err := st.InTenant(store.DefaultTenantID).CreateLocalUser(store.SystemAudit(store.AuditSourceSeed, fixtureAction), "member", "Member", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	live := &liveAuthSessionServer{

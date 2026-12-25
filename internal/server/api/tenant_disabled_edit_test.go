@@ -31,7 +31,7 @@ func TestADisabledTenantsEditsAndRestartsAreRefused(t *testing.T) {
 	if err := st.DB().Create(&store.Tenant{ID: 2, Slug: "second", Name: "Second"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	carol, err := st.InTenant(2).CreateLocalUser("carol", "", "tenant-two-password-2026")
+	carol, err := st.InTenant(2).CreateLocalUser(store.SystemAudit(store.AuditSourceSeed, fixtureAction), "carol", "", "tenant-two-password-2026")
 	if err != nil {
 		t.Fatal(err)
 	}

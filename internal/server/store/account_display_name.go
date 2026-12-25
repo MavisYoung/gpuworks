@@ -26,21 +26,10 @@ var ErrDisplayNameFromIdentitySource = errors.New("the account's display name co
 // SetUserDisplayName sets the display name of the tenant's account id, as an
 // administrator asks: any account, administrators and linked accounts
 // included. "" (after trimming) clears it. A value outside the rule is
-// ErrDisplayNameInvalid; an account of another tenant is ErrNotFound.
-func (t *TenantStore) SetUserDisplayName(id uint, displayName string) (*User, error) {
-	clean, err := displayname.Clean(displayName)
-	if err != nil {
-		return nil, err
-	}
-	var u *User
-	err = t.db().Transaction(func(tx *gorm.DB) error {
-		u, _, err = t.setDisplayNameTx(tx, id, clean, false)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return u, nil
+// ErrDisplayNameInvalid; an account of another tenant is ErrNotFound. Setting
+// the name it has changes nothing and leaves no audit event.
+func (t *TenantStore) SetUserDisplayName(a Audit, id uint, displayName string) (*User, error) {
+	return t.setDisplayName(a, id, displayName, false)
 }
 
 // SetOwnDisplayName sets the display name of the tenant's account id for the
@@ -49,6 +38,12 @@ func (t *TenantStore) SetUserDisplayName(id uint, displayName string) (*User, er
 // transaction, so a link made a moment earlier is seen. Setting the name it
 // has changes nothing and leaves no audit event.
 func (t *TenantStore) SetOwnDisplayName(a Audit, id uint, displayName string) (*User, error) {
+	return t.setDisplayName(a, id, displayName, true)
+}
+
+// setDisplayName checks and sets the display name of the account id; own is set
+// for the account itself.
+func (t *TenantStore) setDisplayName(a Audit, id uint, displayName string, own bool) (*User, error) {
 	clean, err := displayname.Clean(displayName)
 	if err != nil {
 		return nil, err
@@ -56,7 +51,7 @@ func (t *TenantStore) SetOwnDisplayName(a Audit, id uint, displayName string) (*
 	var u *User
 	err = t.s.auditedTx(context.Background(), a, txOn(t.db()), func(tx *gorm.DB, rec *auditTx) error {
 		var changed bool
-		if u, changed, err = t.setDisplayNameTx(tx, id, clean, true); err != nil {
+		if u, changed, err = t.setDisplayNameTx(tx, id, clean, own); err != nil {
 			return err
 		}
 		if !changed {

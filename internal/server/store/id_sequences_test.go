@@ -37,7 +37,7 @@ func TestRaiseIDSequencesGivesOutIDsAboveTheFloor(t *testing.T) {
 		t.Fatalf("a lower floor raised %v, %v", raised, err)
 	}
 
-	user, err := s.InTenant(DefaultTenantID).CreateLocalUser("ids-floor", "", "a-long-enough-password-2026")
+	user, err := s.InTenant(DefaultTenantID).CreateLocalUser(SystemAudit(AuditSourceSeed, "tests.prepare"), "ids-floor", "", "a-long-enough-password-2026")
 	if err != nil {
 		t.Fatal(err)
 	}

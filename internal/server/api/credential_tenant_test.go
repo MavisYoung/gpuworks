@@ -136,7 +136,7 @@ func TestASecondTenantsAccountReachesOnlyItsOwnTenantsAccounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := &http.Cookie{Name: managementCookie, Value: raw}
-	link, err := st.LinkIdentity(1, "acme", "corp:1")
+	link, err := st.LinkIdentity(store.SystemAudit(store.AuditSourceSeed, fixtureAction), 1, "acme", "corp:1")
 	if err != nil {
 		t.Fatal(err)
 	}

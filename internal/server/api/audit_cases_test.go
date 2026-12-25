@@ -55,6 +55,45 @@ var auditCases = map[string][]auditCase{
 	"POST /api/v1/auth/logout": {{action: auth.AuditSignOut, request: func(*testing.T, *tokenRig) (string, string, auditCaseObject) {
 		return "/api/v1/auth/logout", "", adminObject
 	}}},
+	"POST /api/v1/users": accountCases("", func(*testing.T, *tokenRig, *store.User) string {
+		return `{"username":"bob","display_name":"` + auditSentinel + `","password":"` + auditSentinel + `-Aa1"}`
+	}, newAccount),
+	"POST /api/v1/users/{id}/disable": accountCases("/disable", nil),
+	"POST /api/v1/users/{id}/enable": accountCases("/enable", func(t *testing.T, rig *tokenRig, u *store.User) string {
+		_, err := rig.st.InTenant(u.TenantID).DisableUser(fixtureAudit(), u.ID)
+		return prepared(t, "", err)
+	}),
+	"POST /api/v1/users/{id}/lock": accountCases("/lock", func(*testing.T, *tokenRig, *store.User) string { return `{"reason":"security"}` }),
+	"POST /api/v1/users/{id}/unlock": accountCases("/unlock", func(t *testing.T, rig *tokenRig, u *store.User) string {
+		_, err := rig.st.InTenant(u.TenantID).LockUser(fixtureAudit(), u.ID, store.LockReasonAdmin, nil)
+		return prepared(t, "", err)
+	}),
+	"POST /api/v1/users/{id}/grant-admin": accountCases("/grant-admin", nil),
+	"POST /api/v1/users/{id}/revoke-admin": accountCases("/revoke-admin", func(t *testing.T, rig *tokenRig, u *store.User) string {
+		_, err := rig.st.InTenant(u.TenantID).GrantAdmin(fixtureAudit(), u.ID)
+		return prepared(t, "", err)
+	}),
+	"POST /api/v1/users/{id}/password": accountCases("/password", func(*testing.T, *tokenRig, *store.User) string {
+		return `{"password":"` + auditSentinel + `-Aa1"}`
+	}),
+	"POST /api/v1/users/{id}/mfa/reset": accountCases("/mfa/reset", func(t *testing.T, rig *tokenRig, u *store.User) string {
+		enrollTOTP(t, rig.st, u.TenantID, u.ID)
+		return ""
+	}),
+	"POST /api/v1/users/{id}/revoke-api-keys": accountCases("/revoke-api-keys", func(t *testing.T, rig *tokenRig, u *store.User) string {
+		_, err := rig.st.InTenant(u.TenantID).CreateAPIKey("ann-key", u.ID)
+		return prepared(t, "", err)
+	}),
+	"PUT /api/v1/users/{id}/display-name": accountCases("/display-name", func(*testing.T, *tokenRig, *store.User) string {
+		return `{"display_name":"` + auditSentinel + `"}`
+	}),
+	"POST /api/v1/users/{id}/identities": accountCases("/identities", func(*testing.T, *tokenRig, *store.User) string {
+		return `{"source":"acme","subject":"` + auditSentinel + `"}`
+	}),
+	"DELETE /api/v1/users/{id}/identities/{identityID}": accountCases("/identities/1", func(t *testing.T, rig *tokenRig, u *store.User) string {
+		_, err := rig.st.InTenant(u.TenantID).LinkIdentity(fixtureAudit(), u.ID, "acme", auditSentinel)
+		return prepared(t, "", err)
+	}),
 	auditSettingsRoute: {
 		settingCase("tests.setting", "ordinary row", nil, `"`+auditSentinel+`"`),
 		settingCase("auth_policy", "server.yaml", saveInFile, `{"local_password":"local_admin","external_provision":"existing"}`),

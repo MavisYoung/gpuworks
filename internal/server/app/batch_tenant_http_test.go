@@ -188,14 +188,14 @@ func TestConsoleBatchCreateStaysInTheSessionsTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := st.InTenant(2)
-	dora, err := second.CreateLocalUser("dora", "Dora", testenv.AdminPassword)
+	dora, err := second.CreateLocalUser(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "dora", "Dora", testenv.AdminPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := second.GrantAdmin(dora.ID); err != nil {
+	if _, err := second.GrantAdmin(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), dora.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := second.CreateLocalUser("erin", "Erin", testenv.AdminPassword); err != nil {
+	if _, err := second.CreateLocalUser(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "erin", "Erin", testenv.AdminPassword); err != nil {
 		t.Fatal(err)
 	}
 	model, err := st.UpsertModel(&store.Model{Source: "huggingface", SourceID: "acme/chat", Revision: "main", Name: "chat",

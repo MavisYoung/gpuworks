@@ -31,11 +31,11 @@ func newTenantCredentials(t *testing.T) *tenantCredentials {
 	t.Helper()
 	st := openUserIdentitiesStore(t)
 	tenant := secondTenant(t, st)
-	u, err := tenant.CreateLocalUser("tess", "", tenantTwoPassword)
+	u, err := tenant.CreateLocalUser(SystemAudit(AuditSourceSeed, "tests.prepare"), "tess", "", tenantTwoPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	link, err := tenant.LinkIdentity(u.ID, "acme", "corp:2")
+	link, err := tenant.LinkIdentity(SystemAudit(AuditSourceSeed, "tests.prepare"), u.ID, "acme", "corp:2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,14 +146,14 @@ func TestADisabledTenantRefusesEveryCredentialOfItsAccounts(t *testing.T) {
 func TestTheTenantIsRefusedBeforeItsAccount(t *testing.T) {
 	c := newTenantCredentials(t)
 	st, tenant := c.st, c.tenant
-	locked, err := tenant.CreateLocalUser("lou", "", tenantTwoPassword)
+	locked, err := tenant.CreateLocalUser(SystemAudit(AuditSourceSeed, "tests.prepare"), "lou", "", tenantTwoPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tenant.DisableUser(c.user.ID); err != nil {
+	if _, err := tenant.DisableUser(SystemAudit(AuditSourceSeed, "tests.prepare"), c.user.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tenant.LockUser(locked.ID, LockReasonPolicy, nil); err != nil {
+	if _, err := tenant.LockUser(SystemAudit(AuditSourceSeed, "tests.prepare"), locked.ID, LockReasonPolicy, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.DisableTenant(context.Background(), 2, LockReasonAdmin); err != nil {
