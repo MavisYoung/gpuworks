@@ -173,7 +173,7 @@ func TestStorageFileDownloadRealHubWaitsForDataLaneAndOutageReconnect(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, sessRow, err := st.CreateManagementSession(user, time.Hour, 24*time.Hour)
+	_, sessRow, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), user, time.Hour, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

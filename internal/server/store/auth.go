@@ -63,6 +63,7 @@ func (s *Store) AuthenticateUser(username, password string) (*User, error) {
 }
 
 // AuthenticateUser distinguishes rejected credentials from storage failures.
+// The refusal of an account that exists is a RefusedAccount.
 func (t *TenantStore) AuthenticateUser(username, password string) (*User, error) {
 	var u User
 	if err := t.users(t.db()).Where("username = ?", username).First(&u).Error; err != nil {
@@ -74,17 +75,20 @@ func (t *TenantStore) AuthenticateUser(username, password string) (*User, error)
 		return nil, err
 	}
 	if !auth.VerifyPassword(password, u.PasswordHash) {
-		return nil, ErrNotFound
+		return nil, refusedAccount(&u, ErrNotFound)
 	}
 	// Checked after the password, so a disabled tenant, a disabled or a
 	// locked account is told apart only for someone who already proved they
 	// hold its password (ADR 0100 decisions 1 and 5). The tenant's state is
 	// read from its row, so a disable in any process refuses at once.
 	if err := tenantRefusalTx(t.s.reader(), u.TenantID); err != nil {
+		if errors.Is(err, ErrTenantDisabled) {
+			err = refusedAccount(&u, err)
+		}
 		return nil, err
 	}
 	if err := AccountRefusalWithLock(&u, AccountUseSignIn, time.Now().UTC()); err != nil {
-		return nil, err
+		return nil, refusedAccount(&u, err)
 	}
 	return &u, nil
 }

@@ -31,6 +31,11 @@ var auditCases = map[string][]auditCase{
 	"PUT /api/v1/priority-classes/{name}/default": {{request: func(t *testing.T, rig *tokenRig) (string, string, auditCaseObject) {
 		return addPriorityClass(t, rig) + "/default", "", priorityClassObject("gold")
 	}}},
+	"POST /api/v1/auth/login":   {passwordCase("the default tenant", ""), passwordCase("another tenant", "second")},
+	"GET /api/v1/auth/complete": {connectorCase("the default tenant", ""), connectorCase("another tenant", "second")},
+	"POST /api/v1/auth/logout": {{action: auth.AuditSignOut, request: func(*testing.T, *tokenRig) (string, string, auditCaseObject) {
+		return "/api/v1/auth/logout", "", adminObject
+	}}},
 	auditSettingsRoute: {
 		settingCase("tests.setting", "ordinary row", nil, `"`+auditSentinel+`"`),
 		settingCase("auth_policy", "server.yaml", saveInFile, `{"local_password":"local_admin","external_provision":"existing"}`),

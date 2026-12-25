@@ -185,7 +185,7 @@ Adding audit after the fact fails the way adding tenants after the fact does: ea
 
 ## Implementation status
 
-Partly implemented (2026-12-24). In place: the storage interface, table, chain and verification of step 1; `store.Audit`, the per-request mark and the settings writes of step 2; the coverage checks of step 3; the two reads of step 6 (of one tenant and of the platform) with their encrypted cursors, in `internal/server/auditaccess`. Nothing calls them yet: the Host methods do not exist, and the reads themselves check no right. Of step 4, the refusals and failures of core and extension routes, the fallback `ok` of extension routes, `RouteSpec.AuditExempt` and `Host.MarkAuditUnchanged` are in place; account and `system` events are not. Of the core's successful writes, only the four routes of request priority classes and `PUT /api/v1/settings/{key}` leave events. Every other write route is listed in `auditRoutesPending` or `memberRoutesPending`, which the budget `audit_routes_pending` guards and which take no new route.
+Partly implemented (2026-12-24). In place: the storage interface, table, chain and verification of step 1; `store.Audit`, the per-request mark and the settings writes of step 2; the coverage checks of step 3; the two reads of step 6 (of one tenant and of the platform) with their encrypted cursors, in `internal/server/auditaccess`. Nothing calls them yet: the Host methods do not exist, and the reads themselves check no right. Of step 4, the refusals and failures of core and extension routes, the fallback `ok` of extension routes, `RouteSpec.AuditExempt` and `Host.MarkAuditUnchanged` are in place; of the account events, those of signing in and out are (with the refused sign-ins that name an account); the other account events and the `system` events are not. Of the core's successful writes, only the four routes of request priority classes, `PUT /api/v1/settings/{key}`, and sign-in, sign-out and `GET /api/v1/auth/complete` leave events. Every other write route is listed in `auditRoutesPending` or `memberRoutesPending`, which the budget `audit_routes_pending` guards and which take no new route.
 
 The reads differ from decision 8 above in one way, and have one limit:
 
@@ -302,6 +302,6 @@ Under the 2026-12-20 product boundary decision, this ADR keeps every core mechan
 
 <!-- translation-source-sha256: 818f70980212ddb4540044fe49935c6f4959450f2baacc395c6149283d89cf7a ## Trade-offs -->
 
-<!-- translation-source-sha256: 6405f275b11566d08b5e75138b7ac9362aaa82a613f124d5fb0f657f10be976d ## Implementation status -->
+<!-- translation-source-sha256: db0932791ee0b41dc8bebf0ee482dd0696bf3fbe4348e99946d53e2ca6780b0e ## Implementation status -->
 
 <!-- translation-source-sha256: f86dd4c9e1af0090eda4ebaede9252fa14fcaef434164257df9f8783fe9e96f8 ## Amendment (2026-12-20): Core Audit Substrate Activated by Compiled Modules -->

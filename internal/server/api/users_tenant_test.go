@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -77,7 +78,7 @@ func createAccount(t *testing.T, st *store.Store, tenant store.TenantID, usernam
 
 func sessionCookie(t *testing.T, st *store.Store, u *store.User) *http.Cookie {
 	t.Helper()
-	raw, _, err := st.CreateManagementSession(u, time.Hour, 2*time.Hour)
+	raw, _, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), u, time.Hour, 2*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

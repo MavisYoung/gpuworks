@@ -39,9 +39,34 @@ type auditCase struct {
 	// afterEffect: the write takes effect outside the main database, so its
 	// event is appended afterwards and cannot take the write back.
 	afterEffect bool
+	// action is what the event names on a route without an action of ADR 0101
+	// or an entry in auditRouteNames.
+	action string
+	// signIn is set for a sign-in: nobody is signed in when it is sent.
+	signIn *auditSignInCase
 	// request prepares what the write needs, and returns its path and body
 	// and the object the event must name.
 	request func(t *testing.T, rig *tokenRig) (path, body string, object auditCaseObject)
+}
+
+// auditSignInCase is what differs for a sign-in. Its actor is the account that
+// is the object, and its credential the session it opens.
+type auditSignInCase struct {
+	cookie string // sent with it
+	// noSession: the answer is right and opens no session.
+	noSession bool
+	// done reports whether the answer is that of a success; nil is any 2xx.
+	done func(*httptest.ResponseRecorder) bool
+	// before are the tables that an earlier transaction of the request writes
+	// and that stay written when the event cannot be stored.
+	before []string
+}
+
+func (c auditCase) succeeded(rec *httptest.ResponseRecorder) bool {
+	if c.signIn != nil && c.signIn.done != nil {
+		return c.signIn.done(rec)
+	}
+	return rec.Code >= 200 && rec.Code <= 299
 }
 
 // auditCaseObject is the object of an event. A zero tenant is the default one.
@@ -188,12 +213,20 @@ func newAuditCaseRun(t *testing.T, route string, c auditCase) auditCaseRun {
 	rig := newTokenRigOn(t, st, with...)
 	path, body, object := c.request(t, rig)
 	method, _, _ := strings.Cut(route, " ")
-	req := httptest.NewRequest(method, path+"?audit_sentinel="+auditSentinel, strings.NewReader(body))
+	query := "?"
+	if strings.Contains(path, "?") {
+		query = "&"
+	}
+	req := httptest.NewRequest(method, path+query+"audit_sentinel="+auditSentinel, strings.NewReader(body))
 	for name, value := range map[string]string{
 		"Authorization": "Bearer " + rig.session, "Content-Type": "application/json",
 		"X-Audit-Sentinel": auditSentinel, "User-Agent": auditSentinel, "X-Forwarded-For": auditSentinel,
 	} {
 		req.Header.Set(name, value)
+	}
+	if c.signIn != nil {
+		req.Header.Del("Authorization")
+		req.Header.Set("Cookie", c.signIn.cookie)
 	}
 	return auditCaseRun{st: st, rig: rig, object: object, req: req}
 }
@@ -217,7 +250,7 @@ func auditRollbackProblems(t *testing.T, route string, c auditCase) []string {
 	}
 	before := auditedTables(t, run.st)
 	rec := run.send()
-	succeeded := rec.Code >= 200 && rec.Code <= 299
+	succeeded := c.succeeded(rec)
 	var problems []string
 	if c.afterEffect {
 		counters, _ := run.st.AuditCounters()
@@ -228,7 +261,7 @@ func auditRollbackProblems(t *testing.T, route string, c auditCase) []string {
 		problems = append(problems, fmt.Sprintf("the write succeeded without its event: %d", rec.Code))
 	}
 	for table, rows := range auditedTables(t, run.st) {
-		if rows != before[table] {
+		if rows != before[table] && (c.signIn == nil || !slices.Contains(c.signIn.before, table)) {
 			problems = append(problems, table+" changed although the event was not stored")
 		}
 	}
@@ -265,7 +298,7 @@ func auditCaseProblems(t *testing.T, route string, c auditCase, change func(*sto
 	}
 	had, missed := len(auditRows(t, st)), unreported(st)
 	rec := run.send()
-	if rec.Code < 200 || rec.Code > 299 {
+	if !c.succeeded(rec) {
 		return []string{fmt.Sprintf("the write did not succeed: %d %s", rec.Code, rec.Body)}
 	}
 
@@ -277,13 +310,24 @@ func auditCaseProblems(t *testing.T, route string, c auditCase, change func(*sto
 		object.tenant = store.DefaultTenantID
 	}
 	method, pattern, _ := strings.Cut(route, " ")
-	problems := auditEventProblems(auditRows(t, st)[had:], map[string]string{
+	action := c.action
+	if action == "" {
+		action = auditRouteAction(method, pattern)
+	}
+	want := map[string]string{
 		"tenant_id": fmt.Sprint(object.tenant), "actor_kind": store.AuditActorSession,
 		"actor_user_id": fmt.Sprint(claims.UserID), "actor_name": claims.Username,
-		"action": auditRouteAction(method, pattern), "object_kind": object.kind, "object_id": object.id, "object_name": object.name,
+		"action": action, "object_kind": object.kind, "object_id": object.id, "object_name": object.name,
 		"result": store.AuditResultOK, "code": "", "on_behalf_of": "", "client_addr": "192.0.2.1", "peer_addr": "",
 		"credential_ref": auth.SessionRef(claims.SessionID),
-	})
+	}
+	if c.signIn != nil {
+		want["actor_user_id"], want["actor_name"], want["credential_ref"] = object.id, object.name, ""
+		if !c.signIn.noSession {
+			want["credential_ref"] = auth.SessionRef(store.HashToken(sessionOf(t, rec).Value))
+		}
+	}
+	problems := auditEventProblems(auditRows(t, st)[had:], want)
 	if n := unreported(st) - missed; n != 0 {
 		problems = append(problems, fmt.Sprintf("the request was counted as unreported %d times", n))
 	}
@@ -294,7 +338,7 @@ func auditCaseProblems(t *testing.T, route string, c auditCase, change func(*sto
 func auditRouteAction(method, pattern string) string {
 	act, ok := coreRouteAction(method, pattern)
 	if !ok {
-		return "" // no event has an empty action, so the case fails
+		return auditRouteNames[method+" "+pattern] // no event has an empty action, so a case without one fails
 	}
 	return act.Name()
 }
@@ -411,9 +455,9 @@ func TestAuditCoverageFailsAGap(t *testing.T) {
 		})
 	}
 	// A route that succeeds and says nothing, as one whose event is forgotten.
-	expectProblem(t, auditCaseProblems(t, "POST /api/v1/auth/logout", auditCase{
+	expectProblem(t, auditCaseProblems(t, "PUT /api/v1/mcp/settings", auditCase{
 		request: func(*testing.T, *tokenRig) (string, string, auditCaseObject) {
-			return "/api/v1/auth/logout", "", auditCaseObject{}
+			return "/api/v1/mcp/settings", `{"enabled":true}`, auditCaseObject{}
 		},
 	}, nil), "left 0 events")
 	expectProblem(t, auditEventProblems([]map[string]string{{"request_id": "a"}, {"request_id": "b"}}, nil), "left 2 events")

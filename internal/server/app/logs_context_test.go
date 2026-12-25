@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -61,7 +62,7 @@ func TestLogsContextMissingAnchorWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, session, err := st.CreateManagementSession(user, time.Hour, 24*time.Hour)
+	_, session, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), user, time.Hour, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,7 +40,7 @@ func TestManagementHealthUsesClusterClockForCredentials(t *testing.T) {
 	if !ok {
 		t.Fatal("verify admin")
 	}
-	cookieVal, session, err := r.st.CreateManagementSession(admin, 300*time.Second, 95*time.Second)
+	cookieVal, session, err := r.st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), admin, 300*time.Second, 95*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

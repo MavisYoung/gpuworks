@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -270,14 +271,14 @@ func TestExternalAccountsAreCreatedLinkedAndPaged(t *testing.T) {
 func TestRevokeLinkedAccountSessionsEndsOnlyThatAccountsSessions(t *testing.T) {
 	st := openUserIdentitiesStore(t)
 	u, _ := linkedUser(t, st, "dave", "acme", "corp:9")
-	if _, _, err := st.CreateManagementSession(u, time.Hour, time.Hour); err != nil {
+	if _, _, err := st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), u, time.Hour, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	var admin User
 	if err := st.DB().Where("username = ?", "admin").First(&admin).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.CreateManagementSession(&admin, time.Hour, time.Hour); err != nil {
+	if _, _, err := st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), &admin, time.Hour, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	got, n, err := st.InTenant(DefaultTenantID).RevokeLinkedAccountSessions("acme", "corp:9")

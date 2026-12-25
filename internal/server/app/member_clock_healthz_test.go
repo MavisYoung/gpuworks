@@ -3,6 +3,7 @@
 package app
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"io"
@@ -98,7 +99,7 @@ func TestClockSkewFollowerHealthzAuthenticatesAgainstLeaderClock(t *testing.T) {
 	// Session with 95 s absolute TTL issued 37 s ago at leader time:
 	// 58 s remain at leader time, yet it is 54 s in the past on follower's
 	// local wall clock (time.Now()).
-	cookieVal, session, err := st.CreateManagementSession(admin, 300*time.Second, 95*time.Second)
+	cookieVal, session, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), admin, 300*time.Second, 95*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +284,7 @@ func TestExpandedSeedEnrollmentServerUsesClusterClock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, session, err := st.CreateManagementSession(admin, 300*time.Second, 95*time.Second)
+	_, session, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), admin, 300*time.Second, 95*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

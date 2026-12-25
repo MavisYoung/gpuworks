@@ -149,7 +149,7 @@ func TestClusterEnrollmentReplacementBindingRecoverAndRevocationUndelivered(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	rawCookie, _, err := st.CreateManagementSessionContext(ctx, admin, 15*time.Minute, 15*time.Minute)
+	rawCookie, _, err := st.CreateManagementSession(ctx, store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), admin, 15*time.Minute, 15*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}

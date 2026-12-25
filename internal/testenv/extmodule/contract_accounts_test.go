@@ -247,7 +247,7 @@ func TestAModuleCannotActOnAdministratorsOrOtherSources(t *testing.T) {
 	if _, err := e.Store().LinkIdentity(admin.ID, "acme", "boss"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.Store().CreateManagementSession(&admin, time.Hour, time.Hour); err != nil {
+	if _, _, err := e.Store().CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), &admin, time.Hour, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	acc := m.accounts

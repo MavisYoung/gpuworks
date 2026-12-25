@@ -65,7 +65,7 @@ func TestManagementStreamAccessTellsRefusalFromUnchecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := rig.st.DeleteManagementSession(goneClaims.SessionID); err != nil {
+	if err := rig.st.DeleteManagementSession(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), goneClaims.SessionID); err != nil {
 		t.Fatal(err)
 	}
 

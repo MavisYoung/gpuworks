@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func TestRejectedPasswordChangePreservesPasswordAndSessions(t *testing.T) {
 	if !ok {
 		t.Fatal("initial password rejected")
 	}
-	_, session, err := s.CreateManagementSession(u, time.Hour, 24*time.Hour)
+	_, session, err := s.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), u, time.Hour, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

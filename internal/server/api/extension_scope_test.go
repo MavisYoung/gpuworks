@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -38,7 +39,7 @@ func secondTenantSession(t *testing.T, st *store.Store, signer *auth.TokenSigner
 	if err := st.DB().Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, session, err := st.CreateManagementSession(&user, time.Hour, 24*time.Hour)
+	_, session, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), &user, time.Hour, 24*time.Hour)
 	if err != nil || session.TenantID != 2 {
 		t.Fatalf("session for %s = %+v, %v", username, session, err)
 	}

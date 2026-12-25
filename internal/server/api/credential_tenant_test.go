@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +31,7 @@ func TestCredentialsOfASecondTenantActInThatTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, session, err := st.CreateManagementSession(carol, time.Hour, 2*time.Hour)
+	raw, session, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), carol, time.Hour, 2*time.Hour)
 	if err != nil || session.TenantID != 2 {
 		t.Fatalf("carol's session = %+v, %v", session, err)
 	}
@@ -130,7 +131,7 @@ func TestASecondTenantsAccountReachesOnlyItsOwnTenantsAccounts(t *testing.T) {
 	if err := st.DB().Create(&other).Error; err != nil {
 		t.Fatal(err)
 	}
-	raw, _, err := st.CreateManagementSession(&other, time.Hour, 2*time.Hour)
+	raw, _, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), &other, time.Hour, 2*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestASecondTenantsAccountReachesOnlyItsOwnTenantsAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, _, err := st.CreateManagementSession(changed, time.Hour, 2*time.Hour)
+	fresh, _, err := st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), changed, time.Hour, 2*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

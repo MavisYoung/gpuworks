@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -242,7 +243,7 @@ func TestResetUserMFA(t *testing.T) {
 	now := time.Now().UTC()
 	bob := insertUser(t, st, "bob", "user", false)
 	enableTOTP(t, st, bob.ID, now)
-	if _, _, err := st.CreateManagementSession(bob, time.Hour, time.Hour); err != nil {
+	if _, _, err := st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), bob, time.Hour, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tenant.ResetUserMFA(1, 1); !errors.Is(err, ErrOwnMFAReset) {

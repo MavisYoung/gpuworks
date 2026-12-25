@@ -55,7 +55,7 @@ func (r *eventStreamRig) signIn(t *testing.T, tenant store.TenantID, username, r
 	if err := r.st.DB().Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, session, err := r.st.CreateManagementSession(&user, time.Hour, 24*time.Hour)
+	_, session, err := r.st.CreateManagementSession(context.Background(), store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), &user, time.Hour, 24*time.Hour)
 	if err != nil || session.TenantID != tenant {
 		t.Fatalf("session for %s = %+v, %v", username, session, err)
 	}

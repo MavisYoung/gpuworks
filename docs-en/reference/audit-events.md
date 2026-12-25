@@ -2,7 +2,7 @@
 
 A build that keeps audit events stores each event as one row of the table `audit_events` in the main database, and the rows form one hash chain ([ADR 0104](../adr/0104-audit-events.md)). This page is the exact description of the table, the encoding of the chain and the rules for verifying it, for tools that compute the hashes again elsewhere.
 
-Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, and `PUT /api/v1/settings/{key}`; the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
+Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, and signing in and out ([see below](#登录与登出)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
 
 ## What a row holds
 
@@ -38,7 +38,23 @@ When a signed-in caller (a session or a platform token) sends a request to a wri
 - A 4xx answer is recorded as `refused` and a 5xx answer as `failed`; `code` is the error code of the answer, or the generic code of the status when the answer has none or one that breaks the rules for codes. The text and the parameters of the error are not recorded.
 - The object is the one the path of the request names, and nobody looked it up: it may not exist or may belong to another tenant, so there is no `object_name` and the event is filed in the caller's tenant. When the value in the path does not look like an identifier of such an object (for example a whole API key pasted into it), or such objects have no kind of their own yet, the event has no object. The events of extension routes never have one.
 - A request that wrote its `ok` event and failed afterwards keeps both, with the same `request_id`.
-- Not recorded: a 401 and other refusals before sign-in, refusals while the whole platform is restricted, routes that leave no event by rule (except removed routes that only answer 410), requests whose client left before the answer (except an unknown outcome, see below), and the routes of extensions that need no sign-in. The access log has them.
+- Not recorded: a 401 and other refusals before sign-in (except refused sign-ins that name an account, [see below](#登录与登出)), refusals while the whole platform is restricted, routes that leave no event by rule (except removed routes that only answer 410), requests whose client left before the answer (except an unknown outcome, see below), and the routes of extensions that need no sign-in. The access log has them.
+
+## Signing in and out
+
+The events of signing in and out are filed in the account's tenant. Their object is the account (`object_kind` is `user`), and so is their actor:
+
+| Action | When |
+|---|---|
+| `auth.sign_in` | A sign-in with a password or through an identity source opened a session |
+| `auth.mfa_sign_in` | A sign-in completed with a second factor opened a session |
+| `auth.sign_out` | A sign-out ended a session. Nothing is recorded when the session was already gone |
+
+- **Credential reference**: the sign-in, the sign-out and every write made with the session in between have the same `credential_ref`, so a write leads to its sign-in and to the address of that sign-in.
+- **A refused sign-in** is recorded as `refused` with the `code` `INVALID_CREDENTIALS`, `USER_DISABLED`, `ACCOUNT_LOCKED`, `TENANT_DISABLED`, `LOCAL_PASSWORD_DISABLED` or `LOGIN_THROTTLED`, and has no `credential_ref`. Nobody has proved who they are at that point: the actor means "somebody at this address tried to sign in as this account", not that its owner did.
+- **What leaves no event**: a username or a tenant that does not exist (people often type a password into the username field, and recording it would store the password in the table), and a sign-in ticket that is invalid or expired. The answer to a sign-in does not say whether the account exists, and whether there is an event does not change the answer.
+- **A throttled sign-in** is refused before its account is read. To record it, the server looks the account up once by username, and makes the same single look-up for a username or a tenant that does not exist, so the time of the answer does not tell whether they do. The look-ups are limited by client address: 20, then 1 every 10 seconds; and in all: 60, then 1 a second. What is over the limit is neither looked up nor recorded, and is counted as `rate_limited` whether or not the username exists.
+- When the session was opened but the token of the answer could not be signed, the server ends the session: that leaves one `ok` event each for the sign-in and the sign-out, and one `failed` event.
 
 ## Extension routes
 
@@ -60,7 +76,7 @@ When an event cannot be stored, what happens to the write depends on where the e
 
 When a write request answers 2xx without having recorded an event, the answer does not change either: the server logs one Error line and counts the request in the metric `gpuworks_audit_unreported_total`. Management write routes under `/api/v1` that do not record audit events yet count in it as well; routes that leave no event by rule (a closed list: inference, probes, requests that only compute and the like, [ADR 0104](../adr/0104-audit-events.md) decision 4) do not.
 
-A value of 0 does not mean that nothing is missing. The following requests currently leave no event and do not count in it either: writes of batches and files on `/v1`; cluster invitations, enrollment and changes of members; calls between cluster members; `gpuworks admin-session` on the local socket; and the GETs that act (opening a node's terminal, signing in through an identity source, downloading a file from a storage).
+A value of 0 does not mean that nothing is missing. The following requests currently leave no event and do not count in it either: writes of batches and files on `/v1`; cluster invitations, enrollment and changes of members; calls between cluster members; `gpuworks admin-session` on the local socket; and the GETs that act (opening a node's terminal, downloading a file from a storage).
 
 Both counters start with the process and are sampled once a minute. Only a build that keeps audit events has these two metrics; the metric catalog of other builds does not list them.
 
@@ -71,7 +87,7 @@ A script that keeps failing or a password spray causes many such events, and any
 | Event | Each | Per tenant | In total |
 |---|---|---|---|
 | Refusal of a signed-in caller, by account | 20, then 1 every 10 seconds | 100, then 3 a second | 200, then 10 a second |
-| Failed sign-in, by account, or by client address when the account is not known | 20, then 1 every 10 seconds | 30, then 1 every 5 seconds | 60, then 1 a second |
+| Failed sign-in, by account | 20, then 1 every 10 seconds | 30, then 1 every 5 seconds | 60, then 1 a second |
 | Refused enrollment, by cluster | 20, then 1 every 10 seconds | none, it is platform data | 30, then 1 every 5 seconds |
 | Success of an extension route that needs no sign-in, by client address (IPv6 by /64) | 20, then 1 every 10 seconds | none, filed in the default tenant | 60, then 1 every 2 seconds |
 
@@ -154,15 +170,17 @@ The chain detects changes made without computing the hashes again: a row in the 
 
 The first two are found with a chain head kept outside the database (the `id` and `hash` of the last row of a verification): in later verifications the `hash` of that `id` must be the same. The third is found only with a copy of the events kept outside the database. Restoring a backup also takes the chain back to its head at the time of the backup, and later rows use those `id`s again.
 
-<!-- translation-source-sha256: 6acc209321d74b43a29bbf56ec8c56bc0b69db9d0e3d4c7075403e72c89f7af8 # Audit Event Storage and Hash Chain -->
+<!-- translation-source-sha256: af950035572317abcb31de4de549db67cdebd1b9f0d935a0c15cfd3dc14f36e1 # Audit Event Storage and Hash Chain -->
 
 <!-- translation-source-sha256: 618cb487a33f9c704d24f3c6641c725c0e9b2f08941544ee373ef6722877e5f9 ## What a row holds -->
 
-<!-- translation-source-sha256: c2dc6450374bc6cc707d5c9cb516fd70604cd420dd1871c427fbc92994c55a88 ## Refused and failed requests -->
+<!-- translation-source-sha256: 012f1a8e190da9a1ef9611c685ddddc4faf9fe7e5dc6fea58dfda39bb87f88bd ## Refused and failed requests -->
+
+<!-- translation-source-sha256: 0f114b59270101d835c5a5f7f1191640abde799026883eddb51960585411df3d ## Signing in and out -->
 
 <!-- translation-source-sha256: 3552082f4a9d2ce3bb8f62b52678a72df5bcefa5b953f23d089370973bd89be3 ## Extension routes -->
 
-<!-- translation-source-sha256: 5d42cd4a9688cecc17c3f933c44114f73cb2c432a0c1e2e01549e9a5f65d0188 ## Events that were not recorded -->
+<!-- translation-source-sha256: aa1edb4654c056fb5c8a04afc84fb641bf78d4df710362b7f29c6dcf5f387ed5 ## Events that were not recorded -->
 
 <!-- translation-source-sha256: 9e88e70ac48237810fce3a766da7ad1bfb10fae2b768c75803c5d25c155f078b ## Hash and encoding -->
 

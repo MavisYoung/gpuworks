@@ -147,7 +147,7 @@ func TestCredentialsReadTheirAccountInTheirOwnTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	credential, session, err := st.CreateManagementSession(admin, time.Hour, 2*time.Hour)
+	credential, session, err := st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), admin, time.Hour, 2*time.Hour)
 	if err != nil || session.TenantID != DefaultTenantID {
 		t.Fatalf("a session for the default tenant's account = %+v, %v", session, err)
 	}
@@ -159,7 +159,7 @@ func TestCredentialsReadTheirAccountInTheirOwnTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	credential, session, err = st.CreateManagementSession(carol, time.Hour, 2*time.Hour)
+	credential, session, err = st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), carol, time.Hour, 2*time.Hour)
 	if err != nil || session.TenantID != 2 {
 		t.Fatalf("a session for the second tenant's account = %+v, %v; want one in tenant 2", session, err)
 	}
@@ -307,7 +307,7 @@ func TestEveryHandleMethodStaysInItsTenant(t *testing.T) {
 		t.Fatalf("the default tenant's carol took tenant 2's password: %v", err)
 	}
 
-	session, _, err := st.CreateManagementSession(carol1, time.Hour, 2*time.Hour)
+	session, _, err := st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), carol1, time.Hour, 2*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

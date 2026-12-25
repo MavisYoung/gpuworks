@@ -128,7 +128,7 @@ func (a *apiHandlers) loginMFA(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		finish(store.CheckAccepted, time.Now().UTC())
-		a.startSession(w, r, u)
+		a.startSession(w, r, u, auth.AuditMFASignIn)
 	case errors.Is(err, store.ErrMFAChallengeInvalid):
 		finish(store.CheckUnchecked, time.Now().UTC())
 		challengeInvalid()

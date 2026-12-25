@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -106,7 +107,7 @@ func TestALockRefusesEveryCheckButTheAPIKey(t *testing.T) {
 	if _, err := st.LinkIdentity(u.ID, "acme", "corp:7"); err != nil {
 		t.Fatal(err)
 	}
-	session, _, err := st.CreateManagementSession(u, time.Hour, 24*time.Hour)
+	session, _, err := st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), u, time.Hour, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,7 @@ func TestALockRefusesEveryCheckButTheAPIKey(t *testing.T) {
 	if _, _, err := st.ManagementSessionByHash(HashToken(session)); !errors.Is(err, ErrAccountLocked) {
 		t.Fatalf("a session of a locked account = %v, want ErrAccountLocked", err)
 	}
-	if _, _, err := st.CreateManagementSession(u, time.Hour, 24*time.Hour); !isLock(err) {
+	if _, _, err := st.CreateManagementSession(context.Background(), SystemAudit(AuditSourceSeed, "tests.prepare"), u, time.Hour, 24*time.Hour); !isLock(err) {
 		t.Fatalf("a new session of a locked account = %#v, want the lock", err)
 	}
 	if _, _, err := st.VerifyPlatformToken(token); !isLock(err) || !errors.Is(err, ErrInvalidPlatformToken) || errors.Is(err, ErrUserDisabled) {

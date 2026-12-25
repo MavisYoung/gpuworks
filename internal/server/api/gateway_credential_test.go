@@ -79,7 +79,7 @@ func TestGatewayCredentialCheckAnswersAsTheGateway(t *testing.T) {
 		}, benchexec.CredentialTokenInvalid},
 		{"a session token whose session signed out", func() string {
 			token := session()
-			if err := st.DeleteManagementSession(claimsOf(token).SessionID); err != nil {
+			if err := st.DeleteManagementSession(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), claimsOf(token).SessionID); err != nil {
 				t.Fatal(err)
 			}
 			return token

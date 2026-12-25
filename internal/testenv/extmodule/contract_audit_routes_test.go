@@ -84,6 +84,7 @@ func TestAModulesRoutesAreRecorded(t *testing.T) {
 	call(admin, "fake/reports", http.StatusOK)
 
 	want := map[string]int{
+		"session auth.sign_in ok ":                                         1, // the administrator of the test
 		"session recorder.silent ok ":                                      1,
 		"extension recorder.hook ok ":                                      1,
 		"session recorder.failing failed BAD_GATEWAY":                      1,

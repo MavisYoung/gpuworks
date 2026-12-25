@@ -122,6 +122,7 @@ var actionsByName = func() map[string]Action {
 // not know them and no route names them.
 const (
 	AuditSignIn           = "auth.sign_in"
+	AuditMFASignIn        = "auth.mfa_sign_in"
 	AuditSignOut          = "auth.sign_out"
 	AuditPassword         = "auth.password"
 	AuditDisplayName      = "auth.display_name"
@@ -135,7 +136,7 @@ const (
 // AuditOnlyActions lists the audit-only names.
 func AuditOnlyActions() []string {
 	return []string{
-		AuditSignIn, AuditSignOut, AuditPassword, AuditDisplayName,
+		AuditSignIn, AuditMFASignIn, AuditSignOut, AuditPassword, AuditDisplayName,
 		AuditMFAEnrollStart, AuditMFAEnrollConfirm, AuditMFARemove, AuditNoticesRead, AuditTrim,
 	}
 }
