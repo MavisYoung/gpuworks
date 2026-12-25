@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -183,6 +184,20 @@ func TestAWALRecoveryPastTheLimitIsCoded(t *testing.T) {
 		})
 	}
 	assertContentionRows(t, db.SQL, 0)
+}
+
+// A caller whose context ends during the wait hears its own deadline, and the
+// text names the WAL recovery, not a checkpoint.
+func TestAWALRecoveryWaitEndsWithTheContext(t *testing.T) {
+	shortenCheckpointWait(t, time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	err := sendPastCheckpoint(ctx, "SELECT 1", func() error {
+		return dqlitedriver.Error{Code: dqlitedriver.ErrBusyRecovery, Message: walRecoveryMessage}
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "checkpoint") || !strings.Contains(err.Error(), "WAL index") {
+		t.Fatalf("err = %v, want the context's deadline and the WAL index named", err)
+	}
 }
 
 func TestOneStatement(t *testing.T) {

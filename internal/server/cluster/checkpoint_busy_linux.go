@@ -176,7 +176,11 @@ func sendPastCheckpoint(ctx context.Context, query string, send func() error) er
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return fmt.Errorf("%w (the database leader was refusing %s for a checkpoint: %w)", ctx.Err(), statement, err)
+			reason := "for a checkpoint"
+			if walRecoveryRefused(err) {
+				reason = "while its WAL index was rebuilt"
+			}
+			return fmt.Errorf("%w (the database leader was refusing %s %s: %w)", ctx.Err(), statement, reason, err)
 		case <-timer.C:
 		}
 		pause = min(2*pause, checkpointMaxPause)

@@ -177,8 +177,10 @@ func walRecovery(err error) bool {
 	return errors.As(err, &native) && native.Code == dqlitedriver.ErrBusyRecovery
 }
 
+// databaseBusy names at least 1 ms, as the connection layer does: a statement
+// refused at once has no measured wait, and "waited 0 ms" would say nothing.
 func databaseBusy(waited time.Duration, err error) error {
-	return messages.Retryable(messages.ErrorClusterDatabaseBusy, databaseBusyRetry, map[string]any{"waited_ms": waited.Milliseconds()},
+	return messages.Retryable(messages.ErrorClusterDatabaseBusy, databaseBusyRetry, map[string]any{"waited_ms": max(waited.Milliseconds(), int64(1))},
 		"the cluster database is busy; nothing was written, try again").Wrapping(err)
 }
 

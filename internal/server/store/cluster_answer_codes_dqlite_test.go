@@ -153,6 +153,10 @@ func TestClusterAnswerByPhase(t *testing.T) {
 			if got := readAnswer(answered); got != databaseBusyAnswer {
 				t.Errorf("phase %d, %v: %+v, want CLUSTER_DATABASE_BUSY", phase, err, got)
 			}
+			var refusal *messages.Refusal
+			if !errors.As(answered, &refusal) || refusal.Params()["waited_ms"] != int64(1) {
+				t.Errorf("phase %d, %v: waited_ms is not 1: %v", phase, err, answered)
+			}
 			if Causes(answered, CauseWriterBusy) == 0 || strings.Contains(answered.Error(), "locked") {
 				t.Errorf("phase %d: %v lost its cause or carries the database's text", phase, answered)
 			}
