@@ -1,0 +1,144 @@
+{
+  "action": {
+    "agent_upgrades": {
+      "manage": "Upgrade Agents"
+    },
+    "ai": {
+      "configure": "Configure the AI assistant"
+    },
+    "apikeys": {
+      "manage": "Manage inference tokens"
+    },
+    "audit": {
+      "retention_set": "Change how long audit events are kept",
+      "trim": "Remove expired audit events",
+      "trim_size": "Remove the oldest audit events to free space"
+    },
+    "auth": {
+      "display_name": "Change own display name",
+      "mfa_enroll_confirm": "Turn on own two-factor authentication",
+      "mfa_enroll_start": "Start setting up own two-factor authentication",
+      "mfa_remove": "Remove own two-factor authentication",
+      "notices_read": "Mark notices as read",
+      "password": "Change own password",
+      "sign_in": "Sign in",
+      "sign_out": "Sign out"
+    },
+    "batches": {
+      "cancel": "Cancel batches",
+      "create": "Create batches"
+    },
+    "benchmarks": {
+      "delete": "Delete benchmarks",
+      "run": "Run benchmarks"
+    },
+    "clusters": {
+      "manage": "Manage clusters"
+    },
+    "deployments": {
+      "create": "Create deployments",
+      "delete": "Delete deployments",
+      "operate": "Operate deployments",
+      "read": "Read deployments",
+      "update": "Update deployments"
+    },
+    "diagnostics": {
+      "manage": "Manage diagnostics"
+    },
+    "images": {
+      "distribute": "Distribute images",
+      "manage": "Manage images"
+    },
+    "instances": {
+      "operate": "Operate instances"
+    },
+    "mcp": {
+      "configure": "Configure MCP"
+    },
+    "models": {
+      "create": "Add models",
+      "delete": "Delete models",
+      "distribute": "Distribute models",
+      "update": "Update models"
+    },
+    "networks": {
+      "manage": "Manage networks",
+      "test": "Test networks"
+    },
+    "nodes": {
+      "access": "Manage node access",
+      "delete": "Delete nodes",
+      "enroll": "Add nodes",
+      "operate": "Operate nodes",
+      "terminal": "Open a node terminal",
+      "update": "Update nodes"
+    },
+    "platform_tokens": {
+      "manage": "Manage platform API tokens"
+    },
+    "plugins": {
+      "manage": "Manage plugins"
+    },
+    "priority_classes": {
+      "assign": "Assign request priority classes",
+      "manage": "Manage request priority classes"
+    },
+    "providers": {
+      "instances": "Manage cloud instances",
+      "manage": "Manage cloud accounts"
+    },
+    "pull": {
+      "manage": "Manage pull settings"
+    },
+    "pull_credentials": {
+      "manage": "Manage pull credentials"
+    },
+    "server": {
+      "configure": "Configure the server",
+      "upgrade": "Upgrade the server"
+    },
+    "settings": {
+      "manage": "Change settings"
+    },
+    "storages": {
+      "files": "Manage storage files",
+      "manage": "Manage storage"
+    },
+    "templates": {
+      "manage": "Manage templates",
+      "read": "Read templates"
+    },
+    "tenants": {
+      "manage": "Manage tenants"
+    },
+    "users": {
+      "manage": "Manage users"
+    }
+  },
+  "objectKind": {
+    "api_key": "Inference token",
+    "audit_event": "Audit event",
+    "deployment": "Deployment",
+    "model": "Model",
+    "node": "Node",
+    "platform_token": "Platform API token",
+    "priority_class": "Request priority class",
+    "setting": "Setting",
+    "tenant": "Tenant",
+    "user": "User"
+  },
+  "result": {
+    "ok": "Succeeded",
+    "refused": "Refused",
+    "failed": "Failed"
+  },
+  "actorKind": {
+    "session": "Login session",
+    "platform_token": "Platform API token",
+    "api_key": "Inference token",
+    "system": "System",
+    "extension": "Extension",
+    "enrollment_token": "Enrollment token",
+    "cluster_member": "Cluster member"
+  }
+}
