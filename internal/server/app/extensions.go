@@ -27,10 +27,7 @@ type Extensions struct {
 	// internal/server/webui/dist (index.html at its root); nil serves the
 	// embedded community console.
 	UI fs.FS
-	// AuditStorage keeps the audit events instead of the main database when a
-	// module enables audit (AuditStoreUser); nil stores them in the main
-	// database. Serve and the offline maintenance commands share it through
-	// BaseStoreOptions.
+	// AuditStorage keeps audit events outside the main database when enabled (nil uses main DB).
 	AuditStorage auditlog.Storage
 }
 

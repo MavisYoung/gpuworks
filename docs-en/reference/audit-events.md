@@ -2,7 +2,7 @@
 
 A build that keeps audit events stores each event as one row of the table `audit_events` in the main database, and the rows form one hash chain ([ADR 0104](../adr/0104-audit-events.md)). This page is the exact description of the table, the encoding of the chain and the rules for verifying it, for tools that compute the hashes again elsewhere.
 
-Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, signing in and out ([see below](#登录与登出)), what users change of their own account ([see below](#用户对自己账号的改动)), what administrators change of accounts ([see below](#管理员对账号的改动)), what platform administrators change of tenants ([see below](#平台管理员对租户的改动)), changes of platform tokens and API keys ([see below](#平台令牌与-api-key)), and account or credential writes from system sources ([see below](#系统来源)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
+Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, signing in and out ([see below](#登录与登出)), what users change of their own account ([see below](#用户对自己账号的改动)), what administrators change of accounts ([see below](#管理员对账号的改动)), what platform administrators change of tenants ([see below](#平台管理员对租户的改动)), changes of platform tokens and API keys ([see below](#平台令牌与-api-key)), and account or credential writes from system sources ([see below](#系统来源)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求). The core itself has no route or page that reads them: compiled modules read and show them through the Host ([Reading audit events](../dev/extensions.md#审计事件的读取)). Nothing prunes them on a schedule yet.
 
 ## What a row holds
 
@@ -253,7 +253,7 @@ The chain detects changes made without computing the hashes again: a row in the 
 
 The first two are found with a chain head kept outside the database (the `id` and `hash` of the last row of a verification): in later verifications the `hash` of that `id` must be the same. The third is found only with a copy of the events kept outside the database. Restoring a backup also takes the chain back to its head at the time of the backup, and later rows use those `id`s again.
 
-<!-- translation-source-sha256: d79245313991431661d12487c6d9ec98444a1f000ef5ce8d7d63c4c8801ecc76 # Audit Event Storage and Hash Chain -->
+<!-- translation-source-sha256: 6d316ca0a541806950830d00259c4721ec9db13e9305bbcb2700376ec7f105e1 # Audit Event Storage and Hash Chain -->
 
 <!-- translation-source-sha256: 618cb487a33f9c704d24f3c6641c725c0e9b2f08941544ee373ef6722877e5f9 ## What a row holds -->
 

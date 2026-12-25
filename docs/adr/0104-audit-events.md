@@ -185,12 +185,13 @@ ADR 0071 已经承诺了审计：限制覆盖「持久化、审计」（决策 1
 
 ## 实施状态
 
-部分实施（2026-12-24）。已有：步骤 1 的存储接口、表、链与校验；步骤 2 的 `store.Audit`、请求记号与设置的写入；步骤 3 的覆盖检查；步骤 6 的两个读取（一个租户的与平台的）和它们的加密游标，在 `internal/server/auditaccess`，还没有调用方：宿主接口没有做，权限也不由它检查。步骤 4 里，核心路由与扩展路由的拒绝与失败、扩展路由补记的 `ok`、`RouteSpec.AuditExempt` 与 `Host.MarkAuditUnchanged` 已有，账号事件里已有登录（含第二因素与对应到账号的登录拒绝）、登出、用户对自己账号的改动、管理员对账号的改动与对租户的改动，其余账号事件与 `system` 事件还没有。核心的成功写入里留下事件的只有请求优先级类的四条路由、`PUT /api/v1/settings/{key}`，以及登录、登出、`GET /api/v1/auth/complete`、用户对自己账号的六条路由、管理账号的十三条路由与管理租户的四条路由，其余写入路由逐条列在 `auditRoutesPending` 与 `memberRoutesPending` 里，由预算 `audit_routes_pending` 守护，不收新路由。
+部分实施（2026-12-25）。已有：步骤 1 的存储接口、表、链与校验；步骤 2 的 `store.Audit`、请求记号与设置的写入；步骤 3 的覆盖检查；步骤 6 的两个读取（一个租户的与平台的）和它们的加密游标，在 `internal/server/auditaccess`，经 `Host.AuditEvents` 与 `Host.QueryAuditEventsPlatform` 交给编译模块，由宿主接口检查 `audit.read`，租户管理员从此有这个动作；`Host.AuditStorage`，以及步骤里没有写的 `Host.AuditVocabulary`（核心事件的动作、对象种类、结果与操作者种类，控制台文案在命名空间 `auditEvents`）。步骤 6 的跨租户读、校验、导出与离线接口还没有。步骤 4 里，核心路由与扩展路由的拒绝与失败、扩展路由补记的 `ok`、`RouteSpec.AuditExempt` 与 `Host.MarkAuditUnchanged` 已有，账号与凭据事件里已有登录（含第二因素与对应到账号的登录拒绝）、登出、用户对自己账号的改动、管理员对账号的改动、平台管理员对租户的改动、平台令牌与 API key 的改动，以及 `seed` 与 `reset_password` 系统来源事件；经外部身份源的账号写入与拒绝还没有。核心的成功写入里留下事件的包括请求优先级类的四条路由、`PUT /api/v1/settings/{key}`，以及上述登录、账号、租户、平台令牌与 API key 路由，其余写入路由逐条列在 `auditRoutesPending` 与 `memberRoutesPending` 里，由预算 `audit_routes_pending` 守护，不收新路由。
 
-读取落地时与上文决策 8 有一处不同，另有一条限度：
+读取落地时与上文决策 8 有一处不同，另有两点说明：
 
 - 查询只限一个租户时，按操作者过滤不走 `(actor_user_id, at)`，而走 `(tenant_id, at)`，同时按动作过滤时走 `(tenant_id, action, at)`。经操作者的索引要走过这个账号在所有租户的行，租户的读取用多少时间就会透露它在别的租户有多少事件。租户能用的每种筛选都走以 `tenant_id` 打头的索引，由测试钉住。
 - 没有专门索引的筛选（只给对象种类，租户里的操作者，以及动作或成功的结果再加这两者）逐行检查时间范围内这个租户的行（按动作过滤时是这个动作的行），匹配的行很少时要走完全部。在主库上量得 90 万行约 1 秒，按此推算，一个租户约 500 万行时会到达 5 秒的期限，读取以 `SERVICE_UNAVAILABLE` 结束，重试没有用，缩短时间范围才有用。所以提供这些筛选的页面或接口要让人同时给出时间范围。换成 `(tenant_id, actor_user_id, at)` 与 `(tenant_id, object_kind, at)` 两个索引可以去掉这条限度，代价是每次写入与库的大小，没有做。
+- 存储失败或超过期限时，读取返回可重试的拒绝 `SERVICE_UNAVAILABLE`。扩展的路由上，`api.WriteError` 会把拒绝改写成 500 `CLUSTER_WRITE_OUTCOME_UNKNOWN`，因为核心不知道处理函数是否写过东西；只读的处理函数改用 `api.WriteReadError`，回答才是带 `Retry-After` 的 503。
 
 覆盖检查落地时与上文决策 2、修订第 5 条和下文步骤 3 的写法有这些不同：
 
