@@ -90,6 +90,7 @@ test("creating an entry sends the drawer's fields with the password and defaults
   await screen.findByText(text.empty);
   await user.click(screen.getByRole("button", { name: text.new }));
   const drawer = await screen.findByRole("dialog");
+  assert.equal(Boolean(within(drawer).queryByText("Filter by node labels; leave empty for every node.")), false);
   await checkSettingsHelp(user, text.noProxyHint, text.noProxyHelp);
   await checkSettingsHelp(user, text.controlPlaneHint, text.controlPlaneHelp);
   await checkSettingsHelp(user, i18n.t("settings:pull.selector.semantics"), i18n.t("settings:pull.selector.semanticsHelp"));

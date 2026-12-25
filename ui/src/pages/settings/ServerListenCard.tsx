@@ -142,13 +142,15 @@ export default function ServerListenCard() {
           <Accordion type="single" collapsible>
             <AccordionItem value="advanced">
               <AccordionTrigger>{t("listen.advanced")}</AccordionTrigger>
-              <AccordionContent className="flex flex-col gap-3">
-                <FormField control={form.control} name="agent" label={t("listen.agent")} description={<>{t("listen.agentHint")} <HelpTip content={t("listen.agentHelp")} /></>}>
-                  {(field) => <Input {...field} disabled={!editable} placeholder={t("listen.inherit")} />}
-                </FormField>
-                <FormField control={form.control} name="gateway" label={t("listen.gateway")} description={t("listen.gatewayHint")}>
-                  {(field) => <Input {...field} disabled={!editable} placeholder={t("listen.inherit")} />}
-                </FormField>
+              <AccordionContent>
+                <div className="flex flex-col gap-3 pt-2">
+                  <FormField control={form.control} name="agent" label={t("listen.agent")} description={<>{t("listen.agentHint")} <HelpTip content={t("listen.agentHelp")} /></>}>
+                    {(field) => <Input {...field} disabled={!editable} placeholder={t("listen.inherit")} />}
+                  </FormField>
+                  <FormField control={form.control} name="gateway" label={t("listen.gateway")} description={t("listen.gatewayHint")}>
+                    {(field) => <Input {...field} disabled={!editable} placeholder={t("listen.inherit")} />}
+                  </FormField>
+                </div>
               </AccordionContent>
             </AccordionItem>
           </Accordion>

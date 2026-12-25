@@ -107,6 +107,7 @@ test("creating a rule sends the drawer's fields and shows the live node match", 
   // The second endpoint moves above the first.
   await user.click(within(drawer).getByRole("button", { name: fill(text.endpointUp, { n: 2 }) }));
   assert.equal((within(drawer).getByLabelText(fill(text.endpointN, { n: 1 })) as HTMLInputElement).value, "mirror.example.com");
+  assert.equal(Boolean(within(drawer).queryByText("Filter nodes by label. Empty means all nodes.")), false);
   assert.ok(within(drawer).getByText(i18n.t("pull.selector.allNodes", { ns: "settings", count: 6 })));
   // Turning upstream off warns that a total failure fails the pull.
   await user.click(within(drawer).getByRole("switch", { name: text.allowUpstream }));

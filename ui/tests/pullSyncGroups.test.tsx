@@ -115,6 +115,7 @@ test("a new group converts the MB/s the form speaks into the KiB/s the API store
   await user.click(screen.getByRole("button", { name: new RegExp(text.new) }));
   const drawer = await screen.findByRole("dialog");
   await user.type(within(drawer).getByLabelText(text.name), "Cloud");
+  assert.equal(Boolean(within(drawer).queryByText("Nodes that carry these labels belong to the group. Empty means all nodes.")), false);
   const combobox = within(drawer).getByRole("combobox", { name: text.selector });
   await user.type(combobox, "gpuworks.ai/provider=runpod");
   fireEvent.keyDown(combobox, { key: "Enter", keyCode: 13, which: 13 });

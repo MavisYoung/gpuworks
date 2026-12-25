@@ -140,7 +140,6 @@ export default function PullProxyDrawer({
           control={form.control}
           name="requirements"
           label={t("pull.rules.nodes")}
-          description={t("pull.proxies.nodesHelp")}
           rules={{ validate: (picks) => validateRequirementPicks(picks, tNodes) }}
         >
           {({ id, ref, value, ...field }) => (

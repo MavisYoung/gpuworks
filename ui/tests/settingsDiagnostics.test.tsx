@@ -103,7 +103,7 @@ test("an admin starts a debug collection with the server's defaults and the chos
     await user.tab();
     assert.equal((input as HTMLInputElement).value, "10");
   }
-  assert.ok(screen.getByText(/Full prompts and replies stay on the server and nodes for 7 days only/));
+  assert.ok(screen.getByText("Full prompts and replies for selected deployments are recorded only on the server and nodes. They are automatically deleted after 7 days."));
   await user.click(screen.getByRole("combobox", { name: d.debug.deployments }));
   await user.click(await screen.findByText("qwen-chat"));
   assert.equal(screen.getByRole("combobox", { name: d.debug.deployments }).getAttribute("aria-expanded"), "true");

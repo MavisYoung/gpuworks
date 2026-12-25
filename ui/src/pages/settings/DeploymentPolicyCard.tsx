@@ -89,7 +89,7 @@ export default function DeploymentPolicyCard() {
       <div className="flex flex-col w-full gap-1">
         <span className="text-fg-muted">{t("deployment.description")}</span>
         {loadError && <Notice tone="danger" title={loadError} />}
-        <div className="mt-2 mb-3 flex flex-col gap-1.5">
+        <div className="mt-3 mb-3 flex flex-col gap-1.5">
           <label className="text-body" htmlFor="deployment-start-timeout">{t("deployment.startTimeout")}</label>
           <NumberInput aria-invalid={seconds != null && !secondsValid}
               id="deployment-start-timeout"
