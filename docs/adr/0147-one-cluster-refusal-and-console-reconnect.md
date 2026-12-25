@@ -88,7 +88,7 @@
 
 - **`SQLITE_BUSY_RECOVERY` 归入决策 3 A。** SQLite 只在语句打开快照时给出它，这条语句什么也没运行。连接层在检查点重发的同一上限与退避内重发 `BEGIN`、读和单条语句；到上限仍被拒时是 `CLUSTER_DATABASE_BUSY`。一次发送多条语句的文本与事务的结束语句不重发：事务内、`COMMIT` 未发出时是 `CLUSTER_DATABASE_BUSY`，会自行提交的是 `CLUSTER_WRITE_OUTCOME_UNKNOWN`。
 - **集群表事务的 5 秒上限也按决策 3 归类。** 接纳、授权与材料的事务连同等待写者和 `COMMIT` 最多 5 秒，先于决策 4 的 W 到期，以前答成 500 `CLUSTER_UNAVAILABLE`。上限在 `COMMIT` 发出之前到期是 `CLUSTER_DATABASE_BUSY`；`COMMIT` 可能已发出而没有等到应答是 `CLUSTER_WRITE_OUTCOME_UNKNOWN`。调用方自己的截止时间在 `COMMIT` 之前到期时原样返回。决策 4 说的「`COMMIT` 不设上限」不适用于这些事务。读证书授权与被替换密钥改用只读事务，不排队等写者。
-- **注册监听器的路由。** 签发邀请是账本完整的路由。申请证书与找回证书把 `CLUSTER_DATABASE_BUSY` 登记为开始之前的拒绝。释放到期准入时没做成的步骤不再答 403：没有发出吊销时是可重试的 503 `CLUSTER_UNAVAILABLE`，吊销或 `COMMIT` 可能已发出时是 `CLUSTER_WRITE_OUTCOME_UNKNOWN`；403 只用于对准入或邀请的否定结论。
+- **注册监听器的路由。** 签发邀请是账本完整的路由。申请证书与找回证书把 `CLUSTER_DATABASE_BUSY` 登记为开始之前的拒绝。释放到期准入时没做成的步骤不再答 403：没有发出吊销时是可重试的 503 `CLUSTER_UNAVAILABLE`，吊销或 `COMMIT` 可能已发出时是 `CLUSTER_WRITE_OUTCOME_UNKNOWN`；403 只用于对准入或邀请的否定结论。换身份的加入遇到这个「结果未知」时先问找回证书，没有就在原来的时限内用同一把密钥再申请。
 - **决策 2 的又一处已知例外**：吊销已提交、成员尚未全部确认时，申请证书仍答可重试的 503 `CLUSTER_UNAVAILABLE`（`reason` 为 `revocation_undelivered`）。邀请没有用掉，再发一次只会继续等确认（[ADR 0137](0137-membership-and-cluster-generation.md) 决策 19）。
 
 ## 业务代码不再需要知道的集群知识
