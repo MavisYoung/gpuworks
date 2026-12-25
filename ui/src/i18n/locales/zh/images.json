@@ -143,7 +143,6 @@
     "olderVersion": "旧版本"
   },
   "nodeTable": {
-    "adminOnly": "仅管理员可导入本地文件",
     "copyDigest": "复制镜像 ID",
     "copyUUID": "复制节点 UUID",
     "localOption": "从节点本地文件导入…",

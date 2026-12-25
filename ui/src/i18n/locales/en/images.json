@@ -143,7 +143,6 @@
     "olderVersion": "Older version"
   },
   "nodeTable": {
-    "adminOnly": "Only administrators can import local files",
     "copyDigest": "Copy image ID",
     "copyUUID": "Copy node UUID",
     "localOption": "Import from node file…",

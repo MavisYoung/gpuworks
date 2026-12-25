@@ -1,3 +1,4 @@
+import { useConsoleActions } from "../../extensions/featureAccess";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -75,7 +76,9 @@ export default function ImageCommunityBrowser({ onPick }: Props) {
   const reposReady = repos !== null && !reposError;
   const accessUnknown = Boolean(manualRepo.trim()) && (!reposReady || Boolean(configured && !configured.access_host));
   const accessAddress = reposReady ? (configured ? configured.access_host || "" : repositoryAPIAddress(manualRepo)) : "";
-  const access = useOutboundHostAccess([accessAddress], !accessUnknown);
+  const { actions } = useConsoleActions();
+  const canConfigure = actions.has("server.configure");
+  const access = useOutboundHostAccess([accessAddress], canConfigure && !accessUnknown);
 
   useEffect(() => {
     let alive = true;
@@ -153,6 +156,7 @@ export default function ImageCommunityBrowser({ onPick }: Props) {
   const openCard = async (repo: string) => {
     const version = ++requestVersion.current;
     setApprovalRepo("");
+    if (!canConfigure) return open(repo, cardFor(repo));
     try {
       const policy = await outboundPolicyApi.get();
       if (version !== requestVersion.current) return;
@@ -255,7 +259,7 @@ export default function ImageCommunityBrowser({ onPick }: Props) {
             {t("import.community.browse")}
           </Button>
         </div>
-        {accessUnknown && <p className="text-body text-fg-muted">
+        {canConfigure && accessUnknown && <p className="text-body text-fg-muted">
           {t("import.community.accessUnknown")}{" "}
           <a className="underline" href="/settings#outbound-policy">{tCommon("outboundAccess.settings")}</a>
         </p>}
@@ -314,7 +318,7 @@ export default function ImageCommunityBrowser({ onPick }: Props) {
           </div>
         )}
       </CardContent>
-      {approvalRepo && <CommunityBrowseApproval key={approvalRepo} repo={approvalRepo} address={addressFor(approvalRepo)}
+      {canConfigure && approvalRepo && <CommunityBrowseApproval key={approvalRepo} repo={approvalRepo} address={addressFor(approvalRepo)}
         onBrowse={() => open(approvalRepo, cardFor(approvalRepo))} onClose={() => setApprovalRepo("")} />}
     </Card>
   );
