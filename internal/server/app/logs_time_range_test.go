@@ -62,7 +62,7 @@ func TestLogsTimeRangesWithRealStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	_, _, _, err = st.EnsureAdmin("admin", "gpuworks-test-password-2026")
+	_, _, _, err = st.EnsureAdmin(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026")
 	if err != nil {
 		t.Fatal(err)
 	}

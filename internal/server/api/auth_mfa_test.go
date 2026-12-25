@@ -36,7 +36,7 @@ func newMFARig(t *testing.T) *mfaRig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if _, _, _, err := st.EnsureAdmin("admin", testPassword); err != nil {
+	if _, _, _, err := st.EnsureAdmin(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "admin", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	box, err := auth.NewSecretbox("mfa-api-test-master")

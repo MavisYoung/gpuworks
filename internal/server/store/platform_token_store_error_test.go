@@ -16,7 +16,7 @@ func TestVerifyPlatformTokenStoreFailureIsNotARefusedToken(t *testing.T) {
 	for _, table := range []string{"platform_tokens", "users"} {
 		t.Run(table, func(t *testing.T) {
 			s := newTestStore(t)
-			if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+			if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 				t.Fatal(err)
 			}
 			var admin User
@@ -55,7 +55,7 @@ func TestVerifyPlatformTokenStoreFailureIsNotARefusedToken(t *testing.T) {
 // is ErrInvalidPlatformToken, never the store's error.
 func TestVerifyPlatformTokenRefusalsAreErrInvalidPlatformToken(t *testing.T) {
 	s := newTestStore(t)
-	if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	var admin User

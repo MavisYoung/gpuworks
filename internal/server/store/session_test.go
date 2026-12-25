@@ -32,7 +32,7 @@ func sessionTestStore(t *testing.T) (*Store, *User) {
 	if err := db.AutoMigrate(&User{}, &ManagementSession{}, &MFAChallenge{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	u, ok := s.VerifyUser("admin", "gpuworks-test-password-2026")
@@ -209,7 +209,7 @@ func TestManagementSessionPersistsAcrossRestartAndExternalPasswordChange(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	u, ok := s.VerifyUser("admin", "gpuworks-test-password-2026")
@@ -310,7 +310,7 @@ func TestManagementSessionLookupDoesNotWaitForTheWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	u, ok := s.VerifyUser("admin", "gpuworks-test-password-2026")
@@ -354,7 +354,7 @@ func TestManagementSessionLookupDoesNotWaitForTheWriter(t *testing.T) {
 
 func TestManagementSessionByHashAt(t *testing.T) {
 	s := newTestStore(t)
-	if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	u, ok := s.VerifyUser("admin", "gpuworks-test-password-2026")

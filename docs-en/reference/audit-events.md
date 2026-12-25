@@ -2,7 +2,7 @@
 
 A build that keeps audit events stores each event as one row of the table `audit_events` in the main database, and the rows form one hash chain ([ADR 0104](../adr/0104-audit-events.md)). This page is the exact description of the table, the encoding of the chain and the rules for verifying it, for tools that compute the hashes again elsewhere.
 
-Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, signing in and out ([see below](#登录与登出)), what users change of their own account ([see below](#用户对自己账号的改动)), what administrators change of accounts ([see below](#管理员对账号的改动)), what platform administrators change of tenants ([see below](#平台管理员对租户的改动)), and changes of platform tokens and API keys ([see below](#平台令牌与-api-key)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
+Only a build that compiles in a module which enables audit has this table ([Extension Points](../dev/extensions.md)). Other builds do not have it and refuse to open a database that does (`AUDIT_REQUIRED`). The replicated database does not support audit events yet. So far the only successful writes that leave audit events are creating, changing and deleting request priority classes, choosing the default one, `PUT /api/v1/settings/{key}`, signing in and out ([see below](#登录与登出)), what users change of their own account ([see below](#用户对自己账号的改动)), what administrators change of accounts ([see below](#管理员对账号的改动)), what platform administrators change of tenants ([see below](#平台管理员对租户的改动)), changes of platform tokens and API keys ([see below](#平台令牌与-api-key)), and account or credential writes from system sources ([see below](#系统来源)); the routes of extensions are described [below](#扩展的路由), and refused and failed writes under [Refused and failed requests](#被拒绝与失败的请求); no interface reads them yet, and nothing prunes them on a schedule.
 
 ## What a row holds
 
@@ -125,6 +125,20 @@ The event is filed in the credential's tenant:
 - Setting the same scope or priority again, revoking an already revoked API key, or a concurrent delete of a platform token that is already gone leaves no event.
 - A refused or failed request is filed in the actor's own tenant, as described [above](#被拒绝与失败的请求); a request with a full API key pasted into the path has no object.
 
+## System sources
+
+Writes the platform makes without an HTTP request are recorded with `actor_kind = system`, `actor_name` set to the source name, and empty `request_id`, `client_addr` and `peer_addr`:
+
+| Source | Action | When |
+|---|---|---|
+| `seed` | `users.create` | The first start created the initial administrator account (filed in the default tenant). Later starts leave no event |
+| `seed` | `apikeys.manage` | A default API key was created for an empty key set. Nothing is recorded when a key already exists |
+| `reset_password` | `auth.password` | Offline `gpuworks reset-password` reset an account's password and removed its second factors |
+| `admin_session` | `auth.sign_in` | A local administrator session was issued over the local socket (carries the new session's `credential_ref`); the caller's free-text `actor` stays in the log line and is not written to any column |
+
+- `gpuworks reset-password` and `serve` share the same audit setting and audit storage. When the event is stored in the main database and cannot be written, the password change rolls back and the command fails; when a separate storage cannot keep it, the password change stands, the command logs a warning and succeeds.
+- The initial password, the new password, the default API key and their hashes are not written to any column.
+
 ## Extension routes
 
 When a write route of an extension (a compiled module or a plugin package) answers 2xx and the extension neither recorded an event itself nor said that nothing changed, the server adds one `ok` event:
@@ -239,7 +253,7 @@ The chain detects changes made without computing the hashes again: a row in the 
 
 The first two are found with a chain head kept outside the database (the `id` and `hash` of the last row of a verification): in later verifications the `hash` of that `id` must be the same. The third is found only with a copy of the events kept outside the database. Restoring a backup also takes the chain back to its head at the time of the backup, and later rows use those `id`s again.
 
-<!-- translation-source-sha256: 531ec4b5bf932e422ffe03d8bde1a89bc9661e5add64a3adb65532dfddd24bc7 # Audit Event Storage and Hash Chain -->
+<!-- translation-source-sha256: d79245313991431661d12487c6d9ec98444a1f000ef5ce8d7d63c4c8801ecc76 # Audit Event Storage and Hash Chain -->
 
 <!-- translation-source-sha256: 618cb487a33f9c704d24f3c6641c725c0e9b2f08941544ee373ef6722877e5f9 ## What a row holds -->
 
@@ -254,6 +268,8 @@ The first two are found with a chain head kept outside the database (the `id` an
 <!-- translation-source-sha256: d464bd6ce5a4c5f3cddd5b295975d159ce1c499c5c624143cd757e166b61ab96 ## What platform administrators change of tenants -->
 
 <!-- translation-source-sha256: 6a21739f8c6611e0b3008651a6168602ba711ce749e56766fa304b21d2e4b0f5 ## Platform tokens and API keys -->
+
+<!-- translation-source-sha256: 629619ece344314300fa170c54a33695c083399e427f3bec0e6e3ad4e40fe604 ## System sources -->
 
 <!-- translation-source-sha256: 3552082f4a9d2ce3bb8f62b52678a72df5bcefa5b953f23d089370973bd89be3 ## Extension routes -->
 

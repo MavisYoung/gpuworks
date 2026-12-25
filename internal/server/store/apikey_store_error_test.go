@@ -45,7 +45,7 @@ func failReadsOf(t *testing.T, st *Store, table string, hold time.Duration) (*at
 func openAPIKeyOwnerStore(t *testing.T) *Store {
 	t.Helper()
 	st := openAPIKeyStore(t)
-	if _, _, _, err := st.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := st.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	return st

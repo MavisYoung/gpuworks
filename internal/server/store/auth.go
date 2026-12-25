@@ -20,7 +20,7 @@ import (
 // The administrator it creates is a local administrator (User.LocalAdmin) of
 // the default tenant, where every account is until tenants can be created
 // (ADR 0094).
-func (s *Store) EnsureAdmin(username, password string) (string, string, bool, error) {
+func (s *Store) EnsureAdmin(a Audit, username, password string) (string, string, bool, error) {
 	t := s.defaultTenant()
 	// Startup seeding asks whether the installation has any account at all.
 	var count int64
@@ -28,6 +28,7 @@ func (s *Store) EnsureAdmin(username, password string) (string, string, bool, er
 		return "", "", false, err
 	}
 	if count > 0 {
+		a.Mark.NoteUnchanged()
 		return username, "", false, nil
 	}
 	if password == "" {
@@ -44,8 +45,13 @@ func (s *Store) EnsureAdmin(username, password string) (string, string, bool, er
 	if err != nil {
 		return "", "", false, err
 	}
-	u := &User{TenantID: t.id, Username: username, PasswordHash: hash, Role: "admin", LocalAdmin: true}
-	if err := t.db().Create(u).Error; err != nil {
+	if err := s.auditedTx(context.Background(), a, txOn(t.db()), func(tx *gorm.DB, rec *auditTx) error {
+		u := &User{TenantID: t.id, Username: username, PasswordHash: hash, Role: "admin", LocalAdmin: true}
+		if err := t.mark(tx).Create(u).Error; err != nil {
+			return err
+		}
+		return rec.ok(UserAuditObject(u))
+	}); err != nil {
 		return "", "", false, err
 	}
 	return username, password, true, nil
@@ -168,21 +174,20 @@ func (t *TenantStore) SetUserPassword(a Audit, username, password string) error 
 // flag as it was; it counts only for administrators. It removes the
 // account's second factors too (ADR 0143 decision 6): whoever lost them
 // signs in with the new password alone and adds them again.
-func (s *Store) RecoverUserPassword(username, password string) error {
+func (s *Store) RecoverUserPassword(a Audit, username, password string) error {
 	hash, err := newPasswordHash(password)
 	if err != nil {
 		return err
 	}
 	t := s.defaultTenant()
-	var u *User
-	if err := t.db().Transaction(func(tx *gorm.DB) error {
-		u, err = t.setPasswordTx(tx, username, hash, true)
-		return err
-	}); err != nil {
-		return err
-	}
-	s.publishPasswordChanged(u)
-	return nil
+	return s.auditedTx(context.Background(), a, txOn(t.db()), func(tx *gorm.DB, rec *auditTx) error {
+		u, err := t.setPasswordTx(tx, username, hash, true)
+		if err != nil {
+			return err
+		}
+		rec.afterCommit(func() { s.publishPasswordChanged(u) })
+		return rec.ok(UserAuditObject(u))
+	})
 }
 
 func newPasswordHash(password string) (string, error) {

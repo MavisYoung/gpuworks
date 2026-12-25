@@ -26,7 +26,7 @@ func TestPredatesTemplateMarket(t *testing.T) {
 	}
 	s := open()
 	expect(s, false)
-	if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	expect(s, false)

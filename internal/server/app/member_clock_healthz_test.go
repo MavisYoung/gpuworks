@@ -42,7 +42,7 @@ func TestClockSkewFollowerHealthzAuthenticatesAgainstLeaderClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if _, _, _, err := st.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := st.EnsureAdmin(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	admin, ok := st.VerifyUser("admin", "gpuworks-test-password-2026")
@@ -260,7 +260,7 @@ func TestClockSkewFollowerHealthzAuthenticatesAgainstLeaderClock(t *testing.T) {
 func TestExpandedSeedEnrollmentServerUsesClusterClock(t *testing.T) {
 	bundle, st, signer, _ := newEnrollmentFixture(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if _, _, _, err := st.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := st.EnsureAdmin(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	admin, ok := st.VerifyUser("admin", "gpuworks-test-password-2026")

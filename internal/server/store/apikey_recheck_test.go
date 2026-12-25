@@ -30,7 +30,7 @@ func TestAKeyChangedThroughAnotherMemberIsFollowedWithinTheRecheck(t *testing.T)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
-	if _, _, _, err := a.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := a.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	b, err := Open(dsn, bus.New())

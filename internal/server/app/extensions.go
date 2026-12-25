@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 
+	"gpuworks.ai/gpuworks/internal/server/auditlog"
 	"gpuworks.ai/gpuworks/internal/server/leaderterm"
 	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/server/webui"
@@ -26,6 +27,11 @@ type Extensions struct {
 	// internal/server/webui/dist (index.html at its root); nil serves the
 	// embedded community console.
 	UI fs.FS
+	// AuditStorage keeps the audit events instead of the main database when a
+	// module enables audit (AuditStoreUser); nil stores them in the main
+	// database. Serve and the offline maintenance commands share it through
+	// BaseStoreOptions.
+	AuditStorage auditlog.Storage
 }
 
 // Module is one compiled extension. Its name is its stable id: the

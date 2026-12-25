@@ -368,7 +368,7 @@ func TestReplayedNoticeNamesNoTenant(t *testing.T) {
 	if got := seen.drain(); len(got) != 1 || got[0] != (bus.Event{Topic: "instance", Key: "lost", Reason: "created"}) {
 		t.Fatalf("replay = %+v", got)
 	}
-	if created, err := st.EnsureDefaultAPIKey(); err != nil || !created {
+	if created, err := st.EnsureDefaultAPIKey(SystemAudit(AuditSourceSeed, "tests.prepare")); err != nil || !created {
 		t.Fatalf("default key = %v, %v", created, err)
 	}
 	seen.expect("default key", DefaultTenantID, "apikey/created")

@@ -13,7 +13,7 @@ func TestAdminCreationRejectsWeakPasswordsWithoutCreatingUsers(t *testing.T) {
 		t.Run(password, func(t *testing.T) {
 			s := newTestStore(t)
 			t.Cleanup(func() { _ = s.Close() })
-			if _, _, _, err := s.EnsureAdmin("admin", password); err == nil {
+			if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", password); err == nil {
 				t.Errorf("weak initial password was accepted")
 			}
 			var count int64
@@ -28,7 +28,7 @@ func TestRejectedPasswordChangePreservesPasswordAndSessions(t *testing.T) {
 	s := newTestStore(t)
 	t.Cleanup(func() { _ = s.Close() })
 	const original = "Admin@2026"
-	if _, _, _, err := s.EnsureAdmin("admin", original); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", original); err != nil {
 		t.Fatal(err)
 	}
 	u, ok := s.VerifyUser("admin", original)
@@ -63,7 +63,7 @@ func TestPasswordPolicyPreservesExistingWeakAccountLogin(t *testing.T) {
 	if err := s.DB().Create(&User{TenantID: DefaultTenantID, Username: "admin", PasswordHash: hash, Role: "admin"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, created, err := s.EnsureAdmin("admin", "123"); err != nil || created {
+	if _, _, created, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "123"); err != nil || created {
 		t.Fatalf("existing account was revalidated or recreated: created=%v err=%v", created, err)
 	}
 	if _, valid := s.VerifyUser("admin", "123"); !valid {

@@ -282,7 +282,7 @@ func TestRecoverUserPasswordRemovesTheSecondFactors(t *testing.T) {
 	if got := methodsOf(t, st, 1); got != "[totp]" {
 		t.Fatalf("a password change left %s", got)
 	}
-	if err := st.RecoverUserPassword("admin", "gpuworks-test-password-2026"); err != nil {
+	if err := st.RecoverUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	assertNoMFARows(t, st)

@@ -16,7 +16,7 @@ import (
 func signInTestUser(t *testing.T, s *Store) *User {
 	t.Helper()
 	const password = "gpuworks-test-password-2026"
-	if _, _, _, err := s.EnsureAdmin("admin", password); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", password); err != nil {
 		t.Fatal(err)
 	}
 	u, err := s.AuthenticateUser("admin", password)

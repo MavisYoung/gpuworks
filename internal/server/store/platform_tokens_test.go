@@ -17,7 +17,7 @@ import (
 
 func TestPlatformTokenLifecycle(t *testing.T) {
 	s := newTestStore(t)
-	if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	var admin User
@@ -232,7 +232,7 @@ func TestPlatformTokenRevokePublishesOnlyOnSuccess(t *testing.T) {
 
 func TestVerifyPlatformTokenAt(t *testing.T) {
 	s := newTestStore(t)
-	if _, _, _, err := s.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil {
+	if _, _, _, err := s.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil {
 		t.Fatal(err)
 	}
 	u, ok := s.VerifyUser("admin", "gpuworks-test-password-2026")

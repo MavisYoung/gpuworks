@@ -158,7 +158,7 @@ func TestLocalAdminOnNewDatabaseAndPasswordRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if _, _, created, err := st.EnsureAdmin("admin", "gpuworks-test-password-2026"); err != nil || !created {
+	if _, _, created, err := st.EnsureAdmin(SystemAudit(AuditSourceSeed, "tests.prepare"), "admin", "gpuworks-test-password-2026"); err != nil || !created {
 		t.Fatalf("EnsureAdmin = %v, %v", created, err)
 	}
 	if err := st.DB().Create(&User{TenantID: DefaultTenantID, Username: "ops", Role: "admin"}).Error; err != nil {
@@ -177,7 +177,7 @@ func TestLocalAdminOnNewDatabaseAndPasswordRecovery(t *testing.T) {
 		t.Fatal("a password change from the console made a local administrator")
 	}
 	for _, user := range []string{"ops", "alice"} {
-		if err := st.RecoverUserPassword(user, user+"-password-2026-y"); err != nil {
+		if err := st.RecoverUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), user, user+"-password-2026-y"); err != nil {
 			t.Fatalf("recover %s: %v", user, err)
 		}
 	}
@@ -187,7 +187,7 @@ func TestLocalAdminOnNewDatabaseAndPasswordRecovery(t *testing.T) {
 	if _, ok := st.VerifyUser("ops", "ops-password-2026-y"); !ok {
 		t.Fatal("the recovered password does not log in")
 	}
-	if err := st.RecoverUserPassword("nobody", "nobody-password-2026"); err == nil {
+	if err := st.RecoverUserPassword(SystemAudit(AuditSourceSeed, "tests.prepare"), "nobody", "nobody-password-2026"); err == nil {
 		t.Fatal("recovering an unknown user succeeded")
 	}
 }
