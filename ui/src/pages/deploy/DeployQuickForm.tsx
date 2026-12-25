@@ -3,7 +3,7 @@ import { Badge } from "../../components/ui/badge";
 import { Input } from "../../components/ui/input";
 import { ConsoleIcon } from "../../ui-kit/consoleIcons";
 import { useDeployFormInstance, useDeployWatch, DeployField } from "../../ui-kit/form/DeployForm";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   EligibleNode,
@@ -194,6 +194,11 @@ export default function DeployQuickForm({
     useDeployWatch("sleepable", { form, preserve: true }),
   );
   const partition = useDeployWatch<number | undefined>("vram_limit_gib", { form, preserve: true });
+  useEffect(() => {
+    if (nativeSlice && partition !== undefined) {
+      form.setFieldValue("vram_limit_gib", undefined);
+    }
+  }, [form, nativeSlice, partition]);
   // A hand-written command is the launch configuration (ADR 0020 decision 6):
   // the dictionary parameters no longer reach the engine and grey out, while
   // placement — node, GPUs, tensor parallelism, VRAM partition — still comes
