@@ -24,6 +24,9 @@ func AuditRouteActions() map[string][]string {
 		out[action] = kinds
 	}
 	for route, act := range coreRouteActions {
+		if auditRouteNames[route] != "" {
+			continue
+		}
 		add(route, act.Name())
 	}
 	for route, name := range auditRouteNames {

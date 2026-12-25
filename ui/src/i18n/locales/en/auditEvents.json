@@ -19,8 +19,10 @@
       "mfa_enroll_confirm": "Turn on own two-factor authentication",
       "mfa_enroll_start": "Start setting up own two-factor authentication",
       "mfa_remove": "Remove own two-factor authentication",
+      "mfa_sign_in": "Complete two-factor sign-in",
       "notices_read": "Mark notices as read",
       "password": "Change own password",
+      "password_accepted": "Accept password before two-factor check",
       "sign_in": "Sign in",
       "sign_out": "Sign out"
     },
@@ -109,10 +111,25 @@
       "read": "Read templates"
     },
     "tenants": {
-      "manage": "Manage tenants"
+      "create": "Create tenant",
+      "disable": "Disable tenant",
+      "enable": "Enable tenant",
+      "rename": "Rename tenant"
     },
     "users": {
-      "manage": "Manage users"
+      "create": "Create user",
+      "disable": "Disable user",
+      "enable": "Enable user",
+      "grant_admin": "Grant administrator role",
+      "link_identity": "Link external identity",
+      "lock": "Lock user",
+      "reset_mfa": "Reset user two-factor authentication",
+      "reset_password": "Reset user password",
+      "revoke_admin": "Revoke administrator role",
+      "revoke_api_keys": "Revoke user inference tokens",
+      "set_display_name": "Set user display name",
+      "unlink_identity": "Unlink external identity",
+      "unlock": "Unlock user"
     }
   },
   "objectKind": {

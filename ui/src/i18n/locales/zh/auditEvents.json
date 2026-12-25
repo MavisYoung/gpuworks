@@ -19,8 +19,10 @@
       "mfa_enroll_confirm": "开启自己的两步验证",
       "mfa_enroll_start": "开始设置自己的两步验证",
       "mfa_remove": "移除自己的两步验证",
+      "mfa_sign_in": "完成两步验证登录",
       "notices_read": "把通知标为已读",
       "password": "修改自己的密码",
+      "password_accepted": "通过密码校验等待两步验证",
       "sign_in": "登录",
       "sign_out": "退出登录"
     },
@@ -109,10 +111,25 @@
       "read": "查看模板"
     },
     "tenants": {
-      "manage": "管理租户"
+      "create": "创建租户",
+      "disable": "停用租户",
+      "enable": "启用租户",
+      "rename": "重命名租户"
     },
     "users": {
-      "manage": "管理用户"
+      "create": "创建用户",
+      "disable": "停用用户",
+      "enable": "启用用户",
+      "grant_admin": "授予管理员权限",
+      "link_identity": "关联外部身份",
+      "lock": "锁定用户",
+      "reset_mfa": "重置用户的两步验证",
+      "reset_password": "重置用户密码",
+      "revoke_admin": "收回管理员权限",
+      "revoke_api_keys": "吊销用户的推理令牌",
+      "set_display_name": "设置用户显示名",
+      "unlink_identity": "解除外部身份关联",
+      "unlock": "解锁用户"
     }
   },
   "objectKind": {

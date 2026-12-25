@@ -46,8 +46,12 @@ func TestTheAuditVocabularyCoversWhatIsRecorded(t *testing.T) {
 	for route, cases := range auditCases {
 		method, pattern, _ := strings.Cut(route, " ")
 		for _, c := range cases {
-			if object := newAuditCaseRun(t, route, c).object; !inVocabulary(v, auditRouteAction(method, pattern), object.kind) {
-				t.Errorf("%s: %s on %q is not in the vocabulary", route, auditRouteAction(method, pattern), object.kind)
+			action := c.action
+			if action == "" {
+				action = auditRouteAction(method, pattern)
+			}
+			if object := newAuditCaseRun(t, route, c).object; !inVocabulary(v, action, object.kind) {
+				t.Errorf("%s: %s on %q is not in the vocabulary", route, action, object.kind)
 			}
 		}
 	}
@@ -73,7 +77,7 @@ func TestTheAuditVocabularyCoversWhatIsRecorded(t *testing.T) {
 		}
 	}
 	for _, c := range []struct{ action, kind string }{
-		{"deployments.create", "deployment"}, {"users.manage", "user"}, {"priority_classes.assign", "api_key"},
+		{"deployments.create", "deployment"}, {"users.disable", "user"}, {"tenants.disable", "tenant"}, {"priority_classes.assign", "api_key"},
 		{"nodes.enroll", "node"}, {"nodes.terminal", "node"}, {"auth.sign_in", "user"}, {"audit.trim", "audit_event"},
 	} {
 		if !inVocabulary(v, c.action, c.kind) {

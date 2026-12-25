@@ -140,8 +140,13 @@ func TestAnAdministratorReadsTheAuditEventsOfItsTenant(t *testing.T) {
 	if err := st.DB().Where("username = ?", "carol").First(&carol).Error; err != nil {
 		t.Fatal(err)
 	}
-	readOnly, _, err := st.InTenant(2).CreatePlatformToken(carol.ID, "carol-reads", "read", nil)
+	readOnly, _, err := st.InTenant(2).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), carol.ID, "carol-reads", "read", nil)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Clear setup events (seed/login/tokens) so the read assertions below pin
+	// the exact two module notes and the cross-tenant admin event.
+	if err := st.DB().Exec("DELETE FROM audit_events").Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, bearer := range []string{sv.admin, tokens["carol"]} {
