@@ -131,7 +131,7 @@ func TestNativeEnrollmentSaysWhatBecameOfAWrite(t *testing.T) {
 		t.Cleanup(func() { _ = st.DB().Callback().Create().Remove("test:stall") })
 		armed.Store(true)
 		rec := rig.post(invitationsPath, session, `{}`)
-		if got, want := codeOf(t, rec), (answerCode{http.StatusInternalServerError, messages.ErrorClusterWriteOutcomeUnknown, "", false}); got != want {
+		if got, want := codeOf(t, rec), (enrollmentAnswer{http.StatusInternalServerError, messages.ErrorClusterWriteOutcomeUnknown, "", false}); got != want {
 			t.Fatalf("%+v, want %+v", got, want)
 		}
 		if got := rec.Header().Get("Retry-After"); got != "" {

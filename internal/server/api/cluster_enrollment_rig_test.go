@@ -109,15 +109,15 @@ func (r *enrollmentRig) recover(t *testing.T) *httptest.ResponseRecorder {
 	return r.post(recoverPath, "", string(body))
 }
 
-// answerCode is a product answer's status and code, with the code an
+// enrollmentAnswer is a product answer's status and code, with the code an
 // unknown outcome replaced.
-type answerCode struct {
+type enrollmentAnswer struct {
 	status        int
 	code, refused string
 	retry         bool
 }
 
-func codeOf(t *testing.T, rec *httptest.ResponseRecorder) answerCode {
+func codeOf(t *testing.T, rec *httptest.ResponseRecorder) enrollmentAnswer {
 	t.Helper()
 	var body struct {
 		Code   string `json:"code"`
@@ -129,5 +129,5 @@ func codeOf(t *testing.T, rec *httptest.ResponseRecorder) answerCode {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("answer %d is not JSON: %v", rec.Code, err)
 	}
-	return answerCode{rec.Code, body.Code, body.Params.Refused, body.Retry}
+	return enrollmentAnswer{rec.Code, body.Code, body.Params.Refused, body.Retry}
 }

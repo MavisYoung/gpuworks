@@ -57,7 +57,7 @@ func TestABusyDatabaseIsARefusalBeforeWorkOfTheCertificateRoutes(t *testing.T) {
 		}
 		return nil
 	})
-	want := answerCode{http.StatusServiceUnavailable, messages.ErrorClusterDatabaseBusy, "", true}
+	want := enrollmentAnswer{http.StatusServiceUnavailable, messages.ErrorClusterDatabaseBusy, "", true}
 	watch := watchLedgers(t)
 	rec := rig.claim(t, invitation)
 	if got := codeOf(t, rec); got != want || rec.Header().Get("Retry-After") != "2" {
@@ -94,13 +94,13 @@ func TestAReleaseThatCouldNotBeMadeDoesNotRejectTheEnrollment(t *testing.T) {
 	unavailable := messages.WrapProductError(messages.ErrorClusterMembershipUnavailable, "not read", nil, storeLeaderChanging())
 	notAdmitted := messages.Retryable(messages.ErrorClusterMemberNotReady, 2*time.Second, nil, "closed").
 		Wrapping(errors.Join(store.ErrBusinessWritesClosed, store.ErrClusterAdmissionRejected))
-	retry := answerCode{http.StatusServiceUnavailable, ErrorClusterUnavailable, "", true}
-	unknown := answerCode{http.StatusInternalServerError, messages.ErrorClusterWriteOutcomeUnknown, ErrorClusterUnavailable, false}
+	retry := enrollmentAnswer{http.StatusServiceUnavailable, ErrorClusterUnavailable, "", true}
+	unknown := enrollmentAnswer{http.StatusInternalServerError, messages.ErrorClusterWriteOutcomeUnknown, ErrorClusterUnavailable, false}
 	for _, tc := range []struct {
 		name string
 		err  error
 		sent bool
-		want answerCode
+		want enrollmentAnswer
 	}{
 		{"membership not read", unavailable, false, retry},
 		{"database busy", storeDatabaseBusy(), false, retry},
@@ -112,9 +112,9 @@ func TestAReleaseThatCouldNotBeMadeDoesNotRejectTheEnrollment(t *testing.T) {
 		{"unclassified under the revocation", errors.New("connection reset"), true, unknown},
 		{"the member to remove is this one", messages.NewProductError(messages.ErrorClusterMemberRemovalSelf, "self", nil), true, unknown},
 		{"the revocation's COMMIT lost its answer", storeOutcomeUnknown(), true,
-			answerCode{http.StatusInternalServerError, messages.ErrorClusterWriteOutcomeUnknown, "", false}},
+			enrollmentAnswer{http.StatusInternalServerError, messages.ErrorClusterWriteOutcomeUnknown, "", false}},
 		{"a verdict", store.ErrClusterAdmissionRejected, false,
-			answerCode{http.StatusForbidden, ErrorClusterAdmissionRejected, "", false}},
+			enrollmentAnswer{http.StatusForbidden, ErrorClusterAdmissionRejected, "", false}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			release = func(ctx context.Context) error {
@@ -156,11 +156,11 @@ func TestLiveMembersUnreadableAfterARevocationIsAnUnknownOutcome(t *testing.T) {
 		UpdateColumn("replaces_key_fingerprint", seed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if got, want := codeOf(t, rig.claim(t, invitation)), (answerCode{http.StatusServiceUnavailable, ErrorClusterUnavailable, "", true}); got != want {
+	if got, want := codeOf(t, rig.claim(t, invitation)), (enrollmentAnswer{http.StatusServiceUnavailable, ErrorClusterUnavailable, "", true}); got != want {
 		t.Fatalf("before a revocation: %+v, want %+v", got, want)
 	}
 	sent = true
-	if got, want := codeOf(t, rig.claim(t, invitation)), (answerCode{http.StatusInternalServerError, messages.ErrorClusterWriteOutcomeUnknown, ErrorClusterUnavailable, false}); got != want {
+	if got, want := codeOf(t, rig.claim(t, invitation)), (enrollmentAnswer{http.StatusInternalServerError, messages.ErrorClusterWriteOutcomeUnknown, ErrorClusterUnavailable, false}); got != want {
 		t.Fatalf("after a revocation: %+v, want %+v", got, want)
 	}
 }
@@ -183,7 +183,7 @@ func TestNoCertificateWithoutTheKeyItReplaces(t *testing.T) {
 		return nil
 	})
 	rec := rig.recover(t)
-	if got, want := codeOf(t, rec), (answerCode{http.StatusServiceUnavailable, messages.ErrorClusterDatabaseBusy, "", true}); got != want {
+	if got, want := codeOf(t, rec), (enrollmentAnswer{http.StatusServiceUnavailable, messages.ErrorClusterDatabaseBusy, "", true}); got != want {
 		t.Fatalf("%+v, want %+v", got, want)
 	}
 	if strings.Contains(rec.Body.String(), "CERTIFICATE") {
