@@ -181,7 +181,7 @@ export default function TelemetryCard() {
                   aria-label={t("telemetry.endpoint")}
                   onChange={(e) => edit({ endpoint: e.target.value })}
                 />
-                <span className="text-label text-fg-muted">{t("telemetry.endpointHelp")}</span>
+                <span className="text-label text-fg-muted">{t("telemetry.endpointHint")}</span>
               </div>
               <OutboundHostAccess access={outboundAccess} />
               <div className="flex flex-col gap-1.5">
@@ -224,7 +224,7 @@ export default function TelemetryCard() {
                     {t("telemetry.addHeader")}
                   </Button>
                 </div>
-                <span className="text-label text-fg-muted">{t("telemetry.headersHelp")}</span>
+                <span className="text-label text-fg-muted">{t("telemetry.headersHint")}</span>
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-body">{t("telemetry.sampleRatio")}</span>
@@ -239,7 +239,7 @@ export default function TelemetryCard() {
                   style={{ width: 140 }}
                   onChange={(v) => edit({ percent: v == null ? 100 : Math.min(100, Math.max(0, v)) })}
                 />
-                <span className="text-label text-fg-muted">{t("telemetry.sampleRatioHelp")}</span>
+                <span className="text-label text-fg-muted">{t("telemetry.sampleRatioHint")} <HelpTip content={t("telemetry.sampleRatioHelp")} /></span>
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-body">{t("telemetry.traceLink")}</span>
@@ -250,14 +250,14 @@ export default function TelemetryCard() {
                   aria-label={t("telemetry.traceLink")}
                   onChange={(e) => edit({ traceLink: e.target.value })}
                 />
-                <span className="text-label text-fg-muted">{t("telemetry.traceLinkHelp")}</span>
+                <span className="text-label text-fg-muted">{t("telemetry.traceLinkHint")}</span>
               </div>
               <div className="flex items-center flex-wrap gap-2">
                 <Button variant="secondary" loading={testing} disabled={!editable || draft.endpoint.trim() === ""} onClick={() => void runTest()}>
                   {t("telemetry.test")}
                 </Button>
                 <span className="text-fg-muted" style={{ fontSize: 12 }}>
-                  {t("telemetry.testHelp")}
+                  {t("telemetry.testHint")}
                 </span>
               </div>
               {test && (

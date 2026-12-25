@@ -159,7 +159,10 @@ export default function DebugSessionCard() {
                   unit="GiB"
                   style={{ width: 160 }}
                 />
-                <span className="text-label text-fg-muted">{limits && t("diagnostics.debug.sizeHelp", { max: limits.max_max_bytes / GiB, node: formatBytes(limits.node_max_bytes), request: formatBytes(limits.request_max_bytes) })}</span>
+                <span className="text-label text-fg-muted">{limits && <>
+                  {t("diagnostics.debug.sizeHint", { max: limits.max_max_bytes / GiB })}{" "}
+                  <HelpTip content={t("diagnostics.debug.sizeHelp", { node: formatBytes(limits.node_max_bytes), request: formatBytes(limits.request_max_bytes) })} />
+                </>}</span>
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -170,7 +173,7 @@ export default function DebugSessionCard() {
                 onChange={(ids) => setDeploymentIDs(ids.map(Number))}
                 options={(deployments.data?.items ?? []).map((d) => ({ value: String(d.id), label: d.name }))}
               />
-              <span className="text-label text-fg-muted">{t("diagnostics.debug.deploymentsHelp")}</span>
+              <span className="text-label text-fg-muted">{t("diagnostics.debug.deploymentsHint")}</span>
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-body">{t("diagnostics.debug.nodes")}</span>

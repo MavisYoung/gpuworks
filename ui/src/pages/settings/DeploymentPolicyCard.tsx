@@ -100,7 +100,7 @@ export default function DeploymentPolicyCard() {
               style={{ width: 200 }}
             />
           {seconds != null && !secondsValid && <span role="alert" className="text-fg-danger">{t("deployment.startTimeoutInvalid", { min: minSeconds, max: maxSeconds })}</span>}
-          <span className="text-label text-fg-muted">{t("deployment.startTimeoutHelp", { min: minSeconds, max: maxSeconds })}</span>
+          <span className="text-label text-fg-muted">{t("deployment.startTimeoutHint", { min: minSeconds, max: maxSeconds })} <HelpTip content={t("deployment.startTimeoutHelp")} /></span>
         </div>
         {hasHeadroom && (
           <div className="flex flex-col gap-1.5" role="group" aria-labelledby="deployment-foreign-headroom">

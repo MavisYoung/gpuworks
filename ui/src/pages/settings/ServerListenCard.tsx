@@ -136,17 +136,17 @@ export default function ServerListenCard() {
           >{listen.restart_mode === "command" ? t("listen.restartCommand", { command: listen.restart_command }) : undefined}</Notice>
         )}
         <div className="flex flex-col gap-3">
-          <FormField control={form.control} name="console" required label={t("listen.console")} description={t("listen.consoleHelp")}>
+          <FormField control={form.control} name="console" required label={t("listen.console")} description={<>{t("listen.consoleHint")} <HelpTip content={t("listen.consoleHelp")} /></>}>
             {(field) => <Input {...field} aria-label={t("listen.console")} disabled={!editable} placeholder="192.0.2.156:8800" />}
           </FormField>
           <Accordion type="single" collapsible>
             <AccordionItem value="advanced">
               <AccordionTrigger>{t("listen.advanced")}</AccordionTrigger>
               <AccordionContent className="flex flex-col gap-3">
-                <FormField control={form.control} name="agent" label={t("listen.agent")} description={t("listen.agentHelp")}>
+                <FormField control={form.control} name="agent" label={t("listen.agent")} description={<>{t("listen.agentHint")} <HelpTip content={t("listen.agentHelp")} /></>}>
                   {(field) => <Input {...field} disabled={!editable} placeholder={t("listen.inherit")} />}
                 </FormField>
-                <FormField control={form.control} name="gateway" label={t("listen.gateway")} description={t("listen.gatewayHelp")}>
+                <FormField control={form.control} name="gateway" label={t("listen.gateway")} description={t("listen.gatewayHint")}>
                   {(field) => <Input {...field} disabled={!editable} placeholder={t("listen.inherit")} />}
                 </FormField>
               </AccordionContent>
