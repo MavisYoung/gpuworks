@@ -258,6 +258,7 @@ func TestAdministrationEventsHoldNoSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	had := len(auditRows(t, st))
 	const first, reset, subject, refused = "first-Password-of-bob-1", "reset-Password-of-ann-1", "subject-0f3e", "strange\u0007name"
 	account := fmt.Sprintf("/api/v1/users/%d", ann.ID)
 	link := `{"source":"corp_directory","subject":"` + subject + `"}`
@@ -281,5 +282,12 @@ func TestAdministrationEventsHoldNoSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	noSecretInEvents(t, st, 7, []string{first, reset, subject, refused, "strange", "corp_directory", key, store.HashToken(key), key[:auth.APIKeyPrefixLen], u.PasswordHash})
+	noSecretInEvents(t, st, had+6, []string{first, reset, subject, refused, "strange", "corp_directory", key, store.HashToken(key), u.PasswordHash})
+	for _, row := range auditRows(t, st)[had:] {
+		for column, value := range row {
+			if strings.Contains(value, key[:auth.APIKeyPrefixLen]) {
+				t.Errorf("%s of %s holds the key prefix: %q", column, row["action"], value)
+			}
+		}
+	}
 }

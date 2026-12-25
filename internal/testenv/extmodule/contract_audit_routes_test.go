@@ -85,7 +85,9 @@ func TestAModulesRoutesAreRecorded(t *testing.T) {
 	call(admin, "fake/reports", http.StatusOK)
 
 	want := map[string]int{
+		"system users.create ok ":                                          1, // the server's first start
 		"session auth.sign_in ok ":                                         1, // the administrator of the test
+		"system tests.prepare ok ":                                         1, // the reader's platform token
 		"session recorder.silent ok ":                                      1,
 		"extension recorder.hook ok ":                                      1,
 		"session recorder.failing failed BAD_GATEWAY":                      1,

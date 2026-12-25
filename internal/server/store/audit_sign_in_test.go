@@ -72,6 +72,7 @@ func TestSessionsRecordTheirEvents(t *testing.T) {
 	for _, k := range everyAuditStore(t) {
 		t.Run(k.name, func(t *testing.T) {
 			u := signInTestUser(t, k.s)
+			had := len(k.events())
 			a := Audit{Tenant: u.TenantID, ActorKind: AuditActorSession, ActorUserID: u.ID, ActorName: u.Username, Action: auth.AuditSignIn}
 			_, session, err := k.s.CreateManagementSession(t.Context(), a, u, time.Hour, time.Hour)
 			if err != nil {
@@ -89,7 +90,7 @@ func TestSessionsRecordTheirEvents(t *testing.T) {
 			if _, _, err := k.s.CreateManagementSession(t.Context(), SystemAudit(AuditSourceAdminSession, auth.AuditSignIn), u, time.Hour, time.Hour); err != nil {
 				t.Fatal(err)
 			}
-			got := k.events()
+			got := k.events()[had:]
 			if len(got) != 3 {
 				t.Fatalf("events = %+v, want three", got)
 			}
@@ -204,6 +205,7 @@ func TestOwnAccountWritesRecordTheirEvents(t *testing.T) {
 	for _, k := range everyAuditStore(t) {
 		t.Run(k.name, func(t *testing.T) {
 			all := writes(t, k.s)
+			had := len(k.events())
 			for _, w := range all {
 				a := SystemAudit(AuditSourceSeed, w.action)
 				a.Mark = &AuditMark{}
@@ -211,7 +213,7 @@ func TestOwnAccountWritesRecordTheirEvents(t *testing.T) {
 					t.Fatalf("%s = %v, recorded %v", w.action, err, a.Mark.Recorded())
 				}
 			}
-			got := k.events()
+			got := k.events()[had:]
 			if len(got) != len(all) {
 				t.Fatalf("%d events, want %d: %+v", len(got), len(all), got)
 			}
@@ -227,7 +229,7 @@ func TestOwnAccountWritesRecordTheirEvents(t *testing.T) {
 					t.Errorf("%s again = %v, unchanged %v", again.action, err, a.Mark.Unchanged())
 				}
 			}
-			if n := len(k.events()); n != len(all) {
+			if n := len(k.events()) - had; n != len(all) {
 				t.Errorf("%d events after writes that changed nothing", n)
 			}
 		})
