@@ -314,7 +314,7 @@ func (s *sqliteStore) Context(instance, node string, ts, id int64, before, after
 	if err != nil {
 		return nil, 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	exists, err := partitionExists(tx, day)
 	if err != nil {
 		return nil, 0, err
