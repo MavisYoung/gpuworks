@@ -61,7 +61,7 @@ No node is open by default; an administrator opens all of them, those with a lab
 
 ## Isolation
 
-Containers are on a bridge of their own. They cannot reach each other, the node itself, the cloud metadata address, or the networks an administrator denies. When the rules cannot be put in place, the container is marked as not isolated.
+Containers are on a bridge of their own. They cannot reach each other, the node itself, the cloud metadata address, or the networks an administrator denies. The platform names the subnet of the bridge and does not leave it to Docker, which takes one of 172.16.0.0/12 and can cut a node off from a site that uses those addresses: a node takes the first `/22` of `container_network` (`100.96.0.0/16` by default) that overlaps none of its routes, and refuses to start the container, saying why, when there is none. When the rules cannot be put in place, the container is marked as not isolated.
 
 Containers share the node's kernel. This isolation suits people of one organization who trust each other; it is not a security boundary against strangers.
 
@@ -83,4 +83,4 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 8cab57576312a25b7ccd3064dec8d21622c3307133abd3e36ccea047865ae5f4 ## Permissions -->
 
-<!-- translation-source-sha256: 5c787daa8f4ae5cdde8d80f39893c32d87a8ab3a87bb5c7332fd2f9c1d60e189 ## Isolation -->
+<!-- translation-source-sha256: 68161878e4fd0de44302a81903c1b276f905e59a916d6be193acc904fda19341 ## Isolation -->

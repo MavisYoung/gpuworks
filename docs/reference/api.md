@@ -2466,8 +2466,8 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 | PATCH | `/api/v1/workspace-volumes/{id}` | 改容量上限 `{"limit_bytes":107374182400}` | JWT |
 | DELETE | `/api/v1/workspace-volumes/{id}` | 把数据卷放进回收站，返回 202；保留时间见策略的 `volume_trash_hours`，为 0 时直接永久删除。`?permanent=true` 立即永久删除，回收站里的也可以。被容器挂着时 409 `WORKSPACE_VOLUME_IN_USE`，已在回收站时 409 `WORKSPACE_STATE_CONFLICT` | JWT |
 | POST | `/api/v1/workspace-volumes/{id}/restore` | 从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `WORKSPACE_NAME_TAKEN`，可用 `{"name":"data-2"}` 换名恢复。开始清除后不能恢复，409 `WORKSPACE_STATE_CONFLICT` | JWT |
-| GET | `/api/v1/workspace-policy` | 站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器能访问的内网 | JWT(admin) |
-| PUT | `/api/v1/workspace-policy` | 修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；超出范围 400 `WORKSPACE_POLICY_INVALID` | JWT(admin) |
+| GET | `/api/v1/workspace-policy` | 站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器不能访问的内网、容器自己的网段 | JWT(admin) |
+| PUT | `/api/v1/workspace-policy` | 修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `WORKSPACE_POLICY_INVALID` | JWT(admin) |
 | GET | `/api/v1/workspace-shared-dirs` | 容器可以挂载的共享目录 `items[]` | JWT |
 | POST | `/api/v1/workspace-shared-dirs` | 新建共享目录 `{"name":"datasets","storage_id":1,"path":"datasets","read_only":true}`，返回 201 | JWT(admin) |
 | PUT | `/api/v1/workspace-shared-dirs/{id}` | 修改共享目录 | JWT(admin) |

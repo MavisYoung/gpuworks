@@ -2452,8 +2452,8 @@ A compute container is one person's development container with whole cards of it
 | PATCH | `/api/v1/workspace-volumes/{id}` | Change its size limit `{"limit_bytes":107374182400}` | JWT |
 | DELETE | `/api/v1/workspace-volumes/{id}` | Put a data volume into the trash, answers 202; the policy's `volume_trash_hours` says how long it is kept, and with 0 it is deleted for good. `?permanent=true` deletes it for good at once, also out of the trash. 409 `WORKSPACE_VOLUME_IN_USE` while a container mounts it, 409 `WORKSPACE_STATE_CONFLICT` when it is in the trash already | JWT |
 | POST | `/api/v1/workspace-volumes/{id}/restore` | Take it out of the trash with the body `{}`, answers 202; 409 `WORKSPACE_NAME_TAKEN` when its name was taken meanwhile, `{"name":"data-2"}` restores it under another. Once it is being erased it cannot be restored: 409 `WORKSPACE_STATE_CONFLICT` | JWT |
-| GET | `/api/v1/workspace-policy` | The site's policy: which nodes are open, quotas, the idle stop, how long the trash is kept, whether public ports are allowed and which internal networks containers may reach | JWT(admin) |
-| PUT | `/api/v1/workspace-policy` | Change the policy; a field left out stays as it is. Connected nodes are told of a change of `deny_networks` within 15 seconds. 400 `WORKSPACE_POLICY_INVALID` for a value out of range | JWT(admin) |
+| GET | `/api/v1/workspace-policy` | The site's policy: which nodes are open, quotas, the idle stop, how long the trash is kept, whether public ports are allowed and which internal networks containers may not reach and the network of their own | JWT(admin) |
+| PUT | `/api/v1/workspace-policy` | Change the policy; a field left out stays as it is. Connected nodes are told of a change of `deny_networks` within 15 seconds. `container_network` (`100.96.0.0/16` by default) is the IPv4 range nodes take the subnet of the containers' bridge from; it matters only to a node that has not made that network yet. 400 `WORKSPACE_POLICY_INVALID` for a value out of range | JWT(admin) |
 | GET | `/api/v1/workspace-shared-dirs` | The shared directories containers can mount, `items[]` | JWT |
 | POST | `/api/v1/workspace-shared-dirs` | Create a shared directory `{"name":"datasets","storage_id":1,"path":"datasets","read_only":true}`, answers 201 | JWT(admin) |
 | PUT | `/api/v1/workspace-shared-dirs/{id}` | Change a shared directory | JWT(admin) |
@@ -3780,7 +3780,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: d2c05d4968f65ddae0a94553946b3a91269efcde1bca5dc3bec7140e1093e34f ## Workspaces (compute containers) -->
+<!-- translation-source-sha256: 74e470b09582ac026a7a4a7769b104644b485e6d715a2a5a45cdc980e97419eb ## Workspaces (compute containers) -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 

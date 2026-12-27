@@ -395,7 +395,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/users/{}/workspace-quota": "账号的配额与已用量",
 
-	"/api/v1/workspace-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器能访问的内网",
+	"/api/v1/workspace-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器不能访问的内网、容器自己的网段",
 
 	"/api/v1/workspace-shared-dirs": "容器可以挂载的共享目录 `items[]`",
 

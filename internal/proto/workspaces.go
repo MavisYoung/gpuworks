@@ -179,10 +179,13 @@ type WorkspaceAccess struct {
 	WebPasswordHash string `json:"web_password_hash,omitempty"`
 }
 
-// WorkspaceNetwork is what the workspaces of a node may reach
-// (DesiredState.WorkspaceNetwork): the networks the site denies, and the
-// server's own TCP ports when it runs on this node.
+// WorkspaceNetwork is the network of a node's workspaces
+// (DesiredState.WorkspaceNetwork): what they may not reach, and the server's
+// own TCP ports when it runs on this node.
 type WorkspaceNetwork struct {
+	// Pool is the IPv4 prefix the node takes the workspaces' own subnet from
+	// when it creates their network.
+	Pool      string   `json:"pool,omitempty"`
 	Deny      []string `json:"deny,omitempty"`
 	NodePorts []int    `json:"node_ports,omitempty"`
 }

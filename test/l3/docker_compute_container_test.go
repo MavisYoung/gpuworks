@@ -155,9 +155,9 @@ func TestDockerComputeContainersInADisposableDaemon(t *testing.T) {
 		}
 		t.Logf("link-local: peer %q, node %q", linkLocal, bridge)
 		// Control: the port the policy allows is reached.
-		n.m.ApplyUpdate(t.Context(), nil, &proto.WorkspaceNetwork{NodePorts: []int{port}})
+		n.m.ApplyUpdate(t.Context(), nil, &proto.WorkspaceNetwork{Pool: "100.96.0.0/16", NodePorts: []int{port}})
 		n.until(t, "the allowed port", func() bool { return n.reaches(nameA, url) })
-		n.m.ApplyUpdate(t.Context(), nil, &proto.WorkspaceNetwork{})
+		n.m.ApplyUpdate(t.Context(), nil, &proto.WorkspaceNetwork{Pool: "100.96.0.0/16"})
 		n.until(t, "the port closed again", func() bool { return !n.reaches(nameA, url) })
 		if st := n.last(a.ID); st.Unisolated != "" {
 			t.Errorf("unisolated = %q", st.Unisolated)
@@ -217,7 +217,7 @@ func TestDockerComputeContainersInADisposableDaemon(t *testing.T) {
 		before := n.inspect(t, nameA, "{{.Id}} {{.State.StartedAt}}")
 		n.restart()
 		a.Created, b.Created = true, true
-		n.m.ApplySync(t.Context(), []proto.Workspace{a, b}, &proto.WorkspaceNetwork{})
+		n.m.ApplySync(t.Context(), []proto.Workspace{a, b}, &proto.WorkspaceNetwork{Pool: "100.96.0.0/16"})
 		n.running(t, a)
 		n.running(t, b)
 		if got := n.inspect(t, nameA, "{{.Id}} {{.State.StartedAt}}"); got != before {

@@ -33,7 +33,7 @@ func TestTheFilterFollowsThePolicyAndItsFailureDoesNotStopContainers(t *testing.
 	// Re-applied while the workspace exists, and on a change of policy.
 	n := h.host.restoreCount()
 	eventually(t, "applying periodically", func() bool { return h.host.restoreCount() > n+2 })
-	h.m.ApplyUpdate(context.Background(), nil, &proto.WorkspaceNetwork{Deny: []string{"10.1.0.0/16", "nonsense"}, NodePorts: []int{8800}})
+	h.m.ApplyUpdate(context.Background(), nil, &proto.WorkspaceNetwork{Pool: "100.96.0.0/16", Deny: []string{"10.1.0.0/16", "nonsense"}, NodePorts: []int{8800}})
 	eventually(t, "the new policy", func() bool {
 		h.host.mu.Lock()
 		defer h.host.mu.Unlock()
