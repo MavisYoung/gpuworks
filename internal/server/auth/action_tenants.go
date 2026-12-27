@@ -36,6 +36,12 @@ var tenantActions = [len(actionVocabulary)]bool{
 	ActionTemplatesRead:        true,
 	ActionModelsRead:           true,
 	ActionImagesRead:           true,
+	ActionWorkspacesRead:       true,
+	ActionWorkspacesCreate:     true,
+	ActionWorkspacesOperate:    true,
+	ActionWorkspacesDelete:     true,
+	ActionWorkspacesManageAll:  true,
+	ActionSSHKeysManage:        true,
 }
 
 // OpenToTenants reports whether a caller outside the default tenant may take

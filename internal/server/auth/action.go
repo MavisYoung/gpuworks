@@ -155,6 +155,8 @@ const (
 	AuditUserSetDisplayName = "users.set_display_name"
 	AuditUserLinkIdentity   = "users.link_identity"
 	AuditUserUnlinkIdentity = "users.unlink_identity"
+	AuditUserSetQuota       = "users.set_workspace_quota"
+	AuditUserResetQuota     = "users.reset_workspace_quota"
 
 	// The parts of tenants.manage.
 	AuditTenantCreate  = "tenants.create"
@@ -170,6 +172,7 @@ func AuditOnlyActions() []string {
 		AuditMFAEnrollStart, AuditMFAEnrollConfirm, AuditMFARemove, AuditNoticesRead, AuditTrim, AuditTrimSize, AuditRestore,
 		AuditUserCreate, AuditUserRename, AuditUserDisable, AuditUserEnable, AuditUserLock, AuditUserUnlock, AuditUserGrantAdmin, AuditUserRevokeAdmin,
 		AuditUserResetPassword, AuditUserResetMFA, AuditUserRevokeAPIKeys, AuditUserSetDisplayName, AuditUserLinkIdentity, AuditUserUnlinkIdentity,
+		AuditUserSetQuota, AuditUserResetQuota,
 		AuditTenantCreate, AuditTenantRename, AuditTenantDisable, AuditTenantEnable,
 	}
 }

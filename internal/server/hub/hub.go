@@ -61,6 +61,7 @@ type Hub struct {
 	onCardChecks  func(nodeUUID string, nodeID uint, at time.Time, gpus []proto.GPUInfo)
 	onNodeGone    func(nodeUUID string)
 	accessAddress *AccessAddressHooks
+	workspaces    Workspaces // workspaces.go
 	transferHooks atomic.Pointer[TransferHooks]
 
 	// The node queues persist per-node reports (status, heartbeats, image

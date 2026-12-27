@@ -116,10 +116,16 @@ DELETE /api/v1/pull/registry-credentials/{id} [action=pull_credentials.manage]
 DELETE /api/v1/pull/source-rules/{id} [action=pull.manage]
 DELETE /api/v1/pull/sync-groups/{id} [action=pull.manage]
 DELETE /api/v1/slurm/clusters/{uuid} [action=clusters.manage]
+DELETE /api/v1/ssh-keys/{id} [action=ssh_keys.manage]
 DELETE /api/v1/storages/{id} [action=storages.manage]
 DELETE /api/v1/storages/{id}/cache [action=storages.manage]
 DELETE /api/v1/storages/{id}/files [action=storages.files]
 DELETE /api/v1/users/{id}/identities/{identityID} [action=users.manage]
+DELETE /api/v1/users/{id}/workspace-quota [action=users.manage]
+DELETE /api/v1/workspace-shared-dirs/{id} [action=workspaces.configure]
+DELETE /api/v1/workspace-volumes/{id} [action=workspaces.delete]
+DELETE /api/v1/workspaces/{id} [action=workspaces.delete]
+DELETE /api/v1/workspaces/{id}/ports/{port} [action=workspaces.operate]
 DELETE /serve/*
 DELETE /v1/*
 GET /*
@@ -300,6 +306,7 @@ GET /api/v1/slurm/clusters/{uuid}/script [action=clusters.manage]
 GET /api/v1/slurm/clusters/{uuid}/setup [action=clusters.manage]
 GET /api/v1/slurm/defaults [action=clusters.read]
 GET /api/v1/ssh-key [action=nodes.read]
+GET /api/v1/ssh-keys [action=ssh_keys.manage]
 GET /api/v1/storages [action=storages.read]
 GET /api/v1/storages/settings [action=storages.read]
 GET /api/v1/storages/usage [action=storages.read]
@@ -319,6 +326,14 @@ GET /api/v1/usage-report [action=server.configure]
 GET /api/v1/usage-report/preview [action=server.configure]
 GET /api/v1/users [action=users.read]
 GET /api/v1/users/{id}/identities [action=users.read]
+GET /api/v1/users/{id}/workspace-quota [action=users.read]
+GET /api/v1/workspace-policy [action=workspaces.configure]
+GET /api/v1/workspace-shared-dirs [action=workspaces.read]
+GET /api/v1/workspace-volumes [action=workspaces.read]
+GET /api/v1/workspaces [action=workspaces.read]
+GET /api/v1/workspaces/offers [action=workspaces.read]
+GET /api/v1/workspaces/{id} [action=workspaces.read]
+GET /api/v1/workspaces/{id}/logs [action=workspaces.read]
 GET /healthz
 GET /install.sh
 GET /kube/check.sh
@@ -353,6 +368,8 @@ PATCH /api/v1/storages/settings [action=storages.manage]
 PATCH /api/v1/storages/{id} [action=storages.manage]
 PATCH /api/v1/storages/{id}/node-overrides [action=storages.manage]
 PATCH /api/v1/tenants/{id} [action=tenants.manage]
+PATCH /api/v1/workspace-volumes/{id} [action=workspaces.operate]
+PATCH /api/v1/workspaces/{id}/ports/{port} [action=workspaces.operate]
 PATCH /serve/*
 PATCH /v1/*
 POST /*
@@ -502,6 +519,7 @@ POST /api/v1/slurm/clusters/{uuid}/revoke [action=clusters.manage]
 POST /api/v1/slurm/enroll
 POST /api/v1/slurm/gpu-nodes
 POST /api/v1/ssh-key/rotate [action=nodes.access]
+POST /api/v1/ssh-keys [action=ssh_keys.manage]
 POST /api/v1/storages [action=storages.manage]
 POST /api/v1/storages/probe [action=storages.manage]
 POST /api/v1/storages/{id}/cache/reconcile [action=storages.manage]
@@ -528,6 +546,16 @@ POST /api/v1/users/{id}/password [action=users.manage]
 POST /api/v1/users/{id}/revoke-admin [action=users.manage]
 POST /api/v1/users/{id}/revoke-api-keys [action=users.manage]
 POST /api/v1/users/{id}/unlock [action=users.manage]
+POST /api/v1/workspace-shared-dirs [action=workspaces.configure]
+POST /api/v1/workspace-volumes [action=workspaces.create]
+POST /api/v1/workspace-volumes/{id}/restore [action=workspaces.operate]
+POST /api/v1/workspaces [action=workspaces.create]
+POST /api/v1/workspaces/{id}/images [action=workspaces.operate]
+POST /api/v1/workspaces/{id}/keep [action=workspaces.operate]
+POST /api/v1/workspaces/{id}/ports [action=workspaces.operate]
+POST /api/v1/workspaces/{id}/restart [action=workspaces.operate]
+POST /api/v1/workspaces/{id}/start [action=workspaces.operate]
+POST /api/v1/workspaces/{id}/stop [action=workspaces.operate]
 POST /serve/*
 POST /v1/*
 PUT /*
@@ -586,6 +614,9 @@ PUT /api/v1/updates/auto-check [action=server.upgrade]
 PUT /api/v1/updates/channel [action=server.upgrade]
 PUT /api/v1/usage-report/enabled [action=server.configure]
 PUT /api/v1/users/{id}/display-name [action=users.manage]
+PUT /api/v1/users/{id}/workspace-quota [action=users.manage]
+PUT /api/v1/workspace-policy [action=workspaces.configure]
+PUT /api/v1/workspace-shared-dirs/{id} [action=workspaces.configure]
 PUT /serve/*
 PUT /v1/*
 QUERY /*

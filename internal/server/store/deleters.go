@@ -91,7 +91,7 @@ var deleters = []deleter{
 		Resource: "node",
 		Form:     deleteImmediate,
 		SetFunc:  "deleteNodesTx",
-		Cascades: []string{"deployment", "instance"},
+		Cascades: []string{"deployment", "instance", "workspace"},
 		Tables: []tableFate{
 			{"nodes", "", rowsDeleted, "the root"},
 			{"gpus", "node_id", rowsDeleted, "the node's cards"},
@@ -110,6 +110,11 @@ var deleters = []deleter{
 			{"slurm_gpu_nodes", "name", rowsDeleted, "its row in its entry's last reported list, by name"},
 			{"provider_instances", "node_id", rowsUnlinked, "the cloud instance it was stays its account's until released"},
 			{"deleted_nodes", "uuid", rowsKept, "the tombstone the deletion writes: the name the node's history shows"},
+			{"workspaces", "wait_node_id", rowsUnlinked, "a waiting workspace stops reserving cards on it"},
+			{"workspaces", "want_node_id", rowsKept, "the node a user asked for, which is the user's request"},
+			{"workspaces", "node_id", rowsRefuse, "a workspace on it keeps it; a forced deletion fails the workspace, which still names the node it was on"},
+			{"workspace_volumes", "node_id", rowsRefuse, "a local data volume keeps it; a forced deletion keeps the row of what was lost"},
+			{"card_claims", "node_id", rowsRefuse, "a held card's workspace keeps the node; a forced deletion releases it"},
 			{"deployments", "node_ids", rowsRefuse, "a deployment that names it (node_id or node_ids) keeps it, unless every one is Idle and goes with it"},
 			{"model_files", "removal_node_id", rowsRefuse, "an unconfirmed removal keeps the node that must confirm it"},
 			{"model_files", "writer_node_id", rowsKept, "another node's or a shared storage's copy, which names the node that wrote it; the copy is not the node's"},
@@ -132,7 +137,7 @@ var deleters = []deleter{
 			{"sched_card_hourly", "node_uuid", rowsKept, "scheduling card switch history by node UUID; retention removes it (RetainStats)"},
 			{"sched_card_daily", "node_uuid", rowsKept, "scheduling card switch history by node UUID; retention removes it (RetainStats)"},
 		},
-		Refusals:  []string{"NODE_IN_USE", "NODE_DELETE_HAS_INSTANCES", "CACHE_DELETION_PENDING"},
+		Refusals:  []string{"NODE_IN_USE", "NODE_DELETE_HAS_INSTANCES", "CACHE_DELETION_PENDING", "NODE_DELETE_HAS_WORKSPACES"},
 		Referrers: "deployments that name the node and instances on it that are not only leaving refuse it; a model-file removal its agent has not confirmed refuses it",
 		ReapChunk: NodeReapChunk,
 	},
@@ -173,6 +178,73 @@ var deleters = []deleter{
 			{"instance_events", "instance_id", rowsKept, "history, with an INSTANCE_REMOVED event for the cards it held; retention removes it"},
 		},
 		Referrers: "nothing keeps an instance; its deployment or node decides",
+	},
+	{
+		Resource: "workspace",
+		// Marked deleting first; the rows go when its node reports the
+		// container removed.
+		Form:    deleteMarked,
+		SetFunc: "deleteWorkspacesTx",
+		Tables: []tableFate{
+			{"workspaces", "", rowsDeleted, "the root"},
+			{"workspace_args", "workspace_id", rowsDeleted, "its entrypoint and command"},
+			{"workspace_envs", "workspace_id", rowsDeleted, "its environment"},
+			{"workspace_mounts", "workspace_id", rowsDeleted, "what it mounts"},
+			{"workspace_ports", "workspace_id", rowsDeleted, "its declared ports"},
+			{"workspace_bound_cards", "workspace_id", rowsDeleted, "the cards its container was made with"},
+			{"card_claims", "workspace_id", rowsDeleted, "the cards it holds and asked for"},
+			{"workspace_images", "workspace_id", rowsKept, "an image saved from it outlives it"},
+		},
+		Referrers: "nothing keeps a workspace; its volume and saved images stay",
+	},
+	{
+		Resource: "workspace_volume",
+		Form:     deleteMarked,
+		SetFunc:  "deleteWorkspaceVolumesTx",
+		Tables: []tableFate{
+			{"workspace_volumes", "", rowsDeleted, "the root"},
+			{"workspaces", "volume_id", rowsRefuse, "a workspace that mounts it keeps it"},
+		},
+		Refusals:  []string{"WORKSPACE_VOLUME_IN_USE"},
+		Referrers: "a workspace that mounts it refuses it",
+	},
+	{
+		Resource: "saved_image",
+		Form:     deleteImmediate,
+		SetFunc:  "deleteSavedImagesTx",
+		Tables: []tableFate{
+			{"workspace_images", "", rowsDeleted, "the root: whose an image saved from a workspace is, deleted with its catalog row"},
+		},
+		Referrers: "the image catalog's references decide whether the image goes",
+	},
+	{
+		Resource: "ssh_key",
+		Form:     deleteImmediate,
+		SetFunc:  "deleteSSHKeysTx",
+		Tables: []tableFate{
+			{"user_ssh_keys", "", rowsDeleted, "the root"},
+		},
+		Referrers: "nothing keeps a key",
+	},
+	{
+		Resource: "workspace_shared_dir",
+		Form:     deleteImmediate,
+		SetFunc:  "deleteWorkspaceSharedDirsTx",
+		Tables: []tableFate{
+			{"workspace_shared_dirs", "", rowsDeleted, "the root"},
+			{"workspace_mounts", "ref_id", rowsRefuse, "a workspace that mounts it keeps it (kind shared)"},
+		},
+		Refusals:  []string{"WORKSPACE_SHARED_DIR_IN_USE"},
+		Referrers: "a workspace that mounts it refuses it",
+	},
+	{
+		Resource: "workspace_quota",
+		Form:     deleteImmediate,
+		SetFunc:  "deleteWorkspaceQuotasTx",
+		Tables: []tableFate{
+			{"user_workspace_quotas", "", rowsDeleted, "the root: an account's override, whose removal is the site default"},
+		},
+		Referrers: "nothing keeps an override",
 	},
 }
 

@@ -956,6 +956,40 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `wake_waiting.go` `MarkWakeWaiting`（c）：记下等待唤醒的实例。
 - `yield_policy.go` `SetDeploymentYieldPolicy`（c）：按 id 改部署的让出策略；调用方按 id 读出了部署。
 - `yield_policy.go` `SharingDeployments`（c）：规划与共卡读所有让出策略不是 never 的部署；卡由所有租户共用。设出让策略的回答（`deployment/yield_policy.go` 的 `idleNeighbours`）只点名其中与该部署同租户的。
+- `card_claims.go` `heldClaims`（c）：卡账本：部署放置、舰队视图与认领读所有租户整卡持有的卡，卡是平台共用的。
+- `card_claims.go` `takenCards`（c）：认领时读节点上所有租户实例占着的卡。
+- `card_claims_realign.go` `realignWorkspaceCards`（c）：节点探测到卡换了序号时，改写该节点上所有租户计算容器的卡号。
+- `cross_tenant_workspaces.go` `ApplyWorkspaceReportAcrossTenants`（a）：节点上报按 id 找到计算容器的租户，之后经该租户的句柄写。
+- `cross_tenant_workspaces.go` `GetWorkspaceAcrossTenants`（a）：管理员与平台流程按 id 读任一租户的计算容器。
+- `cross_tenant_workspaces.go` `indexedWorkspaces`（c）：排队与闲置清扫读所有租户等待中或运行中的计算容器。
+- `cross_tenant_workspaces.go` `ListWorkspacesAcrossTenants`（a）：管理员的整台安装列表。
+- `cross_tenant_workspaces.go` `NodeWorkspacesAcrossTenants`（a）：组装一个节点上所有租户计算容器的下发内容。
+- `node_delete_workspaces.go` `forsakeNodeWorkspaces`（c）：删节点时处理其上所有租户的计算容器。
+- `node_delete_workspaces.go` `nodeWorkspaceRefusals`（c）：删节点前的引用检查。
+- `ssh_keys.go` `AdministratorSSHKeysAcrossTenants`（a）：管理员公钥下发到所有租户的计算容器。
+- `workspace_idle.go` `SetWorkspacesIdleAcrossTenants`（a）：闲置清扫一次写入所有租户计算容器的闲置起点。
+- `workspace_idle.go` `writeIdle`（c）：上一项的写入语句。
+- `workspace_volumes.go` `GetWorkspaceVolumeAcrossTenants`（a）：服务按 id 读任意租户的数据卷。
+- `workspace_volumes.go` `ListWorkspaceVolumesAcrossTenants`（a）：管理员的数据卷列表。
+- `workspace_queue.go` `readPass`（a）：排队一遍读所有租户等待中的计算容器。
+- `workspace_queue.go` `readHeld`（c）：上一项读这些账号持有的卡。
+- `workspace_queue.go` `readVolumes`（c）：上一项读它们的数据卷。
+- `workspace_queue.go` `readBounds`（c）：上一项读它们绑定过的卡。
+- `ssh_keys.go` `deleteSSHKeysTx`（c）：删除集函数，id 由调用方经租户句柄读出。
+- `ssh_keys.go` `SSHKeysByFingerprintAcrossTenants`（b）：SSH 跳板在知道租户之前按指纹找公钥行。
+- `ssh_keys.go` `SSHKeysOfAccountsAcrossTenants`（a）：下发节点内容时按属主账号取公钥。
+- `storage_workspace_users.go` `addStorageWorkspaceUsers`（c）：删除或搬移存储前的引用检查。
+- `tenant_store_workspace_claim.go` `queueClaim`（c）：等待队列是全平台共用的，按总长限流。
+- `tenant_store_workspace_claim.go` `readQueue`（c）：认领时读所有租户排在前面的请求。
+- `workspace_delete.go` `deleteWorkspacesTx`（c）：删除集函数：节点删除跨租户删计算容器。
+- `workspace_images.go` `deleteSavedImagesTx`（c）：删除平台镜像目录行时一并删掉保存者记录。
+- `workspace_ports.go` `entryPortsInUse`（c）：入口端口池是全平台共用的。
+- `workspace_quotas.go` `deleteWorkspaceQuotasTx`（c）：删除集函数，账号 id 由调用方经租户句柄确认。
+- `workspace_shared_dirs.go` `deleteWorkspaceSharedDirsTx`（c）：删共享目录前查所有租户的挂载。
+- `workspace_volumes.go` `deleteWorkspaceVolumesTx`（c）：删除集函数。
+- `workspace_volume_trash.go` `UnsettledWorkspaceVolumesAcrossTenants`（a）：回收站任务读所有租户待移动或清除文件的数据卷。
+- `workspace_volume_trash.go` `PurgeDueWorkspaceVolumesAcrossTenants`（a）：回收站任务把所有租户到期的数据卷标为清除。
+- `workspace_volumes.go` `volumeMounts`（c）：数据卷被哪个计算容器挂载只记在计算容器行上。
 
 ### Controller、planning、app 三个枢纽（2026-11-14，初值取当日主线 0a0b5fa6c 实测）
 

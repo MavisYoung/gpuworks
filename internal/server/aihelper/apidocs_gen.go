@@ -353,6 +353,8 @@ var routeDocs = map[string]string{
 
 	"/api/v1/slurm/defaults": "表单要用的字典：`{run_as, install_dir, script_dir, idle_return_seconds, idle_return_min_seconds, idle_return_max_seconds, pending_timeout_seconds, pending_timeout_min_seconds, pending_timeout_max_seconds, health_check_interval_seconds, stalled_after_seconds, report_interval_seconds, missing_nodes_limit, quick_tunnel_url}`；`report_interval_seconds` 是 agent 上报与取设置的间隔，即编辑设置后传到各节点最长要等多久；`quick_tunnel_url` 是平台自己此刻的临时公网地址（`gpuworks expose` 的 Cloudflare quick 入口开着且在线时的地址），没有时为空串：条目的 `server_url` 不要填它（连接器重建后会变），表单据此提示，不阻止",
 
+	"/api/v1/ssh-keys": "自己的 SSH 公钥 `items[]`",
+
 	"/api/v1/storages": "存储列表（类型、路径或导出、节点汇总与问题节点、模型数、在用部署）；本地存储的 `nodes.on_shared_fs` 是目录落在共享文件系统上的节点数，`?all_nodes=1` 时这些节点的状态带 `shared_fs:{type,source?}`（如 `nfs4`、`10.0.0.5:/opt`；mountinfo 没说时 `type` 为 `network`）",
 
 	"/api/v1/storages/settings": "控制面显示名与缓存盘保留空间",
@@ -390,4 +392,20 @@ var routeDocs = map[string]string{
 	"/api/v1/users": "本租户（平台管理员可用 `?tenant_id=` 指定租户）的全部账号，含已停用、已锁定的：`{items:[{id,username,display_name,role,local_admin,disabled,disabled_at,state,lock,api_keys_active,api_keys_usable,mfa_methods,actions,created_at,updated_at}], total}`，字段见下文[账号的状态字段](#账号的状态字段)。带 `page` 或 `page_size`（每页 1 到 200 个，缺省 50）时按 id 顺序只返回那一页：`{items, page, page_size, total}`，`total` 是租户的账号数；不带这两个参数时返回租户的全部账号（为脚本保留），控制台应分页读取；不接受 `q` 与 `state`（`400 LIST_FILTER_INVALID`）",
 
 	"/api/v1/users/{}/identities": "该账号的外部身份链接：`{items:[{id,source,subject,created_at,last_sign_in_at}], total}`",
+
+	"/api/v1/users/{}/workspace-quota": "账号的配额与已用量",
+
+	"/api/v1/workspace-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器能访问的内网",
+
+	"/api/v1/workspace-shared-dirs": "容器可以挂载的共享目录 `items[]`",
+
+	"/api/v1/workspace-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示存储强制执行 `limit_bytes`，`workspace_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
+
+	"/api/v1/workspaces": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（一个状态）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
+
+	"/api/v1/workspaces/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡",
+
+	"/api/v1/workspaces/{}": "一个容器",
+
+	"/api/v1/workspaces/{}/logs": "容器日志流（SSE），同实例日志",
 }

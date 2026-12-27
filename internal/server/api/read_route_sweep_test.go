@@ -74,8 +74,8 @@ func newSweepRig(t *testing.T, with ...func(*Deps)) *sweepRig {
 		d.Log = slog.New(slog.DiscardHandler)
 		// The web terminal as the server wires it, over the rig's store:
 		// admitting a session writes its audit record.
-		d.Terminal = webterm.New(d.Store.WebTermRepo())
-		d.OpenTerminal = func(string, string, string, uint16, uint16, int) (net.Conn, error) {
+		d.Terminal.Sessions = webterm.New(d.Store.WebTermRepo())
+		d.Terminal.Open = func(string, string, string, uint16, uint16, int) (net.Conn, error) {
 			return nil, errors.New("node not connected")
 		}
 		d.CallNode = func(ctx context.Context, _, method string, _ any) (json.RawMessage, error) {
@@ -122,6 +122,8 @@ func newSweepRig(t *testing.T, with ...func(*Deps)) *sweepRig {
 	if !ok {
 		t.Fatal("no admin")
 	}
+	workspace := seedWorkspace(t, st, store.DefaultTenantID, admin.ID, node.ID, "sweep-container")
+	reportWorkspace(t, st, workspace, proto.WorkspaceRunning)
 	sweep := &sweepRig{tokenRig: rig, auths: auths, params: map[string]string{
 		"/deployments/{id}": fmt.Sprintf("/deployments/%d", dep.ID),
 		"/models/{id}":      fmt.Sprintf("/models/%d", model.ID),
@@ -131,6 +133,7 @@ func newSweepRig(t *testing.T, with ...func(*Deps)) *sweepRig {
 		"/images/{id}":      fmt.Sprintf("/images/%d", image.ID),
 		"/benchmarks/{id}":  fmt.Sprintf("/benchmarks/%d", run.ID),
 		"/users/{id}":       fmt.Sprintf("/users/%d", admin.ID),
+		"/workspaces/{id}":  "/workspaces/" + workspace.ID,
 		"/tenants/{id}":     fmt.Sprintf("/tenants/%d", store.DefaultTenantID),
 	}, requests: map[string]sweepRequest{}, reached: reached, stubbed: stubbed}
 	sweep.seedRows(t, files, node, model, run)

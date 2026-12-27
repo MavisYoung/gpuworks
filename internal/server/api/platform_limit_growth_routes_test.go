@@ -40,6 +40,8 @@ growth POST /api/v1/providers/{id}/install
 growth POST /api/v1/providers/{id}/instances
 growth POST /api/v1/providers/{id}/instances/{externalID}/resize
 growth POST /api/v1/slurm/clusters
+growth POST /api/v1/workspaces
+growth POST /api/v1/workspaces/{id}/start
 judged POST /api/v1/slurm/clusters/{uuid}/apply
 judged PUT /api/v1/deployments/{id}
 judged PUT /api/v1/deployments/{id}/pd
@@ -87,10 +89,16 @@ served DELETE /api/v1/pull/registry-credentials/{id}
 served DELETE /api/v1/pull/source-rules/{id}
 served DELETE /api/v1/pull/sync-groups/{id}
 served DELETE /api/v1/slurm/clusters/{uuid}
+served DELETE /api/v1/ssh-keys/{id}
 served DELETE /api/v1/storages/{id}
 served DELETE /api/v1/storages/{id}/cache
 served DELETE /api/v1/storages/{id}/files
 served DELETE /api/v1/users/{id}/identities/{identityID}
+served DELETE /api/v1/users/{id}/workspace-quota
+served DELETE /api/v1/workspace-shared-dirs/{id}
+served DELETE /api/v1/workspace-volumes/{id}
+served DELETE /api/v1/workspaces/{id}
+served DELETE /api/v1/workspaces/{id}/ports/{port}
 served DELETE /serve/*
 served DELETE /v1/*
 served PATCH /*
@@ -110,6 +118,8 @@ served PATCH /api/v1/storages/settings
 served PATCH /api/v1/storages/{id}
 served PATCH /api/v1/storages/{id}/node-overrides
 served PATCH /api/v1/tenants/{id}
+served PATCH /api/v1/workspace-volumes/{id}
+served PATCH /api/v1/workspaces/{id}/ports/{port}
 served PATCH /serve/*
 served PATCH /v1/*
 served POST /*
@@ -243,6 +253,7 @@ served POST /api/v1/slurm/clusters/{uuid}/revoke
 served POST /api/v1/slurm/enroll
 served POST /api/v1/slurm/gpu-nodes
 served POST /api/v1/ssh-key/rotate
+served POST /api/v1/ssh-keys
 served POST /api/v1/storages
 served POST /api/v1/storages/probe
 served POST /api/v1/storages/{id}/cache/reconcile
@@ -269,6 +280,14 @@ served POST /api/v1/users/{id}/password
 served POST /api/v1/users/{id}/revoke-admin
 served POST /api/v1/users/{id}/revoke-api-keys
 served POST /api/v1/users/{id}/unlock
+served POST /api/v1/workspace-shared-dirs
+served POST /api/v1/workspace-volumes
+served POST /api/v1/workspace-volumes/{id}/restore
+served POST /api/v1/workspaces/{id}/images
+served POST /api/v1/workspaces/{id}/keep
+served POST /api/v1/workspaces/{id}/ports
+served POST /api/v1/workspaces/{id}/restart
+served POST /api/v1/workspaces/{id}/stop
 served POST /api/v1/x/sample/things
 served POST /serve/*
 served POST /v1/*
@@ -323,6 +342,9 @@ served PUT /api/v1/updates/auto-check
 served PUT /api/v1/updates/channel
 served PUT /api/v1/usage-report/enabled
 served PUT /api/v1/users/{id}/display-name
+served PUT /api/v1/users/{id}/workspace-quota
+served PUT /api/v1/workspace-policy
+served PUT /api/v1/workspace-shared-dirs/{id}
 served PUT /serve/*
 served PUT /v1/*
 served QUERY /*

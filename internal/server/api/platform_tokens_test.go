@@ -65,6 +65,9 @@ func newTokenRigOn(t *testing.T, st *store.Store, with ...func(*Deps)) *tokenRig
 	if deps.Outside.Community == nil {
 		deps.Outside.Community = publicSources.forTest(t).browser()
 	}
+	if deps.Workspaces == nil {
+		deps.Workspaces = workspacesOn(deps.Store)
+	}
 	return &tokenRig{t: t, h: Router(deps), st: st, signer: signer, session: session, deps: deps}
 }
 

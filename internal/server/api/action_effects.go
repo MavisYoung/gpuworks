@@ -109,6 +109,13 @@ var actionEffectTable = map[auth.Action]actionEffectRow{
 	auth.ActionPluginsManage:         {effectIrreversible, ""},
 	auth.ActionAuditVerify:           {effectRead, "asked for by Host.VerifyAuditChain (ADR 0104): verifying the chain changes nothing"},
 	auth.ActionAuditRetentionSet:     {effectIrreversible, "asked for by Host.SetAuditRetention (ADR 0104): changing retention can trim audit rows permanently"},
+	auth.ActionWorkspacesRead:        {effectRead, ""},
+	auth.ActionWorkspacesCreate:      {effectRecoverable, ""},
+	auth.ActionWorkspacesOperate:     {effectIrreversible, ""},
+	auth.ActionWorkspacesDelete:      {effectIrreversible, ""},
+	auth.ActionWorkspacesManageAll:   {effectIrreversible, "the service asks for it on every compute container route, for another account's containers: it deletes them as their owner does"},
+	auth.ActionWorkspacesConfigure:   {effectIrreversible, ""},
+	auth.ActionSSHKeysManage:         {effectIrreversible, ""},
 }
 
 // actionEffect is what act does at most: its row in actionEffectTable. An

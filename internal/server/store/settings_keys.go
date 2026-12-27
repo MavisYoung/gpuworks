@@ -80,6 +80,9 @@ const (
 	// memory limit per card as one JSON value (store.ContainerResourcePolicy).
 	SettingContainerResources SettingKey = "container_resources"
 
+	// SettingWorkspaces holds the compute container policy (wsrow.Policy,
+	// ADR 0173).
+	SettingWorkspaces SettingKey = "workspaces"
 	// SettingBenchmarkQueue holds how long a benchmark run may wait in the
 	// queue as one JSON value (store.BenchmarkQueuePolicy).
 	SettingBenchmarkQueue SettingKey = "benchmark_queue"
@@ -145,6 +148,7 @@ var otherSettingKeys = []SettingKey{
 	SettingTemplateRepository, SettingImageRegistryRewrites, SettingImageRegistryMirrors, SettingOfficialCatalogs,
 	SettingUsageReportLastDay, SettingControlPlane, SettingStoragePolicy, SettingContainerResources,
 	SettingBenchmarkQueue, SettingSecurityPolicy, SettingBranding, SettingAuditRetentionDays, SettingServerListen,
+	SettingWorkspaces,
 }
 
 // knownSettingKey reports whether key is one this server declares, a node's

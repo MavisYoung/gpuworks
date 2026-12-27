@@ -8,6 +8,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/workspace/wsrow"
 )
 
 // InvalidSettingError is the error for a setting whose value is not one JSON
@@ -50,6 +51,8 @@ func CheckSettingValue(key SettingKey, raw string) error {
 		_, err = decodeStoragePolicy(raw)
 	case SettingContainerResources:
 		_, err = decodeContainerResourcePolicy(raw)
+	case SettingWorkspaces:
+		_, err = wsrow.DecodePolicy(raw)
 	case SettingBenchmarkQueue:
 		_, err = decodeBenchmarkQueuePolicy(raw)
 	case SettingControlPlane:

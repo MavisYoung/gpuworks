@@ -11,10 +11,15 @@ import (
 // deleteRoutesOnTheRule are the delete routes that delete a resource of the
 // deletion registry (store/deleters.go), by its name there.
 var deleteRoutesOnTheRule = map[string]string{
-	"DELETE /api/v1/community/copies/{id}": "community_release",
-	"DELETE /api/v1/community/stages/{id}": "community_release",
-	"DELETE /api/v1/nodes/{uuid}":          "node",
-	"DELETE /api/v1/deployments/{id}":      "deployment",
+	"DELETE /api/v1/community/copies/{id}":      "community_release",
+	"DELETE /api/v1/community/stages/{id}":      "community_release",
+	"DELETE /api/v1/nodes/{uuid}":               "node",
+	"DELETE /api/v1/deployments/{id}":           "deployment",
+	"DELETE /api/v1/workspaces/{id}":            "workspace",
+	"DELETE /api/v1/workspace-volumes/{id}":     "workspace_volume",
+	"DELETE /api/v1/workspace-shared-dirs/{id}": "workspace_shared_dir",
+	"DELETE /api/v1/users/{id}/workspace-quota": "workspace_quota",
+	"DELETE /api/v1/ssh-keys/{id}":              "ssh_key",
 }
 
 // deleteRoutesNotResources are the delete routes that delete no resource, and
@@ -27,6 +32,7 @@ var deleteRoutesNotResources = map[string]string{
 	"DELETE /api/v1/diagnostics/debug-session":     "stops the debug session in memory; no rows",
 	"DELETE /api/v1/deployments/{id}/wake-waiting": "withdraws the deployment's waiting wakes; it deletes no resource",
 	"DELETE /api/v1/access-address":                "clears the access_address platform setting; it deletes no resource",
+	"DELETE /api/v1/workspaces/{id}/ports/{port}":  "takes one port off a container's settings; the container stays and nothing refers to a port",
 }
 
 // deleteRoutesPending are the delete routes whose resource is not in the

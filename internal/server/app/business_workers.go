@@ -8,6 +8,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/cluster"
 	"gpuworks.ai/gpuworks/internal/server/leaderterm"
+	"gpuworks.ai/gpuworks/internal/server/workspace"
 )
 
 // businessWorkers are the loops that run beside the business handlers of one
@@ -114,6 +115,11 @@ func (a *App) businessWorkerPlan() (leaderterm.Plan, error) {
 		leaderterm.Leader("benchmarks",
 			leaderterm.Resumes("the runs an earlier term left running are failed as the term begins (FailInterrupted) and the queued ones admitted again from the store (ADR 0124 decision 6)"),
 			a.benchmarks.RunTerm),
+		// The compute containers' queue, pushes and idle stops (ADR 0173).
+		leaderterm.Leader("workspaces", leaderterm.Resumes("the rows: who waits, since when each is idle, and what each node shall run; the next term goes through the queue as it begins, and a push the term cut is in the node's next full state"),
+			func(ctx context.Context) {
+				a.workspaces.WithStore(a.termStore, workspace.InTenant(a.termStore.InTenant)).Run(ctx, a.bus)
+			}),
 		// Release expired non-member cluster admissions and clean up Raft
 		// members bound to revoked admissions (ADR 0137 decision 19).
 		leaderterm.Leader("cluster_admission_release",

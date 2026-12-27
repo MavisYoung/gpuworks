@@ -172,6 +172,7 @@ read GET /api/v1/settings
 read GET /api/v1/slurm/clusters
 read GET /api/v1/slurm/defaults
 read GET /api/v1/ssh-key
+read GET /api/v1/ssh-keys
 read GET /api/v1/storages
 read GET /api/v1/storages/settings
 read GET /api/v1/storages/usage
@@ -188,6 +189,14 @@ read GET /api/v1/usage-report
 read GET /api/v1/usage-report/preview
 read GET /api/v1/users
 read GET /api/v1/users/{id}/identities
+read GET /api/v1/users/{id}/workspace-quota
+read GET /api/v1/workspace-policy
+read GET /api/v1/workspace-shared-dirs
+read GET /api/v1/workspace-volumes
+read GET /api/v1/workspaces
+read GET /api/v1/workspaces/offers
+read GET /api/v1/workspaces/{id}
+read GET /api/v1/workspaces/{id}/logs
 read GET /api/v1/x/sample/things
 read POST /api/v1/ai/ask
 read POST /api/v1/ai/configs/test
@@ -262,7 +271,9 @@ recovery PUT /api/v1/updates/auto-check
 recovery PUT /api/v1/updates/channel
 reducing DELETE /api/v1/deployments/{id}
 reducing DELETE /api/v1/nodes/{uuid}
+reducing DELETE /api/v1/workspaces/{id}
 reducing POST /api/v1/deployments/{id}/stop
+reducing POST /api/v1/workspaces/{id}/stop
 reducing PUT /api/v1/deployments/{id}/replicas
 reducing PUT /api/v1/nodes/{uuid}/gpus/scheduling
 reducing PUT /api/v1/nodes/{uuid}/scheduling

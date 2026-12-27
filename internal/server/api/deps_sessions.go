@@ -284,7 +284,6 @@ var depsMemberGroups = map[string]memberGroup{
 	"Notices.MarkRead":                         memberNone,
 	"Notices.Refresh":                          memberNone,
 	"Online":                                   memberRead,
-	"OpenTerminal":                             memberCall,
 	"Orders.BeginTerm":                         memberNone,
 	"Orders.ConsumePlacementHint":              memberNone,
 	"Orders.EndTerm":                           memberNone,
@@ -399,11 +398,43 @@ var depsMemberGroups = map[string]memberGroup{
 	"Telemetry.Export":                         memberNone,
 	"Telemetry.TestExport":                     memberNone,
 	"Telemetry.UpdateExport":                   memberNone,
-	"Terminal.Active":                          memberNone, // store only: admission and audit
-	"Terminal.Begin":                           memberNone, // store only: admission and audit
+	"Terminal.Open":                            memberCall,
+	"Terminal.Sessions.Active":                 memberNone, // store only: admission and audit
+	"Terminal.Sessions.Begin":                  memberNone, // store only: admission and audit
 	"UIHandler.ServeHTTP":                      memberNone,
 	"UsageReport.Counters":                     memberNone,
 	"UsageReport.Preview":                      memberRead, // the report counts online nodes from the session count
 	"UsageReport.SetEnabled":                   memberNone,
 	"UsageReport.Status":                       memberNone,
+	"Workspaces.AddKey":                        memberNone,
+	"Workspaces.AddPort":                       memberNone,
+	"Workspaces.Allow":                         memberNone,
+	"Workspaces.Create":                        memberRead, // what the nodes reported, and whether one is connected
+	"Workspaces.CreateVolume":                  memberNone,
+	"Workspaces.Delete":                        memberNone,
+	"Workspaces.DeleteSharedDir":               memberNone,
+	"Workspaces.DeleteVolume":                  memberNone,
+	"Workspaces.RestoreVolume":                 memberNone,
+	"Workspaces.Find":                          memberNone,
+	"Workspaces.Keep":                          memberNone,
+	"Workspaces.Keys":                          memberNone,
+	"Workspaces.List":                          memberRead, // what the nodes reported, and whether one is connected
+	"Workspaces.Offers":                        memberRead, // what the nodes reported, and whether one is connected
+	"Workspaces.Policy":                        memberNone,
+	"Workspaces.Quota":                         memberNone,
+	"Workspaces.RemoveKey":                     memberNone,
+	"Workspaces.RemovePort":                    memberNone,
+	"Workspaces.ResizeVolume":                  memberNone,
+	"Workspaces.Restart":                       memberNone,
+	"Workspaces.Save":                          memberNone,
+	"Workspaces.SaveSharedDir":                 memberNone,
+	"Workspaces.SetPolicy":                     memberNone,
+	"Workspaces.SetPortVisibility":             memberNone,
+	"Workspaces.SetQuota":                      memberNone,
+	"Workspaces.SharedDirs":                    memberNone,
+	"Workspaces.Show":                          memberRead, // what the nodes reported, and whether one is connected
+	"Workspaces.ShowVolumes":                   memberNone,
+	"Workspaces.Start":                         memberRead, // what the nodes reported, and whether one is connected
+	"Workspaces.Stop":                          memberNone,
+	"Workspaces.Volumes":                       memberNone,
 }

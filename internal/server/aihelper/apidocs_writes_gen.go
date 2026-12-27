@@ -69,6 +69,8 @@ var writeRouteDocs = map[string]string{
 
 	"DELETE /api/v1/slurm/clusters/{}": "删除条目，返回 204；仍有节点时回 409 `SLURM_CLUSTER_HAS_NODES`（`node_count`；节点页删除这些节点不需要 SSH）。卸载了 agent 的集群用 `?with_offline_nodes=true` 连节点一起删：没有节点在线、也没有节点上有实例时才执行，否则 409 `SLURM_CLUSTER_NODES_ONLINE`（`count`）或 `SLURM_CLUSTER_NODES_HAVE_INSTANCES`（`count`），有部署指定其中的节点（包括已停止的）时 409 `SLURM_CLUSTER_NODES_IN_USE`（`deployments` 列出调用方租户的部署 `{id, name, state, instances}`，`count` 是调用方租户的这些部署数（列表至多 20 项），别的租户的部署只给个数 `other_tenants`，没有时不出现，`deployment_count` 是所有租户里的总数），都是什么都不吊销、不删；只等待被移除的实例行随节点一起清掉；先吊销条目再删节点、最后删条目（吊销后健康检查不能再把刚删的节点登记回来；吊销之后某一步失败，条目保持吊销）；检查之后才有部署指定某个节点或节点上才有实例时，按调用方回 409 `NODE_IN_USE` 或 `NODE_DELETE_HAS_INSTANCES`，那个节点保留，条目保持吊销；`with_offline_nodes` 不是单个布尔值回 400 `SLURM_CLUSTER_INVALID`",
 
+	"DELETE /api/v1/ssh-keys/{}": "删除公钥",
+
 	"DELETE /api/v1/storages/{}": "移除存储对象（不删文件），并从模型列表移除只存放在此存储上的模型；有部署绑定、或部署所用模型只存放在此存储上时 409 `STORAGE_IN_USE`：`deployments` 列出 `{id, name}`，`instances` 列出仍在读它的文件的实例 `{id, name}`（`id` 是实例 uuid，`name` 是其部署名），另有 `deployment_count`、`instance_count`（参数形状见[「仍被使用」的拒绝](api-conventions.md#仍被使用的拒绝)）",
 
 	"DELETE /api/v1/storages/{}/cache": "淘汰 `nfs_cache` 存储所有可淘汰的节点缓存，`?node_uuid=` 限一台；返回 `removed`、`freed_bytes` 与 `failed`（每项 `node_uuid`、`node_name`、`message`）；有失败时 409 `STORAGE_CACHE_CLEAR_FAILED`（`params`：`failed` 节点数、`node` 首个节点名），离线且没有这份缓存的节点不算失败",
@@ -76,6 +78,16 @@ var writeRouteDocs = map[string]string{
 	"DELETE /api/v1/storages/{}/files": "`?node_uuid=&path=` 删除文件或目录：先移进存储的回收目录，后台删除字节；204",
 
 	"DELETE /api/v1/users/{}/identities/{}": "删除该账号的一条链接，返回 204",
+
+	"DELETE /api/v1/users/{}/workspace-quota": "恢复站点默认配额",
+
+	"DELETE /api/v1/workspace-shared-dirs/{}": "删除共享目录的声明，不删文件；有容器挂着时 409 `WORKSPACE_SHARED_DIR_IN_USE`",
+
+	"DELETE /api/v1/workspace-volumes/{}": "把数据卷放进回收站，返回 202；保留时间见策略的 `volume_trash_hours`，为 0 时直接永久删除。`?permanent=true` 立即永久删除，回收站里的也可以。被容器挂着时 409 `WORKSPACE_VOLUME_IN_USE`，已在回收站时 409 `WORKSPACE_STATE_CONFLICT`",
+
+	"DELETE /api/v1/workspaces/{}": "删除容器和它的系统盘，数据卷保留。节点上没有容器时 204，否则 202，由节点删除后消失",
+
+	"DELETE /api/v1/workspaces/{}/ports/{}": "取消一个端口",
 
 	"PATCH /api/v1/ai/configs/{}": "部分更新 LLM 接入配置：只改请求里出现的 `name`/`preset`/`base_url`/`model`/`is_default`/`proxy_mode`/`proxy_url`/`image_input`；`api_key` 不出现或为空字符串时保留已存的密钥（旧版明文存储的也原样保留），非空则重新加密存。`proxy_url` 同理：仍为 `custom` 时为空保留已存代理，改成其他方式时清掉已存代理。只改 `preset`（不带 `model`、`image_input`）时，图片开关随预设一起改。设为默认会同时清掉其他配置的默认。返回与列表同一行（不含密钥）。配置不存在 404，取值不合法 400 `FIELD_INVALID`",
 
@@ -102,6 +114,10 @@ var writeRouteDocs = map[string]string{
 	"PATCH /api/v1/storages/{}/node-overrides": "原子修改固定 `node_uuids` 的缓存例外；`cache_path`/`cache_max_bytes` 缺省保持、null继承，限额0表示不限；新例外不扩大节点范围",
 
 	"PATCH /api/v1/tenants/{}": "改租户的名字：`{name}`，只有 `name` 能改，`slug` 建好之后不变。名字与原来相同时什么也不写。返回改后的租户",
+
+	"PATCH /api/v1/workspace-volumes/{}": "改容量上限 `{\"limit_bytes\":107374182400}`",
+
+	"PATCH /api/v1/workspaces/{}/ports/{}": "改可见性 `{\"visibility\":\"public\"}`；站点关闭公开端口时 403 `WORKSPACE_PUBLIC_PORTS_OFF`",
 
 	"POST /api/v1/access-address/check": "只核对、不保存 `{url}`：执行 7 步核对（格式、解析、成员版本、非成员监听、三次入口证明、就绪、持有者），返回 `{ok,url,checked_at,holder,items}`",
 
@@ -379,6 +395,8 @@ var writeRouteDocs = map[string]string{
 
 	"POST /api/v1/slurm/gpu-nodes": "已登记的 agent 上报本 Slurm 集群的节点（`sinfo -a`，含隐藏分区）：`{digest, state_digest, nodes?:[{name,listed_only?,state,reason?,gpus}]}`，凭节点自己的 token（`Authorization: Bearer`）。`digest` 是成员（节点名、是否 GPU 节点、GPU 数）的摘要，`state_digest` 是 GPU 节点状态与原因的摘要；`listed_only` 的节点没有 `gpu` GRES，只记名字（让「不在名单里」等于「离开了集群」，也不计入 GPU 节点数）。server 记着每个条目最近存下的两个摘要，都相同则只回设置，不读库；不同时（且该条目一分钟内没写过库）回 `need_nodes: true`，agent 再带 `nodes` 上报（空数组表示集群没有节点）；成员变了才整表替换，只有状态或原因变了只改变了的那几行，没变则不写库；返回 `{need_nodes, settings}`；token 不是 Slurm 节点的回 401",
 
+	"POST /api/v1/ssh-keys": "添加公钥 `{\"name\":\"laptop\",\"public_key\":\"ssh-ed25519 …\"}`，运行中的容器随后生效；无效 400 `SSH_KEY_INVALID`（`params.reason`），重复 409 `SSH_KEY_TAKEN`",
+
 	"POST /api/v1/storages": "添加存储；NFS 类先在一台节点上试挂，写不进去的保存为停用（只读）。校验错误按原因区分，均为 400：`STORAGE_PATH_INVALID`（路径格式不对，`params.path`）、`STORAGE_PATH_DENIED`（位于 `storage_denied_paths` 下，`params.path`）、`STORAGE_PATH_REQUIRED`（缺目录）、`STORAGE_CACHE_LIMIT_NEGATIVE`（缓存上限为负）；修改、试挂与节点覆盖同样适用",
 
 	"POST /api/v1/storages/probe": "在一台节点上试挂一个存储定义，不留下挂载。结果含实际 `node_uuid`、`node_name`、`target`（本次实际检查的 export 或目录 path）及 `checked_at`（控制面收到并解码结果的时间），只说明这台节点这次检查的结果；旧版本响应可缺后两字段",
@@ -430,6 +448,26 @@ var writeRouteDocs = map[string]string{
 	"POST /api/v1/users/{}/revoke-api-keys": "在一个事务里吊销该账号全部未吊销的 API key：`{revoked, user}`，`revoked` 是吊销的个数，`user` 是更新后的账号",
 
 	"POST /api/v1/users/{}/unlock": "解锁账号；没有锁定的账号原样返回，停用不受影响。返回更新后的账号",
+
+	"POST /api/v1/workspace-shared-dirs": "新建共享目录 `{\"name\":\"datasets\",\"storage_id\":1,\"path\":\"datasets\",\"read_only\":true}`，返回 201",
+
+	"POST /api/v1/workspace-volumes": "新建数据卷 `{\"name\":\"data\",\"storage_id\":1,\"limit_bytes\":0}`，省略 `limit_bytes` 用站点默认",
+
+	"POST /api/v1/workspace-volumes/{}/restore": "从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `WORKSPACE_NAME_TAKEN`，可用 `{\"name\":\"data-2\"}` 换名恢复。开始清除后不能恢复，409 `WORKSPACE_STATE_CONFLICT`",
+
+	"POST /api/v1/workspaces": "新建并启动：`{\"name\":\"train\",\"image\":\"…\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2},\"volume\":{\"name\":\"data\",\"storage_id\":1},\"ports\":[{\"port\":8888}],\"wait\":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `WORKSPACE_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `WORKSPACE_QUOTA_EXCEEDED`，没有节点能运行 409 `WORKSPACE_NO_NODE`（`params.reason`），字段无效 400 `WORKSPACE_REQUEST_INVALID`（`params.field`、`params.reason`）",
+
+	"POST /api/v1/workspaces/{}/images": "把容器保存为镜像 `{\"name\":\"…\"}`，进度见容器的 `snapshot`",
+
+	"POST /api/v1/workspaces/{}/keep": "推迟闲置停止 `{\"hours\":12}`，上限见策略的 `max_keep_hours`",
+
+	"POST /api/v1/workspaces/{}/ports": "声明一个端口 `{\"port\":8888,\"name\":\"Jupyter\",\"protocol\":\"http\",\"visibility\":\"private\"}`，不用重启",
+
+	"POST /api/v1/workspaces/{}/restart": "原地重启，卡不变",
+
+	"POST /api/v1/workspaces/{}/start": "启动已停止的容器，可用 `gpu` 换卡、用 `wait` 排队，拒绝同新建",
+
+	"POST /api/v1/workspaces/{}/stop": "停止并交还卡，系统盘与数据卷保留；排队中的容器退出排队",
 
 	"PUT /api/v1/access-address": "重新执行 7 步核对，不通过回 409 与逐项结果且不保存；通过后在同一事务内保存 `access_address` 并改写 Kubernetes/Slurm 条目地址（`https` 条目永不降为 `http`），触发 agent 自动收敛",
 
@@ -534,4 +572,10 @@ var writeRouteDocs = map[string]string{
 	"PUT /api/v1/usage-report/enabled": "加入或退出 `{\"enabled\":true|false}`：写入 `server.yaml` 的 `usage_report`（加入时删除该键）并立即生效，返回状态。没有 server.yaml 时 409 `USAGE_REPORT_READ_ONLY`，缺少、为 null 或请求体不是合法 JSON 时 400 `USAGE_REPORT_INVALID`，不是布尔值时 400 `REQUEST_FIELD_TYPE`（`params.field` 为 `enabled`）",
 
 	"PUT /api/v1/users/{}/display-name": "设置账号的[显示名](#显示名)：`{display_name}`，`\"\"` 清除。管理员与链接了外部身份的账号也可以改。返回更新后的账号",
+
+	"PUT /api/v1/users/{}/workspace-quota": "给账号单独的配额 `{\"max_gpus\":8,\"max_workspaces\":10}`",
+
+	"PUT /api/v1/workspace-policy": "修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；超出范围 400 `WORKSPACE_POLICY_INVALID`",
+
+	"PUT /api/v1/workspace-shared-dirs/{}": "修改共享目录",
 }

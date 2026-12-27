@@ -124,6 +124,15 @@ const (
 
 	ActionAuditVerify
 	ActionAuditRetentionSet
+
+	ActionWorkspacesRead
+	ActionWorkspacesCreate
+	ActionWorkspacesOperate
+	ActionWorkspacesDelete
+	ActionWorkspacesManageAll
+	ActionWorkspacesConfigure
+
+	ActionSSHKeysManage
 )
 
 var actionVocabulary = [...]actionDef{
@@ -210,4 +219,11 @@ var actionVocabulary = [...]actionDef{
 	ActionPluginsManage:         {"plugins.manage", ScopePlatform, LevelAdmin},
 	ActionAuditVerify:           {"audit.verify", ScopePlatform, LevelAdmin},
 	ActionAuditRetentionSet:     {"audit.retention_set", ScopePlatform, LevelAdmin},
+	ActionWorkspacesRead:        {"workspaces.read", ScopeTenant, LevelMember},
+	ActionWorkspacesCreate:      {"workspaces.create", ScopeTenant, LevelMember},
+	ActionWorkspacesOperate:     {"workspaces.operate", ScopeTenant, LevelMember},
+	ActionWorkspacesDelete:      {"workspaces.delete", ScopeTenant, LevelMember},
+	ActionWorkspacesManageAll:   {"workspaces.manage_all", ScopeTenant, LevelAdmin},
+	ActionWorkspacesConfigure:   {"workspaces.configure", ScopePlatform, LevelAdmin},
+	ActionSSHKeysManage:         {"ssh_keys.manage", ScopeTenant, LevelMember},
 }
