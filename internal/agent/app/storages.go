@@ -53,8 +53,8 @@ type storageRuntime struct {
 	// (storages_remount.go).
 	gates mountGates
 	// compute are the directories compute containers have bound
-	// (storage_workspaces.go).
-	compute *workspaceDirs
+	// (storage_compute_containers.go).
+	compute *computeContainerDirs
 
 	mu        sync.RWMutex
 	tasks     map[uint]proto.StorageTask
@@ -123,7 +123,7 @@ func (n *NodeRuntime) storageWork() *storageRuntime { return n.storage }
 // mountBusy reports whether a running instance or compute container mounts
 // something under path, so a storage is never unmounted from under a live
 // container.
-func mountBusy(eng func() *engine.Engine, compute *workspaceDirs) func(string) bool {
+func mountBusy(eng func() *engine.Engine, compute *computeContainerDirs) func(string) bool {
 	return func(path string) bool {
 		clean := filepath.Clean(path)
 		if compute.within(clean, true) {

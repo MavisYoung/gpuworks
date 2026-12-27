@@ -8,10 +8,10 @@ import (
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/api"
 	"gpuworks.ai/gpuworks/internal/server/app"
+	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 	"gpuworks.ai/gpuworks/internal/server/featuregate"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/store"
-	"gpuworks.ai/gpuworks/internal/server/workspace/wsrow"
 	"gpuworks.ai/gpuworks/internal/testenv"
 )
 
@@ -49,9 +49,9 @@ func newReducingFixture(t *testing.T, e *testenv.Env, name string) reducingFixtu
 		}
 		return d.ID
 	}
-	container, err := st.AuditedWorkspaces(store.SystemAudit(store.AuditSourceSeed, "tests.prepare")).InTenant(store.DefaultTenantID).CreateWorkspace(
-		wsrow.Workspace{UserID: 1, Name: name, Image: "ubuntu:24.04"}, nil,
-		wsrow.Claim{Candidates: []wsrow.Candidate{{NodeID: node.ID, CPUMillis: 1000, MemoryBytes: 1 << 30, ShmBytes: 1 << 26}}})
+	container, err := st.AuditedComputeContainers(store.SystemAudit(store.AuditSourceSeed, "tests.prepare")).InTenant(store.DefaultTenantID).CreateComputeContainer(
+		ccrow.ComputeContainer{UserID: 1, Name: name, Image: "ubuntu:24.04"}, nil,
+		ccrow.Claim{Candidates: []ccrow.Candidate{{NodeID: node.ID, CPUMillis: 1000, MemoryBytes: 1 << 30, ShmBytes: 1 << 26}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,26 +152,26 @@ func TestReducingWritesAreServedUnderAnyPlatformLimit(t *testing.T) {
 			refused(http.MethodPost, "/api/v1/deployments", `{"model_id":1,"node_uuid":"`+f.node+`"}`)
 
 			// The same for a compute container.
-			container := "/api/v1/workspaces/" + f.container
+			container := "/api/v1/compute-containers/" + f.container
 			containerState := func() string {
 				t.Helper()
-				ws, err := st.GetWorkspaceAcrossTenants(f.container)
+				cc, err := st.GetComputeContainerAcrossTenants(f.container)
 				if err != nil {
 					t.Fatal(err)
 				}
-				return ws.Desired
+				return cc.Desired
 			}
 			served(http.MethodPost, container+"/stop", "", http.StatusOK)
-			if got := containerState(); got != proto.WorkspaceDesiredStopped {
+			if got := containerState(); got != proto.ComputeContainerDesiredStopped {
 				t.Fatalf("compute container after stop wants %q", got)
 			}
 			refused(http.MethodPost, container+"/start", "")
 			refused(http.MethodPost, container+"/restart", "")
-			if got := containerState(); got != proto.WorkspaceDesiredStopped {
+			if got := containerState(); got != proto.ComputeContainerDesiredStopped {
 				t.Fatalf("compute container after a refused start wants %q", got)
 			}
 			served(http.MethodDelete, container, "", http.StatusAccepted)
-			refused(http.MethodPost, "/api/v1/workspaces", `{"name":"new","image":"ubuntu:24.04"}`)
+			refused(http.MethodPost, "/api/v1/compute-containers", `{"name":"new","image":"ubuntu:24.04"}`)
 
 			// A node out of service, cordoned or draining, is served; making
 			// it schedulable again is a growth.

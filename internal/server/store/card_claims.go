@@ -9,28 +9,28 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/proto"
-	"gpuworks.ai/gpuworks/internal/server/workspace/wsrow"
+	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 )
 
 // The card ledger (ADR 0173 decision 3): who holds a card whole, and when a
 // card is free. Claims, instance creation and the fleet's views all read
 // holders through this file, so they cannot disagree.
 
-// CardClaim is a card a workspace's start asked for. A held row is the card's
+// CardClaim is a card a compute container's start asked for. A held row is the card's
 // one holder: the partial unique index on node_id and gpu_index refuses a
-// second. A row not held is a card the start named (wsrow.Want.Indexes); its
-// node is the workspace's want_node_id, so it carries none.
+// second. A row not held is a card the start named (ccrow.Want.Indexes); its
+// node is the compute container's want_node_id, so it carries none.
 //
-// Ownership: tenant, from Workspace.
+// Ownership: tenant, from ComputeContainer.
 type CardClaim struct {
-	WorkspaceID string `gorm:"primaryKey;size:16"`
-	GPUIndex    int    `gorm:"column:gpu_index;primaryKey;autoIncrement:false"`
-	Held        bool   `gorm:"primaryKey"`
-	NodeID      uint   `gorm:"not null"`
-	Ident       string `gorm:"size:128;not null"`
+	ComputeContainerID string `gorm:"primaryKey;size:16"`
+	GPUIndex           int    `gorm:"column:gpu_index;primaryKey;autoIncrement:false"`
+	Held               bool   `gorm:"primaryKey"`
+	NodeID             uint   `gorm:"not null"`
+	Ident              string `gorm:"size:128;not null"`
 }
 
-// ErrCardClaimed is a new instance on a card a workspace holds. It wraps
+// ErrCardClaimed is a new instance on a card a compute container holds. It wraps
 // ErrStateChanged: the placement was computed before the claim, and the next
 // pass computes another.
 var ErrCardClaimed = fmt.Errorf("%w: a compute container holds the card", ErrStateChanged)
@@ -48,13 +48,13 @@ func heldCardsOfNode(db *gorm.DB, nodeID uint) (map[int]string, error) {
 	}
 	out := make(map[int]string, len(rows))
 	for _, r := range rows {
-		out[r.GPUIndex] = r.WorkspaceID
+		out[r.GPUIndex] = r.ComputeContainerID
 	}
 	return out, nil
 }
 
 // CardClaimsForNode are the cards of node that are held whole, by index, with
-// the holder's workspace id.
+// the holder's compute container id.
 func (s *Store) CardClaimsForNode(nodeID uint) (map[int]string, error) {
 	return heldCardsOfNode(s.db, nodeID)
 }
@@ -71,7 +71,7 @@ func (s *Store) CardClaimsByNode() (map[uint]map[int]string, error) {
 		if out[r.NodeID] == nil {
 			out[r.NodeID] = map[int]string{}
 		}
-		out[r.NodeID][r.GPUIndex] = r.WorkspaceID
+		out[r.NodeID][r.GPUIndex] = r.ComputeContainerID
 	}
 	return out, nil
 }
@@ -82,8 +82,8 @@ type cardAt struct {
 	index int
 }
 
-// takenCards are the cards an instance claims, awake or asleep, or a workspace
-// other than self holds, on the nodes scope keeps. One read of each.
+// takenCards are the cards an instance claims, awake or asleep, or a compute
+// container other than self holds, on the nodes scope keeps. One read of each.
 func takenCards(db *gorm.DB, scope func(*gorm.DB) *gorm.DB, self string) (map[cardAt]bool, error) {
 	var insts []Instance
 	if err := acrossTenants(db).db.Select("NodeID", "State", "Phase", "GPUIndexes").Scopes(scope).Find(&insts).Error; err != nil {
@@ -102,7 +102,7 @@ func takenCards(db *gorm.DB, scope func(*gorm.DB) *gorm.DB, self string) (map[ca
 		}
 	}
 	for _, c := range held {
-		if c.WorkspaceID != self {
+		if c.ComputeContainerID != self {
 			out[cardAt{c.NodeID, c.GPUIndex}] = true
 		}
 	}
@@ -118,12 +118,12 @@ func cardFree(node *Node, g GPU, taken map[cardAt]bool) bool {
 
 // freeCard is a card a claim may take, with the kind a claim asks by.
 type freeCard struct {
-	wsrow.Card
+	ccrow.Card
 	vendor, model string
 }
 
 // freeCards are, for each of the nodes ids that has cards, those a claim by
-// workspace self may take. A node with fewer than count cards nothing claims
+// compute container self may take. A node with fewer than count cards nothing claims
 // answers none without being loaded: that is most nodes of a full site, and a
 // card's two columns cost a small part of its node.
 func freeCards(tx *gorm.DB, ids []uint, self string, count int) (map[uint][]freeCard, error) {
@@ -144,7 +144,7 @@ func freeCards(tx *gorm.DB, ids []uint, self string, count int) (map[uint][]free
 		var cards []freeCard
 		for _, g := range node.OwnedGPUs() {
 			if cardFree(node, g, taken) {
-				cards = append(cards, freeCard{Card: wsrow.Card{Index: g.Index, Ident: accelerator.CardIdent(g.UUID, g.PCIeBDF)},
+				cards = append(cards, freeCard{Card: ccrow.Card{Index: g.Index, Ident: accelerator.CardIdent(g.UUID, g.PCIeBDF)},
 					vendor: node.VendorOf(g), model: g.Name})
 			}
 		}
@@ -155,8 +155,8 @@ func freeCards(tx *gorm.DB, ids []uint, self string, count int) (map[uint][]free
 }
 
 // cardsOfKind are those of cards that want asks for.
-func cardsOfKind(cards []freeCard, want wsrow.Want) []wsrow.Card {
-	out := []wsrow.Card{}
+func cardsOfKind(cards []freeCard, want ccrow.Want) []ccrow.Card {
+	out := []ccrow.Card{}
 	for _, c := range cards {
 		if want.Matches(c.vendor, c.model) {
 			out = append(out, c.Card)
@@ -195,9 +195,9 @@ func storedIndexes(raw string) []int {
 	return out
 }
 
-// refuseHeldCards refuses, in the transaction that inserts it, an instance on
-// a card a workspace holds: the placement that chose it read the ledger before
-// this transaction, and a claim may have come in between.
+// refuseHeldCards refuses, in the transaction that inserts it, an instance on a
+// card a compute container holds: the placement that chose it read the ledger
+// before this transaction, and a claim may have come in between.
 func refuseHeldCards(tx *gorm.DB, i *Instance) error {
 	indexes := storedIndexes(i.GPUIndexes)
 	if len(indexes) == 0 || !proto.InstanceClaimsCards(i.State, i.Phase) {
@@ -213,24 +213,24 @@ func refuseHeldCards(tx *gorm.DB, i *Instance) error {
 	return nil
 }
 
-// releaseCards gives up the cards workspace id holds; the cards its start
+// releaseCards gives up the cards compute container id holds; the cards its start
 // named stay, for the next start.
 func (t *TenantStore) releaseCards(tx *gorm.DB, id string) error {
-	return workspaceChildren(t.mark(tx), []string{id}).Where("held").Delete(&CardClaim{}).Error
+	return computeContainerChildren(t.mark(tx), []string{id}).Where("held").Delete(&CardClaim{}).Error
 }
 
-// writeClaims replaces the card rows of workspace id: the held rows of picked
+// writeClaims replaces the card rows of compute container id: the held rows of picked
 // on node, and a row not held for each card want names.
-func (t *TenantStore) writeClaims(tx *gorm.DB, id string, nodeID uint, picked []wsrow.Card, want wsrow.Want) error {
-	if err := workspaceChildren(t.mark(tx), []string{id}).Delete(&CardClaim{}).Error; err != nil {
+func (t *TenantStore) writeClaims(tx *gorm.DB, id string, nodeID uint, picked []ccrow.Card, want ccrow.Want) error {
+	if err := computeContainerChildren(t.mark(tx), []string{id}).Delete(&CardClaim{}).Error; err != nil {
 		return err
 	}
 	rows := make([]CardClaim, 0, len(picked)+len(want.Indexes))
 	for _, c := range picked {
-		rows = append(rows, CardClaim{WorkspaceID: id, GPUIndex: c.Index, Held: true, NodeID: nodeID, Ident: c.Ident})
+		rows = append(rows, CardClaim{ComputeContainerID: id, GPUIndex: c.Index, Held: true, NodeID: nodeID, Ident: c.Ident})
 	}
 	for _, index := range want.Indexes {
-		rows = append(rows, CardClaim{WorkspaceID: id, GPUIndex: index})
+		rows = append(rows, CardClaim{ComputeContainerID: id, GPUIndex: index})
 	}
 	if len(rows) == 0 {
 		return nil

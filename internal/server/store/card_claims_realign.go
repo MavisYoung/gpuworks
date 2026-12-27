@@ -50,11 +50,11 @@ func applyCardMoves(moves []cardMove, rows func() *gorm.DB) error {
 	return nil
 }
 
-// realignWorkspaceCards moves the held and bound cards of the workspaces on
-// node nodeID to the indexes its probe now reports.
-func realignWorkspaceCards(tx *gorm.DB, nodeID uint, indexOfIdent map[string]int) error {
+// realignComputeContainerCards moves the held and bound cards of the compute
+// containers on node nodeID to the indexes its probe now reports.
+func realignComputeContainerCards(tx *gorm.DB, nodeID uint, indexOfIdent map[string]int) error {
 	var ids []string
-	if err := acrossTenants(tx).db.Model(&Workspace{}).Where("node_id = ?", nodeID).Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
+	if err := acrossTenants(tx).db.Model(&ComputeContainer{}).Where("node_id = ?", nodeID).Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
 		return err
 	}
 	var claims []CardClaim
@@ -70,25 +70,25 @@ func realignWorkspaceCards(tx *gorm.DB, nodeID uint, indexOfIdent map[string]int
 	}); err != nil {
 		return err
 	}
-	var bound []WorkspaceBoundCard
+	var bound []ComputeContainerBoundCard
 	if err := inChunks(ids, func(chunk []string) error {
-		var rows []WorkspaceBoundCard
-		err := workspaceChildren(acrossTenants(tx).db, chunk).Find(&rows).Error
+		var rows []ComputeContainerBoundCard
+		err := computeContainerChildren(acrossTenants(tx).db, chunk).Find(&rows).Error
 		bound = append(bound, rows...)
 		return err
 	}); err != nil {
 		return err
 	}
-	perWorkspace := map[string]map[int]string{}
+	perComputeContainer := map[string]map[int]string{}
 	for _, b := range bound {
-		if perWorkspace[b.WorkspaceID] == nil {
-			perWorkspace[b.WorkspaceID] = map[int]string{}
+		if perComputeContainer[b.ComputeContainerID] == nil {
+			perComputeContainer[b.ComputeContainerID] = map[int]string{}
 		}
-		perWorkspace[b.WorkspaceID][b.GPUIndex] = b.Ident
+		perComputeContainer[b.ComputeContainerID][b.GPUIndex] = b.Ident
 	}
-	for id, cards := range perWorkspace {
+	for id, cards := range perComputeContainer {
 		if err := applyCardMoves(cardMoves(cards, indexOfIdent), func() *gorm.DB {
-			return workspaceChildren(acrossTenants(tx).db, []string{id}).Model(&WorkspaceBoundCard{})
+			return computeContainerChildren(acrossTenants(tx).db, []string{id}).Model(&ComputeContainerBoundCard{})
 		}); err != nil {
 			return err
 		}

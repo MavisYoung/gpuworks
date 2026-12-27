@@ -46,7 +46,7 @@ function NodeCard({ node }: { node: BoardNode }) {
 
 /** The tag colour of a card state; a state the page does not know is plain. */
 const STATE_TAG: Record<string, string | undefined> = {
-  awake: "blue", asleep: "purple", free: "green", workspace: "gold", held_outside: "orange", unhealthy: "red", offline: "default",
+  awake: "blue", asleep: "purple", free: "green", compute_container: "gold", held_outside: "orange", unhealthy: "red", offline: "default",
 };
 
 function GpuRow({ node, gpu }: { node: BoardNode; gpu: BoardGPU }) {

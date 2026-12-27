@@ -15,7 +15,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"gpuworks.ai/gpuworks/internal/server/workspace/wsrow"
+	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/auth"
@@ -42,17 +42,17 @@ type AuditObject struct {
 // The object kinds of the core's audit events, a closed set. A kind says whose
 // data the object is, as the Ownership comment of its entity does.
 const (
-	auditObjectUser          = "user"
-	auditObjectPlatformToken = "platform_token"
-	auditObjectAPIKey        = "api_key"
-	auditObjectDeployment    = "deployment"
-	auditObjectInstance      = "instance"
-	auditObjectBatch         = "batch"
-	auditObjectBatchFile     = "batch_file"
-	auditObjectBenchmark     = "benchmark"
-	auditObjectWorkspace     = "workspace"
-	auditObjectVolume        = "workspace_volume"
-	auditObjectSSHKey        = "ssh_key"
+	auditObjectUser             = "user"
+	auditObjectPlatformToken    = "platform_token"
+	auditObjectAPIKey           = "api_key"
+	auditObjectDeployment       = "deployment"
+	auditObjectInstance         = "instance"
+	auditObjectBatch            = "batch"
+	auditObjectBatchFile        = "batch_file"
+	auditObjectBenchmark        = "benchmark"
+	auditObjectComputeContainer = "compute_container"
+	auditObjectVolume           = "compute_container_volume"
+	auditObjectSSHKey           = "ssh_key"
 
 	auditObjectNode              = "node"
 	auditObjectModel             = "model"
@@ -82,7 +82,7 @@ const (
 	auditObjectPlatformSSHKey    = "platform_ssh_key"
 	auditObjectPlugin            = "plugin"
 	auditObjectPluginOverride    = "plugin_override"
-	auditObjectSharedDir         = "workspace_shared_dir"
+	auditObjectSharedDir         = "compute_container_shared_dir"
 	auditObjectClusterInvitation = "cluster_invitation"
 	auditObjectClusterMember     = "cluster_member"
 	auditObjectCluster           = "cluster"
@@ -107,7 +107,7 @@ var auditObjectOwners = map[string]auditOwner{
 	auditObjectBatch:             auditOwnerTenant,
 	auditObjectBatchFile:         auditOwnerTenant,
 	auditObjectBenchmark:         auditOwnerTenant,
-	auditObjectWorkspace:         auditOwnerTenant,
+	auditObjectComputeContainer:  auditOwnerTenant,
 	auditObjectVolume:            auditOwnerTenant,
 	auditObjectSSHKey:            auditOwnerTenant,
 	auditObjectSharedDir:         auditOwnerPlatform,
@@ -231,13 +231,13 @@ func InstanceAuditObject(i *Instance) AuditObject {
 	return AuditObject{kind: auditObjectInstance, id: i.UUID, tenant: i.TenantID}
 }
 
-// WorkspaceAuditObject is a compute container.
-func WorkspaceAuditObject(w wsrow.Workspace) AuditObject {
-	return AuditObject{kind: auditObjectWorkspace, id: w.ID, name: w.Name, tenant: TenantID(w.TenantID)}
+// ComputeContainerAuditObject is a compute container.
+func ComputeContainerAuditObject(w ccrow.ComputeContainer) AuditObject {
+	return AuditObject{kind: auditObjectComputeContainer, id: w.ID, name: w.Name, tenant: TenantID(w.TenantID)}
 }
 
-// WorkspaceVolumeAuditObject is a compute container's data volume.
-func WorkspaceVolumeAuditObject(v wsrow.Volume) AuditObject {
+// ComputeContainerVolumeAuditObject is a compute container's data volume.
+func ComputeContainerVolumeAuditObject(v ccrow.Volume) AuditObject {
 	return AuditObject{kind: auditObjectVolume, id: v.ID, name: v.Name, tenant: TenantID(v.TenantID)}
 }
 
@@ -246,8 +246,8 @@ func SSHKeyAuditObject(tenant TenantID, id uint, name string) AuditObject {
 	return AuditObject{kind: auditObjectSSHKey, id: auditID(id), name: name, tenant: tenant}
 }
 
-// WorkspaceSharedDirAuditObject is a directory compute containers can mount.
-func WorkspaceSharedDirAuditObject(id uint, name string) AuditObject {
+// ComputeContainerSharedDirAuditObject is a directory compute containers can mount.
+func ComputeContainerSharedDirAuditObject(id uint, name string) AuditObject {
 	return AuditObject{kind: auditObjectSharedDir, id: auditID(id), name: name}
 }
 
@@ -519,7 +519,7 @@ var (
 // auditCommunityID is a community copy or stage id as crypto/rand.Text makes it.
 var auditCommunityID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
-// auditVolumeID is a data volume's id as CreateWorkspaceVolume makes it.
+// auditVolumeID is a data volume's id as CreateComputeContainerVolume makes it.
 var auditVolumeID = regexp.MustCompile(`^vol-[0-9a-f]{12}$`)
 
 // RequestedAuditObject is the object a refused or failed request named in its
@@ -546,8 +546,8 @@ func RequestedAuditObject(kind, id string) (AuditObject, bool) {
 		}
 	case auditObjectNode, auditObjectInstance, auditObjectKubeCluster, auditObjectSlurmCluster:
 		valid = auditNodeID.MatchString(id)
-	case auditObjectWorkspace:
-		valid = proto.ValidWorkspaceID(id)
+	case auditObjectComputeContainer:
+		valid = proto.ValidComputeContainerID(id)
 	case auditObjectVolume:
 		valid = auditVolumeID.MatchString(id)
 	case auditObjectBatch:

@@ -90,7 +90,7 @@ The overview's structure is in the [API reference](../reference/api.md#调度总
 }
 ```
 
-The real `free_bytes` and the other sizes are integer bytes, and the values above are only illustrative; `residue_bytes` appears only on sleeping occupants. The `state` of each card takes the same values as the overview (`offline`, `unhealthy`, `workspace`, `held_outside`, `awake`, `asleep`, `free`), and `switching` says an instance on the card is starting, going to sleep, waking or draining. The board no longer carries `recent` (the latest automation events); read the scheduling history below for those.
+The real `free_bytes` and the other sizes are integer bytes, and the values above are only illustrative; `residue_bytes` appears only on sleeping occupants. The `state` of each card takes the same values as the overview (`offline`, `unhealthy`, `compute_container`, `held_outside`, `awake`, `asleep`, `free`), and `switching` says an instance on the card is starting, going to sleep, waking or draining. The board no longer carries `recent` (the latest automation events); read the scheduling history below for those.
 
 ### Residency Timeline
 
@@ -466,7 +466,7 @@ For the events of node-loss rescheduling after a node is lost and of drain moves
 
 <!-- translation-source-sha256: 500b04554c12cb8a4e7ef325340c3f601fcd51e757e700c8cf739af4b1d3b1e3 ## What Scheduling Analysis Does -->
 
-<!-- translation-source-sha256: 3f885f1a987fc4f0768ebe4dcb67343a47b84296067aeaa993bf478922e35dad ## Scheduling Board -->
+<!-- translation-source-sha256: 68e5f6c445112f738a1912cb60749f4ff27cf729899c9c3e21176efc8d907dbe ## Scheduling Board -->
 
 <!-- translation-source-sha256: fbd5603cb0bd46bee2871c20ec703c42ab0f6428683b0834a1f07859ee15c2a8 ### Residency Timeline -->
 

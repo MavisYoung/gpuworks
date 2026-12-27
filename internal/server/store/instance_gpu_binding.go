@@ -96,7 +96,7 @@ func realignInstanceGPUs(tx *gorm.DB, nodeID uint, gpus []proto.GPUInfo) error {
 	if len(indexOfIdent) == 0 {
 		return nil
 	}
-	if err := realignWorkspaceCards(tx, nodeID, indexOfIdent); err != nil {
+	if err := realignComputeContainerCards(tx, nodeID, indexOfIdent); err != nil {
 		return err
 	}
 	var instances []Instance

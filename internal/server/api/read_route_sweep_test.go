@@ -122,19 +122,19 @@ func newSweepRig(t *testing.T, with ...func(*Deps)) *sweepRig {
 	if !ok {
 		t.Fatal("no admin")
 	}
-	workspace := seedWorkspace(t, st, store.DefaultTenantID, admin.ID, node.ID, "sweep-container")
-	reportWorkspace(t, st, workspace, proto.WorkspaceRunning)
+	computeContainer := seedComputeContainer(t, st, store.DefaultTenantID, admin.ID, node.ID, "sweep-container")
+	reportComputeContainer(t, st, computeContainer, proto.ComputeContainerRunning)
 	sweep := &sweepRig{tokenRig: rig, auths: auths, params: map[string]string{
-		"/deployments/{id}": fmt.Sprintf("/deployments/%d", dep.ID),
-		"/models/{id}":      fmt.Sprintf("/models/%d", model.ID),
-		"/nodes/{uuid}":     "/nodes/" + node.UUID,
-		"/instances/{uuid}": "/instances/" + inst.UUID,
-		"/storages/{id}":    fmt.Sprintf("/storages/%d", storage.ID),
-		"/images/{id}":      fmt.Sprintf("/images/%d", image.ID),
-		"/benchmarks/{id}":  fmt.Sprintf("/benchmarks/%d", run.ID),
-		"/users/{id}":       fmt.Sprintf("/users/%d", admin.ID),
-		"/workspaces/{id}":  "/workspaces/" + workspace.ID,
-		"/tenants/{id}":     fmt.Sprintf("/tenants/%d", store.DefaultTenantID),
+		"/deployments/{id}":        fmt.Sprintf("/deployments/%d", dep.ID),
+		"/models/{id}":             fmt.Sprintf("/models/%d", model.ID),
+		"/nodes/{uuid}":            "/nodes/" + node.UUID,
+		"/instances/{uuid}":        "/instances/" + inst.UUID,
+		"/storages/{id}":           fmt.Sprintf("/storages/%d", storage.ID),
+		"/images/{id}":             fmt.Sprintf("/images/%d", image.ID),
+		"/benchmarks/{id}":         fmt.Sprintf("/benchmarks/%d", run.ID),
+		"/users/{id}":              fmt.Sprintf("/users/%d", admin.ID),
+		"/compute-containers/{id}": "/compute-containers/" + computeContainer.ID,
+		"/tenants/{id}":            fmt.Sprintf("/tenants/%d", store.DefaultTenantID),
 	}, requests: map[string]sweepRequest{}, reached: reached, stubbed: stubbed}
 	sweep.seedRows(t, files, node, model, run)
 	sweep.marketClock = marketClock

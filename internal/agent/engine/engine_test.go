@@ -1400,7 +1400,7 @@ func TestCleanupOrphansRemovesOnlyUnmanagedContainersOutsideTheDesiredSet(t *tes
 		containerName(active),
 		containerName(orphan),
 		"unmanaged-container",  // not created by gpuworks
-		"gwws-ws-0123456789ab", // a compute container: package workspaces owns it
+		"gwcc-cc-0123456789ab", // a compute container: package computecontainers owns it
 		"gpuworks-probe-42",    // gpuworks-named, but not an instance container
 	}}
 	e := orphanTestEngine(t, driver, active)

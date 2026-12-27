@@ -25,17 +25,17 @@ type FleetOccupant struct {
 type CardState string
 
 const (
-	CardOffline     CardState = "offline"      // its node is not online
-	CardUnhealthy   CardState = "unhealthy"    // faulty or unusable for a reason other than being held
-	CardWorkspace   CardState = "workspace"    // a compute container holds it whole
-	CardHeldOutside CardState = "held_outside" // a process outside the platform uses it, and nothing of ours serves there
-	CardAwake       CardState = "awake"        // an instance claims memory on it
-	CardAsleep      CardState = "asleep"       // only sleepers' residue is on it
-	CardFree        CardState = "free"
+	CardOffline          CardState = "offline"           // its node is not online
+	CardUnhealthy        CardState = "unhealthy"         // faulty or unusable for a reason other than being held
+	CardComputeContainer CardState = "compute_container" // a compute container holds it whole
+	CardHeldOutside      CardState = "held_outside"      // a process outside the platform uses it, and nothing of ours serves there
+	CardAwake            CardState = "awake"             // an instance claims memory on it
+	CardAsleep           CardState = "asleep"            // only sleepers' residue is on it
+	CardFree             CardState = "free"
 )
 
 // CardStates are the states in their precedence.
-var CardStates = []CardState{CardOffline, CardUnhealthy, CardWorkspace, CardHeldOutside, CardAwake, CardAsleep, CardFree}
+var CardStates = []CardState{CardOffline, CardUnhealthy, CardComputeContainer, CardHeldOutside, CardAwake, CardAsleep, CardFree}
 
 // State is the card's state on a node that is online or not.
 func (c FleetCard) State(online bool) CardState {
@@ -44,8 +44,8 @@ func (c FleetCard) State(online bool) CardState {
 		return CardOffline
 	case c.Unhealthy:
 		return CardUnhealthy
-	case c.Workspace != "":
-		return CardWorkspace
+	case c.ComputeContainer != "":
+		return CardComputeContainer
 	case c.HeldOutside && c.AwakeBytes <= 0:
 		// A held card our instances serve on - partitions beside the
 		// holders (ADR 0068), or work an operator allowed - is serving.
@@ -74,9 +74,9 @@ type FleetCard struct {
 	// held by a process outside the platform (its health, its ownership).
 	Unhealthy bool
 	Switching bool
-	// Workspace is the compute container that holds the card.
-	Workspace string
-	Occupants []FleetOccupant
+	// ComputeContainer is the compute container that holds the card.
+	ComputeContainer string
+	Occupants        []FleetOccupant
 }
 
 // FleetDeployment is what the overview names a deployment by.
@@ -261,7 +261,7 @@ func nodeCards(st deploymentReader, node *store.Node, rows []store.Instance, cla
 		alloc := allocations[gpu.Index]
 		card := cardOf(node, gpu)
 		card.AwakeBytes, card.SleepingBytes = alloc.AllocatedBytes, alloc.SleepingBytes
-		card.Workspace = alloc.Workspace
+		card.ComputeContainer = alloc.ComputeContainer
 		for _, o := range occupants[gpu.Index] {
 			card.Occupants = append(card.Occupants, FleetOccupant{
 				DeploymentID: o.Instance.DeploymentID, Asleep: o.Asleep, Instance: o.Instance.UUID,

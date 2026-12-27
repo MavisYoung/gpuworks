@@ -15,7 +15,7 @@ func chargeCardClaims(allocations map[int]GPUAllocation, node *store.Node, claim
 			continue
 		}
 		allocation := allocations[gpu.Index]
-		allocation.WholeGPUAllocated, allocation.Workspace = true, holder
+		allocation.WholeGPUAllocated, allocation.ComputeContainer = true, holder
 		allocation.AllocatedBytes, allocation.SleepingBytes = gpu.MemoryTotal, 0
 		allocations[gpu.Index] = allocation
 	}

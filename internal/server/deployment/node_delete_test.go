@@ -111,7 +111,7 @@ func (f *nodeDeleteFake) InstancesForNode(nodeID uint) ([]store.Instance, error)
 	return slices.Clone(f.insts), nil
 }
 
-func (f *nodeDeleteFake) NodeWorkspaceRefusal(nodeID uint) error {
+func (f *nodeDeleteFake) NodeComputeContainerRefusal(nodeID uint) error {
 	if err := errors.Join(f.step("containers"), f.mine(nodeID)); err != nil {
 		return err
 	}
@@ -122,8 +122,8 @@ func (f *nodeDeleteFake) NodeWorkspaceRefusal(nodeID uint) error {
 }
 
 func hostsContainers() *store.InUseError {
-	return &store.InUseError{Code: messages.ErrorNodeDeleteHasWorkspaces, Fallback: "containers are on this node", Err: store.ErrReferenced,
-		Referrers: []store.ReferrerGroup{{Kind: "workspace", Items: []store.Referrer{{UUID: "ws-1", Name: "dev", Tenant: 1}}, Count: 1, Listed: true}}}
+	return &store.InUseError{Code: messages.ErrorNodeDeleteHasComputeContainers, Fallback: "containers are on this node", Err: store.ErrReferenced,
+		Referrers: []store.ReferrerGroup{{Kind: "compute_container", Items: []store.Referrer{{UUID: "cc-1", Name: "dev", Tenant: 1}}, Count: 1, Listed: true}}}
 }
 
 func (f *nodeDeleteFake) TryEvictNodeCache(nodeID uint) (func(), bool) {
@@ -330,7 +330,7 @@ func TestNodeDeleteRefusals(t *testing.T) {
 		}, NodeDeletion{By: mine},
 			messages.ErrorNodeDeleteHasInstances, "stop deployments before deleting the node", map[string]any{"instance_count": 2}, nodePreviewSteps[:3]},
 		{"compute containers", func(f *nodeDeleteFake) { f.hosting = true }, NodeDeletion{By: mine},
-			messages.ErrorNodeDeleteHasWorkspaces, "containers are on this node", hostsContainers().Params(1), nodePreviewSteps},
+			messages.ErrorNodeDeleteHasComputeContainers, "containers are on this node", hostsContainers().Params(1), nodePreviewSteps},
 		{"launching", func(f *nodeDeleteFake) { f.busy = true }, NodeDeletion{By: mine},
 			messages.ErrorNodeDeleteCacheBusy, "node cache is busy; retry node deletion later", nil, previewed},
 		{"cache deletion pending", func(f *nodeDeleteFake) {

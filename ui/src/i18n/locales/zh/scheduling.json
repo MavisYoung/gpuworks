@@ -230,7 +230,7 @@
     "awake": "使用中",
     "asleep": "休眠",
     "free": "空闲",
-    "workspace": "算力容器",
+    "compute_container": "算力容器",
     "held_outside": "被平台外进程占用",
     "unhealthy": "故障",
     "offline": "节点离线"

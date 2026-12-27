@@ -59,7 +59,7 @@ func (e *Engine) prepareImage(ctx context.Context, driver runtime.Driver, spec p
 	candidates, serverPlanned := e.pullCandidates(spec)
 	// An image made of a compute container holds its user's files; a
 	// deployment, whoever asks for it, does not run one.
-	if slices.ContainsFunc(append(candidateRefs(candidates), spec.Image), proto.IsWorkspaceImage) {
+	if slices.ContainsFunc(append(candidateRefs(candidates), spec.Image), proto.IsComputeContainerImage) {
 		const refused = "an image saved from a compute container cannot be deployed"
 		e.reportFailed(spec.UUID, proto.RuntimeFailure{Code: proto.ErrorImagePullFailed, Phase: proto.PhaseImageVerify, Detail: refused}, refused, failedStatus{})
 		return "", false

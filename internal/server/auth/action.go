@@ -155,8 +155,8 @@ const (
 	AuditUserSetDisplayName = "users.set_display_name"
 	AuditUserLinkIdentity   = "users.link_identity"
 	AuditUserUnlinkIdentity = "users.unlink_identity"
-	AuditUserSetQuota       = "users.set_workspace_quota"
-	AuditUserResetQuota     = "users.reset_workspace_quota"
+	AuditUserSetQuota       = "users.set_compute_container_quota"
+	AuditUserResetQuota     = "users.reset_compute_container_quota"
 
 	// The parts of tenants.manage.
 	AuditTenantCreate  = "tenants.create"

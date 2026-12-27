@@ -73,8 +73,8 @@ func TestFleetCardStatePrecedence(t *testing.T) {
 	}{
 		{FleetCard{Unhealthy: true, AwakeBytes: 1}, false, CardOffline},
 		{FleetCard{Unhealthy: true, HeldOutside: true, AwakeBytes: 1}, true, CardUnhealthy},
-		{FleetCard{Workspace: "ws-1", HeldOutside: true, AwakeBytes: 1}, true, CardWorkspace},
-		{FleetCard{Unhealthy: true, Workspace: "ws-1"}, true, CardUnhealthy},
+		{FleetCard{ComputeContainer: "cc-1", HeldOutside: true, AwakeBytes: 1}, true, CardComputeContainer},
+		{FleetCard{Unhealthy: true, ComputeContainer: "cc-1"}, true, CardUnhealthy},
 		{FleetCard{HeldOutside: true, SleepingBytes: 1}, true, CardHeldOutside},
 		{FleetCard{HeldOutside: true, AwakeBytes: 1, SleepingBytes: 1}, true, CardAwake},
 		{FleetCard{AwakeBytes: 1, SleepingBytes: 1}, true, CardAwake},

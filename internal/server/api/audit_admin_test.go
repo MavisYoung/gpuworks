@@ -45,8 +45,8 @@ func administrationRoutes() map[string]string {
 			routes[route] = "api_keys"
 		case strings.HasSuffix(pattern, "/mfa/reset"):
 			routes[route] = "mfa_factors"
-		case strings.HasSuffix(pattern, "/workspace-quota"):
-			routes[route] = "user_workspace_quotas"
+		case strings.HasSuffix(pattern, "/compute-container-quota"):
+			routes[route] = "user_compute_container_quotas"
 		default:
 			routes[route] = "users"
 		}

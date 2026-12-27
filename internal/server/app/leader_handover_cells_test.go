@@ -44,7 +44,7 @@ var leaderHandoverCells = map[string]handoverCells{
 	// The new leader's first round of checks.
 	"health_checks": handoverRows("C11"),
 	// A compute container in the queue gets the cards that come free.
-	"workspaces": handoverRows("W1"),
+	"compute_containers": handoverRows("W1"),
 	// A server-origin evaluation running at the event.
 	"benchmarks":                 handoverRows("K1"),
 	"cluster_admission_release":  handoverRows("A1"),

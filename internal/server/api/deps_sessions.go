@@ -406,35 +406,35 @@ var depsMemberGroups = map[string]memberGroup{
 	"UsageReport.Preview":                      memberRead, // the report counts online nodes from the session count
 	"UsageReport.SetEnabled":                   memberNone,
 	"UsageReport.Status":                       memberNone,
-	"Workspaces.AddKey":                        memberNone,
-	"Workspaces.AddPort":                       memberNone,
-	"Workspaces.Allow":                         memberNone,
-	"Workspaces.Create":                        memberRead, // what the nodes reported, and whether one is connected
-	"Workspaces.CreateVolume":                  memberNone,
-	"Workspaces.Delete":                        memberNone,
-	"Workspaces.DeleteSharedDir":               memberNone,
-	"Workspaces.DeleteVolume":                  memberNone,
-	"Workspaces.RestoreVolume":                 memberNone,
-	"Workspaces.Find":                          memberNone,
-	"Workspaces.Keep":                          memberNone,
-	"Workspaces.Keys":                          memberNone,
-	"Workspaces.List":                          memberRead, // what the nodes reported, and whether one is connected
-	"Workspaces.Offers":                        memberRead, // what the nodes reported, and whether one is connected
-	"Workspaces.Policy":                        memberNone,
-	"Workspaces.Quota":                         memberNone,
-	"Workspaces.RemoveKey":                     memberNone,
-	"Workspaces.RemovePort":                    memberNone,
-	"Workspaces.ResizeVolume":                  memberNone,
-	"Workspaces.Restart":                       memberNone,
-	"Workspaces.Save":                          memberNone,
-	"Workspaces.SaveSharedDir":                 memberNone,
-	"Workspaces.SetPolicy":                     memberNone,
-	"Workspaces.SetPortVisibility":             memberNone,
-	"Workspaces.SetQuota":                      memberNone,
-	"Workspaces.SharedDirs":                    memberNone,
-	"Workspaces.Show":                          memberRead, // what the nodes reported, and whether one is connected
-	"Workspaces.ShowVolumes":                   memberNone,
-	"Workspaces.Start":                         memberRead, // what the nodes reported, and whether one is connected
-	"Workspaces.Stop":                          memberNone,
-	"Workspaces.Volumes":                       memberNone,
+	"ComputeContainers.AddKey":                 memberNone,
+	"ComputeContainers.AddPort":                memberNone,
+	"ComputeContainers.Allow":                  memberNone,
+	"ComputeContainers.Create":                 memberRead, // what the nodes reported, and whether one is connected
+	"ComputeContainers.CreateVolume":           memberNone,
+	"ComputeContainers.Delete":                 memberNone,
+	"ComputeContainers.DeleteSharedDir":        memberNone,
+	"ComputeContainers.DeleteVolume":           memberNone,
+	"ComputeContainers.RestoreVolume":          memberNone,
+	"ComputeContainers.Find":                   memberNone,
+	"ComputeContainers.Keep":                   memberNone,
+	"ComputeContainers.Keys":                   memberNone,
+	"ComputeContainers.List":                   memberRead, // what the nodes reported, and whether one is connected
+	"ComputeContainers.Offers":                 memberRead, // what the nodes reported, and whether one is connected
+	"ComputeContainers.Policy":                 memberNone,
+	"ComputeContainers.Quota":                  memberNone,
+	"ComputeContainers.RemoveKey":              memberNone,
+	"ComputeContainers.RemovePort":             memberNone,
+	"ComputeContainers.ResizeVolume":           memberNone,
+	"ComputeContainers.Restart":                memberNone,
+	"ComputeContainers.Save":                   memberNone,
+	"ComputeContainers.SaveSharedDir":          memberNone,
+	"ComputeContainers.SetPolicy":              memberNone,
+	"ComputeContainers.SetPortVisibility":      memberNone,
+	"ComputeContainers.SetQuota":               memberNone,
+	"ComputeContainers.SharedDirs":             memberNone,
+	"ComputeContainers.Show":                   memberRead, // what the nodes reported, and whether one is connected
+	"ComputeContainers.ShowVolumes":            memberNone,
+	"ComputeContainers.Start":                  memberRead, // what the nodes reported, and whether one is connected
+	"ComputeContainers.Stop":                   memberNone,
+	"ComputeContainers.Volumes":                memberNone,
 }

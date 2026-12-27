@@ -85,7 +85,7 @@ func agentRemovalChecklist(state string) []uninstallcheck.Item {
 		{ID: "agent.retained", Status: uninstallcheck.Warn, Summary: "Agent binary, models, logs, runtime state and workload resources are retained", Details: []string{state}, Action: "Stop or migrate deployments in the control plane before uninstall; remove the node's management record separately."},
 		{ID: "agent.ports", Status: uninstallcheck.Warn, Summary: "Workload listeners are not removed by stopping the agent", Action: "Verify the deployment ports and GPU resources after stopping or migrating the workloads; no global free-port claim is made."},
 	}
-	if kept := keptWorkspaces(state); kept != "" {
+	if kept := keptComputeContainers(state); kept != "" {
 		items = append(items, uninstallcheck.Item{ID: "agent.compute-containers", Status: uninstallcheck.Warn, Summary: "Compute containers are kept", Action: kept})
 	}
 	return items

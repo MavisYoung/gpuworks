@@ -18,7 +18,7 @@ type NodeDeleteStore interface {
 	NodeByUUID(uuid string) (*store.Node, error)
 	NodeDeploymentReferences(nodeIDs ...uint) ([]store.DeploymentReference, error)
 	InstancesForNode(nodeID uint) ([]store.Instance, error)
-	NodeWorkspaceRefusal(nodeID uint) error
+	NodeComputeContainerRefusal(nodeID uint) error
 	TryEvictNodeCache(nodeID uint) (release func(), ok bool)
 	CheckNodeModelRemovalPending(nodeID uint) error
 	GetNodeSSHCredential(uuid string) (*store.NodeSSHCredential, store.NodeSSHSecrets, error)
@@ -115,11 +115,11 @@ func (d *NodeDeleter) Delete(ctx context.Context, uuid string, how NodeDeletion)
 	var deleted []store.DeploymentReference
 	if auditer, ok := d.store.(interface {
 		DeleteNodeAndDeploymentsAudited(context.Context, store.Audit, string, bool, store.Deleter) ([]store.DeploymentReference, error)
-		DeleteNodeLosingWorkspacesAudited(context.Context, store.Audit, string, bool, store.Deleter) ([]store.DeploymentReference, error)
+		DeleteNodeLosingComputeContainersAudited(context.Context, store.Audit, string, bool, store.Deleter) ([]store.DeploymentReference, error)
 	}); ok && how.Audit.Action != "" {
 		remove := auditer.DeleteNodeAndDeploymentsAudited
 		if how.Force && how.By.PlatformAdministrator && node.State != store.NodeStateOnline {
-			remove = auditer.DeleteNodeLosingWorkspacesAudited
+			remove = auditer.DeleteNodeLosingComputeContainersAudited
 		}
 		deleted, err = remove(ctx, how.Audit, uuid, how.WithIdle, how.By)
 	} else {
@@ -161,7 +161,7 @@ func (d *NodeDeleter) previewAllows(node *store.Node, how NodeDeletion) error {
 	if running != 0 {
 		return nodeInUse(store.NodeHasInstances(running), how.By, false)
 	}
-	if err := d.store.NodeWorkspaceRefusal(node.ID); err != nil {
+	if err := d.store.NodeComputeContainerRefusal(node.ID); err != nil {
 		return keptNode(err, how.By, false)
 	}
 	return nil

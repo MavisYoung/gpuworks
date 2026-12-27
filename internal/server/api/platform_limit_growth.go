@@ -39,8 +39,8 @@ var platformGrowthWrites = map[string]platformGrowthJudge{
 	"POST /api/v1/nodes/{uuid}/evict":           growthAlways,
 	// A compute container takes whole cards when it is created or started;
 	// a restart in place keeps those it holds.
-	"POST /api/v1/workspaces":            growthAlways,
-	"POST /api/v1/workspaces/{id}/start": growthAlways,
+	"POST /api/v1/compute-containers":            growthAlways,
+	"POST /api/v1/compute-containers/{id}/start": growthAlways,
 	// The handler compares the request with the stored deployment
 	// (platformGrowthRefusal): only fewer replicas, an edit that places
 	// nothing new and fewer PD units are served.

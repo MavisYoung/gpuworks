@@ -121,8 +121,8 @@ test("free capacity counts only cards that can take work, by their unclaimed sha
 });
 
 test("the states of an arrangement are counted over what is shown", () => {
-  assert.deepEqual(countStates(arrange(model(), NO_FILTERS, "node", "name")), { awake: 2, asleep: 1, free: 1, workspace: 0, held_outside: 1, unhealthy: 0, offline: 1 });
-  assert.deepEqual(countStates(arrange(model(), { ...NO_FILTERS, models: ["H100"] }, "node", "name")), { awake: 0, asleep: 1, free: 1, workspace: 0, held_outside: 1, unhealthy: 0, offline: 0 });
+  assert.deepEqual(countStates(arrange(model(), NO_FILTERS, "node", "name")), { awake: 2, asleep: 1, free: 1, compute_container: 0, held_outside: 1, unhealthy: 0, offline: 1 });
+  assert.deepEqual(countStates(arrange(model(), { ...NO_FILTERS, models: ["H100"] }, "node", "name")), { awake: 0, asleep: 1, free: 1, compute_container: 0, held_outside: 1, unhealthy: 0, offline: 0 });
 });
 
 test("a large fleet decodes and arranges quickly", () => {
@@ -143,7 +143,7 @@ test("a large fleet decodes and arranges quickly", () => {
 test("colours come from the scheduling palette: one per state, and an awake card deepens with its claim", () => {
   assert.equal(stateFill.awake, schedulingColors.serving);
   assert.equal(stateFill.asleep, schedulingColors.sleeping);
-  assert.equal(stateFill.workspace, schedulingColors.workspace);
+  assert.equal(stateFill.compute_container, schedulingColors.computeContainer);
   assert.equal(stateFill.held_outside, schedulingColors.external);
   assert.equal(new Set(Object.values(stateFill)).size, 7, "seven states, seven colours");
   assert.equal(mix("#000000", "#ffffff", 0.5), "#808080");

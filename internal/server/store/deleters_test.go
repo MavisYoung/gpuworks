@@ -397,9 +397,9 @@ func nodeWithEverythingThatGoes(t *testing.T, s *Store, node Node) {
 			t.Fatal(err)
 		}
 	}
-	// A workspace waiting for cards there, placed nowhere yet.
-	seedWorkspaceRow(t, s, fmt.Sprintf("ws-%012d", i), func(w *Workspace) {
-		w.State, w.WaitNodeID, w.WantNodeID = proto.WorkspaceWaiting, node.ID, node.ID
+	// A compute container waiting for cards there, placed nowhere yet.
+	seedComputeContainerRow(t, s, fmt.Sprintf("cc-%012d", i), func(w *ComputeContainer) {
+		w.State, w.WaitNodeID, w.WantNodeID = proto.ComputeContainerWaiting, node.ID, node.ID
 	})
 	if err := s.DB().Create(&Instance{TenantID: DefaultTenantID, UUID: fmt.Sprintf("rule-leaving-%d", i), DeploymentID: dep.ID, NodeID: node.ID, State: proto.InstRemoving, GPUIndexes: "[0]"}).Error; err != nil {
 		t.Fatal(err)

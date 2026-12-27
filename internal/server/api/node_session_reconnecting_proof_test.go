@@ -59,7 +59,7 @@ func TestNodeSessionReconnectingIsARefusalBeforeWork(t *testing.T) {
 		d.CallNode = func(_ context.Context, uuid, _ string, _ any) (json.RawMessage, error) {
 			return nil, messages.NodeSessionReconnectingRefusal(uuid)
 		}
-		d.Workspaces = workspacesOn(d.Store)
+		d.ComputeContainers = computeContainersOn(d.Store)
 		d.CardHealth = &fakeCardHealth{}
 		d.NodeRuntime = reconnectingRuntimeStub{}
 		d.NodeStreams = reconnectingStreamsStub{}

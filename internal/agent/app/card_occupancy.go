@@ -33,10 +33,10 @@ import (
 // must restate the last answer rather than send none: none reads as "free",
 // and a card somebody else is using would be offered for a deployment.
 type cardOccupancy struct {
-	// workspaceCards reads the cards compute containers hold (card_workspaces.go).
-	workspaceCards atomic.Pointer[workspaceCardsReader]
-	mu             sync.Mutex
-	last           map[string][]proto.CardProcess
+	// computeContainerCards reads the cards compute containers hold (card_compute_containers.go).
+	computeContainerCards atomic.Pointer[computeContainerCardsReader]
+	mu                    sync.Mutex
+	last                  map[string][]proto.CardProcess
 	// freeRounds counts the readings in a row that found a card in last
 	// free again. A card is let go only after occupancyReleaseRounds of
 	// them: somebody's job that starts and stops every minute would
@@ -544,7 +544,7 @@ func (c *nodeCards) cardsInUse() (cards map[string]int, partitionsOnly map[strin
 		}
 		return out
 	}
-	idents, indexes := c.occupancy.heldByWorkspaces()
+	idents, indexes := c.occupancy.heldByComputeContainers()
 	ours := count(slices.Concat(held.Idents, idents), slices.Concat(held.Indexes, indexes))
 	partitions := count(held.Partitions, held.PartitionIndexes)
 	partitionsOnly = map[string]bool{}

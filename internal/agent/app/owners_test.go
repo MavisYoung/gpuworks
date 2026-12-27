@@ -22,23 +22,23 @@ import (
 type owner string
 
 const (
-	ownImages    owner = "images"
-	ownModels    owner = "models"
-	ownStorage   owner = "storage"
-	ownPaths     owner = "paths"
-	ownInstances owner = "instances"
-	ownCards     owner = "cards"
-	ownDoctor    owner = "doctor"
-	ownRuntime   owner = "runtime"
-	ownNetwork   owner = "network"
-	ownBench     owner = "bench"
-	ownLogs      owner = "logs"
-	ownPlatform  owner = "platform"
-	ownRelay     owner = "relay"
-	ownWorkspace owner = "workspaces"
-	ownShared    owner = "shared"
-	ownWiring    owner = "wiring"
-	ownElsewhere owner = "elsewhere"
+	ownImages           owner = "images"
+	ownModels           owner = "models"
+	ownStorage          owner = "storage"
+	ownPaths            owner = "paths"
+	ownInstances        owner = "instances"
+	ownCards            owner = "cards"
+	ownDoctor           owner = "doctor"
+	ownRuntime          owner = "runtime"
+	ownNetwork          owner = "network"
+	ownBench            owner = "bench"
+	ownLogs             owner = "logs"
+	ownPlatform         owner = "platform"
+	ownRelay            owner = "relay"
+	ownComputeContainer owner = "compute_containers"
+	ownShared           owner = "shared"
+	ownWiring           owner = "wiring"
+	ownElsewhere        owner = "elsewhere"
 )
 
 // owners is every owner; a table may name no other. The text says what the
@@ -58,7 +58,7 @@ var owners = map[owner]string{
 	ownPlatform:  "the allocator a node is a guest of: Kubernetes or Slurm",
 	ownRelay:     "the relayed connection between two nodes' transfers; the payload is its own owner's",
 
-	ownWorkspace: "compute containers: package workspaces, held beside the node rather than in it",
+	ownComputeContainer: "compute containers: package computecontainers, held beside the node rather than in it",
 
 	ownShared:    "what several owners read and the composition root holds: ADR 0066 decision 5",
 	ownWiring:    "the composition root's own: the connection and what waits to be sent on it, the process's identity and directories, injected dependencies",
@@ -91,8 +91,8 @@ var extracted = map[owner]extraction{
 
 // rpcOwners is the owner of every RPC that no extracted owner's table serves.
 var rpcOwners = map[string]owner{
-	// Answered by package workspaces, which package conn asks directly.
-	proto.RPCWorkspaceVolumeFiles: ownWorkspace,
+	// Answered by package computecontainers, which package conn asks directly.
+	proto.RPCComputeContainerVolumeFiles: ownComputeContainer,
 	// Answered by package conn.
 	proto.RPCNodeConnectionDiagnostics: ownElsewhere,
 	proto.RPCAgentUpgrade:              ownElsewhere,
@@ -105,24 +105,24 @@ var rpcOwners = map[string]owner{
 
 // streamOwners is the owner of every stream kind.
 var streamOwners = map[string]owner{
-	proto.StreamImageRead:        ownImages,
-	proto.StreamImageWrite:       ownImages,
-	proto.StreamModelRead:        ownModels,
-	proto.StreamModelWrite:       ownModels,
-	proto.StreamLargeFileRead:    ownPaths, // one file by path, as the fs RPCs read
-	proto.StreamStorageUpload:    ownStorage,
-	proto.StreamStorageDownload:  ownStorage,
-	proto.StreamTunnel:           ownInstances,
-	proto.StreamTerminal:         ownInstances,
-	proto.StreamLogtail:          ownLogs,
-	proto.StreamWorkspaceTunnel:  ownWorkspace,
-	proto.StreamDiagnosticsRead:  ownLogs,
-	proto.StreamPeerRelaySend:    ownRelay,
-	proto.StreamPeerRelayReceive: ownRelay,
-	proto.StreamCtrl:             ownElsewhere,
-	proto.StreamAgentUpgrade:     ownElsewhere,
-	proto.StreamTelemetry:        ownElsewhere,
-	proto.StreamLaneRetire:       ownElsewhere, // served by the connection (agent/conn)
+	proto.StreamImageRead:              ownImages,
+	proto.StreamImageWrite:             ownImages,
+	proto.StreamModelRead:              ownModels,
+	proto.StreamModelWrite:             ownModels,
+	proto.StreamLargeFileRead:          ownPaths, // one file by path, as the fs RPCs read
+	proto.StreamStorageUpload:          ownStorage,
+	proto.StreamStorageDownload:        ownStorage,
+	proto.StreamTunnel:                 ownInstances,
+	proto.StreamTerminal:               ownInstances,
+	proto.StreamLogtail:                ownLogs,
+	proto.StreamComputeContainerTunnel: ownComputeContainer,
+	proto.StreamDiagnosticsRead:        ownLogs,
+	proto.StreamPeerRelaySend:          ownRelay,
+	proto.StreamPeerRelayReceive:       ownRelay,
+	proto.StreamCtrl:                   ownElsewhere,
+	proto.StreamAgentUpgrade:           ownElsewhere,
+	proto.StreamTelemetry:              ownElsewhere,
+	proto.StreamLaneRetire:             ownElsewhere, // served by the connection (agent/conn)
 }
 
 // accessAddressOwners records the access-address control messages owned by
@@ -150,8 +150,8 @@ var stateOwners = map[string]owner{
 	"OrphanCleanup": ownInstances, "ReleasedDirGroups": ownInstances, "ReleasedDirDeployments": ownInstances,
 	"ModelFiles": ownModels, "RemovedModelFiles": ownModels,
 	"Benchmarks": ownBench, "RemovedBenchmarks": ownBench,
-	"ImageRefs":  ownImages,
-	"Workspaces": ownWorkspace, "WorkspaceNetwork": ownWorkspace,
+	"ImageRefs":         ownImages,
+	"ComputeContainers": ownComputeContainer, "ComputeContainerNetwork": ownComputeContainer,
 	"Storages":              ownStorage,
 	"RuntimePreference":     ownRuntime,
 	"AcceleratorPreference": ownCards,

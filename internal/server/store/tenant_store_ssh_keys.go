@@ -13,11 +13,11 @@ func (r UserSSHKey) key() sshkeys.Key {
 		PublicKey: r.PublicKey, Fingerprint: r.Fingerprint, CreatedAt: r.CreatedAt}
 }
 
-// addSSHKey is the write of AuditedTenantWorkspaces.AddSSHKey.
+// addSSHKey is the write of AuditedTenantComputeContainers.AddSSHKey.
 func (t *TenantStore) addSSHKey(by *Audit, k sshkeys.Key) (sshkeys.Key, error) {
 	row := UserSSHKey{TenantID: t.id, UserID: k.UserID, Name: k.Name, PublicKey: k.PublicKey,
 		Fingerprint: k.Fingerprint, CreatedAt: time.Now().UTC()}
-	err := t.s.workspaceWrite(by, t.db(), func(tx *gorm.DB, w *written) error {
+	err := t.s.computeContainerWrite(by, t.db(), func(tx *gorm.DB, w *written) error {
 		var accounts, same int64
 		if err := t.users(t.mark(tx)).Where("id = ?", k.UserID).Count(&accounts).Error; err != nil {
 			return err
@@ -57,9 +57,9 @@ func (t *TenantStore) SSHKeys(userID uint) ([]sshkeys.Key, error) {
 	return out, nil
 }
 
-// removeSSHKey is the write of AuditedTenantWorkspaces.RemoveSSHKey.
+// removeSSHKey is the write of AuditedTenantComputeContainers.RemoveSSHKey.
 func (t *TenantStore) removeSSHKey(by *Audit, userID, id uint) error {
-	return t.s.workspaceWrite(by, t.db(), func(tx *gorm.DB, w *written) error {
+	return t.s.computeContainerWrite(by, t.db(), func(tx *gorm.DB, w *written) error {
 		var rows []UserSSHKey
 		if err := t.sshKeys(t.mark(tx)).Where("id = ? AND user_id = ?", id, userID).Find(&rows).Error; err != nil {
 			return err

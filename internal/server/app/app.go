@@ -32,6 +32,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/batch/consoleapi"
 	"gpuworks.ai/gpuworks/internal/server/bus"
 	"gpuworks.ai/gpuworks/internal/server/cluster"
+	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/controller"
 	"gpuworks.ai/gpuworks/internal/server/countlimit"
 	"gpuworks.ai/gpuworks/internal/server/deploy"
@@ -57,7 +58,6 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/server/webterm"
 	"gpuworks.ai/gpuworks/internal/server/webui"
-	"gpuworks.ai/gpuworks/internal/server/workspace"
 )
 
 // App holds the assembled server.
@@ -94,13 +94,13 @@ type App struct {
 	proxyTrust *auth.ProxyTrust
 	// proxyAcct is proxy request accounting (see accounting.go in the proxy
 	// package).
-	proxyAcct  *proxy.Accountant
-	proxy      *proxy.Proxy
-	health     *healthcheck.Checker // the deployments' health checks
-	cards      *cardHealth          // each card's checks and their failure records
-	workspaces *workspace.Service   // the compute containers
-	batches    *batch.Service       // the Batch API's executor and files
-	telemetry  *telemetryService    // the request trace export
+	proxyAcct         *proxy.Accountant
+	proxy             *proxy.Proxy
+	health            *healthcheck.Checker      // the deployments' health checks
+	cards             *cardHealth               // each card's checks and their failure records
+	computeContainers *computecontainer.Service // the compute containers
+	batches           *batch.Service            // the Batch API's executor and files
+	telemetry         *telemetryService         // the request trace export
 	// bundles reaches the diagnostics collections the other members of a
 	// control-plane cluster keep (diagnostics.PeerRouter).
 	bundles *diagnostics.PeerRouter
@@ -482,7 +482,7 @@ func assembleBusiness(cfg Config, log *slog.Logger, b *bus.Bus, st *store.Store,
 		Benchmarks:         api.BenchmarkHooks{ArtifactDir: artifactDir, Tokenizers: tokenizers, Executions: a.benchmarks, FetchDetail: benchmarkDetailFetcher(materials)},
 		Recovery:           recoveryProbe{recoverer},
 		Diagnostics:        diag,
-		Workspaces:         a.newWorkspaces(st),
+		ComputeContainers:  a.newComputeContainers(st),
 	}
 	if err := startExtensions(cfg, a, master, &apiDeps); err != nil {
 		return nil, err
