@@ -57,7 +57,6 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/server/webterm"
 	"gpuworks.ai/gpuworks/internal/server/webui"
-	"gpuworks.ai/gpuworks/internal/server/workspace"
 )
 
 // App holds the assembled server.
@@ -98,7 +97,7 @@ type App struct {
 	proxy      *proxy.Proxy
 	health     *healthcheck.Checker // the deployments' health checks
 	cards      *cardHealth          // each card's checks and their failure records
-	workspaces *workspace.Service   // the compute containers
+	workspaces workspaces           // the compute containers
 	batches    *batch.Service       // the Batch API's executor and files
 	telemetry  *telemetryService    // the request trace export
 	// bundles reaches the diagnostics collections the other members of a
@@ -482,7 +481,7 @@ func assembleBusiness(cfg Config, log *slog.Logger, b *bus.Bus, st *store.Store,
 		Benchmarks:         api.BenchmarkHooks{ArtifactDir: artifactDir, Tokenizers: tokenizers, Executions: a.benchmarks, FetchDetail: benchmarkDetailFetcher(materials)},
 		Recovery:           recoveryProbe{recoverer},
 		Diagnostics:        diag,
-		Workspaces:         a.newWorkspaces(st),
+		Workspaces:         a.newWorkspaces(st, master),
 	}
 	if err := startExtensions(cfg, a, master, &apiDeps); err != nil {
 		return nil, err

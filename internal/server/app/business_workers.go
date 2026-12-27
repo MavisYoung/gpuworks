@@ -125,6 +125,8 @@ func (a *App) businessWorkerPlan() (leaderterm.Plan, error) {
 		leaderterm.Leader("cluster_admission_release",
 			leaderterm.Forgets("pending delivery confirmations are memory only: the next leader scans all admissions and live membership from scratch on term start and every 30s"),
 			a.runClusterAdmissionRelease),
+		leaderterm.Every("workspace_ssh", "accepts SSH on this member's own addresses and reaches containers through the hub, as the inference gateway does (ADR 0173)",
+			func(ctx context.Context) { a.workspaces.serveSSH(ctx) }),
 		leaderterm.Every("node_queues", "persists the reports of the agent sessions this member holds; a member without sessions has none queued",
 			func(ctx context.Context) { a.hub.RunNodeQueues(ctx) }),
 		// The disabled tenants this member refuses (ADR 0100 decision 7).

@@ -7,8 +7,11 @@ import (
 	"crypto/hkdf"
 	"crypto/sha256"
 	"errors"
+	"log/slog"
 	"net"
 	"slices"
+	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -78,6 +81,49 @@ func (a SSHAccess) Authorize(_ context.Context, fingerprint, container string) (
 // Open connects to the container's sshd.
 func (a SSHAccess) Open(ctx context.Context, container string) (net.Conn, error) {
 	return a.Containers.Dial(ctx, container, sshgateway.ContainerPort)
+}
+
+// retryListen is how long the gateway waits to listen again after its address
+// could not be bound.
+const retryListen = 30 * time.Second
+
+// ServeSSH runs the gateway on addrs until ctx ends. An address that cannot be
+// bound is logged and tried again: it must not keep the server from serving
+// models.
+func ServeSSH(ctx context.Context, addrs []string, master string, access SSHAccess, log *slog.Logger) {
+	if len(addrs) == 0 {
+		return
+	}
+	key, err := HostKey(master)
+	if err != nil {
+		log.Error("ssh gateway not started", "err", err)
+		return
+	}
+	g, err := sshgateway.New(sshgateway.Config{HostKey: key, Access: access, Log: log})
+	if err != nil {
+		log.Error("ssh gateway not started", "err", err)
+		return
+	}
+	var wg sync.WaitGroup
+	for _, addr := range addrs {
+		wg.Go(func() {
+			for ctx.Err() == nil {
+				l, err := net.Listen("tcp", addr)
+				if err == nil {
+					log.Info("ssh gateway listening", "addr", addr, "host_key", ssh.FingerprintSHA256(key.PublicKey()))
+					err = g.Serve(ctx, l)
+				}
+				if err != nil {
+					log.Error("ssh gateway is not serving", "addr", addr, "err", err)
+				}
+				select {
+				case <-ctx.Done():
+				case <-time.After(retryListen):
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // HostKey is the gateway's host key. It is derived from the installation's

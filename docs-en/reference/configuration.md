@@ -100,6 +100,23 @@ For HTTPS behind a reverse proxy, list the proxy's source address in `trusted_pr
 
 Login is rate-limited separately by client address and account: after 5 failures are recorded, it returns 429 `LOGIN_THROTTLED`, with `Retry-After` indicating the number of seconds before the next attempt is allowed. Subsequent failures use exponential backoff from 1 second to 15 minutes; failure records expire after 30 minutes of inactivity. A successful login clears only that account's records, not failures for other accounts sharing the client address. Unknown accounts receive the same treatment, and forged untrusted forwarding headers cannot change the source address. Both the number of records and concurrent password checks are capped. State is kept in the current server process; endpoints with multiple replicas should also configure shared rate limiting at the reverse proxy.
 
+### SSH gateway for compute containers
+
+All compute containers share one SSH entry. Turn it on in `server.yaml` and restart; without the section there is none:
+
+```yaml
+workspaces:
+  ssh_listen: ["0.0.0.0:2222"]
+  ssh_address: gpu.example.com:2222
+```
+
+`ssh_listen` lists the IP:port addresses the server accepts on; they cannot use a port of the server itself. `ssh_address` is the
+host and port users type, for a domain, a virtual IP or a forwarded port. Without it the listen address is shown, or the machine's
+own address when it listens on all of them. In a control-plane cluster every member listens on its own address with the same host
+key, so set `ssh_address` to the virtual IP.
+
+If the port cannot be bound the server runs on, logs the reason and tries again every 30 seconds.
+
 ### Peer Relay Resource Limits
 
 Model and image relays share the current server process budget. Configure it in `server.yaml` and restart to apply:
@@ -452,6 +469,8 @@ The following names appear in the code but are not user-configurable settings. D
 <!-- translation-source-sha256: a67a1033ec1ce77ff2a7d80d0c4d2571e85a4d823a9dab535dc7fbf11b89093d ## Server Configuration File server.yaml -->
 
 <!-- translation-source-sha256: 934362a313ec8d5e8788abc767afd37e33f00874ee7c6dd78642341ef2950964 ### Management Sessions -->
+
+<!-- translation-source-sha256: 785bc2e3c4a3a3b8ef366bc398e54e93b9ce5d0e48069ffc90ba5fd086e05e1c ### SSH gateway for compute containers -->
 
 <!-- translation-source-sha256: b4b7537ec834f28badc079be352e1fbbd35c58bfe41c8f0d8b432a738119d30e ### Peer Relay Resource Limits -->
 

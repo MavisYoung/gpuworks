@@ -1,11 +1,10 @@
-package app
+package store
 
 import (
 	"reflect"
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/server/bus"
-	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/testenv/memdb"
 )
 
@@ -13,17 +12,17 @@ import (
 // running it again adds nothing, and a hub the operator already wrote a rule
 // for keeps it.
 func TestModelEndpointBecomesSiteRulesOnce(t *testing.T) {
-	st, err := store.Open(memdb.DSN(t, "app_model_endpoint_rules"), bus.New())
+	st, err := Open(memdb.DSN(t, "store_model_endpoint_rules"), bus.New())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	operator, err := st.CreatePullSourceRule(store.PullSourceRuleSpec{Match: "https://modelscope.cn", Endpoints: []string{"https://ms.corp"}, AllowUpstream: true})
+	operator, err := st.CreatePullSourceRule(PullSourceRuleSpec{Match: "https://modelscope.cn", Endpoints: []string{"https://ms.corp"}, AllowUpstream: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if err := ensureModelEndpointRules(st, " http://127.0.0.1:8090/ "); err != nil {
+		if err := st.EnsureModelEndpointRules(" http://127.0.0.1:8090/ ", "https://huggingface.co", "https://modelscope.cn"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -38,7 +37,7 @@ func TestModelEndpointBecomesSiteRulesOnce(t *testing.T) {
 	if hf.Match != "https://huggingface.co" || !reflect.DeepEqual(hf.Endpoints, []string{"http://127.0.0.1:8090"}) || hf.AllowUpstream || !hf.ControlPlane || len(hf.Requirements) != 0 {
 		t.Fatalf("hugging face rule = %+v", hf)
 	}
-	if err := ensureModelEndpointRules(st, "hf-mirror.example"); err == nil {
+	if err := st.EnsureModelEndpointRules("hf-mirror.example", "https://huggingface.co"); err == nil {
 		t.Fatal("an endpoint that is not a URL was accepted")
 	}
 }
