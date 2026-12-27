@@ -1,7 +1,8 @@
 import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { api, type NodeRequirementsMap, type SyncGroup } from "../../../api";
+import { api, type SyncGroup } from "../../../api";
+import { parseRequirementPicks, requirementPicks, validateRequirementPicks } from "../../../nodes/nodeRequirements";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Switch } from "../../../ui-kit/Switch";
@@ -17,7 +18,7 @@ import { kibToMiB, miBToKiB } from "./pullFormat";
 /** Fields carry the server's own names, so a refusal finds its field. */
 interface GroupDraft {
   name: string;
-  requirements: NodeRequirementsMap;
+  requirements: string[];
   limited: boolean;
   /** MB/s, as the form shows it. */
   rate_limit: number | null;
@@ -45,13 +46,14 @@ export default function SyncGroupDrawer({
   onSaved: () => void;
 }) {
   const { t } = useTranslation("settings");
+  const { t: tNodes } = useTranslation("nodes");
   const { t: tCommon } = useTranslation("common");
   const root = useRef<HTMLFormElement>(null);
   const form = useForm<GroupDraft>({
     shouldFocusError: false,
     defaultValues: {
       name: group?.name ?? "",
-      requirements: group?.node_requirements ?? {},
+      requirements: requirementPicks(group?.node_requirements),
       limited: (group?.rate_limit_kib_s ?? 0) > 0,
       rate_limit: group && group.rate_limit_kib_s > 0 ? kibToMiB(group.rate_limit_kib_s) : null,
     },
@@ -63,7 +65,7 @@ export default function SyncGroupDrawer({
   const save = () => once(formSubmit(form, () => root.current, async ({ name, requirements, limited, rate_limit: rate }) => {
     const body = {
       name: name.trim(),
-      node_requirements: requirements,
+      node_requirements: parseRequirementPicks(requirements).requirements,
       // An untouched limit goes back exactly as stored: the form shows MB/s rounded to two places.
       rate_limit_kib_s: limited && rate ? (group && rate === kibToMiB(group.rate_limit_kib_s) ? group.rate_limit_kib_s : miBToKiB(rate)) : 0,
     };
@@ -75,7 +77,8 @@ export default function SyncGroupDrawer({
       showPullError(form, FORM_FIELDS, t, tCommon, err);
     }
   }, (errors) => {
-    if (errors.rate_limit) form.setFocus("rate_limit");
+    if (errors.requirements) form.setFocus("requirements");
+    else if (errors.rate_limit) form.setFocus("rate_limit");
   }));
 
   return (
@@ -96,7 +99,13 @@ export default function SyncGroupDrawer({
         <FormField control={form.control} name="name" label={t("pull.groups.name")}>
           {(field) => <Input {...field} autoFocus autoComplete="off" onKeyDown={onEnter(() => void save())} />}
         </FormField>
-        <FormField control={form.control} name="requirements" label={t("pull.groups.selector")} description={t("pull.groups.selectorHelp")}>
+        <FormField
+          control={form.control}
+          name="requirements"
+          label={t("pull.groups.selector")}
+          description={t("pull.groups.selectorHelp")}
+          rules={{ validate: (picks) => validateRequirementPicks(picks, tNodes) }}
+        >
           {({ id, ref, value, ...field }) => (
             <NodeRequirementsSelect ref={ref} id={id} ariaLabel={t("pull.groups.selector")} value={value}
               onChange={(next) => form.setValue("requirements", next, { shouldDirty: true, shouldValidate: true })}
