@@ -60,6 +60,19 @@ func TestModelTransfersNameMissingModelOrNode(t *testing.T) {
 	err = transfers.Probe(ctx, model.ID, "nope", node.UUID)
 	assertMissing("Probe missing target node", err, "node", "nope")
 
+	// Existing model + existing target + missing source node on Sync (both
+	// online and offline target) returns 404 NOT_FOUND naming the source node
+	// without writing a ModelFile row.
+	_, err = transfers.Sync(ctx, model.ID, node.UUID, "nope-src", -1)
+	assertMissing("Sync missing source node (online target)", err, "node", "nope-src")
+	if _, mfErr := st.ModelFileByModelNode(model.ID, node.ID); !errors.Is(mfErr, store.ErrNotFound) {
+		t.Fatalf("Sync with missing source_node created a ModelFile row: err=%v", mfErr)
+	}
+
+	offlineCtrl := New(st, &modelSyncHub{online: map[string]bool{}}, nil)
+	_, err = offlineCtrl.Transfers().Sync(ctx, model.ID, node.UUID, "nope-src", -1)
+	assertMissing("Sync missing source node (offline target)", err, "node", "nope-src")
+
 	// Existing model + existing target + missing source node on Probe.
 	err = transfers.Probe(ctx, model.ID, node.UUID, "nope-src")
 	assertMissing("Probe missing source node", err, "node", "nope-src")

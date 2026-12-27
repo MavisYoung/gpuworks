@@ -218,24 +218,14 @@ func (a *apiHandlers) deploymentEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenant := a.inTenant(r)
-	evs, err := tenant.DeploymentTimelineIn(id, window, before, limit)
+	evs, found, err := tenant.DeploymentTimelineLookupIn(id, window, before, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	if len(evs) == 0 {
-		// No events in this page or window is not the same as no such
-		// deployment: a live or deleted deployment of this tenant gets an
-		// empty page, while an unknown or other-tenant id is a 404.
-		ok, err := tenant.HasDeploymentHistory(id)
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		if !ok {
-			writeErr(w, http.StatusNotFound, store.ErrNotFound)
-			return
-		}
+	if !found {
+		writeErr(w, http.StatusNotFound, store.ErrNotFound)
+		return
 	}
 	items, err := a.instanceEventDTOs(tenant, evs)
 	if err != nil {

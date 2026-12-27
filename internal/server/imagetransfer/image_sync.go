@@ -86,6 +86,9 @@ func (s *Service) startImageSync(ctx context.Context, imageID uint, targetNodeUU
 	if err != nil {
 		return nil, nodeNotFoundErr(targetNodeUUID, err)
 	}
+	if _, err := s.store.NodeByUUID(requestedSourceNodeUUID); err != nil {
+		return nil, nodeNotFoundErr(requestedSourceNodeUUID, err)
+	}
 	if !s.transport.Online(target.UUID) {
 		return nil, errors.New("target node is offline")
 	}
@@ -142,6 +145,9 @@ func (s *Service) startImageSync(ctx context.Context, imageID uint, targetNodeUU
 	}
 	sourceNode, err := s.store.NodeByID(source.NodeID)
 	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, errors.New("selected source node is no longer available")
+		}
 		return nil, err
 	}
 	if sourceNode.ID == target.ID {
@@ -198,9 +204,16 @@ func (s *Service) startImageSync(ctx context.Context, imageID uint, targetNodeUU
 		}
 	}
 	current, err := s.store.ImageNode(image.ID, target.ID)
-	if err != nil || current.TransferID != transferID || current.State != ImageStateSyncing {
+	if err != nil {
 		release()
-		return current, err
+		if errors.Is(err, ErrNotFound) {
+			return nil, errors.New("image transfer row is no longer present")
+		}
+		return nil, err
+	}
+	if current.TransferID != transferID || current.State != ImageStateSyncing {
+		release()
+		return current, nil
 	}
 	s.watchDirectImageTransfer(image.ID, target.ID)
 	confirmationWait := s.getConfirmWait()
@@ -258,6 +271,9 @@ func (s *Service) RetryImageSync(ctx context.Context, imageID uint, targetNodeUU
 	}
 	source, err := s.store.NodeByID(row.SourceNodeID)
 	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, errors.New("failed image sync has no usable source node")
+		}
 		return nil, err
 	}
 	return s.syncImageDirect(ctx, imageID, targetNodeUUID, source.UUID, row.LastRateLimitKiB, true)

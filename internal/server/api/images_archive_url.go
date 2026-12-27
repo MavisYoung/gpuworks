@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -199,11 +200,11 @@ func (a *apiHandlers) declaredArchiveURL(w http.ResponseWriter, imageID uint, ra
 	}
 	image, err := a.d.Store.GetImage(imageID)
 	if err != nil {
-		status := http.StatusInternalServerError
 		if errors.Is(err, store.ErrNotFound) {
-			status = http.StatusNotFound
+			writeProductError(w, http.StatusNotFound, messages.ErrorNotFound, fmt.Sprintf("image %d not found", imageID), map[string]any{"image_id": imageID})
+			return "", false
 		}
-		writeErr(w, status, err)
+		writeErr(w, http.StatusInternalServerError, err)
 		return "", false
 	}
 	for _, entry := range imageArchiveURLs(image) {

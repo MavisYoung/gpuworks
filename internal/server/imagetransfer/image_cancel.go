@@ -37,6 +37,9 @@ func (s *Service) cancelImageTransferRow(ctx context.Context, image Image, targe
 	current, err := s.store.ImageNode(image.ID, target.ID)
 	if err != nil {
 		s.syncMu.Unlock()
+		if errors.Is(err, ErrNotFound) {
+			return nil, errors.New("image transfer is not active")
+		}
 		return nil, err
 	}
 	if current.TransferID != row.TransferID {
@@ -58,7 +61,14 @@ func (s *Service) cancelImageTransferRow(ctx context.Context, image Image, targe
 	}
 	s.transport.CancelPeerTransfer(row.TransferID)
 	s.stopImageTransfer(ctx, image, target, row)
-	return s.store.ImageNode(image.ID, target.ID)
+	updated, err := s.store.ImageNode(image.ID, target.ID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, errors.New("image transfer row is no longer present")
+		}
+		return nil, err
+	}
+	return updated, nil
 }
 
 // stopImageTransfer addresses both ends of a peer copy by attempt id.

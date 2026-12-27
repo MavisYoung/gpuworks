@@ -480,4 +480,30 @@ func TestTransferRoutesMapNotFoundTo404AndStateConflictsTo409(t *testing.T) {
 			}
 		})
 	}
+
+	// source="url" checks declaredArchiveURL before ImageFetch.Pull and names image_id on 404.
+	router := Router(Deps{
+		Store:      st,
+		AuthSigner: signer,
+		ImageFetch: ImageFetchHooks{
+			Pull: func(context.Context, uint, string, imagecatalog.FetchRequest) (*store.ImageNode, error) {
+				t.Fatal("Pull must not run when declaredArchiveURL finds no image")
+				return nil, nil
+			},
+		},
+	})
+	for _, path := range []string{
+		"/api/v1/images/999999/nodes/nope/sync",
+		"/api/v1/images/999999/nodes/nope/sync/retry",
+	} {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"source":"url","archive_url":"https://archive.example/img.tar"}`))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		code, msg, params := decodeAPIErrorBody(t, rec)
+		if rec.Code != http.StatusNotFound || code != messages.ErrorNotFound || params["image_id"] != float64(999999) || !strings.Contains(msg, "999999") {
+			t.Errorf("POST %s (source=url) = %d %s, want 404 %s image_id=999999", path, rec.Code, rec.Body.String(), messages.ErrorNotFound)
+		}
+	}
 }

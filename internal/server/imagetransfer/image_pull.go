@@ -104,8 +104,14 @@ func (s *Service) PullImage(ctx context.Context, imageID uint, targetNodeUUID st
 		}
 	}()
 	current, err := s.store.ImageNode(image.ID, target.ID)
-	if err != nil || current.TransferID != transferID || current.State != ImageStatePulling {
-		return current, err
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, errors.New("image transfer row is no longer present")
+		}
+		return nil, err
+	}
+	if current.TransferID != transferID || current.State != ImageStatePulling {
+		return current, nil
 	}
 	immediateFailures := make([]string, 0, len(candidates))
 	var productErr error
@@ -115,8 +121,14 @@ func (s *Service) PullImage(ctx context.Context, imageID uint, targetNodeUUID st
 		}
 		if index > 0 {
 			current, readErr := s.store.ImageNode(image.ID, target.ID)
-			if readErr != nil || !imagePullAttemptCurrent(current, transferID) {
-				return current, readErr
+			if readErr != nil {
+				if errors.Is(readErr, ErrNotFound) {
+					return nil, errors.New("image transfer row is no longer present")
+				}
+				return nil, readErr
+			}
+			if !imagePullAttemptCurrent(current, transferID) {
+				return current, nil
 			}
 			row, started, err = s.store.TryStartImageTransfer(pullCtx, current, &ImageNode{
 				ImageID: image.ID, NodeID: target.ID, State: ImageStatePulling,
@@ -127,7 +139,11 @@ func (s *Service) PullImage(ctx context.Context, imageID uint, targetNodeUUID st
 				return nil, err
 			}
 			if !started {
-				return s.store.ImageNode(image.ID, target.ID)
+				latest, latestErr := s.store.ImageNode(image.ID, target.ID)
+				if latestErr != nil && errors.Is(latestErr, ErrNotFound) {
+					return nil, errors.New("image transfer row is no longer present")
+				}
+				return latest, latestErr
 			}
 		}
 		_, callErr := s.transport.CallNode(ctx, target.UUID, proto.RPCImagePull, proto.ImagePullParams{
