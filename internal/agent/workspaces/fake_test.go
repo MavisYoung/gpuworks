@@ -29,6 +29,7 @@ type fakeContainer struct {
 	labels    map[string]string
 	image     string
 	files     map[string]string // the writable layer
+	volumes   map[string]string // name by path
 	layerSize int64
 }
 
@@ -53,7 +54,9 @@ type fakeDriver struct {
 	imageUID   int  // the numeric user the images run as
 	noSize     bool // InspectImage reports no size, as nerdctl's does
 	nextPID    int
-	block      map[string]chan struct{} // an operation waits here or for ctx
+	declared   []string                     // paths every image declares as a volume
+	volumes    map[string]map[string]string // files by volume name
+	block      map[string]chan struct{}     // an operation waits here or for ctx
 	onCommit   func()
 	logText    string
 }
@@ -61,7 +64,7 @@ type fakeDriver struct {
 func newFakeDriver() *fakeDriver {
 	return &fakeDriver{containers: map[string]*fakeContainer{}, images: map[string]map[string]string{},
 		imageSize: map[string]int64{}, fail: map[string]error{}, calls: map[string]int{}, block: map[string]chan struct{}{},
-		layers: 5, nextPID: 100}
+		volumes: map[string]map[string]string{}, layers: 5, nextPID: 100}
 }
 
 // enter records a call and returns the failure injected for it.
@@ -132,6 +135,19 @@ func (d *fakeDriver) Run(ctx context.Context, spec runtime.WorkloadSpec) (string
 	if c.files == nil {
 		c.files = map[string]string{}
 	}
+	// Every declared path without a mount gets a new, empty volume.
+	c.volumes = map[string]string{}
+	for _, m := range spec.Mounts {
+		if m.Volume != "" {
+			c.volumes[m.Target] = m.Volume
+		}
+	}
+	for _, target := range d.declared {
+		if c.volumes[target] == "" {
+			c.volumes[target] = fmt.Sprintf("anonymous-%d", d.nextPID)
+			d.volumes[c.volumes[target]] = map[string]string{}
+		}
+	}
 	d.containers[spec.Name] = c
 	d.runs = append(d.runs, spec)
 	return spec.Name, nil
@@ -193,13 +209,39 @@ func (d *fakeDriver) Status(ctx context.Context, name string) (runtime.Status, e
 }
 
 func (d *fakeDriver) InspectWorkload(ctx context.Context, name string) (runtime.WorkloadInspection, error) {
+	if err := d.enter(ctx, "inspect"); err != nil {
+		return runtime.WorkloadInspection{}, err
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	c := d.containers[name]
 	if c == nil {
 		return runtime.WorkloadInspection{}, runtime.ErrContainerNotFound
 	}
-	return runtime.WorkloadInspection{Labels: c.labels}, nil
+	in := runtime.WorkloadInspection{Labels: c.labels}
+	for target, name := range c.volumes {
+		in.Mounts = append(in.Mounts, runtime.InspectedMount{Type: "volume", Name: name, Destination: target})
+	}
+	return in, nil
+}
+
+func (d *fakeDriver) NamedVolumes() bool { return true }
+
+func (d *fakeDriver) RemoveVolume(ctx context.Context, name string) error {
+	if err := d.enter(ctx, "volume rm"); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, c := range d.containers {
+		for _, used := range c.volumes {
+			if used == name {
+				return errors.New("volume is in use")
+			}
+		}
+	}
+	delete(d.volumes, name)
+	return nil
 }
 
 func (d *fakeDriver) Commit(ctx context.Context, name, ref string, _ bool) error {

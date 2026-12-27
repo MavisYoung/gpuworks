@@ -143,6 +143,7 @@ func (w *worker) create(ctx context.Context, driver runtime.Driver, spec proto.W
 	if err != nil {
 		return err
 	}
+	ws.Mounts = withVolumes(ws.Mounts, mk.Volumes)
 	w.report(spec, proto.WorkspaceStatus{State: proto.WorkspaceStarting}, 0, 0)
 	if err := w.m.ensureNetwork(ctx, driver); err != nil {
 		return err

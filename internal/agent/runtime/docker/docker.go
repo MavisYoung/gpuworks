@@ -38,6 +38,12 @@ func (d *Driver) Name() string { return runtime.DriverDocker }
 // NamedVolumes: docker creates a named volume on first use and keeps it.
 func (d *Driver) NamedVolumes() bool { return true }
 
+// RemoveVolume implements runtime.VolumeRemover: -f makes a missing one fine.
+func (d *Driver) RemoveVolume(ctx context.Context, name string) error {
+	_, err := outputMutating(ctx, 30*time.Second, "volume", "rm", "-f", name)
+	return err
+}
+
 // Detect reports whether Docker is usable for workloads on this host. A
 // reachable remote daemon is deliberately rejected because bind mounts and
 // accelerator devices would resolve on the remote machine, not this node.
