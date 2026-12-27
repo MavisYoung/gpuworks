@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/workspace/wsrow"
@@ -68,7 +69,8 @@ func checkName(field, name string) error {
 // image is ref as a node pulls it, ":latest" added to one without a tag.
 func image(ref string) (string, error) {
 	ref = strings.TrimSpace(ref)
-	if !imageRE.MatchString(ref) || strings.Contains(ref, "//") || strings.HasSuffix(ref, ":") || strings.HasSuffix(ref, "/") {
+	// An ID names whatever a node holds, someone's saved image included.
+	if !imageRE.MatchString(ref) || strings.HasPrefix(ref, "sha256:") || strings.Contains(ref, "//") || strings.HasSuffix(ref, ":") || strings.HasSuffix(ref, "/") {
 		return "", invalid("image", ReasonFormat)
 	}
 	if last := ref[strings.LastIndex(ref, "/")+1:]; !strings.ContainsAny(last, ":@") {
@@ -92,6 +94,14 @@ func arguments(field string, list []string) ([]string, error) {
 	return slices.Clone(list), nil
 }
 
+// handsOutDevices reports a variable by which a vendor's container runtime
+// gives a container cards or other devices of the node: which ones it gets is
+// the platform's to say.
+func handsOutDevices(name string) bool {
+	env, ok := accelerator.RuntimeEnvOf(name)
+	return ok && env.Class != accelerator.RuntimeEnvRuntimeOption
+}
+
 // environment is sorted by name, so that the same request makes the same rows.
 func environment(env map[string]string) ([]wsrow.Env, error) {
 	if len(env) > maxEnv {
@@ -102,7 +112,7 @@ func environment(env map[string]string) ([]wsrow.Env, error) {
 		switch {
 		case !envRE.MatchString(name), strings.ContainsRune(value, 0):
 			return nil, invalid("env."+name, ReasonFormat)
-		case strings.HasPrefix(strings.ToUpper(name), "GPUWORKS_"):
+		case strings.HasPrefix(strings.ToUpper(name), "GPUWORKS_"), handsOutDevices(name):
 			return nil, invalid("env."+name, ReasonReserved)
 		case len(value) > maxEnvValueBytes:
 			return nil, invalid("env."+name, ReasonTooLong)

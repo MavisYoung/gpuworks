@@ -40,3 +40,13 @@ func TestGrantDevicesGivesAWorkspaceItsCards(t *testing.T) {
 		t.Fatalf("a refused grant changed the workload: %+v", plain)
 	}
 }
+
+// Without cards a vendor's runtime, were it the node's default, would hand out
+// what the image's own environment names; the plain one hands out nothing.
+func TestAWorkspaceWithoutCardsRunsOnThePlainRuntime(t *testing.T) {
+	e := NewWithProber(&headlessTestDriver{name: "docker"}, nil, slog.Default(), t.TempDir(), injectionProber{})
+	ws := runtime.WorkloadSpec{Name: "gwws-x"}
+	if err := e.GrantDevices(&ws, nil); err != nil || ws.Grant.RuntimeClass != runtime.PlainRuntimeClass {
+		t.Fatalf("grant = %+v, %v", ws.Grant, err)
+	}
+}
