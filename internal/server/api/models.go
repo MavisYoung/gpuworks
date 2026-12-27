@@ -66,6 +66,10 @@ func (a *apiHandlers) createModel(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBodyAs(w, r, &req, jsonBody{Limit: 10 << 20}) {
 		return
 	}
+	if req.WeightBytes < 0 {
+		writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, "weight_bytes must be non-negative", map[string]any{"field": "weight_bytes", "detail": "weight_bytes must be non-negative"})
+		return
+	}
 	var browser *deployment.BrowserMeta
 	if req.BrowserMetadata {
 		browser = &deployment.BrowserMeta{README: req.README, ConfigRaw: req.ConfigRaw, WeightBytes: req.WeightBytes, LogoData: req.LogoData}
