@@ -184,7 +184,7 @@ test("a failed first load shows the error and retries on request", async () => {
 
 test("an empty fleet says so, and every queue says it is empty", async () => {
   serve({
-    overview: async () => ({ summary: { nodes: 0, online_nodes: 0, cards: 0, awake: 0, asleep: 0, free: 0, held_outside: 0, unhealthy: 0, offline: 0, contention: { waiting_wakes: 0, held_requests: 0, yields_last_hour: 0 } }, states: ["offline", "unhealthy", "held_outside", "awake", "asleep", "free"], models: [], deployments: [], nodes: [] }),
+    overview: async () => ({ summary: { nodes: 0, online_nodes: 0, cards: 0, awake: 0, asleep: 0, free: 0, workspace: 0, held_outside: 0, unhealthy: 0, offline: 0, contention: { waiting_wakes: 0, held_requests: 0, yields_last_hour: 0 } }, states: ["offline", "unhealthy", "workspace", "held_outside", "awake", "asleep", "free"], models: [], deployments: [], nodes: [] }),
     board: () => queues({ pending: [], waiting_wakes: [], upcoming: [] }),
   });
   mount();
