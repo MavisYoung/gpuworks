@@ -109,6 +109,10 @@ func newSweepRig(t *testing.T, with ...func(*Deps)) *sweepRig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	provider, err := st.CreateProvider(&store.Provider{Name: "sweep-provider", Kind: "runpod", State: "valid"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	image, err := st.UpsertImage(&store.Image{Engine: "vllm", EngineVersion: "0.30.0", Framework: "cuda", FrameworkVersion: "13.0", Arch: "multi",
 		ImageRef: "example.invalid/sweep/runner:cuda13.0-vllm0.30.0-r1", Source: "official", Enabled: true})
 	if err != nil {
@@ -128,6 +132,7 @@ func newSweepRig(t *testing.T, with ...func(*Deps)) *sweepRig {
 		"/nodes/{uuid}":     "/nodes/" + node.UUID,
 		"/instances/{uuid}": "/instances/" + inst.UUID,
 		"/storages/{id}":    fmt.Sprintf("/storages/%d", storage.ID),
+		"/providers/{id}":   fmt.Sprintf("/providers/%d", provider.ID),
 		"/images/{id}":      fmt.Sprintf("/images/%d", image.ID),
 		"/benchmarks/{id}":  fmt.Sprintf("/benchmarks/%d", run.ID),
 		"/users/{id}":       fmt.Sprintf("/users/%d", admin.ID),
