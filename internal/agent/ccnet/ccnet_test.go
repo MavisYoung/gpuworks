@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -21,7 +22,9 @@ type node struct {
 	fail       string
 	// disorder: this many loads put a chain's last rule first.
 	disorder int
-	calls    []string
+	// twice: this many listings of INPUT show every rule twice.
+	twice int
+	calls []string
 }
 
 // load replaces the chains a restore input declares.
@@ -84,6 +87,10 @@ func (n *node) run(_ context.Context, stdin, name string, args ...string) (strin
 		}
 	case "-S":
 		out := "-N " + args[1] + "\n"
+		if n.twice > 0 && args[1] == "INPUT" {
+			n.twice--
+			out += strings.Join(rules[args[1]], "\n") + "\n"
+		}
 		for _, r := range rules[args[1]] {
 			out += r + "\n"
 		}
@@ -91,8 +98,11 @@ func (n *node) run(_ context.Context, stdin, name string, args ...string) (strin
 	case "-I":
 		rules[args[1]] = append([]string{"-A " + args[1] + " " + strings.Join(args[3:], " ")}, rules[args[1]]...)
 	case "-D":
-		i := int(args[2][0]-'0') - 1
-		rules[args[1]] = append(append([]string(nil), rules[args[1]][:i]...), rules[args[1]][i+1:]...)
+		i := slices.Index(rules[args[1]], "-A "+args[1]+" "+strings.Join(args[2:], " "))
+		if i < 0 {
+			return "Bad rule (does a matching rule exist in that chain?).", errors.New("exit status 1")
+		}
+		rules[args[1]] = slices.Delete(rules[args[1]], i, i+1)
 	}
 	return "", nil
 }
@@ -100,6 +110,8 @@ func (n *node) run(_ context.Context, stdin, name string, args ...string) (strin
 const (
 	fwdJump = "-A DOCKER-USER -i gwcc0 -j GPUWORKS-CC-FWD"
 	inJump  = "-A INPUT -i gwcc0 -j GPUWORKS-CC-IN"
+	inJump2 = "-A INPUT -i gwcc0 -m comment --comment gpuworks -j GPUWORKS-CC-IN"
+	fwJump2 = "-A DOCKER-USER -i gwcc0 -m comment --comment gpuworks -j GPUWORKS-CC-FWD"
 	topJump = "-A FORWARD -i gwcc0 -j GPUWORKS-CC-FWD"
 )
 
@@ -112,7 +124,7 @@ func TestFilterPutsItsJumpsFirstAndLeavesOtherRulesAlone(t *testing.T) {
 	if err := EnsureFilter(t.Context(), n.run, Policy{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(n.rules["DOCKER-USER"], "\n"); got != fwdJump+"\n-A DOCKER-USER -s 10.0.0.0/8 -j ACCEPT" {
+	if got := strings.Join(n.rules["DOCKER-USER"], "\n"); got != fwJump2+"\n-A DOCKER-USER -s 10.0.0.0/8 -j ACCEPT" {
 		t.Fatalf("DOCKER-USER:\n%s", got)
 	}
 	if got := strings.Join(n.rules["INPUT"], "\n"); got != inJump+"\n-A INPUT -p tcp --dport 22 -j ACCEPT" {
@@ -129,6 +141,27 @@ func TestFilterPutsItsJumpsFirstAndLeavesOtherRulesAlone(t *testing.T) {
 	for _, c := range n.calls {
 		if strings.Contains(c, " -I ") || strings.Contains(c, " -D ") {
 			t.Fatalf("a second run changed a rule: %s", c)
+		}
+	}
+}
+
+func TestJumpsAreReplacedWithoutTouchingOtherRules(t *testing.T) {
+	const other, ssh = "-A INPUT -s 10.0.0.0/8 -j ACCEPT", "-A INPUT -p tcp --dport 22 -j ACCEPT"
+	for name, c := range map[string]struct {
+		before []string
+		twice  int
+		want   string
+	}{
+		"several":           {before: []string{other, inJump, inJump2, inJump, ssh}, want: inJump2},
+		"doubled":           {before: []string{inJump2, inJump2, other, ssh}, want: inJump},
+		"a listing doubled": {before: []string{inJump, other, ssh}, twice: 1, want: inJump2},
+	} {
+		n := &node{rules: map[string][]string{"INPUT": c.before}, twice: c.twice}
+		if err := EnsureFilter(t.Context(), n.run, Policy{}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := n.rules["INPUT"]; !slices.Equal(got, []string{c.want, other, ssh}) {
+			t.Fatalf("%s: %v", name, got)
 		}
 	}
 }
