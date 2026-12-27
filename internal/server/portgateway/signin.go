@@ -10,6 +10,10 @@ import (
 // platformPrefix is what the names of the platform's own cookies start with.
 const platformPrefix = "gpuworks_"
 
+// platformName is the platform's part of a cookie name, whatever separates it
+// from the rest: the experience console's session has a hyphen.
+const platformName = "gpuworks"
+
 // hostOnly makes a browser take a cookie over TLS and for its own host alone,
 // so that a page under another host name of the domain cannot plant one.
 const hostOnly = "__Host-"
@@ -32,7 +36,8 @@ func platformCookie(name string) bool {
 	if len(name) >= len(hostOnly) && strings.EqualFold(name[:len(hostOnly)], hostOnly) {
 		name = name[len(hostOnly):]
 	}
-	return len(name) >= len(platformPrefix) && strings.EqualFold(name[:len(platformPrefix)], platformPrefix)
+	n := len(platformName)
+	return len(name) > n && strings.EqualFold(name[:n], platformName) && (name[n] == '_' || name[n] == '-')
 }
 
 // login is who r's browser signed in to t as.

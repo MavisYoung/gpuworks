@@ -100,7 +100,7 @@ type Store interface {
 	SetComputeContainersIdleAcrossTenants(since map[string]*time.Time) error
 	// AssignComputeContainerEntryPortsAcrossTenants gives the HTTP ports of running
 	// compute containers that have none one of pool.
-	AssignComputeContainerEntryPortsAcrossTenants(pool ccrow.PortRange) error
+	AssignComputeContainerEntryPortsAcrossTenants(pool ccrow.PortRange, unserved []int) error
 	GetComputeContainerVolumeAcrossTenants(id string) (ccrow.Volume, error)
 	ListComputeContainerVolumesAcrossTenants() ([]ccrow.Volume, error)
 	// PurgeDueComputeContainerVolumesAcrossTenants marks what is in the trash past

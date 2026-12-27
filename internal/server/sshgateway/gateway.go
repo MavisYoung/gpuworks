@@ -258,7 +258,8 @@ type connection struct {
 // forward is one forwarded connection.
 type forward struct {
 	container string
-	close     func()
+	// revoke ends the forward, also while it is still being opened.
+	revoke context.CancelFunc
 }
 
 func (g *Gateway) handle(ctx context.Context, nc net.Conn, ip string) {
@@ -333,7 +334,7 @@ func (c *connection) watch(ctx context.Context, closeConn func()) {
 		c.mu.Unlock()
 		for _, f := range open {
 			if _, err := c.g.cfg.Access.Authorize(ctx, c.fingerprint, f.container); errors.Is(err, ErrDenied) || errors.Is(err, ErrNotRunning) {
-				f.close()
+				f.revoke()
 			}
 		}
 	}
@@ -360,6 +361,8 @@ func (c *connection) forward(ctx context.Context, nch ssh.NewChannel) {
 		_ = nch.Reject(ssh.Prohibited, "only a container's SSH port (22) is forwarded")
 		return
 	}
+	ctx, revoke := context.WithCancel(ctx)
+	defer revoke()
 	openCtx, cancel := context.WithTimeout(ctx, openTimeout)
 	defer cancel()
 	grant, err := c.g.cfg.Access.Authorize(openCtx, c.fingerprint, target.Host)
@@ -372,7 +375,7 @@ func (c *connection) forward(ctx context.Context, nch ssh.NewChannel) {
 		_ = nch.Reject(ssh.ConnectionFailed, "the access check failed; try again")
 		return
 	}
-	f := &forward{container: target.Host}
+	f := &forward{container: target.Host, revoke: revoke}
 	if !c.reserve(f) {
 		_ = nch.Reject(ssh.ResourceShortage, "too many open connections")
 		return
@@ -408,10 +411,6 @@ func (c *connection) forward(ctx context.Context, nch ssh.NewChannel) {
 			_ = upstream.Close()
 		})
 	}
-	c.mu.Lock()
-	f.close = closeBoth
-	c.forwards[f] = struct{}{}
-	c.mu.Unlock()
 	stop := context.AfterFunc(ctx, closeBoth)
 	defer stop()
 	in, out := relay(ch, upstream, c.g.limits.IdleTimeout, closeBoth)
@@ -433,7 +432,6 @@ func (c *connection) reserve(f *forward) bool {
 		return false
 	}
 	c.g.perContainer[f.container]++
-	f.close = func() {}
 	c.forwards[f] = struct{}{}
 	return true
 }

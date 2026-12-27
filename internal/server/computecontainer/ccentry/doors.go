@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
@@ -47,12 +48,32 @@ type Doors struct {
 	Config
 	ssh   *sshgateway.Gateway // nil without
 	ports *portgateway.Gateway
+
+	mu       sync.Mutex
+	unserved map[int]bool // ports of the pool that could not be bound
+}
+
+// Unserved are the ports of the pool this server could not listen on.
+func (d *Doors) Unserved() []int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Sorted(maps.Keys(d.unserved))
+}
+
+func (d *Doors) setUnserved(port int, unserved bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if unserved {
+		d.unserved[port] = true
+	} else {
+		delete(d.unserved, port)
+	}
 }
 
 // NewDoors makes the doors the configuration asks for. One that cannot be made
 // is logged and stays shut.
 func NewDoors(c Config) *Doors {
-	d := &Doors{Config: c}
+	d := &Doors{Config: c, unserved: map[int]bool{}}
 	if len(c.SSHListen) > 0 {
 		access := SSHAccess{Containers: c.Containers, Accounts: c.Accounts, Record: c.Record}
 		key, err := HostKey(c.Master)
@@ -67,7 +88,7 @@ func NewDoors(c Config) *Doors {
 	}
 	if http := c.Addresses.HTTP; http.Scheme != "" {
 		d.ports = portgateway.New(portgateway.Config{Access: PortAccess{Containers: c.Containers, Accounts: c.Accounts},
-			Keys: c.Addresses.Keys, Domain: http.Domain, HTTPS: http.Scheme == "https", Log: c.Log})
+			Keys: c.Addresses.Keys, Domain: http.Domain, First: http.First, Last: http.Last, HTTPS: http.Scheme == "https", Log: c.Log})
 	}
 	return d
 }
@@ -92,7 +113,7 @@ func (d *Doors) Serve(ctx context.Context) {
 	wg.Go(func() { d.follow(ctx) })
 	if d.ssh != nil {
 		for _, addr := range d.SSHListen {
-			wg.Go(func() { d.keepListening(ctx, addr, d.ssh.Serve) })
+			wg.Go(func() { d.keepListening(ctx, addr, d.ssh.Serve, func(bool) {}) })
 		}
 	}
 	if d.ports == nil {
@@ -117,7 +138,7 @@ func (d *Doors) Serve(ctx context.Context) {
 						return srv.ServeTLS(l, "", "")
 					}
 					return srv.Serve(l)
-				})
+				}, func(failed bool) { d.setUnserved(port, failed) })
 			})
 		}
 	}
@@ -126,9 +147,12 @@ func (d *Doors) Serve(ctx context.Context) {
 // retryListen is how long an address that could not be bound is left alone.
 const retryListen = 30 * time.Second
 
-func (d *Doors) keepListening(ctx context.Context, addr string, serve func(context.Context, net.Listener) error) {
+// keepListening serves addr until ctx ends and tells after every try to bind it
+// whether that failed.
+func (d *Doors) keepListening(ctx context.Context, addr string, serve func(context.Context, net.Listener) error, bound func(failed bool)) {
 	for ctx.Err() == nil {
 		l, err := net.Listen("tcp", addr)
+		bound(err != nil)
 		if err == nil {
 			err = serve(ctx, l)
 		}

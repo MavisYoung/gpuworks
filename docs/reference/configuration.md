@@ -105,7 +105,7 @@ HTTPS 由反代终止时，在 `trusted_proxies` 中列出代理的源地址。�
 所有算力容器共用一个 SSH 入口，在 `server.yaml` 打开，重启后生效；不写就没有这个入口：
 
 ```yaml
-compute containers:
+compute_containers:
   ssh_listen: ["0.0.0.0:2222"]
   ssh_address: gpu.example.com:2222
 ```
@@ -121,22 +121,24 @@ compute containers:
 容器里的网页（Jupyter、TensorBoard 等）各有自己的地址，不与控制台共用一个源。两种方式选一种，都不写就不能从外部打开：
 
 ```yaml
-compute containers:
+compute_containers:
   http_address: https://*.apps.example.com
 ```
 
-**泛域名**：每个端口一个子域名，形如 `https://8888-ws-0123456789ab.apps.example.com`，由 server 在自己原有的监听地址上应答。需要把
+**泛域名**：每个端口一个子域名，形如 `https://8888-cc-0123456789ab.apps.example.com`，由 server 在自己原有的监听地址上应答。需要把
 `*.apps.example.com` 解析到 server，并让证书包含这个泛域名：`tls_cert_file` 的证书，或前置代理的证书。前置代理要保留 `Host` 头并转发 WebSocket。
 
 ```yaml
-compute containers:
-  http_listen: 0.0.0.0:30000-30099
+compute_containers:
+  http_listen: 0.0.0.0:20000-20099
   http_address: https://gpu.example.com
 ```
 
 **端口池**：没有泛域名时使用，运行中的容器每个 HTTP 端口占用一个，停止后归还，最多 2000 个。server 配了 `tls_cert_file` 时这些端口也用它。
 `http_address` 是用户看到的协议和主机名，省略时用监听地址；防火墙要放行整段端口。端口池用完时，新端口等到有空闲的为止。
 浏览器会把同一主机名下各端口的 Cookie 一起发送，所以端口池里一个容器的网页能收到用户在另一个容器网页上的 Cookie（平台自己的除外）；容器主人之间互不信任时用泛域名。
+`http_address` 最好写一个与控制台不同的主机名（同一台机器再加一条 DNS 记录即可）：主机名相同时，容器的网页能写入与控制台登录同名的 Cookie，使用户被迫重新登录。
+无论哪种方式，容器网页向控制台发出的请求都不带用户的登录 Cookie，不能以访问者的身份操作平台。端口池里没能监听的端口不会分给容器。
 
 公开的端口任何能访问到地址的人都能打开；仅自己可见的端口要从控制台打开，退出登录、账号停用或失去权限后，已打开的连接在 30 秒内断开。
 平台把自己的 Cookie 从转发给容器的请求中去掉。

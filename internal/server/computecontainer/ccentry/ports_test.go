@@ -156,7 +156,7 @@ func TestAddressesOfPorts(t *testing.T) {
 		address, code string
 	}{
 		"no entry":           {cc: run, port: http, code: "COMPUTE_CONTAINER_ENTRY_OFF"},
-		"wildcard":           {serverconfig.HTTPEntry{Scheme: "https", Domain: "a.example", Port: "8443"}, run, http, "https://8888-ws-0123456789ab.a.example:8443/", ""},
+		"wildcard":           {serverconfig.HTTPEntry{Scheme: "https", Domain: "a.example", Port: "8443"}, run, http, "https://8888-cc-0123456789ab.a.example:8443/", ""},
 		"pool":               {pool, run, held, "https://[fd00::5]:30003/", ""},
 		"pool, none free":    {pool, run, http, "", "COMPUTE_CONTAINER_ENTRY_WAITING"},
 		"stopped":            {pool, ccrow.ComputeContainer{State: proto.ComputeContainerStopped}, held, "", ""},

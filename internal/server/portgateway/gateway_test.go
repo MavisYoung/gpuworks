@@ -60,7 +60,7 @@ func (s *site) Open(ctx context.Context, _ Target) (net.Conn, error) {
 
 var target = Target{Container: "cc-0123456789ab", Port: 8888}
 
-const host = "8888-ws-0123456789ab.apps.example.com"
+const host = "8888-cc-0123456789ab.apps.example.com"
 
 // program tells what it was asked, and echoes after an upgrade.
 func program(w http.ResponseWriter, r *http.Request) {
@@ -154,9 +154,10 @@ func TestHostNamesOfPortsAndTheConsole(t *testing.T) {
 		strings.ToUpper(host) + ":8443":          {200, "host="},
 		"gpu.example.com":                        {200, "console"},
 		"apps.example.com":                       {200, "console"},
-		"8889-ws-0123456789ab.apps.example.com":  {404, "no open port"},
-		"08888-ws-0123456789ab.apps.example.com": {404, "no open port"},
-		"x.apps.example.com":                     {404, "no open port"},
+		"8889-cc-0123456789ab.apps.example.com":  {404, "no open port"},
+		"08888-cc-0123456789ab.apps.example.com": {200, "console"},
+		// The console may have a name under the domain itself.
+		"x.apps.example.com": {200, "console"},
 	} {
 		if resp, body := send(t, front, sent{host: name, path: "/a?b=c"}); resp.StatusCode != want.status || !strings.Contains(body, want.body) {
 			t.Errorf("%s: %d %s, want %d %s", name, resp.StatusCode, body, want.status, want.body)
@@ -168,9 +169,42 @@ func TestHostNamesOfPortsAndTheConsole(t *testing.T) {
 	}
 }
 
+func TestAContainersPageDoesNotActAsWhoLooksAtIt(t *testing.T) {
+	const session, own = "gpuworks_session=secret", "theme=dark"
+	domain, pool := Config{Domain: "apps.example.com"}, Config{First: 20000, Last: 20099}
+	for _, c := range []struct {
+		name, origin string
+		cfg          Config
+		sees         string
+	}{
+		{"the console", "https://gpu.example.com", domain, session + "; " + own},
+		{"the console under the domain", "https://x.apps.example.com", domain, session + "; " + own},
+		{"no origin", "", domain, session + "; " + own},
+		{"a container's host name", "https://8888-cc-0123456789ab.apps.example.com", domain, own},
+		{"hidden", "null", domain, own},
+		{"the console beside a pool", "http://gpu.example.com:8800", pool, session + "; " + own},
+		{"the console on a default port", "https://gpu.example.com", pool, session + "; " + own},
+		{"a port of the pool", "http://gpu.example.com:20007", pool, own},
+		{"the pool's last port", "http://gpu.example.com:20099", pool, own},
+	} {
+		c.cfg.Keys = NewKeys("secret")
+		seen := ""
+		h := New(c.cfg).Wrap(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r.Header.Get("Cookie") }))
+		r := httptest.NewRequest(http.MethodPost, "http://gpu.example.com/api/v1/users", nil)
+		r.Header.Set("Cookie", session+"; "+own)
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if seen != c.sees {
+			t.Errorf("%s: the platform saw %q, want %q", c.name, seen, c.sees)
+		}
+	}
+}
+
 func TestNeitherSideSeesThePlatformsCookies(t *testing.T) {
 	_, _, front := start(t, func(c *Config) { c.HTTPS = true })
-	resp, body := send(t, front, sent{path: "/a%2Fb?q=1", cookie: "mine=1; gpuworks_session=secret; __Host-gpuworks_port_x=secret; GPUWORKS_X=secret"})
+	resp, body := send(t, front, sent{path: "/a%2Fb?q=1", cookie: "mine=1; gpuworks_session=secret; gpuworks-experience-session=secret; __Host-gpuworks_port_x=secret; GPUWORKS_X=secret"})
 	if body != "host="+host+" path=/a%2Fb?q=1 cookie=mine=1 proto=https" {
 		t.Errorf("the program saw %q", body)
 	}
@@ -201,7 +235,7 @@ func TestAPrivatePortTakesATicketOnce(t *testing.T) {
 	if resp, _ := send(t, front, sent{cookie: cookie, origin: "http://" + host, method: "POST"}); resp.StatusCode != 200 {
 		t.Errorf("the program's own page: %d", resp.StatusCode)
 	}
-	for _, origin := range []string{"http://9999-ws-ffffffffffff.apps.example.com", "null"} {
+	for _, origin := range []string{"http://9999-cc-ffffffffffff.apps.example.com", "null"} {
 		if resp, _ := send(t, front, sent{cookie: cookie, origin: origin, method: "POST"}); resp.StatusCode != 403 {
 			t.Errorf("a page of %s: %d", origin, resp.StatusCode)
 		}

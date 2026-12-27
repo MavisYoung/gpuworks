@@ -57,7 +57,7 @@ func TestServerServesTheHTTPPortsItsConfigurationNames(t *testing.T) {
 				time.Sleep(10 * time.Millisecond)
 			}
 			if w.HTTPAddress != "" {
-				entry, host = a.Addr(), "8888-ws-0123456789ab.apps.example.com"
+				entry, host = a.Addr(), "8888-cc-0123456789ab.apps.example.com"
 			}
 			for {
 				status, body := get(entry, host)

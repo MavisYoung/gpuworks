@@ -199,8 +199,8 @@ func TestRefusesEverythingElse(t *testing.T) {
 	}
 	c := mustDial(t, f)
 	other, otherErr := "", ""
-	for target, want := range map[string]string{"cc-bob:22": "no such container", "ws-none:22": "no such container",
-		"ws-off:22": "not running", "cc-alice:8888": "only a container's SSH port", "127.0.0.1:22": "no such container"} {
+	for target, want := range map[string]string{"cc-bob:22": "no such container", "cc-none:22": "no such container",
+		"cc-off:22": "not running", "cc-alice:8888": "only a container's SSH port", "127.0.0.1:22": "no such container"} {
 		_, err := c.Dial("tcp", target)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", target, err)
@@ -209,7 +209,7 @@ func TestRefusesEverythingElse(t *testing.T) {
 		if target == "cc-bob:22" {
 			other = err.Error()
 		}
-		if target == "ws-none:22" {
+		if target == "cc-none:22" {
 			otherErr = err.Error()
 		}
 	}
@@ -245,6 +245,33 @@ func TestRevocationClosesOpenConnections(t *testing.T) {
 		}
 		f.site.change(func() { f.site.owners["cc-alice"] = 8 })
 		closed(t, c)
+	})
+	t.Run("while the connection is being opened", func(t *testing.T) {
+		f := start(t, Limits{RecheckEvery: time.Hour})
+		client := mustDial(t, f)
+		opening, backend := make(chan struct{}), f.site.backend
+		proceed := make(chan struct{})
+		f.site.change(func() {
+			f.site.backend = func() (net.Conn, error) { close(opening); <-proceed; return backend() }
+		})
+		dialled := make(chan net.Conn, 1)
+		go func() {
+			c, err := client.Dial("tcp", "cc-alice:22")
+			if err != nil {
+				c = nil
+			}
+			dialled <- c
+		}()
+		<-opening
+		f.site.change(func() { f.site.stopped["cc-alice"] = true })
+		f.g.Recheck()
+		// The gateway takes the check up on its own time; the dial goes on
+		// only after it was carried out.
+		time.Sleep(200 * time.Millisecond)
+		close(proceed)
+		if c := <-dialled; c != nil {
+			closed(t, c)
+		}
 	})
 	t.Run("a failing check closes nothing", func(t *testing.T) {
 		f := start(t, Limits{RecheckEvery: 10 * time.Millisecond})

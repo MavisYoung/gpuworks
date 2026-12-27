@@ -21,8 +21,8 @@ func portsWithoutEntry(db *gorm.DB, pool ccrow.PortRange) ([]ComputeContainerPor
 }
 
 // freeEntryPorts gives the ports of portsWithoutEntry a free port of pool each,
-// for as many as there are. Nothing is written.
-func freeEntryPorts(db *gorm.DB, pool ccrow.PortRange) ([]ComputeContainerPort, error) {
+// none of them in unserved, for as many as there are. Nothing is written.
+func freeEntryPorts(db *gorm.DB, pool ccrow.PortRange, unserved []int) ([]ComputeContainerPort, error) {
 	missing, err := portsWithoutEntry(db, pool)
 	if err != nil || len(missing) == 0 {
 		return nil, err
@@ -32,7 +32,7 @@ func freeEntryPorts(db *gorm.DB, pool ccrow.PortRange) ([]ComputeContainerPort, 
 		return nil, err
 	}
 	taken := map[int]bool{}
-	for _, p := range used {
+	for _, p := range append(used, unserved...) {
 		taken[p] = true
 	}
 	given := 0
@@ -46,17 +46,18 @@ func freeEntryPorts(db *gorm.DB, pool ccrow.PortRange) ([]ComputeContainerPort, 
 }
 
 // AssignComputeContainerEntryPortsAcrossTenants gives every HTTP port of a running
-// compute container that has none a free port of pool, while there are any. They are
-// given back when the compute container stops.
-func (s *Store) AssignComputeContainerEntryPortsAcrossTenants(pool ccrow.PortRange) error {
+// compute container that has none a free port of pool, while there are any; those
+// in unserved lead nowhere and are given to none. They are given back when the
+// compute container stops.
+func (s *Store) AssignComputeContainerEntryPortsAcrossTenants(pool ccrow.PortRange, unserved []int) error {
 	// Mostly nothing is missing, or the pool is used up: no transaction then.
-	if given, err := freeEntryPorts(s.reader(), pool); err != nil || len(given) == 0 {
+	if given, err := freeEntryPorts(s.reader(), pool, unserved); err != nil || len(given) == 0 {
 		return err
 	}
 	var changed []string
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		changed = nil
-		given, err := freeEntryPorts(tx, pool)
+		given, err := freeEntryPorts(tx, pool, unserved)
 		if err != nil {
 			return err
 		}
