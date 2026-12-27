@@ -64,6 +64,9 @@ type Entry struct {
 	Independent bool `json:"-"`
 	// A specific rule may replace a generic interpretation of the same path.
 	Supersedes []string `json:"-"`
+	// FallbackConfig is relative to the inspected directory. Only a
+	// single surviving entry can supply it, and only if config.json is absent.
+	FallbackConfig string `json:"-"`
 }
 
 type Reference struct {

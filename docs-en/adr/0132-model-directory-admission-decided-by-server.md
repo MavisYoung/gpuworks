@@ -1,6 +1,6 @@
 # ADR 0132: The server decides model directory registration from the facts the agent reports; force passes everything but a refusal list, the findings it goes past are only logged, a registered directory is checked again before deletion, and `model.register_path` is not kept
 
-Date: 2026-12-07 · Status: proposed (GWKS-199) · Revised 2026-12-25 to distinguish registration from deletion
+Date: 2026-12-07 · Status: proposed (GWKS-199) · Revised 2026-12-25 to distinguish registration from deletion · Added format recognition principles on 2026-12-27
 
 ## Context
 
@@ -37,6 +37,15 @@ For example, the agent must still read a Qwen-Image encoder's weight index even 
 
 **Keep the deletion threshold.** When only the declared files can be verified, the agent retains `incomplete` and reports `declared_files_present` as positive evidence. An absent field provides no such evidence. Registration can accept these entries. Deletion still rechecks `Complete()` and keeps the directory and files when it cannot establish full completeness.
 
+### Two principles for adding weight formats
+
+1. **Keep format-specific decisions out of the shared parser.** Register each format through a `Rule`. Rules report entries, component ownership, files and findings. The parser merges entries, excludes dependent components, then reads metadata and infers tasks. Each new format keeps its own decisions in its rule.
+2. **Use the format contract and files on disk.** A particular publisher's repository name, shard count, filenames or directory names cannot establish the layout on their own. Report missing shards when a header or index establishes that they are missing. Where evidence is insufficient, keep the result unknown and preserve the existing manual override.
+
+For example, the DSW rule reads headers in the current directory or its immediate children. It uses the model, source, rank and group size to identify a set of weights. A naming pattern may suggest a missing file's location but cannot establish ownership on its own. Recognizing a group does not verify every auxiliary file the engine needs or change per-rank deployment under [ADR 0076](0076-rank-scoped-weights.md).
+
+The shared parser reads an entry's optional relative `FallbackConfig` path only when the root has no `config.json` and exactly one entry remains. DSW supplies this path only when the shard directories contain a single configuration. A model can still register without a configuration. Its capabilities stay unknown when task evidence is missing.
+
 ## Trade-offs
 
 - **A refusal list, not an allow list**: force exists for the recognition rules being wrong. An allow list would take a code change and a release for each new misjudgment, which defeats the point of a workaround. The cost is that a directory really missing files (such as a shard its index lists) can be forced too; what is missing is listed as a warning, and the engine reports the error at deployment.
@@ -47,6 +56,8 @@ For example, the agent must still read a Qwen-Image encoder's weight index even 
 
 ## Verification
 
+- `TestEntryFallbackConfig` covers root configuration precedence, ambiguous entries, component filtering, path scope and diagnostic sources.
+- `TestDSWScanAndOwnership`, `TestDSWGroupEvidence` and `TestDSWMissingRank` cover renamed weights, flat and split layouts, conflicting and missing shards, and component ownership.
 - `TestAdmissionByMode`: the decision for one set of directories in both modes, including a check this release does not know; `forceable` agrees with the decision under `force`.
 - `TestForceRefusesWhatItsListNames`: adding one item to `forceRefuses` is enough for a forced registration to refuse it.
 - `TestEntryPointsAdmitThroughTheDirectoryCheck`: all three entry points inspect once and register or refuse by the same decision, writing no record on refusal.
@@ -55,7 +66,7 @@ For example, the agent must still read a Qwen-Image encoder's weight index even 
 - `TestManifestRegistrationAndRemoval`, `TestScanManifestDeclarations`, and `TestDirectoryRemovalRechecksOperatorFilesBeforeDeleting` cover ordinary registration, scanning, missing shards, and deletion safeguards. A failed inspection preserves both the record and files.
 - `TestForceRegistrationThroughRealAgent` (real agent): forced registration and refusal; after forcing a parent directory holding two models and deleting it, the directory and its files are still there.
 
-<!-- translation-source-sha256: d401a2d8a2602a8de69fdd6b7484e61fbb727c5d9f9ddab1af156b307b89a0fa # ADR 0132: The server decides model directory registration from the facts the agent reports; force passes everything but a refusal list, the findings it goes past are only logged, a registered directory is checked again before deletion, and `model.register_path` is not kept -->
+<!-- translation-source-sha256: 6f2f061f396cfa688c826a05fcedef77c8077f2ed07064dff18634ee0d509c36 # ADR 0132: The server decides model directory registration from the facts the agent reports; force passes everything but a refusal list, the findings it goes past are only logged, a registered directory is checked again before deletion, and `model.register_path` is not kept -->
 
 <!-- translation-source-sha256: 05d1a9e9474efc38c203e82f8f0197b1bd93a96763804f02782ebc08e7955c6f ## Context -->
 
@@ -63,6 +74,8 @@ For example, the agent must still read a Qwen-Image encoder's weight index even 
 
 <!-- translation-source-sha256: 41fcad40933ad7215f74231e678b1122dcdd8d2747283764929a2f941f2e0afa ### Recognize new layouts, limit refusals, and keep a manual override -->
 
+<!-- translation-source-sha256: 43de31fb103c03eefaa9e5f67fc60512bab74b3a620a00eec1e2021778e3e3f4 ### Two principles for adding weight formats -->
+
 <!-- translation-source-sha256: 8aaee15fb528b96050a475df55e0223431eecb549e025886169c839959daf982 ## Trade-offs -->
 
-<!-- translation-source-sha256: d2c1acbaf10d0d800e23133696edccb927b3bc1dd00fab13de01432da0624256 ## Verification -->
+<!-- translation-source-sha256: 02c199838055196c06fbc089987158efcee866625d558d680a7656c27556d411 ## Verification -->
