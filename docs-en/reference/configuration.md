@@ -143,9 +143,8 @@ without it the listen address is shown. Open the whole range in the firewall. Wh
 Browsers send the cookies of a host name to all of its ports, so with a pool the page of one container receives the cookies a user has from
 that of another (never the platform's). Use a wildcard domain where the owners of containers do not trust each other.
 Give `http_address` a host name other than the console's, one more DNS record for the same machine: under the same name, the page of a
-container can write a cookie with the name of the console's sign-in, and the user has to sign in again. Either way, a request that a
-container's page sends to the console goes without the user's sign-in cookie and cannot act as the visitor. A port of the pool that the
-server could not listen on is given to no container.
+container can write a cookie with the name of the console's sign-in, and the user has to sign in again. A port of the pool that
+the server could not listen on is given to no container.
 
 Whoever reaches the address of a public port can open it. A private port is opened from the console; connections that are open end within
 30 seconds of signing out, of the account being disabled or of losing access. The platform takes its own cookies out of what it forwards to
@@ -506,7 +505,7 @@ The following names appear in the code but are not user-configurable settings. D
 
 <!-- translation-source-sha256: c4512679907acfb406911aa1fb5d19966eb88c37d215161a85f0a855458a2f28 ### SSH gateway for compute containers -->
 
-<!-- translation-source-sha256: d44ea6f120047515fd12cd122f5265ac53eb3280bd5449754319d987574768eb ### HTTP ports of compute containers -->
+<!-- translation-source-sha256: 886b12ced82089f9a57803c4fe16f81d69e5cc0185845dc8ebf5f4eee6bb091f ### HTTP ports of compute containers -->
 
 <!-- translation-source-sha256: b4b7537ec834f28badc079be352e1fbbd35c58bfe41c8f0d8b432a738119d30e ### Peer Relay Resource Limits -->
 

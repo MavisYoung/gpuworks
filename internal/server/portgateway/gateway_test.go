@@ -169,39 +169,6 @@ func TestHostNamesOfPortsAndTheConsole(t *testing.T) {
 	}
 }
 
-func TestAContainersPageDoesNotActAsWhoLooksAtIt(t *testing.T) {
-	const session, own = "gpuworks_session=secret", "theme=dark"
-	domain, pool := Config{Domain: "apps.example.com"}, Config{First: 20000, Last: 20099}
-	for _, c := range []struct {
-		name, origin string
-		cfg          Config
-		sees         string
-	}{
-		{"the console", "https://gpu.example.com", domain, session + "; " + own},
-		{"the console under the domain", "https://x.apps.example.com", domain, session + "; " + own},
-		{"no origin", "", domain, session + "; " + own},
-		{"a container's host name", "https://8888-cc-0123456789ab.apps.example.com", domain, own},
-		{"hidden", "null", domain, own},
-		{"the console beside a pool", "http://gpu.example.com:8800", pool, session + "; " + own},
-		{"the console on a default port", "https://gpu.example.com", pool, session + "; " + own},
-		{"a port of the pool", "http://gpu.example.com:20007", pool, own},
-		{"the pool's last port", "http://gpu.example.com:20099", pool, own},
-	} {
-		c.cfg.Keys = NewKeys("secret")
-		seen := ""
-		h := New(c.cfg).Wrap(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r.Header.Get("Cookie") }))
-		r := httptest.NewRequest(http.MethodPost, "http://gpu.example.com/api/v1/users", nil)
-		r.Header.Set("Cookie", session+"; "+own)
-		if c.origin != "" {
-			r.Header.Set("Origin", c.origin)
-		}
-		h.ServeHTTP(httptest.NewRecorder(), r)
-		if seen != c.sees {
-			t.Errorf("%s: the platform saw %q, want %q", c.name, seen, c.sees)
-		}
-	}
-}
-
 func TestNeitherSideSeesThePlatformsCookies(t *testing.T) {
 	_, _, front := start(t, func(c *Config) { c.HTTPS = true })
 	resp, body := send(t, front, sent{path: "/a%2Fb?q=1", cookie: "mine=1; gpuworks_session=secret; gpuworks-experience-session=secret; __Host-gpuworks_port_x=secret; GPUWORKS_X=secret"})

@@ -84,8 +84,6 @@ type Config struct {
 	// Domain is the wildcard domain ports have host names under, "" for a
 	// pool of ports.
 	Domain string
-	// First to Last is the pool of ports, 0 with a Domain.
-	First, Last int
 	// HTTPS: browsers reach the ports over TLS, whoever ends it.
 	HTTPS bool
 	// RecheckEvery bounds how long a request that is under way outlives a
@@ -130,19 +128,12 @@ func New(cfg Config) *Gateway {
 }
 
 // Wrap serves the host names of ports under the wildcard domain and leaves
-// every other request to next, the console's under that domain too. A request
-// that a page of a container makes reaches next without the platform's
-// cookies: browsers send them along to every port of the console's host, and
-// the page would act as whoever looks at it.
+// every other request to next, the console's under that domain too.
 func (g *Gateway) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ours := g.named(r.Host); ours {
 			g.ServeHTTP(w, r)
 			return
-		}
-		if g.fromContainer(r) {
-			r = r.Clone(r.Context())
-			dropPlatformCookies(r.Header)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -162,28 +153,6 @@ func (g *Gateway) named(host string) (Target, bool) {
 		return Target{}, false
 	}
 	return targetOf(label)
-}
-
-// fromContainer reports a request made by a page of a container, or by one
-// that hides where it is from.
-func (g *Gateway) fromContainer(r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	switch origin {
-	case "":
-		return false
-	case "null":
-		return true
-	}
-	u, err := url.Parse(origin)
-	if err != nil {
-		return true
-	}
-	if g.cfg.Domain != "" {
-		_, ours := g.named(u.Host)
-		return ours
-	}
-	port, _ := strconv.Atoi(u.Port())
-	return port > 0 && port >= g.cfg.First && port <= g.cfg.Last
 }
 
 // target is the port r is for.

@@ -88,7 +88,7 @@ func NewDoors(c Config) *Doors {
 	}
 	if http := c.Addresses.HTTP; http.Scheme != "" {
 		d.ports = portgateway.New(portgateway.Config{Access: PortAccess{Containers: c.Containers, Accounts: c.Accounts},
-			Keys: c.Addresses.Keys, Domain: http.Domain, First: http.First, Last: http.Last, HTTPS: http.Scheme == "https", Log: c.Log})
+			Keys: c.Addresses.Keys, Domain: http.Domain, HTTPS: http.Scheme == "https", Log: c.Log})
 	}
 	return d
 }
