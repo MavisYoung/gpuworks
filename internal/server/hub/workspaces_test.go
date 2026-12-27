@@ -60,6 +60,9 @@ func newWorkspaceNode(t *testing.T, stub *workspacesStub, caps ...string) *works
 	_, ctrl, dec, reg := openCtrlLane(t, srv.URL, token, caps)
 	n.ctrl, n.dec = ctrl, dec
 	n.lane = dialDataLane(t, srv, proto.DataHello{NodeToken: token, SessionID: reg.SessionID})
+	// Until it is attached a stream goes over the control lane, where this
+	// node does not listen.
+	waitFor(t, sessionEndWait, func() bool { return n.h.DataLaneState(n.uuid) == "attached" }, "the data lane to attach")
 	return n
 }
 
