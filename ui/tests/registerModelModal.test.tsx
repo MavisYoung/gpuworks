@@ -27,7 +27,7 @@ await i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
-const { cleanup, render, screen, waitFor, fireEvent } = await import("@testing-library/react");
+const { act, cleanup, render, screen, waitFor, fireEvent } = await import("@testing-library/react");
 const { api } = await import("../src/api.ts");
 const { FeedbackHost, message: feedback } = await import("../src/ui-kit/feedback");
 const { installModelsManifest } = await import("./helpers/modelsManifest.ts");
@@ -107,9 +107,6 @@ test("parsing a directory shows the model it found and lets the repository id be
   assert.equal(screen.queryByText(models.register.urlParsed), null);
   assert.equal(asked, "https://hf-mirror.example.com/Qwen/Qwen3-0.6B/");
 
-  assert.ok((screen.getByRole("button", { name: models.action.cancel }) as HTMLButtonElement).disabled);
-  fireEvent.keyDown(input, { key: "Escape" });
-  assert.ok(screen.queryByDisplayValue(asked));
   release(directoryPreview);
   await screen.findByText(models.register.urlParsed);
   assert.ok(screen.getByText("Qwen3ForCausalLM"), "the architecture is shown");
@@ -141,6 +138,52 @@ test("parsing a directory shows the model it found and lets the repository id be
     source_id: "Qwen/Qwen3-0.6B-mirror",
     name: "Qwen3-0.6B",
   }));
+});
+
+test("the dialog closes while a directory is parsed, and the late answer is dropped", async () => {
+  let release: (value: Preview) => void = () => {};
+  api.previewURLModel = (() => new Promise<Preview>((resolve) => { release = resolve; })) as typeof api.previewURLModel;
+  let show: (open: boolean) => void = () => {};
+  function Host() {
+    const [open, setOpen] = React.useState(true);
+    show = setOpen;
+    return <RegisterModal open={open} onClose={() => setOpen(false)} onDone={() => {}} />;
+  }
+  render(<I18nextProvider i18n={i18n}><Host /></I18nextProvider>);
+  for (const close of [
+    () => fireEvent.click(screen.getByRole("button", { name: models.action.cancel })),
+    () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" }),
+  ]) {
+    await chooseOption(screen.getByRole("combobox", { name: models.column.source }), models.source.url);
+    fireEvent.change(await directoryURLInput(), { target: { value: directoryPreview.source_url } });
+    fireEvent.click(screen.getByRole("button", { name: models.register.parseDirectory }));
+    await waitFor(() => assert.equal(screen.getByRole("button", { name: models.register.parseDirectory }).getAttribute("aria-busy"), "true"));
+    close();
+    await waitFor(() => assert.ok(screen.queryByRole("dialog") === null, "the dialog is closed"));
+    act(() => show(true));
+    await screen.findByRole("dialog");
+    await act(async () => release(directoryPreview));
+    assert.ok(screen.queryByText(models.register.urlParsed) === null, "the late answer fills nothing in");
+  }
+});
+
+test("a registration being sent keeps the dialog open", async () => {
+  let release: (value: never) => void = () => {};
+  let closed = 0;
+  api.previewURLModel = (async () => directoryPreview) as typeof api.previewURLModel;
+  api.registerURLModel = (() => new Promise<never>((resolve) => { release = resolve; })) as typeof api.registerURLModel;
+  render(<I18nextProvider i18n={i18n}><FeedbackHost /><RegisterModal open onClose={() => { closed += 1; }} onDone={() => {}} /></I18nextProvider>);
+  await chooseOption(screen.getByRole("combobox", { name: models.column.source }), models.source.url);
+  fireEvent.change(await directoryURLInput(), { target: { value: directoryPreview.source_url } });
+  fireEvent.click(screen.getByRole("button", { name: models.register.parseDirectory }));
+  await screen.findByText(models.register.urlParsed);
+  fireEvent.click(screen.getByRole("button", { name: models.register.confirm }));
+  const cancel = screen.getByRole("button", { name: models.action.cancel }) as HTMLButtonElement;
+  await waitFor(() => assert.ok(cancel.disabled));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  assert.equal(closed, 0);
+  await act(async () => release({ id: 3 } as never));
+  await screen.findByText(models.register.registered);
 });
 
 test("a registration without metadata says why the management node read none", async () => {

@@ -252,7 +252,7 @@ export function RegisterModal({ open, onClose, onDone, manualSeed, localDirector
   const [sourceOpen, setSourceOpen] = useState(false);
   const sourceLocked = !!localDirectory || fromCatalog || busy || !open;
   if (sourceLocked && sourceOpen) setSourceOpen(false);
-  return <TaskDialog open={open} title={t("action.register")} width={previewSources.has(source ?? "") ? 720 : 520} busy={busy}
+  return <TaskDialog open={open} title={t("action.register")} width={previewSources.has(source ?? "") ? 720 : 520} busy={busy} locked={submitting}
     okText={okText} cancelText={t("action.cancel")} onOk={() => void submit()} onClose={() => { reset(); onClose(); }}>
     <form noValidate className="flex min-w-0 flex-col gap-4" onSubmit={(event) => event.preventDefault()}>
       <FormField control={control} name="source" required label={t("column.source")} rules={filled(t("register.sourceRequired"))}>
