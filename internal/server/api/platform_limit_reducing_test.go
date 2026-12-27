@@ -25,11 +25,11 @@ func TestReducingWritesAreTheDecidedOnes(t *testing.T) {
 	}
 	slices.Sort(got)
 	want := []string{
+		"DELETE /api/v1/compute-containers/{id}",
 		"DELETE /api/v1/deployments/{id}",
 		"DELETE /api/v1/nodes/{uuid}",
-		"DELETE /api/v1/compute-containers/{id}",
-		"POST /api/v1/deployments/{id}/stop",
 		"POST /api/v1/compute-containers/{id}/stop",
+		"POST /api/v1/deployments/{id}/stop",
 		"PUT /api/v1/deployments/{id}/replicas",
 		"PUT /api/v1/nodes/{uuid}/gpus/scheduling",
 		"PUT /api/v1/nodes/{uuid}/scheduling",
