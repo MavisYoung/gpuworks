@@ -59,6 +59,7 @@ func TestWorkspacesHTTPEntry(t *testing.T) {
 
 		"no wildcard, no pool":   {w: Workspaces{HTTPAddress: "https://apps.example.com"}, refused: "wildcard"},
 		"both":                   {w: Workspaces{HTTPAddress: "https://*.apps.example.com", HTTPListen: "0.0.0.0:30000"}, refused: "keep one"},
+		"the most":               {w: Workspaces{HTTPListen: "0.0.0.0:20000-21999"}, want: HTTPEntry{Scheme: "http", Host: "10.0.0.5", IP: net.IPv4zero, First: 20000, Last: 21999}},
 		"a port twice":           {w: Workspaces{HTTPAddress: "https://gpu.example.com:1", HTTPListen: "0.0.0.0:30000"}, refused: "http_listen"},
 		"not a URL":              {w: Workspaces{HTTPAddress: "*.apps.example.com"}, refused: "http(s)://"},
 		"a path":                 {w: Workspaces{HTTPAddress: "https://*.apps.example.com/x"}, refused: "http(s)://"},
@@ -66,7 +67,7 @@ func TestWorkspacesHTTPEntry(t *testing.T) {
 		"the console's port":     {w: Workspaces{HTTPListen: "0.0.0.0:8000-8900"}, refused: "8800"},
 		"the SSH gateway's port": {w: Workspaces{SSHListen: []string{"0.0.0.0:2222"}, HTTPListen: "0.0.0.0:2200-2300"}, refused: "2222"},
 		"backwards":              {w: Workspaces{HTTPListen: "0.0.0.0:300-200"}, refused: "first-last"},
-		"too many":               {w: Workspaces{HTTPListen: "0.0.0.0:20000-21000"}, refused: "1000"},
+		"too many":               {w: Workspaces{HTTPListen: "0.0.0.0:20000-22000"}, refused: "2000"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := tc.w.Validate(server)

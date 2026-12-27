@@ -30,7 +30,7 @@ type Workspaces struct {
 }
 
 // maxHTTPPool bounds HTTPListen: the server listens on every port of it.
-const maxHTTPPool = 1000
+const maxHTTPPool = 2000
 
 // Validate checks the addresses, and that the gateway does not take a port the
 // server listens on already.
