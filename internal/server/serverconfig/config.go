@@ -70,8 +70,8 @@ type File struct {
 	MetricsRetention string `yaml:"metrics_retention,omitempty"`
 	// PeerRelay bounds archive forwarding on this server process.
 	PeerRelay PeerRelay `yaml:"peer_relay,omitempty"`
-	// Workspaces is how compute containers are reached from outside.
-	Workspaces Workspaces `yaml:"workspaces,omitempty"`
+	// Compute containers is how compute containers are reached from outside.
+	ComputeContainers ComputeContainers `yaml:"compute_containers,omitempty"`
 	// Management session deadlines (Go durations).
 	SessionIdleTimeout string `yaml:"session_idle_timeout,omitempty"`
 	SessionMaxLifetime string `yaml:"session_max_lifetime,omitempty"`
@@ -197,7 +197,7 @@ func decodeFile(path string, raw []byte) (File, error) {
 	if err := f.Listen.Validate(); err != nil {
 		return File{}, fmt.Errorf("%s: %w", path, err)
 	}
-	if err := f.Workspaces.Validate(f.Listen); err != nil {
+	if err := f.ComputeContainers.Validate(f.Listen); err != nil {
 		return File{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if _, err := f.PeerRelay.Policy(); err != nil {

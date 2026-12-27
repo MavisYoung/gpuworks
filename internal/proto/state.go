@@ -61,11 +61,11 @@ type DesiredState struct {
 	// its hello (Hello.ManagedDirGroups) whose deployment no longer exists:
 	// the agent removes each one no desired instance mounts.
 	ReleasedDirGroups []string `json:"released_dir_groups,omitempty"`
-	// Workspaces is every workspace placed on the node, stopped ones and
-	// ones being deleted included; WorkspaceNetwork what they may reach.
-	// Sent to agents advertising CapWorkspaces.
-	Workspaces       []Workspace       `json:"workspaces,omitempty"`
-	WorkspaceNetwork *WorkspaceNetwork `json:"workspace_network,omitempty"`
+	// Compute containers is every compute container placed on the node, stopped ones and
+	// ones being deleted included; ComputeContainerNetwork what they may reach.
+	// Sent to agents advertising CapComputeContainers.
+	ComputeContainers       []ComputeContainer       `json:"compute_containers,omitempty"`
+	ComputeContainerNetwork *ComputeContainerNetwork `json:"compute_container_network,omitempty"`
 }
 
 // StateUpdate is the payload of a state.update (incremental) message. Each list
@@ -95,10 +95,10 @@ type StateUpdate struct {
 	// The server sends it to every connected agent advertising CapManagedDirs,
 	// because only the nodes know which of them hold a group.
 	ReleasedDirDeployments []uint `json:"released_dir_deployments,omitempty"`
-	// Workspaces are workspaces that changed; a nil WorkspaceNetwork leaves
+	// Compute containers are compute containers that changed; a nil ComputeContainerNetwork leaves
 	// it unchanged.
-	Workspaces       []Workspace       `json:"workspaces,omitempty"`
-	WorkspaceNetwork *WorkspaceNetwork `json:"workspace_network,omitempty"`
+	ComputeContainers       []ComputeContainer       `json:"compute_containers,omitempty"`
+	ComputeContainerNetwork *ComputeContainerNetwork `json:"compute_container_network,omitempty"`
 }
 
 // ObservationUpdate is one instance's new observation together with the

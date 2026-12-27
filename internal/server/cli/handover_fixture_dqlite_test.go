@@ -171,7 +171,7 @@ func (c *handoverCluster) addAgent(t *testing.T, name string, cards int, ports p
 				Management: &proto.ManagementAddress{Interface: "fake0", IP: "127.0.0.1"}}
 		},
 		HostSystemUUID: func() string { return "handover-" + name },
-		WorkspaceHost: agentapp.WorkspaceHost{
+		ComputeContainerHost: agentapp.ComputeContainerHost{
 			Privileged: func() bool { return true },
 			Command:    func(context.Context, string, string, ...string) (string, error) { return "", nil },
 		},

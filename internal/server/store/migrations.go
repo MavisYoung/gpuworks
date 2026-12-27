@@ -1477,7 +1477,7 @@ var migrations = []migration{
 	{Version: 338, Name: "community_release_pins", Apply: addCommunityReleasePins},
 	{Version: 339, Name: "inference_clone_model_key", Apply: addInferenceCloneModelKey},
 	{Version: 340, Name: "audit_events", Audit: true, Apply: addAuditEvents},
-	{Version: 341, Name: "workspaces", Apply: addWorkspaces},
+	{Version: 341, Name: "compute_containers", Apply: addComputeContainers},
 }
 
 // modelFileNetworkColumns are the columns migrations 76 and 77 added to

@@ -173,21 +173,21 @@ func (s *Store) CreateTerminalSessionAudited(ctx context.Context, by Audit, sess
 // container through the gateway, kept beside the terminal sessions.
 const TerminalTargetSSH = "ssh"
 
-// SSHLogin is who connects to a workspace by SSH.
+// SSHLogin is who connects to a compute container by SSH.
 type SSHLogin struct {
 	Account     auth.Claims
 	Fingerprint string // of the key
 	ClientAddr  string // IP:port
 }
 
-// RecordSSHSession records that login connects to workspace id, with its audit
+// RecordSSHSession records that login connects to compute container id, with its audit
 // event; ended closes the record with what went in and came out.
 func (s *Store) RecordSSHSession(ctx context.Context, login SSHLogin, id string) (ended func(in, out int64), err error) {
-	ws, err := s.GetWorkspaceAcrossTenants(id)
+	cc, err := s.GetComputeContainerAcrossTenants(id)
 	if err != nil {
 		return nil, err
 	}
-	node, err := s.NodeByIDContext(ctx, ws.NodeID)
+	node, err := s.NodeByIDContext(ctx, cc.NodeID)
 	if err != nil {
 		return nil, err
 	}
@@ -195,10 +195,10 @@ func (s *Store) RecordSSHSession(ctx context.Context, login SSHLogin, id string)
 	if err != nil {
 		ip = login.ClientAddr
 	}
-	who, object := login.Account, WorkspaceAuditObject(ws)
+	who, object := login.Account, ComputeContainerAuditObject(cc)
 	sess, err := s.CreateTerminalSessionAudited(ctx, Audit{Tenant: TenantID(who.TenantID), ActorKind: auditlog.ActorSession, ActorUserID: who.UserID, ActorName: who.Username,
-		Action: auth.ActionWorkspacesOperate.Name(), ClientAddr: ip, CredentialRef: login.Fingerprint},
-		&TerminalSession{UserID: who.UserID, Username: who.Username, NodeUUID: node.UUID, Target: TerminalTargetSSH, Ref: ws.ID, ClientIP: ip}, &object)
+		Action: auth.ActionComputeContainersOperate.Name(), ClientAddr: ip, CredentialRef: login.Fingerprint},
+		&TerminalSession{UserID: who.UserID, Username: who.Username, NodeUUID: node.UUID, Target: TerminalTargetSSH, Ref: cc.ID, ClientIP: ip}, &object)
 	if err != nil {
 		return nil, err
 	}

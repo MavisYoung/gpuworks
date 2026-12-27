@@ -83,6 +83,20 @@ var routeDocs = map[string]string{
 
 	"/api/v1/community/plans/{}": "必传 `hub` 和 `release_id`，只读同版签名详情、可选展示资料、本地差异和适配检查。此接口不发票据或下载原件",
 
+	"/api/v1/compute-container-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器不能访问的内网、容器自己的网段",
+
+	"/api/v1/compute-container-shared-dirs": "容器可以挂载的共享目录 `items[]`",
+
+	"/api/v1/compute-container-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示存储强制执行 `limit_bytes`，`compute_container_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
+
+	"/api/v1/compute-containers": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（一个状态）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
+
+	"/api/v1/compute-containers/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡",
+
+	"/api/v1/compute-containers/{}": "一个容器",
+
+	"/api/v1/compute-containers/{}/logs": "容器日志流（SSE），同实例日志",
+
 	"/api/v1/console/manifest": "控制台外壳在自身页面之外显示的内容 `{edition, features, nav, banners, actions}`，全部由 server 决定，控制台只负责渲染，见[控制台清单与扩展路由](#控制台清单与扩展路由)。社区版服务端返回 `{\"edition\":\"community\",\"features\":[],\"nav\":[],\"banners\":[],\"actions\":[...]}`，`actions` 是调用方的角色上限",
 
 	"/api/v1/dashboard/attention": "概览「需要关注」：每类需要处理的对象一项 `{code,count,list,filter,objects?}`，计数与列表筛选由 server 用同一谓词算出，字段见[需要关注](#需要关注)",
@@ -391,23 +405,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/users": "本租户（平台管理员可用 `?tenant_id=` 指定租户）的全部账号，含已停用、已锁定的：`{items:[{id,username,display_name,role,local_admin,disabled,disabled_at,state,lock,api_keys_active,api_keys_usable,mfa_methods,actions,created_at,updated_at}], total}`，字段见下文[账号的状态字段](#账号的状态字段)。带 `page` 或 `page_size`（每页 1 到 200 个，缺省 50）时按 id 顺序只返回那一页：`{items, page, page_size, total}`，`total` 是租户的账号数；不带这两个参数时返回租户的全部账号（为脚本保留），控制台应分页读取；不接受 `q` 与 `state`（`400 LIST_FILTER_INVALID`）",
 
+	"/api/v1/users/{}/compute-container-quota": "账号的配额与已用量",
+
 	"/api/v1/users/{}/identities": "该账号的外部身份链接：`{items:[{id,source,subject,created_at,last_sign_in_at}], total}`",
-
-	"/api/v1/users/{}/workspace-quota": "账号的配额与已用量",
-
-	"/api/v1/workspace-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器不能访问的内网、容器自己的网段",
-
-	"/api/v1/workspace-shared-dirs": "容器可以挂载的共享目录 `items[]`",
-
-	"/api/v1/workspace-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示存储强制执行 `limit_bytes`，`workspace_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
-
-	"/api/v1/workspaces": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（一个状态）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
-
-	"/api/v1/workspaces/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡",
-
-	"/api/v1/workspaces/{}": "一个容器",
-
-	"/api/v1/workspaces/{}/logs": "容器日志流（SSE），同实例日志",
-
-	"/api/v1/workspaces/{}/terminal": "容器里的网页终端（WS upgrade），可带 `rows`、`cols`；消息格式同节点终端。每个容器最多 8 个，不占节点终端的名额；有输入或输出就不算空闲。全站关闭网页终端时 403",
 }

@@ -15,7 +15,7 @@ export interface SchedulingCardSummary {
   awake: number;
   asleep: number;
   free: number;
-  workspace: number;
+  compute_container: number;
   held_outside: number;
   unhealthy: number;
   offline: number;

@@ -27,9 +27,9 @@ func TestReducingWritesAreTheDecidedOnes(t *testing.T) {
 	want := []string{
 		"DELETE /api/v1/deployments/{id}",
 		"DELETE /api/v1/nodes/{uuid}",
-		"DELETE /api/v1/workspaces/{id}",
+		"DELETE /api/v1/compute-containers/{id}",
 		"POST /api/v1/deployments/{id}/stop",
-		"POST /api/v1/workspaces/{id}/stop",
+		"POST /api/v1/compute-containers/{id}/stop",
 		"PUT /api/v1/deployments/{id}/replicas",
 		"PUT /api/v1/nodes/{uuid}/gpus/scheduling",
 		"PUT /api/v1/nodes/{uuid}/scheduling",
@@ -58,11 +58,11 @@ func TestReducingWritesAreTheDecidedOnes(t *testing.T) {
 		"POST /api/v1/nodes",
 		"POST /api/v1/nodes/install",
 		"POST /api/v1/nodes/{uuid}/evict",
-		"POST /api/v1/workspaces",
-		"POST /api/v1/workspaces/{id}/start",
-		"POST /api/v1/workspaces/{id}/restart",
-		"POST /api/v1/workspaces/{id}/images",
-		"DELETE /api/v1/workspace-volumes/{id}",
+		"POST /api/v1/compute-containers",
+		"POST /api/v1/compute-containers/{id}/start",
+		"POST /api/v1/compute-containers/{id}/restart",
+		"POST /api/v1/compute-containers/{id}/images",
+		"DELETE /api/v1/compute-container-volumes/{id}",
 	} {
 		method, pattern, _ := strings.Cut(key, " ")
 		if class, _ := classifyPlatformRoute(method, pattern, pattern, ""); class != platformChange {
@@ -129,7 +129,7 @@ func TestReducingJudgesReadTheBodyAndFailClosed(t *testing.T) {
 		}
 	}
 	for _, route := range []string{"POST /api/v1/deployments/{id}/stop", "DELETE /api/v1/deployments/{id}", "DELETE /api/v1/nodes/{uuid}",
-		"POST /api/v1/workspaces/{id}/stop", "DELETE /api/v1/workspaces/{id}"} {
+		"POST /api/v1/compute-containers/{id}/stop", "DELETE /api/v1/compute-containers/{id}"} {
 		if platformReducingWrites[route] != nil {
 			t.Errorf("%s reduces whatever its body says, but names a judge", route)
 		}

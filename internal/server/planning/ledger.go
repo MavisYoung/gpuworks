@@ -367,8 +367,8 @@ type GPUAllocation struct {
 	AllocatedBytes int64
 	SleepingBytes  int64
 	Instances      []store.Instance
-	// Workspace is the compute container that holds the card whole.
-	Workspace string
+	// ComputeContainer is the compute container that holds the card whole.
+	ComputeContainer string
 	// Overcommitted says the card is charged more than its memory: placement
 	// and wake admission keep it from happening, so it is a fault the
 	// residency arbiter corrects (ADR 0059, 2026-12-09 amendment).

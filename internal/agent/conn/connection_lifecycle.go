@@ -252,8 +252,8 @@ func (c *Conn) handshake() error {
 		// when the server retires it (ADR 0096).
 		hello.Caps = append(hello.Caps, proto.CapDataLaneRetire)
 	}
-	if c.workspaces != nil && c.workspaces.Supported(context.Background()) {
-		hello.Caps = append(hello.Caps, proto.CapWorkspaces)
+	if c.computeContainers != nil && c.computeContainers.Supported(context.Background()) {
+		hello.Caps = append(hello.Caps, proto.CapComputeContainers)
 	}
 	hello.Caps = c.creds.Simulated.Capabilities(hello.Caps)
 	if h, ok := c.handlers.(HelloInventory); ok {

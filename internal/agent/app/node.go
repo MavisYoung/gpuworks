@@ -165,7 +165,7 @@ func newNodeRuntime(log *slog.Logger, driver runtime.Driver, modelsDir, forceDri
 	// The log shipper reports a broken follow over the node's connection.
 	n.logs.instanceLogs.report = logFollowReporter(log, func() func(string, any) error { return n.link.sender() })
 	engRef := func() *engine.Engine { return n.engine }
-	compute := &workspaceDirs{}
+	compute := &computeContainerDirs{}
 	n.storage = newStorageRuntime(log, stateDir, mountBusy(engRef, compute), storageUsers(engRef, n.modelWork, compute), mountRunner, nodeRoot, storageModelEviction{
 		roots:       func() []string { return n.modelWork().storageRoots() },
 		dropWaiting: func(target string) { n.modelWork().dropWaitingUnder(target) },

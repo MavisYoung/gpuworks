@@ -105,7 +105,7 @@ HTTPS 由反代终止时，在 `trusted_proxies` 中列出代理的源地址。�
 所有算力容器共用一个 SSH 入口，在 `server.yaml` 打开，重启后生效；不写就没有这个入口：
 
 ```yaml
-workspaces:
+compute containers:
   ssh_listen: ["0.0.0.0:2222"]
   ssh_address: gpu.example.com:2222
 ```
@@ -121,7 +121,7 @@ workspaces:
 容器里的网页（Jupyter、TensorBoard 等）各有自己的地址，不与控制台共用一个源。两种方式选一种，都不写就不能从外部打开：
 
 ```yaml
-workspaces:
+compute containers:
   http_address: https://*.apps.example.com
 ```
 
@@ -129,7 +129,7 @@ workspaces:
 `*.apps.example.com` 解析到 server，并让证书包含这个泛域名：`tls_cert_file` 的证书，或前置代理的证书。前置代理要保留 `Host` 头并转发 WebSocket。
 
 ```yaml
-workspaces:
+compute containers:
   http_listen: 0.0.0.0:30000-30099
   http_address: https://gpu.example.com
 ```

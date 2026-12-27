@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/agent/backupexclude"
+	"gpuworks.ai/gpuworks/internal/agent/computecontainers"
 	"gpuworks.ai/gpuworks/internal/agent/conn"
 	"gpuworks.ai/gpuworks/internal/agent/dockerproxy"
 	"gpuworks.ai/gpuworks/internal/agent/engine"
@@ -26,7 +27,6 @@ import (
 	"gpuworks.ai/gpuworks/internal/agent/registryprobe"
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/agent/runtime/kube"
-	"gpuworks.ai/gpuworks/internal/agent/workspaces"
 	"gpuworks.ai/gpuworks/internal/agentconf"
 	"gpuworks.ai/gpuworks/internal/debuglog"
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -67,9 +67,9 @@ type Config struct {
 	// Nil reads the real host; hermetic agents supply their own, since
 	// several of them share one test machine.
 	HostSystemUUID func() string
-	// WorkspaceHost replaces what compute containers need of the host; its zero
+	// ComputeContainerHost replaces what compute containers need of the host; its zero
 	// value is the real host.
-	WorkspaceHost WorkspaceHost
+	ComputeContainerHost ComputeContainerHost
 	// SimulatedHost makes the agent stand in for another machine (the
 	// experience environment's simulated node); nil is a real node.
 	SimulatedHost *hostsim.Host
@@ -117,9 +117,9 @@ type Agent struct {
 	// test sets both to see the schedule without waiting it out.
 	wait func(context.Context, time.Duration) bool
 	now  func() time.Time
-	// workspaces runs the node's compute containers for Run; nil on a node
+	// compute containers runs the node's compute containers for Run; nil on a node
 	// without them.
-	workspaces *workspaces.Manager
+	computeContainers *computecontainers.Manager
 }
 
 // New builds an Agent.
@@ -235,16 +235,16 @@ func (a *Agent) Run(ctx context.Context) error {
 	node.SetNodeToken(nodeToken)
 	defer node.servingForward.close()
 	node.cardWork().setDCGMMode(a.cfg.DCGM)
-	a.workspaces = a.startWorkspaces(a.log, workspaceNode{
+	a.computeContainers = a.startComputeContainers(a.log, computeContainerNode{
 		engine: node.engine, stateDir: node.stateDir, driver: node.runtimeDriver, puller: node.shared.puller,
 		storage: node.storageWork(), occupancy: &node.cardWork().occupancy,
 		network: func() proto.NetworkConfig { return node.shared.network(node.serverURL) },
-		report: workspaceStatusReporter(node.link.gate(), func(t string, d any) {
+		report: computeContainerStatusReporter(node.link.gate(), func(t string, d any) {
 			node.link.emit(node.log, node.logWork(), t, d)
 		}),
 	})
-	if a.workspaces != nil {
-		defer a.workspaces.Close()
+	if a.computeContainers != nil {
+		defer a.computeContainers.Close()
 	}
 	if node.engine != nil {
 		// Ask the runtime whether it can enforce container limits while the
@@ -363,7 +363,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			return nil
 		}
 
-		c := withWorkspaces(conn.New(creds, onReg, a.handlers(node), prober, connectionLog), a.workspaces)
+		c := withComputeContainers(conn.New(creds, onReg, a.handlers(node), prober, connectionLog), a.computeContainers)
 		c.SetRetiringLanes(retiring)
 		c.SetAccessAddressMigration(accessAddr)
 		accepts := c.ServerAccepts
@@ -518,7 +518,7 @@ func (a *Agent) runServerDial(ctx context.Context, serverURL, nodeToken string, 
 			startBG(uuid)
 			return nil
 		}
-		return withWorkspaces(conn.New(creds, onReg, a.handlers(node), prober, connectionLog), a.workspaces)
+		return withComputeContainers(conn.New(creds, onReg, a.handlers(node), prober, connectionLog), a.computeContainers)
 	}
 	return conn.ServeServerDial(ctx, ln, factory, func(c *conn.Conn, err error) {
 		if ctx.Err() == nil {

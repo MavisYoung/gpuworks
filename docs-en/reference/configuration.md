@@ -105,7 +105,7 @@ Login is rate-limited separately by client address and account: after 5 failures
 All compute containers share one SSH entry. Turn it on in `server.yaml` and restart; without the section there is none:
 
 ```yaml
-workspaces:
+compute containers:
   ssh_listen: ["0.0.0.0:2222"]
   ssh_address: gpu.example.com:2222
 ```
@@ -123,7 +123,7 @@ Web pages in a container (Jupyter, TensorBoard and so on) each have an address o
 Choose one of two ways; with neither they cannot be opened from outside:
 
 ```yaml
-workspaces:
+compute containers:
   http_address: https://*.apps.example.com
 ```
 
@@ -132,7 +132,7 @@ addresses it listens on already. Point `*.apps.example.com` at the server and ha
 one of the proxy in front. A proxy has to keep the `Host` header and forward WebSockets.
 
 ```yaml
-workspaces:
+compute containers:
   http_listen: 0.0.0.0:30000-30099
   http_address: https://gpu.example.com
 ```

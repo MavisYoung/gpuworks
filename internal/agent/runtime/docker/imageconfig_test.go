@@ -51,7 +51,7 @@ func flattenDocker(t *testing.T, export, imp string) string {
 func TestFlattenPipesTheExportIntoAnImport(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "stream")
 	log := flattenDocker(t, "printf files", "cat > '"+out+"'")
-	if err := New().Flatten(context.Background(), "gwws-a", "img:1"); err != nil {
+	if err := New().Flatten(context.Background(), "gwcc-a", "img:1"); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(out)
@@ -64,7 +64,7 @@ func TestFlattenPipesTheExportIntoAnImport(t *testing.T) {
 func TestFlattenFailures(t *testing.T) {
 	t.Run("export", func(t *testing.T) {
 		log := flattenDocker(t, "printf half; echo 'no space' >&2; exit 1", "cat >/dev/null")
-		err := New().Flatten(context.Background(), "gwws-a", "img:1")
+		err := New().Flatten(context.Background(), "gwcc-a", "img:1")
 		if err == nil || !strings.Contains(err.Error(), "no space") {
 			t.Fatalf("err = %v", err)
 		}
@@ -74,7 +74,7 @@ func TestFlattenFailures(t *testing.T) {
 	})
 	t.Run("import", func(t *testing.T) {
 		flattenDocker(t, "head -c 1000000 /dev/zero", "echo 'invalid reference' >&2; exit 1")
-		err := New().Flatten(context.Background(), "gwws-a", "img:1")
+		err := New().Flatten(context.Background(), "gwcc-a", "img:1")
 		if err == nil || !strings.Contains(err.Error(), "invalid reference") && !strings.Contains(err.Error(), "docker export") {
 			t.Fatalf("err = %v", err)
 		}

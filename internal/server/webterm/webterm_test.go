@@ -434,7 +434,7 @@ func TestReleaseRemovesEmptyNodeEntries(t *testing.T) {
 
 // Shells of users in their own containers neither use up nor are held up by
 // the limits that guard the nodes, and one that prints is not idle.
-func TestWorkspaceSessionsHaveTheirOwnLimit(t *testing.T) {
+func TestComputeContainerSessionsHaveTheirOwnLimit(t *testing.T) {
 	cfg := DefaultSettings()
 	cfg.MaxPerNode, cfg.MaxGlobal = 1, 1
 	f := newFake(cfg)
@@ -443,20 +443,20 @@ func TestWorkspaceSessionsHaveTheirOwnLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := func(ref string) Request {
-		return Request{UserID: 2, Username: "ann", NodeUUID: "node-a", Target: "container", Ref: ref, Workspace: true}
+		return Request{UserID: 2, Username: "ann", NodeUUID: "node-a", Target: "container", Ref: ref, ComputeContainer: true}
 	}
 	var open []*Session
-	for range maxPerWorkspace {
-		s, err := m.Begin(in("ws-1"))
+	for range maxPerComputeContainer {
+		s, err := m.Begin(in("cc-1"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		open = append(open, s)
 	}
-	if _, err := m.Begin(in("ws-1")); !errors.Is(err, ErrWorkspaceBusy) {
-		t.Fatalf("err = %v, want ErrWorkspaceBusy", err)
+	if _, err := m.Begin(in("cc-1")); !errors.Is(err, ErrComputeContainerBusy) {
+		t.Fatalf("err = %v, want ErrComputeContainerBusy", err)
 	}
-	if _, err := m.Begin(in("ws-2")); err != nil {
+	if _, err := m.Begin(in("cc-2")); err != nil {
 		t.Fatalf("another container: %v", err)
 	}
 	if total, node := m.Active("node-a"); total != 1 || node != 1 {
@@ -477,7 +477,7 @@ func TestWorkspaceSessionsHaveTheirOwnLimit(t *testing.T) {
 	default:
 	}
 	_ = open[0].Close(ReasonClientClosed)
-	if _, err := m.Begin(in("ws-1")); err != nil {
+	if _, err := m.Begin(in("cc-1")); err != nil {
 		t.Fatalf("after one closed: %v", err)
 	}
 }

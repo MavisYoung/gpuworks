@@ -191,10 +191,10 @@ type Deps struct {
 	// not connected.
 	NodeCaps func(nodeUUID string) []string
 	Terminal TerminalHooks
-	// Workspaces is the compute containers.
-	Workspaces   Workspaces
-	ProxyV1      http.Handler // /v1/* data plane: models, the OpenAI-compatible files and batches, and the model requests
-	PlaygroundV1 http.Handler // authenticated internal proxy, no platform API key
+	// Compute containers is the compute containers.
+	ComputeContainers ComputeContainers
+	ProxyV1           http.Handler // /v1/* data plane: models, the OpenAI-compatible files and batches, and the model requests
+	PlaygroundV1      http.Handler // authenticated internal proxy, no platform API key
 	// Batches is the Batch API's console side (batches.go); nil answers 404.
 	Batches       BatchService
 	NodePrecheck  provision.Prechecker

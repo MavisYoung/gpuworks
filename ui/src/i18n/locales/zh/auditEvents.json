@@ -133,15 +133,15 @@
       "rename": "重命名用户",
       "reset_mfa": "重置用户的两步验证",
       "reset_password": "重置用户密码",
-      "reset_workspace_quota": "恢复用户的算力容器默认配额",
+      "reset_compute_container_quota": "恢复用户的算力容器默认配额",
       "revoke_admin": "收回管理员权限",
       "revoke_api_keys": "吊销用户的推理令牌",
       "set_display_name": "设置用户显示名",
-      "set_workspace_quota": "设置用户的算力容器配额",
+      "set_compute_container_quota": "设置用户的算力容器配额",
       "unlink_identity": "解除外部身份关联",
       "unlock": "解锁用户"
     },
-    "workspaces": {
+    "compute_containers": {
       "configure": "设置算力容器",
       "create": "新建算力容器或数据卷",
       "delete": "删除算力容器或数据卷",
@@ -190,9 +190,9 @@
     "tenant": "租户",
     "terminal_session": "终端会话",
     "user": "用户",
-    "workspace": "算力容器",
-    "workspace_shared_dir": "共享目录",
-    "workspace_volume": "数据卷"
+    "compute_container": "算力容器",
+    "compute_container_shared_dir": "共享目录",
+    "compute_container_volume": "数据卷"
   },
   "result": {
     "ok": "成功",

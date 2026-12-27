@@ -102,7 +102,7 @@ type fixture struct {
 func start(t *testing.T, limits Limits) fixture {
 	t.Helper()
 	alice := signer(t)
-	s := &site{keys: map[string]uint{ssh.FingerprintSHA256(alice.PublicKey()): 7}, owners: map[string]uint{"ws-alice": 7, "ws-bob": 8},
+	s := &site{keys: map[string]uint{ssh.FingerprintSHA256(alice.PublicKey()): 7}, owners: map[string]uint{"cc-alice": 7, "cc-bob": 8},
 		stopped: map[string]bool{}, backend: echo(t)}
 	ended := make(chan endedSession, 16)
 	g, err := New(Config{HostKey: signer(t), Access: s, Limits: limits, Begin: func(_ context.Context, e Session) (func(int64, int64), error) {
@@ -175,7 +175,7 @@ func closed(t *testing.T, c net.Conn) {
 
 func TestForwardsToTheAccountsContainerAndRecordsIt(t *testing.T) {
 	f := start(t, Limits{})
-	c, err := mustDial(t, f).Dial("tcp", "ws-alice:22")
+	c, err := mustDial(t, f).Dial("tcp", "cc-alice:22")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestForwardsToTheAccountsContainerAndRecordsIt(t *testing.T) {
 	_ = c.Close()
 	select {
 	case e := <-f.ended:
-		if e.Container != "ws-alice" || e.UserID != 7 || e.BytesIn != 100_000 || e.BytesOut != 100_000 || e.RemoteAddr == "" {
+		if e.Container != "cc-alice" || e.UserID != 7 || e.BytesIn != 100_000 || e.BytesOut != 100_000 || e.RemoteAddr == "" {
 			t.Fatalf("session %+v", e)
 		}
 	case <-time.After(5 * time.Second):
@@ -193,20 +193,20 @@ func TestForwardsToTheAccountsContainerAndRecordsIt(t *testing.T) {
 
 func TestRefusesEverythingElse(t *testing.T) {
 	f := start(t, Limits{})
-	f.site.change(func() { f.site.owners["ws-off"], f.site.stopped["ws-off"] = 7, true })
+	f.site.change(func() { f.site.owners["cc-off"], f.site.stopped["cc-off"] = 7, true })
 	if _, err := dial(t, f.addr, signer(t)); err == nil {
 		t.Fatal("an unregistered key was accepted")
 	}
 	c := mustDial(t, f)
 	other, otherErr := "", ""
-	for target, want := range map[string]string{"ws-bob:22": "no such container", "ws-none:22": "no such container",
-		"ws-off:22": "not running", "ws-alice:8888": "only a container's SSH port", "127.0.0.1:22": "no such container"} {
+	for target, want := range map[string]string{"cc-bob:22": "no such container", "ws-none:22": "no such container",
+		"ws-off:22": "not running", "cc-alice:8888": "only a container's SSH port", "127.0.0.1:22": "no such container"} {
 		_, err := c.Dial("tcp", target)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", target, err)
 			continue
 		}
-		if target == "ws-bob:22" {
+		if target == "cc-bob:22" {
 			other = err.Error()
 		}
 		if target == "ws-none:22" {
@@ -227,7 +227,7 @@ func TestRefusesEverythingElse(t *testing.T) {
 func TestRevocationClosesOpenConnections(t *testing.T) {
 	t.Run("key", func(t *testing.T) {
 		f := start(t, Limits{RecheckEvery: time.Hour})
-		c, err := mustDial(t, f).Dial("tcp", "ws-alice:22")
+		c, err := mustDial(t, f).Dial("tcp", "cc-alice:22")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -239,16 +239,16 @@ func TestRevocationClosesOpenConnections(t *testing.T) {
 	t.Run("container, on the timer", func(t *testing.T) {
 		f := start(t, Limits{RecheckEvery: 20 * time.Millisecond})
 		client := mustDial(t, f)
-		c, err := client.Dial("tcp", "ws-alice:22")
+		c, err := client.Dial("tcp", "cc-alice:22")
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.site.change(func() { f.site.owners["ws-alice"] = 8 })
+		f.site.change(func() { f.site.owners["cc-alice"] = 8 })
 		closed(t, c)
 	})
 	t.Run("a failing check closes nothing", func(t *testing.T) {
 		f := start(t, Limits{RecheckEvery: 10 * time.Millisecond})
-		c, err := mustDial(t, f).Dial("tcp", "ws-alice:22")
+		c, err := mustDial(t, f).Dial("tcp", "cc-alice:22")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -262,18 +262,18 @@ func TestLimits(t *testing.T) {
 	t.Run("per container, freed on close", func(t *testing.T) {
 		f := start(t, Limits{PerContainer: 1})
 		client := mustDial(t, f)
-		first, err := client.Dial("tcp", "ws-alice:22")
+		first, err := client.Dial("tcp", "cc-alice:22")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := mustDial(t, f).Dial("tcp", "ws-alice:22"); err == nil {
+		if _, err := mustDial(t, f).Dial("tcp", "cc-alice:22"); err == nil {
 			t.Fatal("the limit was not applied")
 		}
 		_ = first.Close()
 		<-f.ended
 		deadline := time.Now().Add(5 * time.Second)
 		for {
-			if _, err = client.Dial("tcp", "ws-alice:22"); err == nil {
+			if _, err = client.Dial("tcp", "cc-alice:22"); err == nil {
 				return
 			}
 			if time.Now().After(deadline) {
@@ -284,7 +284,7 @@ func TestLimits(t *testing.T) {
 	})
 	t.Run("idle", func(t *testing.T) {
 		f := start(t, Limits{IdleTimeout: 50 * time.Millisecond})
-		c, err := mustDial(t, f).Dial("tcp", "ws-alice:22")
+		c, err := mustDial(t, f).Dial("tcp", "cc-alice:22")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -313,7 +313,7 @@ func TestLimits(t *testing.T) {
 func TestContainerThatDoesNotAnswer(t *testing.T) {
 	f := start(t, Limits{})
 	f.site.backend = func() (net.Conn, error) { return nil, errors.New("connection refused") }
-	_, err := mustDial(t, f).Dial("tcp", "ws-alice:22")
+	_, err := mustDial(t, f).Dial("tcp", "cc-alice:22")
 	if err == nil || !strings.Contains(err.Error(), "does not answer") {
 		t.Fatalf("err = %v", err)
 	}

@@ -50,8 +50,8 @@ func (c *Conn) handleStream(ctx context.Context, stream *yamux.Stream) {
 		c.handlePeerRelayReceive(ctx, hdr, stream)
 	case proto.StreamTunnel:
 		c.handleTunnel(hdr.Dst, stream)
-	case proto.StreamWorkspaceTunnel:
-		c.handleWorkspaceTunnel(ctx, hdr, stream)
+	case proto.StreamComputeContainerTunnel:
+		c.handleComputeContainerTunnel(ctx, hdr, stream)
 	case proto.StreamLogtail:
 		c.handleLogtail(ctx, hdr.Ref, stream)
 	case proto.StreamTerminal:
@@ -259,13 +259,13 @@ func (c *Conn) handleTerminal(hdr proto.StreamHeader, stream *yamux.Stream) {
 
 // containerTerminal is the command of a terminal in the container ref names,
 // and what ends the session inside it (nil when nothing is needed). A
-// workspace's container is reached only through the workspaces.
+// compute container's container is reached only through the compute containers.
 func (c *Conn) containerTerminal(ctx context.Context, ref string) ([]string, func(context.Context) error, error) {
-	if namesWorkspace(ref) {
-		if c.workspaces == nil {
-			return nil, nil, errors.New("this agent runs no workspaces")
+	if namesComputeContainer(ref) {
+		if c.computeContainers == nil {
+			return nil, nil, errors.New("this agent runs no compute containers")
 		}
-		return c.workspaces.TerminalSession(ctx, ref)
+		return c.computeContainers.TerminalSession(ctx, ref)
 	}
 	if owned, ok := c.handlers.(containerTerminalSessionHandler); ok {
 		return owned.ContainerTerminalSession(ctx, ref, nil)

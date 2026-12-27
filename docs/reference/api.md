@@ -507,7 +507,7 @@ server 没有主密钥、无法加密第二因素时，这些路由返回 `503 M
 | PUT | `/api/v1/nodes/{uuid}/server-dial-address` | 修改 Server 发起连接节点的地址，见[下文](#修改-server-发起连接节点的地址) | JWT(admin) |
 | POST | `/api/v1/nodes/{uuid}/recovery/probe` | 手动触发一次离线节点恢复探测；什么都没做时 `skipped_code`（`RECOVERY_SKIPPED_*`）说明原因，失败时 `error_code` 是记在节点上的同一个码，`skipped_reason`、`error` 是英文原文 | JWT(admin) |
 | POST | `/api/v1/nodes/{uuid}/token/regenerate` | 重新生成节点 token（会踢掉当前连接） | JWT(admin) |
-| DELETE | `/api/v1/nodes/{uuid}` | 默认通过保存的 SSH 凭据卸载 agent（Kubernetes 节点不卸载：agent 属于集群的 DaemonSet，只要 DaemonSet 仍选中该节点就会重新接入），确认完成后删除记录，返回 `{"status":"deleted","agent_uninstalled":true}`。没有已保存的 SSH 凭据时回 409 `NODE_DELETE_SSH_REQUIRED`，保留节点并提示配置 SSH 后重试，或手动卸载后使用 `?force=true`。卸载未确认回 409 `NODE_UNINSTALL_UNCONFIRMED`，保留节点及 SSH 凭据，并提示修复 SSH 后重试或手动卸载后强制移除。显式 `?force=true` 跳过卸载，仅删除记录，返回 `agent_uninstalled:false`。有部署使用该节点（在其上有实例，或把它列为部署节点）时两种方式都先于卸载返回 409 `NODE_IN_USE`，`params.deployments` 列出各部署 `{id, name, state, instances}`，`count` 是调用方租户的这些部署数（列表至多 20 项）；节点由所有租户共用，这里只点名调用方租户的部署，别的租户使用该节点的部署只给个数 `other_tenants`（没有时不出现），`deployment_count` 是所有租户里的总数（参数形状见[「仍被使用」的拒绝](api-conventions.md#仍被使用的拒绝)）。`deletable_with_deployments` 表示调用方能否把它们与节点一起删除：它们全部已停止且已没有任何实例记录，并且全在调用方的租户里，或调用方是平台管理员；此时带 `?delete_stopped_deployments=true` 会把这些部署（含别的租户的）与节点在同一事务里一起删除，仍有运行中的、或调用方不能删别的租户的部署时整体拒绝，什么都不删；节点上还有不属于任何部署的实例时回 409 `NODE_DELETE_HAS_INSTANCES`（`instance_count`）；计算实例数时不算该节点上只等待被移除的实例行（它们随节点一起清掉）；节点上有算力容器或本地数据卷时回 409 `NODE_DELETE_HAS_WORKSPACES`，只有平台管理员对已离线的节点带 `?force=true` 才会放弃它们：容器标为丢失（`NODE_LOST`）。SSH 卸载完成后才因新出现的部署被拒时，参数另带 `agent_uninstalled: true`，节点保留，可改用 `force=true` 重试。force 非布尔值或重复参数回 400；节点不存在回 404 | JWT |
+| DELETE | `/api/v1/nodes/{uuid}` | 默认通过保存的 SSH 凭据卸载 agent（Kubernetes 节点不卸载：agent 属于集群的 DaemonSet，只要 DaemonSet 仍选中该节点就会重新接入），确认完成后删除记录，返回 `{"status":"deleted","agent_uninstalled":true}`。没有已保存的 SSH 凭据时回 409 `NODE_DELETE_SSH_REQUIRED`，保留节点并提示配置 SSH 后重试，或手动卸载后使用 `?force=true`。卸载未确认回 409 `NODE_UNINSTALL_UNCONFIRMED`，保留节点及 SSH 凭据，并提示修复 SSH 后重试或手动卸载后强制移除。显式 `?force=true` 跳过卸载，仅删除记录，返回 `agent_uninstalled:false`。有部署使用该节点（在其上有实例，或把它列为部署节点）时两种方式都先于卸载返回 409 `NODE_IN_USE`，`params.deployments` 列出各部署 `{id, name, state, instances}`，`count` 是调用方租户的这些部署数（列表至多 20 项）；节点由所有租户共用，这里只点名调用方租户的部署，别的租户使用该节点的部署只给个数 `other_tenants`（没有时不出现），`deployment_count` 是所有租户里的总数（参数形状见[「仍被使用」的拒绝](api-conventions.md#仍被使用的拒绝)）。`deletable_with_deployments` 表示调用方能否把它们与节点一起删除：它们全部已停止且已没有任何实例记录，并且全在调用方的租户里，或调用方是平台管理员；此时带 `?delete_stopped_deployments=true` 会把这些部署（含别的租户的）与节点在同一事务里一起删除，仍有运行中的、或调用方不能删别的租户的部署时整体拒绝，什么都不删；节点上还有不属于任何部署的实例时回 409 `NODE_DELETE_HAS_INSTANCES`（`instance_count`）；计算实例数时不算该节点上只等待被移除的实例行（它们随节点一起清掉）；节点上有算力容器或本地数据卷时回 409 `NODE_DELETE_HAS_COMPUTE_CONTAINERS`，只有平台管理员对已离线的节点带 `?force=true` 才会放弃它们：容器标为丢失（`NODE_LOST`）。SSH 卸载完成后才因新出现的部署被拒时，参数另带 `agent_uninstalled: true`，节点保留，可改用 `force=true` 重试。force 非布尔值或重复参数回 400；节点不存在回 404 | JWT |
 | GET | `/api/v1/events` | SSE 变更事件流（集群 leader 任期内首帧 `node` `connected` 事件带 `since` 与 `since_reason: "leader_change"`，平台管理员还带换主原因 `leader_change`，单机省略） | JWT |
 
 ### Agent 批量升级
@@ -572,7 +572,7 @@ server 没有主密钥、无法加密第二因素时，这些路由返回 `503 M
 | `current_metrics.vram_used_bytes`、`current_metrics.vram_total_bytes` | 在线节点自有卡的显存已用与总量，只累加最近两分钟内两项都有采样的卡，两者之比即显存利用率；没有这样的卡时均为 `null` |
 | `deployments.running`、`warming`、`sleeping`、`pending`、`other` | 部署按有效状态分桶，每个部署只落一个桶，相加等于 `total`。`warming` 为拉镜像或启动中，`sleeping` 为整体休眠或正在休眠，`pending` 为等待放置，`other` 包含部分就绪（`partial`）的 PD 部署以及已停止、失败或离线等部署 |
 | `cards` | 与 `GET /api/v1/scheduling/overview` 的 `summary` 相同的卡状态计数，另加 `allocated`；调度总览无法构建时为 `null`，表示未知而非没有卡 |
-| `cards.allocated` | 部署与算力容器占用的卡数，即 `awake + asleep + workspace`：休眠部署的卡仍为唤醒保留，算作已分配；平台外占用、不健康和离线的卡不算。`allocated / cards` 即分配率 |
+| `cards.allocated` | 部署与算力容器占用的卡数，即 `awake + asleep + compute_container`：休眠部署的卡仍为唤醒保留，算作已分配；平台外占用、不健康和离线的卡不算。`allocated / cards` 即分配率 |
 | `tasks.batches` | 调用者可见的批处理数（管理员为全部用户，其他用户只算自己的）：`active` 为执行或收尾中，`waiting` 为校验输入中；未启用 Batch API 或计数失败时为 `null` |
 | `tasks.benchmarks` | 已准入、等待开始或运行中的评测数，统计全部用户（评测不按用户归属） |
 | `tasks.benchmarks_queued` | 排队中、尚未准入的评测数，同样统计全部用户；与 `tasks.benchmarks` 分开计 |
@@ -1686,7 +1686,7 @@ const importBody = {
 
 | 字段 | 含义 |
 |---|---|
-| `nodes` | 分页对象（`items`、`page`、`page_size`、`total`），节点按名称排序，`q` 匹配名称、主机名或 UUID 的一部分（不分大小写，与节点列表一致）。每个节点含 `uuid`、`name`、`online`、`gpus[]`：`index`、`name`、`memory_bytes`、`awake_bytes`、`sleeping_bytes`、`free_bytes`、`state`（卡的状态，取值同[调度总览](#调度总览)的 `states`：`offline`、`unhealthy`、`workspace`、`held_outside`、`awake`、`asleep`、`free`，服务端算出）、`held_outside`、`switching`（卡上有实例正在启动、休眠、唤醒或排空）与 `occupants[]`（`deployment_id`、`deployment`、`yield_policy`、`instance`、`state`：`awake` / `asleep`、`sleep_level`、`claim_bytes`、`residue_bytes`） |
+| `nodes` | 分页对象（`items`、`page`、`page_size`、`total`），节点按名称排序，`q` 匹配名称、主机名或 UUID 的一部分（不分大小写，与节点列表一致）。每个节点含 `uuid`、`name`、`online`、`gpus[]`：`index`、`name`、`memory_bytes`、`awake_bytes`、`sleeping_bytes`、`free_bytes`、`state`（卡的状态，取值同[调度总览](#调度总览)的 `states`：`offline`、`unhealthy`、`compute_container`、`held_outside`、`awake`、`asleep`、`free`，服务端算出）、`held_outside`、`switching`（卡上有实例正在启动、休眠、唤醒或排空）与 `occupants[]`（`deployment_id`、`deployment`、`yield_policy`、`instance`、`state`：`awake` / `asleep`、`sleep_level`、`claim_bytes`、`residue_bytes`） |
 | `pending` | 最近 30 分钟被调度拒绝的 active 部署：`deployment_id`、`deployment`、`reason{code,params}`、`at` |
 | `waiting_wakes` | 等位中的唤醒：`deployment_id`、`deployment`、`instances`、`since` |
 | `upcoming` | 未来 24 小时的计划动作：`deployment_id`、`deployment`、`schedule_id`、`action`、`sleep_level`、`replicas`（`replicas` 动作才有，含 0）、`role`（PD 角色的 `replicas` 动作）、`at` |
@@ -1703,10 +1703,10 @@ const importBody = {
 {
   "summary": {
     "nodes": 3, "online_nodes": 2, "cards": 6,
-    "awake": 2, "asleep": 1, "free": 1, "workspace": 0, "held_outside": 1, "unhealthy": 0, "offline": 1,
+    "awake": 2, "asleep": 1, "free": 1, "compute_container": 0, "held_outside": 1, "unhealthy": 0, "offline": 1,
     "contention": {"waiting_wakes": 1, "held_requests": 3, "yields_last_hour": 1}
   },
-  "states": ["offline", "unhealthy", "workspace", "held_outside", "awake", "asleep", "free"],
+  "states": ["offline", "unhealthy", "compute_container", "held_outside", "awake", "asleep", "free"],
   "models": ["L20", "H100"],
   "deployments": [{"id": 7, "name": "qwen", "yield_policy": "never"}, {"id": 9, "name": "night", "yield_policy": "idle"}],
   "nodes": [{
@@ -1718,9 +1718,9 @@ const importBody = {
 
 | 字段 | 含义 |
 |---|---|
-| `summary` | 全集群的卡数。每张卡只计入第一个成立的桶，顺序为：`offline`（节点不在线）、`unhealthy`（卡故障或因所有权、健康状态不可用）、`workspace`（被算力容器占用）、`held_outside`（被平台外进程占用）、`awake`（有实例占着显存）、`asleep`（只有休眠者的残留）、`free`；七个桶之和等于 `cards` |
+| `summary` | 全集群的卡数。每张卡只计入第一个成立的桶，顺序为：`offline`（节点不在线）、`unhealthy`（卡故障或因所有权、健康状态不可用）、`compute_container`（被算力容器占用）、`held_outside`（被平台外进程占用）、`awake`（有实例占着显存）、`asleep`（只有休眠者的残留）、`free`；七个桶之和等于 `cards` |
 | `summary.contention` | `waiting_wakes`：有休眠实例在等位唤醒的部署数；`held_requests`：网关此刻挂起等唤醒的请求数；`yields_last_hour`：最近一小时为别的部署让位而休眠的次数。让位只有一个口径：驻留仲裁的抢占（`AUTO_SLEEP`，`trigger` 为 `preempt`）和运维的让位唤醒（`YIELDED_FOR_WAKE`）都算，时间线的 `yielded`、`yielded_to` 数的是同一批事件；让位唤醒同样记 `for_deployment` |
-| `states` | 卡的状态名，按上面互斥桶的先后：`offline`、`unhealthy`、`workspace`、`held_outside`、`awake`、`asleep`、`free`；卡用下标引用它。一张卡属于哪个状态由服务端判定（调度看板的 `gpus[].state` 是同一份结果），客户端只负责配色和措辞，不自己再推一遍 |
+| `states` | 卡的状态名，按上面互斥桶的先后：`offline`、`unhealthy`、`compute_container`、`held_outside`、`awake`、`asleep`、`free`；卡用下标引用它。一张卡属于哪个状态由服务端判定（调度看板的 `gpus[].state` 是同一份结果），客户端只负责配色和措辞，不自己再推一遍 |
 | `models`、`deployments` | 卡引用的字典：GPU 型号名；占着卡的部署（`id`、`name`、`yield_policy`：`never`、`idle`、`timeslice` 或 `anytime`）。各按首次出现的顺序 |
 | `nodes[]` | 按名称排序。`labels` 是运维写的节点标签（没有则省略）；`contention` 是该节点上等位的休眠实例数，加上为在该节点上休眠的部署挂起的请求数，再加上该节点上有卡的部署的让位次数（没有则省略） |
 | `nodes[].cards[]` | 数组 `[index, model, memory_mib, awake_pct, sleeping_pct, state, switching, occupants]`：`index` 是卡在节点上的设备序号；`model` 是 `models` 的下标；`memory_mib` 是显存总量（MiB）；`awake_pct` / `sleeping_pct` 是醒着的实例占用、休眠者残留各占显存的百分比（0 到 100，非零不会舍入成 0，两者之和不超过 100）；`state` 是 `states` 的下标；`switching` 为 1 表示卡上有实例正在切换（启动、休眠、唤醒、排空中），否则 0（取代旧的 `flags` 位）；`occupants` 没有时整项省略（此时数组只有 7 项），否则是 `下标 × 2 + 1（休眠时）` 的整数列表，下标指 `deployments` |
@@ -2441,42 +2441,42 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 | GET | `/api/v1/nodes/{uuid}/terminal/settings` | 该节点终端能力与限制（kill switch、并发上限等） | JWT(admin) |
 | GET | `/api/v1/terminal/sessions` | 终端会话审计记录（仅元数据，不留终端内容） | JWT(admin) |
 
-## Workspaces（算力容器）
+## 算力容器
 
-算力容器是一个人独占整卡的开发容器（[ADR 0173](../adr/0173-native-compute-containers.md)）。成员只看到自己的容器与数据卷，别人的回 404 `WORKSPACE_NOT_FOUND`；租户管理员对本租户的、平台管理员对所有租户的容器与数据卷有主人的全部权限。每个容器的 `actions[]` 是调用方此刻能做的动作（`start`、`stop`、`restart`、`delete`、`save_image`、`edit_ports`、`keep`、`connect`、`logs`）。
+算力容器是一个人独占整卡的开发容器（[ADR 0173](../adr/0173-native-compute-containers.md)）。成员只看到自己的容器与数据卷，别人的回 404 `COMPUTE_CONTAINER_NOT_FOUND`；租户管理员对本租户的、平台管理员对所有租户的容器与数据卷有主人的全部权限。每个容器的 `actions[]` 是调用方此刻能做的动作（`start`、`stop`、`restart`、`delete`、`save_image`、`edit_ports`、`keep`、`connect`、`logs`）。
 
 | Method | Path | 说明 | 鉴权 |
 |---|---|---|---|
-| GET | `/api/v1/workspaces` | 容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（一个状态）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon` | JWT |
-| POST | `/api/v1/workspaces` | 新建并启动：`{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`，站点关闭公开端口后一律按 `private` 处理并显示。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `WORKSPACE_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `WORKSPACE_QUOTA_EXCEEDED`，没有节点能运行 409 `WORKSPACE_NO_NODE`（`params.reason`），字段无效 400 `WORKSPACE_REQUEST_INVALID`（`params.field`、`params.reason`） | JWT |
-| GET | `/api/v1/workspaces/offers` | 可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡 | JWT |
-| GET | `/api/v1/workspaces/{id}` | 一个容器 | JWT |
-| DELETE | `/api/v1/workspaces/{id}` | 删除容器和它的系统盘，数据卷保留。节点上没有容器时 204，否则 202，由节点删除后消失 | JWT |
-| POST | `/api/v1/workspaces/{id}/start` | 启动已停止的容器，可用 `gpu` 换卡、用 `wait` 排队，拒绝同新建 | JWT |
-| POST | `/api/v1/workspaces/{id}/stop` | 停止并交还卡，系统盘与数据卷保留；排队中的容器退出排队 | JWT |
-| POST | `/api/v1/workspaces/{id}/restart` | 原地重启，卡不变 | JWT |
-| POST | `/api/v1/workspaces/{id}/images` | 把容器保存为镜像 `{"name":"…"}`，进度见容器的 `snapshot` | JWT |
-| POST | `/api/v1/workspaces/{id}/keep` | 推迟闲置停止 `{"hours":12}`，上限见策略的 `max_keep_hours` | JWT |
-| POST | `/api/v1/workspaces/{id}/ports` | 声明一个端口 `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`，不用重启 | JWT |
-| PATCH | `/api/v1/workspaces/{id}/ports/{port}` | 改可见性 `{"visibility":"public"}`；站点关闭公开端口时 403 `WORKSPACE_PUBLIC_PORTS_OFF` | JWT |
-| DELETE | `/api/v1/workspaces/{id}/ports/{port}` | 取消一个端口 | JWT |
-| POST | `/api/v1/workspaces/{id}/ports/{port}/open` | 从浏览器打开一个 HTTP 端口。公开端口返回 `{"url":…}`，直接打开；仅自己可见的返回 `{"url":…,"ticket":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `WORKSPACE_STATE_CONFLICT`，站点没有入口 409 `WORKSPACE_ENTRY_OFF`，端口池用完 409 `WORKSPACE_ENTRY_WAITING` | 登录会话（不接受平台令牌） |
-| GET | `/api/v1/workspaces/{id}/logs` | 容器日志流（SSE），同实例日志 | JWT |
-| GET | `/api/v1/workspaces/{id}/terminal` | 容器里的网页终端（WS upgrade），可带 `rows`、`cols`；消息格式同节点终端。每个容器最多 8 个，不占节点终端的名额；有输入或输出就不算空闲。全站关闭网页终端时 403 | 登录会话（不接受平台令牌） |
-| GET | `/api/v1/workspace-volumes` | 数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示存储强制执行 `limit_bytes`，`workspace_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`） | JWT |
-| POST | `/api/v1/workspace-volumes` | 新建数据卷 `{"name":"data","storage_id":1,"limit_bytes":0}`，省略 `limit_bytes` 用站点默认 | JWT |
-| PATCH | `/api/v1/workspace-volumes/{id}` | 改容量上限 `{"limit_bytes":107374182400}` | JWT |
-| DELETE | `/api/v1/workspace-volumes/{id}` | 把数据卷放进回收站，返回 202；保留时间见策略的 `volume_trash_hours`，为 0 时直接永久删除。`?permanent=true` 立即永久删除，回收站里的也可以。被容器挂着时 409 `WORKSPACE_VOLUME_IN_USE`，已在回收站时 409 `WORKSPACE_STATE_CONFLICT` | JWT |
-| POST | `/api/v1/workspace-volumes/{id}/restore` | 从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `WORKSPACE_NAME_TAKEN`，可用 `{"name":"data-2"}` 换名恢复。开始清除后不能恢复，409 `WORKSPACE_STATE_CONFLICT` | JWT |
-| GET | `/api/v1/workspace-policy` | 站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器不能访问的内网、容器自己的网段 | JWT(admin) |
-| PUT | `/api/v1/workspace-policy` | 修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `WORKSPACE_POLICY_INVALID` | JWT(admin) |
-| GET | `/api/v1/workspace-shared-dirs` | 容器可以挂载的共享目录 `items[]` | JWT |
-| POST | `/api/v1/workspace-shared-dirs` | 新建共享目录 `{"name":"datasets","storage_id":1,"path":"datasets","read_only":true}`，返回 201 | JWT(admin) |
-| PUT | `/api/v1/workspace-shared-dirs/{id}` | 修改共享目录 | JWT(admin) |
-| DELETE | `/api/v1/workspace-shared-dirs/{id}` | 删除共享目录的声明，不删文件；有容器挂着时 409 `WORKSPACE_SHARED_DIR_IN_USE` | JWT(admin) |
-| GET | `/api/v1/users/{id}/workspace-quota` | 账号的配额与已用量 | 管理员登录会话 |
-| PUT | `/api/v1/users/{id}/workspace-quota` | 给账号单独的配额 `{"max_gpus":8,"max_workspaces":10}` | 管理员登录会话 |
-| DELETE | `/api/v1/users/{id}/workspace-quota` | 恢复站点默认配额 | 管理员登录会话 |
+| GET | `/api/v1/compute-containers` | 容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（一个状态）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon` | JWT |
+| POST | `/api/v1/compute-containers` | 新建并启动：`{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`，站点关闭公开端口后一律按 `private` 处理并显示。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`，没有节点能运行 409 `COMPUTE_CONTAINER_NO_NODE`（`params.reason`），字段无效 400 `COMPUTE_CONTAINER_REQUEST_INVALID`（`params.field`、`params.reason`） | JWT |
+| GET | `/api/v1/compute-containers/offers` | 可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡 | JWT |
+| GET | `/api/v1/compute-containers/{id}` | 一个容器 | JWT |
+| DELETE | `/api/v1/compute-containers/{id}` | 删除容器和它的系统盘，数据卷保留。节点上没有容器时 204，否则 202，由节点删除后消失 | JWT |
+| POST | `/api/v1/compute-containers/{id}/start` | 启动已停止的容器，可用 `gpu` 换卡、用 `wait` 排队，拒绝同新建 | JWT |
+| POST | `/api/v1/compute-containers/{id}/stop` | 停止并交还卡，系统盘与数据卷保留；排队中的容器退出排队 | JWT |
+| POST | `/api/v1/compute-containers/{id}/restart` | 原地重启，卡不变 | JWT |
+| POST | `/api/v1/compute-containers/{id}/images` | 把容器保存为镜像 `{"name":"…"}`，进度见容器的 `snapshot` | JWT |
+| POST | `/api/v1/compute-containers/{id}/keep` | 推迟闲置停止 `{"hours":12}`，上限见策略的 `max_keep_hours` | JWT |
+| POST | `/api/v1/compute-containers/{id}/ports` | 声明一个端口 `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`，不用重启 | JWT |
+| PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | 改可见性 `{"visibility":"public"}`；站点关闭公开端口时 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF` | JWT |
+| DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | 取消一个端口 | JWT |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | 从浏览器打开一个 HTTP 端口。公开端口返回 `{"url":…}`，直接打开；仅自己可见的返回 `{"url":…,"ticket":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | 登录会话（不接受平台令牌） |
+| GET | `/api/v1/compute-containers/{id}/logs` | 容器日志流（SSE），同实例日志 | JWT |
+| GET | `/api/v1/compute-containers/{id}/terminal` | 容器里的网页终端（WS upgrade），可带 `rows`、`cols`；消息格式同节点终端。每个容器最多 8 个，不占节点终端的名额；有输入或输出就不算空闲。全站关闭网页终端时 403 | 登录会话（不接受平台令牌） |
+| GET | `/api/v1/compute-container-volumes` | 数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示存储强制执行 `limit_bytes`，`compute_container_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`） | JWT |
+| POST | `/api/v1/compute-container-volumes` | 新建数据卷 `{"name":"data","storage_id":1,"limit_bytes":0}`，省略 `limit_bytes` 用站点默认 | JWT |
+| PATCH | `/api/v1/compute-container-volumes/{id}` | 改容量上限 `{"limit_bytes":107374182400}` | JWT |
+| DELETE | `/api/v1/compute-container-volumes/{id}` | 把数据卷放进回收站，返回 202；保留时间见策略的 `volume_trash_hours`，为 0 时直接永久删除。`?permanent=true` 立即永久删除，回收站里的也可以。被容器挂着时 409 `COMPUTE_CONTAINER_VOLUME_IN_USE`，已在回收站时 409 `COMPUTE_CONTAINER_STATE_CONFLICT` | JWT |
+| POST | `/api/v1/compute-container-volumes/{id}/restore` | 从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `COMPUTE_CONTAINER_NAME_TAKEN`，可用 `{"name":"data-2"}` 换名恢复。开始清除后不能恢复，409 `COMPUTE_CONTAINER_STATE_CONFLICT` | JWT |
+| GET | `/api/v1/compute-container-policy` | 站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器不能访问的内网、容器自己的网段 | JWT(admin) |
+| PUT | `/api/v1/compute-container-policy` | 修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `COMPUTE_CONTAINER_POLICY_INVALID` | JWT(admin) |
+| GET | `/api/v1/compute-container-shared-dirs` | 容器可以挂载的共享目录 `items[]` | JWT |
+| POST | `/api/v1/compute-container-shared-dirs` | 新建共享目录 `{"name":"datasets","storage_id":1,"path":"datasets","read_only":true}`，返回 201 | JWT(admin) |
+| PUT | `/api/v1/compute-container-shared-dirs/{id}` | 修改共享目录 | JWT(admin) |
+| DELETE | `/api/v1/compute-container-shared-dirs/{id}` | 删除共享目录的声明，不删文件；有容器挂着时 409 `COMPUTE_CONTAINER_SHARED_DIR_IN_USE` | JWT(admin) |
+| GET | `/api/v1/users/{id}/compute-container-quota` | 账号的配额与已用量 | 管理员登录会话 |
+| PUT | `/api/v1/users/{id}/compute-container-quota` | 给账号单独的配额 `{"max_gpus":8,"max_compute_containers":10}` | 管理员登录会话 |
+| DELETE | `/api/v1/users/{id}/compute-container-quota` | 恢复站点默认配额 | 管理员登录会话 |
 | GET | `/api/v1/ssh-keys` | 自己的 SSH 公钥 `items[]` | 登录会话 |
 | POST | `/api/v1/ssh-keys` | 添加公钥 `{"name":"laptop","public_key":"ssh-ed25519 …"}`，运行中的容器随后生效；无效 400 `SSH_KEY_INVALID`（`params.reason`），重复 409 `SSH_KEY_TAKEN` | 登录会话 |
 | DELETE | `/api/v1/ssh-keys/{id}` | 删除公钥 | 登录会话 |
@@ -3134,6 +3134,33 @@ Playground 与 `/v1` 网关的边界、外部模型命名 `external:<config-id>:
 | GET | `/api/v1/community/plans` | `templates.read` | 目录 | 成员 |
 | GET | `/api/v1/community/plans/{plan_id}` | `templates.read` | 目录 | 成员 |
 | DELETE | `/api/v1/community/stages/{id}` | `templates.manage` | 平台 | 管理员 |
+| GET | `/api/v1/compute-container-policy` | `compute_containers.configure` | 平台 | 管理员 |
+| PUT | `/api/v1/compute-container-policy` | `compute_containers.configure` | 平台 | 管理员 |
+| GET | `/api/v1/compute-container-shared-dirs` | `compute_containers.read` | 租户 | 成员 |
+| POST | `/api/v1/compute-container-shared-dirs` | `compute_containers.configure` | 平台 | 管理员 |
+| DELETE | `/api/v1/compute-container-shared-dirs/{id}` | `compute_containers.configure` | 平台 | 管理员 |
+| PUT | `/api/v1/compute-container-shared-dirs/{id}` | `compute_containers.configure` | 平台 | 管理员 |
+| GET | `/api/v1/compute-container-volumes` | `compute_containers.read` | 租户 | 成员 |
+| POST | `/api/v1/compute-container-volumes` | `compute_containers.create` | 租户 | 成员 |
+| DELETE | `/api/v1/compute-container-volumes/{id}` | `compute_containers.delete` | 租户 | 成员 |
+| PATCH | `/api/v1/compute-container-volumes/{id}` | `compute_containers.operate` | 租户 | 成员 |
+| POST | `/api/v1/compute-container-volumes/{id}/restore` | `compute_containers.operate` | 租户 | 成员 |
+| GET | `/api/v1/compute-containers` | `compute_containers.read` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers` | `compute_containers.create` | 租户 | 成员 |
+| GET | `/api/v1/compute-containers/offers` | `compute_containers.read` | 租户 | 成员 |
+| DELETE | `/api/v1/compute-containers/{id}` | `compute_containers.delete` | 租户 | 成员 |
+| GET | `/api/v1/compute-containers/{id}` | `compute_containers.read` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/images` | `compute_containers.operate` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/keep` | `compute_containers.operate` | 租户 | 成员 |
+| GET | `/api/v1/compute-containers/{id}/logs` | `compute_containers.read` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | 租户 | 成员 |
+| DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |
+| PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.operate` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/restart` | `compute_containers.operate` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/start` | `compute_containers.operate` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/stop` | `compute_containers.operate` | 租户 | 成员 |
+| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.operate` | 租户 | 成员 |
 | GET | `/api/v1/dashboard/attention` | `fleet.read` | 平台 | 成员 |
 | GET | `/api/v1/dashboard/summary` | `fleet.read` | 平台 | 成员 |
 | GET | `/api/v1/data-retention` | `settings.read` | 平台 | 成员 |
@@ -3503,6 +3530,9 @@ Playground 与 `/v1` 网关的边界、外部模型命名 `external:<config-id>:
 | GET | `/api/v1/usage-report/preview` | `server.configure` | 平台 | 管理员 |
 | GET | `/api/v1/users` | `users.read` | 租户 | 管理员 |
 | POST | `/api/v1/users` | `users.manage` | 租户 | 管理员 |
+| DELETE | `/api/v1/users/{id}/compute-container-quota` | `users.manage` | 租户 | 管理员 |
+| GET | `/api/v1/users/{id}/compute-container-quota` | `users.read` | 租户 | 管理员 |
+| PUT | `/api/v1/users/{id}/compute-container-quota` | `users.manage` | 租户 | 管理员 |
 | POST | `/api/v1/users/{id}/disable` | `users.manage` | 租户 | 管理员 |
 | PUT | `/api/v1/users/{id}/display-name` | `users.manage` | 租户 | 管理员 |
 | POST | `/api/v1/users/{id}/enable` | `users.manage` | 租户 | 管理员 |
@@ -3516,36 +3546,6 @@ Playground 与 `/v1` 网关的边界、外部模型命名 `external:<config-id>:
 | POST | `/api/v1/users/{id}/revoke-admin` | `users.manage` | 租户 | 管理员 |
 | POST | `/api/v1/users/{id}/revoke-api-keys` | `users.manage` | 租户 | 管理员 |
 | POST | `/api/v1/users/{id}/unlock` | `users.manage` | 租户 | 管理员 |
-| DELETE | `/api/v1/users/{id}/workspace-quota` | `users.manage` | 租户 | 管理员 |
-| GET | `/api/v1/users/{id}/workspace-quota` | `users.read` | 租户 | 管理员 |
-| PUT | `/api/v1/users/{id}/workspace-quota` | `users.manage` | 租户 | 管理员 |
-| GET | `/api/v1/workspace-policy` | `workspaces.configure` | 平台 | 管理员 |
-| PUT | `/api/v1/workspace-policy` | `workspaces.configure` | 平台 | 管理员 |
-| GET | `/api/v1/workspace-shared-dirs` | `workspaces.read` | 租户 | 成员 |
-| POST | `/api/v1/workspace-shared-dirs` | `workspaces.configure` | 平台 | 管理员 |
-| DELETE | `/api/v1/workspace-shared-dirs/{id}` | `workspaces.configure` | 平台 | 管理员 |
-| PUT | `/api/v1/workspace-shared-dirs/{id}` | `workspaces.configure` | 平台 | 管理员 |
-| GET | `/api/v1/workspace-volumes` | `workspaces.read` | 租户 | 成员 |
-| POST | `/api/v1/workspace-volumes` | `workspaces.create` | 租户 | 成员 |
-| DELETE | `/api/v1/workspace-volumes/{id}` | `workspaces.delete` | 租户 | 成员 |
-| PATCH | `/api/v1/workspace-volumes/{id}` | `workspaces.operate` | 租户 | 成员 |
-| POST | `/api/v1/workspace-volumes/{id}/restore` | `workspaces.operate` | 租户 | 成员 |
-| GET | `/api/v1/workspaces` | `workspaces.read` | 租户 | 成员 |
-| POST | `/api/v1/workspaces` | `workspaces.create` | 租户 | 成员 |
-| GET | `/api/v1/workspaces/offers` | `workspaces.read` | 租户 | 成员 |
-| DELETE | `/api/v1/workspaces/{id}` | `workspaces.delete` | 租户 | 成员 |
-| GET | `/api/v1/workspaces/{id}` | `workspaces.read` | 租户 | 成员 |
-| POST | `/api/v1/workspaces/{id}/images` | `workspaces.operate` | 租户 | 成员 |
-| POST | `/api/v1/workspaces/{id}/keep` | `workspaces.operate` | 租户 | 成员 |
-| GET | `/api/v1/workspaces/{id}/logs` | `workspaces.read` | 租户 | 成员 |
-| POST | `/api/v1/workspaces/{id}/ports` | `workspaces.operate` | 租户 | 成员 |
-| DELETE | `/api/v1/workspaces/{id}/ports/{port}` | `workspaces.operate` | 租户 | 成员 |
-| PATCH | `/api/v1/workspaces/{id}/ports/{port}` | `workspaces.operate` | 租户 | 成员 |
-| POST | `/api/v1/workspaces/{id}/ports/{port}/open` | `workspaces.operate` | 租户 | 成员 |
-| POST | `/api/v1/workspaces/{id}/restart` | `workspaces.operate` | 租户 | 成员 |
-| POST | `/api/v1/workspaces/{id}/start` | `workspaces.operate` | 租户 | 成员 |
-| POST | `/api/v1/workspaces/{id}/stop` | `workspaces.operate` | 租户 | 成员 |
-| GET | `/api/v1/workspaces/{id}/terminal` | `workspaces.operate` | 租户 | 成员 |
 | GET | `/v1/batches` | `batches.read` | 租户 | 成员 |
 | POST | `/v1/batches` | `batches.submit` | 租户 | 成员 |
 | GET | `/v1/batches/{id}` | `batches.read` | 租户 | 成员 |

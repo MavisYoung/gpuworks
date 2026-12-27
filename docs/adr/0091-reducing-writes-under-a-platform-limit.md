@@ -18,8 +18,8 @@
    |---|---|---|
    | `POST /api/v1/deployments/{id}/stop` | 停止部署：记录保留，不再运行 | 无条件 |
    | `DELETE /api/v1/deployments/{id}` | 删除部署及其实例（含 `force=true`） | 无条件 |
-   | `POST /api/v1/workspaces/{id}/stop` | 停止算力容器：文件保留，卡交还（[ADR 0173](0173-native-compute-containers.md)） | 无条件 |
-   | `DELETE /api/v1/workspaces/{id}` | 删除算力容器；它的数据卷与已保存的镜像保留 | 无条件 |
+   | `POST /api/v1/compute-containers/{id}/stop` | 停止算力容器：文件保留，卡交还（[ADR 0173](0173-native-compute-containers.md)） | 无条件 |
+   | `DELETE /api/v1/compute-containers/{id}` | 删除算力容器；它的数据卷与已保存的镜像保留 | 无条件 |
    | `PUT /api/v1/deployments/{id}/replicas` | 单机部署减少副本 | 按请求体，见决策 3 |
    | `DELETE /api/v1/nodes/{uuid}` | 节点离开平台；仍有实例时处理函数照旧拒绝 | 无条件 |
    | `PUT /api/v1/nodes/{uuid}/scheduling` | 节点停止调度或驱逐 | 按请求体：`cordoned` 或 `draining` |

@@ -90,7 +90,7 @@ curl --fail-with-body -sS "$API_URL/api/v1/scheduling/board?node=$NODE_UUID" -H 
 }
 ```
 
-实际 `free_bytes` 等是字节整数，上面是示意；`residue_bytes` 只在休眠的占用者上出现。每张卡的 `state` 与总览同一套取值（`offline`、`unhealthy`、`workspace`、`held_outside`、`awake`、`asleep`、`free`），`switching` 表示卡上有实例正在启动、休眠、唤醒或排空。看板不再带 `recent`（最近的自动化事件），那些事件看下面的调度记录。
+实际 `free_bytes` 等是字节整数，上面是示意；`residue_bytes` 只在休眠的占用者上出现。每张卡的 `state` 与总览同一套取值（`offline`、`unhealthy`、`compute_container`、`held_outside`、`awake`、`asleep`、`free`），`switching` 表示卡上有实例正在启动、休眠、唤醒或排空。看板不再带 `recent`（最近的自动化事件），那些事件看下面的调度记录。
 
 ### 驻留时间线
 

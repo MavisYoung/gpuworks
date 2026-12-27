@@ -29,10 +29,10 @@ const (
 )
 
 var streamEnds = map[string]streamEnd{
-	"StreamCtrl":            endSession,
-	"StreamTelemetry":       endSession,
-	"StreamTunnel":          endProxied,
-	"StreamWorkspaceTunnel": endProxied,
+	"StreamCtrl":                   endSession,
+	"StreamTelemetry":              endSession,
+	"StreamTunnel":                 endProxied,
+	"StreamComputeContainerTunnel": endProxied,
 	// The agent's last line is a LogtailEnd frame on a server that
 	// advertises CapLogtailEnd (logtail.go).
 	"StreamLogtail":          endFrame,

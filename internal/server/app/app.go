@@ -93,13 +93,13 @@ type App struct {
 	proxyTrust *auth.ProxyTrust
 	// proxyAcct is proxy request accounting (see accounting.go in the proxy
 	// package).
-	proxyAcct  *proxy.Accountant
-	proxy      *proxy.Proxy
-	health     *healthcheck.Checker // the deployments' health checks
-	cards      *cardHealth          // each card's checks and their failure records
-	workspaces workspaces           // the compute containers
-	batches    *batch.Service       // the Batch API's executor and files
-	telemetry  *telemetryService    // the request trace export
+	proxyAcct         *proxy.Accountant
+	proxy             *proxy.Proxy
+	health            *healthcheck.Checker // the deployments' health checks
+	cards             *cardHealth          // each card's checks and their failure records
+	computeContainers computeContainers    // the compute containers
+	batches           *batch.Service       // the Batch API's executor and files
+	telemetry         *telemetryService    // the request trace export
 	// bundles reaches the diagnostics collections the other members of a
 	// control-plane cluster keep (diagnostics.PeerRouter).
 	bundles *diagnostics.PeerRouter
@@ -481,7 +481,7 @@ func assembleBusiness(cfg Config, log *slog.Logger, b *bus.Bus, st *store.Store,
 		Benchmarks:         api.BenchmarkHooks{ArtifactDir: artifactDir, Tokenizers: tokenizers, Executions: a.benchmarks, FetchDetail: benchmarkDetailFetcher(materials)},
 		Recovery:           recoveryProbe{recoverer},
 		Diagnostics:        diag,
-		Workspaces:         a.newWorkspaces(st, master),
+		ComputeContainers:  a.newComputeContainers(st, master),
 	}
 	if err := startExtensions(cfg, a, master, &apiDeps); err != nil {
 		return nil, err
@@ -498,7 +498,7 @@ func assembleBusiness(cfg Config, log *slog.Logger, b *bus.Bus, st *store.Store,
 
 	// No read/write timeouts: the agent WS and SSE are long-lived. The WS
 	// route bypasses these via hijacking; SSE flushes keepalives.
-	a.http = &http.Server{Handler: a.workspaces.doors.Wrap(handler)}
+	a.http = &http.Server{Handler: a.computeContainers.doors.Wrap(handler)}
 	return a, nil
 }
 

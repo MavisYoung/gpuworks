@@ -269,7 +269,7 @@ func terminalStatus(err error) int {
 	switch {
 	case errors.Is(err, webterm.ErrDisabled):
 		return http.StatusForbidden
-	case errors.Is(err, webterm.ErrNodeBusy), errors.Is(err, webterm.ErrClusterBusy), errors.Is(err, webterm.ErrWorkspaceBusy):
+	case errors.Is(err, webterm.ErrNodeBusy), errors.Is(err, webterm.ErrClusterBusy), errors.Is(err, webterm.ErrComputeContainerBusy):
 		return http.StatusTooManyRequests
 	default:
 		return http.StatusInternalServerError

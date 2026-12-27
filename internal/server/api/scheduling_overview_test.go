@@ -139,9 +139,9 @@ func TestSchedulingOverviewWire(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, rec := rig.overview(t)
-	want := fmt.Sprintf(`{"summary":{"nodes":3,"online_nodes":2,"cards":6,"awake":2,"asleep":1,"free":1,"workspace":0,"held_outside":1,"unhealthy":0,"offline":1,`+
+	want := fmt.Sprintf(`{"summary":{"nodes":3,"online_nodes":2,"cards":6,"awake":2,"asleep":1,"free":1,"compute_container":0,"held_outside":1,"unhealthy":0,"offline":1,`+
 		`"contention":{"waiting_wakes":1,"held_requests":3,"yields_last_hour":1}},`+
-		`"states":["offline","unhealthy","workspace","held_outside","awake","asleep","free"],`+
+		`"states":["offline","unhealthy","compute_container","held_outside","awake","asleep","free"],`+
 		`"models":["L20","H100"],`+
 		`"deployments":[{"id":%d,"name":"qwen","yield_policy":"never"},{"id":%d,"name":"batch","yield_policy":"timeslice"},{"id":%d,"name":"night","yield_policy":"idle"}],`+
 		`"nodes":[`+
@@ -240,7 +240,7 @@ func TestSchedulingOverviewEndpointContract(t *testing.T) {
 func TestSchedulingOverviewOfAnEmptyFleet(t *testing.T) {
 	rig := newScheduleRig(t)
 	rec := rig.do(rig.session, http.MethodGet, "/api/v1/scheduling/overview", "")
-	want := `{"summary":{"nodes":0,"online_nodes":0,"cards":0,"awake":0,"asleep":0,"free":0,"workspace":0,"held_outside":0,"unhealthy":0,"offline":0,"contention":{"waiting_wakes":0,"held_requests":0,"yields_last_hour":0}},"states":["offline","unhealthy","workspace","held_outside","awake","asleep","free"],"models":[],"deployments":[],"nodes":[]}`
+	want := `{"summary":{"nodes":0,"online_nodes":0,"cards":0,"awake":0,"asleep":0,"free":0,"compute_container":0,"held_outside":0,"unhealthy":0,"offline":0,"contention":{"waiting_wakes":0,"held_requests":0,"yields_last_hour":0}},"states":["offline","unhealthy","compute_container","held_outside","awake","asleep","free"],"models":[],"deployments":[],"nodes":[]}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("empty fleet = %d %s", rec.Code, rec.Body)
 	}

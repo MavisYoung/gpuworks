@@ -15,6 +15,14 @@ var writeRouteDocs = map[string]string{
 
 	"DELETE /api/v1/community/stages/{}": "取消本人本租户的暂存授权，重复取消返回 204",
 
+	"DELETE /api/v1/compute-container-shared-dirs/{}": "删除共享目录的声明，不删文件；有容器挂着时 409 `COMPUTE_CONTAINER_SHARED_DIR_IN_USE`",
+
+	"DELETE /api/v1/compute-container-volumes/{}": "把数据卷放进回收站，返回 202；保留时间见策略的 `volume_trash_hours`，为 0 时直接永久删除。`?permanent=true` 立即永久删除，回收站里的也可以。被容器挂着时 409 `COMPUTE_CONTAINER_VOLUME_IN_USE`，已在回收站时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`",
+
+	"DELETE /api/v1/compute-containers/{}": "删除容器和它的系统盘，数据卷保留。节点上没有容器时 204，否则 202，由节点删除后消失",
+
+	"DELETE /api/v1/compute-containers/{}/ports/{}": "取消一个端口",
+
 	"DELETE /api/v1/deployments/{}": "删除部署",
 
 	"DELETE /api/v1/deployments/{}/schedule/{}": "删除一条计划，204；不存在 404",
@@ -43,7 +51,7 @@ var writeRouteDocs = map[string]string{
 
 	"DELETE /api/v1/networks/{}/attachments/{}": "移除加载",
 
-	"DELETE /api/v1/nodes/{}": "默认通过保存的 SSH 凭据卸载 agent（Kubernetes 节点不卸载：agent 属于集群的 DaemonSet，只要 DaemonSet 仍选中该节点就会重新接入），确认完成后删除记录，返回 `{\"status\":\"deleted\",\"agent_uninstalled\":true}`。没有已保存的 SSH 凭据时回 409 `NODE_DELETE_SSH_REQUIRED`，保留节点并提示配置 SSH 后重试，或手动卸载后使用 `?force=true`。卸载未确认回 409 `NODE_UNINSTALL_UNCONFIRMED`，保留节点及 SSH 凭据，并提示修复 SSH 后重试或手动卸载后强制移除。显式 `?force=true` 跳过卸载，仅删除记录，返回 `agent_uninstalled:false`。有部署使用该节点（在其上有实例，或把它列为部署节点）时两种方式都先于卸载返回 409 `NODE_IN_USE`，`params.deployments` 列出各部署 `{id, name, state, instances}`，`count` 是调用方租户的这些部署数（列表至多 20 项）；节点由所有租户共用，这里只点名调用方租户的部署，别的租户使用该节点的部署只给个数 `other_tenants`（没有时不出现），`deployment_count` 是所有租户里的总数（参数形状见[「仍被使用」的拒绝](api-conventions.md#仍被使用的拒绝)）。`deletable_with_deployments` 表示调用方能否把它们与节点一起删除：它们全部已停止且已没有任何实例记录，并且全在调用方的租户里，或调用方是平台管理员；此时带 `?delete_stopped_deployments=true` 会把这些部署（含别的租户的）与节点在同一事务里一起删除，仍有运行中的、或调用方不能删别的租户的部署时整体拒绝，什么都不删；节点上还有不属于任何部署的实例时回 409 `NODE_DELETE_HAS_INSTANCES`（`instance_count`）；计算实例数时不算该节点上只等待被移除的实例行（它们随节点一起清掉）；节点上有算力容器或本地数据卷时回 409 `NODE_DELETE_HAS_WORKSPACES`，只有平台管理员对已离线的节点带 `?force=true` 才会放弃它们：容器标为丢失（`NODE_LOST`）。SSH 卸载完成后才因新出现的部署被拒时，参数另带 `agent_uninstalled: true`，节点保留，可改用 `force=true` 重试。force 非布尔值或重复参数回 400；节点不存在回 404",
+	"DELETE /api/v1/nodes/{}": "默认通过保存的 SSH 凭据卸载 agent（Kubernetes 节点不卸载：agent 属于集群的 DaemonSet，只要 DaemonSet 仍选中该节点就会重新接入），确认完成后删除记录，返回 `{\"status\":\"deleted\",\"agent_uninstalled\":true}`。没有已保存的 SSH 凭据时回 409 `NODE_DELETE_SSH_REQUIRED`，保留节点并提示配置 SSH 后重试，或手动卸载后使用 `?force=true`。卸载未确认回 409 `NODE_UNINSTALL_UNCONFIRMED`，保留节点及 SSH 凭据，并提示修复 SSH 后重试或手动卸载后强制移除。显式 `?force=true` 跳过卸载，仅删除记录，返回 `agent_uninstalled:false`。有部署使用该节点（在其上有实例，或把它列为部署节点）时两种方式都先于卸载返回 409 `NODE_IN_USE`，`params.deployments` 列出各部署 `{id, name, state, instances}`，`count` 是调用方租户的这些部署数（列表至多 20 项）；节点由所有租户共用，这里只点名调用方租户的部署，别的租户使用该节点的部署只给个数 `other_tenants`（没有时不出现），`deployment_count` 是所有租户里的总数（参数形状见[「仍被使用」的拒绝](api-conventions.md#仍被使用的拒绝)）。`deletable_with_deployments` 表示调用方能否把它们与节点一起删除：它们全部已停止且已没有任何实例记录，并且全在调用方的租户里，或调用方是平台管理员；此时带 `?delete_stopped_deployments=true` 会把这些部署（含别的租户的）与节点在同一事务里一起删除，仍有运行中的、或调用方不能删别的租户的部署时整体拒绝，什么都不删；节点上还有不属于任何部署的实例时回 409 `NODE_DELETE_HAS_INSTANCES`（`instance_count`）；计算实例数时不算该节点上只等待被移除的实例行（它们随节点一起清掉）；节点上有算力容器或本地数据卷时回 409 `NODE_DELETE_HAS_COMPUTE_CONTAINERS`，只有平台管理员对已离线的节点带 `?force=true` 才会放弃它们：容器标为丢失（`NODE_LOST`）。SSH 卸载完成后才因新出现的部署被拒时，参数另带 `agent_uninstalled: true`，节点保留，可改用 `force=true` 重试。force 非布尔值或重复参数回 400；节点不存在回 404",
 
 	"DELETE /api/v1/nodes/{}/ssh": "删除节点 SSH 凭据",
 
@@ -77,21 +85,17 @@ var writeRouteDocs = map[string]string{
 
 	"DELETE /api/v1/storages/{}/files": "`?node_uuid=&path=` 删除文件或目录：先移进存储的回收目录，后台删除字节；204",
 
+	"DELETE /api/v1/users/{}/compute-container-quota": "恢复站点默认配额",
+
 	"DELETE /api/v1/users/{}/identities/{}": "删除该账号的一条链接，返回 204",
-
-	"DELETE /api/v1/users/{}/workspace-quota": "恢复站点默认配额",
-
-	"DELETE /api/v1/workspace-shared-dirs/{}": "删除共享目录的声明，不删文件；有容器挂着时 409 `WORKSPACE_SHARED_DIR_IN_USE`",
-
-	"DELETE /api/v1/workspace-volumes/{}": "把数据卷放进回收站，返回 202；保留时间见策略的 `volume_trash_hours`，为 0 时直接永久删除。`?permanent=true` 立即永久删除，回收站里的也可以。被容器挂着时 409 `WORKSPACE_VOLUME_IN_USE`，已在回收站时 409 `WORKSPACE_STATE_CONFLICT`",
-
-	"DELETE /api/v1/workspaces/{}": "删除容器和它的系统盘，数据卷保留。节点上没有容器时 204，否则 202，由节点删除后消失",
-
-	"DELETE /api/v1/workspaces/{}/ports/{}": "取消一个端口",
 
 	"PATCH /api/v1/ai/configs/{}": "部分更新 LLM 接入配置：只改请求里出现的 `name`/`preset`/`base_url`/`model`/`is_default`/`proxy_mode`/`proxy_url`/`image_input`；`api_key` 不出现或为空字符串时保留已存的密钥（旧版明文存储的也原样保留），非空则重新加密存。`proxy_url` 同理：仍为 `custom` 时为空保留已存代理，改成其他方式时清掉已存代理。只改 `preset`（不带 `model`、`image_input`）时，图片开关随预设一起改。设为默认会同时清掉其他配置的默认。返回与列表同一行（不含密钥）。配置不存在 404，取值不合法 400 `FIELD_INVALID`",
 
 	"PATCH /api/v1/branding": "修改品牌外观，只改 body 里出现的字段，空串恢复该项默认；文字去掉首尾空白后 `product_name` 最多 32 字、`console_title` 最多 64 字、`login_description` 最多 200 字（只有它允许换行），不得含控制字符；`logo` 解码后最多 128 KiB。不合法时 400 `FIELD_INVALID`（`field`、`detail`）且不写入；读不出已存的值时不写入，与数据库的连接断开回 503、其他数据库错误回 500；返回保存后的完整值",
+
+	"PATCH /api/v1/compute-container-volumes/{}": "改容量上限 `{\"limit_bytes\":107374182400}`",
+
+	"PATCH /api/v1/compute-containers/{}/ports/{}": "改可见性 `{\"visibility\":\"public\"}`；站点关闭公开端口时 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF`",
 
 	"PATCH /api/v1/images/versions/{}": "修改镜像版本行：只接受 `enabled` 与 `registry_sources`（系统版本也可加获取地址）；其他键回 400 `REQUEST_FIELD_UNKNOWN`（`params.field` 为该键），请求体不是合法 JSON 时 400 `IMAGE_VERSION_PATCH_INVALID`，镜像目录不承载启动配置（ADR 0031）",
 
@@ -114,10 +118,6 @@ var writeRouteDocs = map[string]string{
 	"PATCH /api/v1/storages/{}/node-overrides": "原子修改固定 `node_uuids` 的缓存例外；`cache_path`/`cache_max_bytes` 缺省保持、null继承，限额0表示不限；新例外不扩大节点范围",
 
 	"PATCH /api/v1/tenants/{}": "改租户的名字：`{name}`，只有 `name` 能改，`slug` 建好之后不变。名字与原来相同时什么也不写。返回改后的租户",
-
-	"PATCH /api/v1/workspace-volumes/{}": "改容量上限 `{\"limit_bytes\":107374182400}`",
-
-	"PATCH /api/v1/workspaces/{}/ports/{}": "改可见性 `{\"visibility\":\"public\"}`；站点关闭公开端口时 403 `WORKSPACE_PUBLIC_PORTS_OFF`",
 
 	"POST /api/v1/access-address/check": "只核对、不保存 `{url}`：执行 7 步核对（格式、解析、成员版本、非成员监听、三次入口证明、就绪、持有者），返回 `{ok,url,checked_at,holder,items}`",
 
@@ -180,6 +180,26 @@ var writeRouteDocs = map[string]string{
 	"POST /api/v1/community/imports/preview": "按精确版本在线预览或上传一份签名文件，核对差异、风险、文件和资源，不安装模板",
 
 	"POST /api/v1/community/imports/resolve-link": "本地解析受信市场的导入链接，仅返回指定版本的定位信息",
+
+	"POST /api/v1/compute-container-shared-dirs": "新建共享目录 `{\"name\":\"datasets\",\"storage_id\":1,\"path\":\"datasets\",\"read_only\":true}`，返回 201",
+
+	"POST /api/v1/compute-container-volumes": "新建数据卷 `{\"name\":\"data\",\"storage_id\":1,\"limit_bytes\":0}`，省略 `limit_bytes` 用站点默认",
+
+	"POST /api/v1/compute-container-volumes/{}/restore": "从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `COMPUTE_CONTAINER_NAME_TAKEN`，可用 `{\"name\":\"data-2\"}` 换名恢复。开始清除后不能恢复，409 `COMPUTE_CONTAINER_STATE_CONFLICT`",
+
+	"POST /api/v1/compute-containers": "新建并启动：`{\"name\":\"train\",\"image\":\"…\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2},\"volume\":{\"name\":\"data\",\"storage_id\":1},\"ports\":[{\"port\":8888}],\"wait\":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`，没有节点能运行 409 `COMPUTE_CONTAINER_NO_NODE`（`params.reason`），字段无效 400 `COMPUTE_CONTAINER_REQUEST_INVALID`（`params.field`、`params.reason`）",
+
+	"POST /api/v1/compute-containers/{}/images": "把容器保存为镜像 `{\"name\":\"…\"}`，进度见容器的 `snapshot`",
+
+	"POST /api/v1/compute-containers/{}/keep": "推迟闲置停止 `{\"hours\":12}`，上限见策略的 `max_keep_hours`",
+
+	"POST /api/v1/compute-containers/{}/ports": "声明一个端口 `{\"port\":8888,\"name\":\"Jupyter\",\"protocol\":\"http\",\"visibility\":\"private\"}`，不用重启",
+
+	"POST /api/v1/compute-containers/{}/restart": "原地重启，卡不变",
+
+	"POST /api/v1/compute-containers/{}/start": "启动已停止的容器，可用 `gpu` 换卡、用 `wait` 排队，拒绝同新建",
+
+	"POST /api/v1/compute-containers/{}/stop": "停止并交还卡，系统盘与数据卷保留；排队中的容器退出排队",
 
 	"POST /api/v1/deployments": "创建部署。**要点**：最少只需 `{\"model_id\": N}`，模板、档位、镜像、节点与并行度由服务端选（单机请求不写 `placement_mode`、也不指定节点时按自动放置）；要指定模板与档位时传 `template_id` 与 `template_spec_name`（不是 `spec_name`）。先用同一请求体调 `POST /api/v1/evaluate`：`ok` 为 true 就原样提交，为 false 时按 `errors[].field` 改对应字段（`model_source` 只有 `{storage_id, provider}`：保存模型的存储与运行哪家权重来源，不接受镜像获取方式；`placement.pd` 为 PD 分离部署，见下）。对外模型名被本租户内未在删除的部署占用时返回 409 `SERVED_NAME_IN_USE`，`params` 包含 `served_name`、`deployment`、`deployment_id`；不填写时取模型名，同样校验。响应可带 `warnings`（码加参数，不阻止创建）：与评估对相同节点给出的镜像提示一致，如节点驱动低于镜像要求的 `IMAGE_DRIVER_COMPATIBILITY`，以及 dGPU 启动显存提示 `DGPU_STARTUP_MEMORY`，不经评估直接创建的调用方也能看到。会超出租户的[计数上限](#计数上限)时 409 `LIMIT_EXCEEDED`，什么都不写。默认租户之外的调用方读到的拒绝与评估守同一条规则：状态、码与节点名不变，`params` 在任意层级去掉评估去掉的那些键，不带 `diagnostics`；英文原文写出了去掉的值或拒绝没有码时，`error` 换成不写出它们的英文；成功时 `warnings` 的参数同样处理。",
 
@@ -449,28 +469,6 @@ var writeRouteDocs = map[string]string{
 
 	"POST /api/v1/users/{}/unlock": "解锁账号；没有锁定的账号原样返回，停用不受影响。返回更新后的账号",
 
-	"POST /api/v1/workspace-shared-dirs": "新建共享目录 `{\"name\":\"datasets\",\"storage_id\":1,\"path\":\"datasets\",\"read_only\":true}`，返回 201",
-
-	"POST /api/v1/workspace-volumes": "新建数据卷 `{\"name\":\"data\",\"storage_id\":1,\"limit_bytes\":0}`，省略 `limit_bytes` 用站点默认",
-
-	"POST /api/v1/workspace-volumes/{}/restore": "从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `WORKSPACE_NAME_TAKEN`，可用 `{\"name\":\"data-2\"}` 换名恢复。开始清除后不能恢复，409 `WORKSPACE_STATE_CONFLICT`",
-
-	"POST /api/v1/workspaces": "新建并启动：`{\"name\":\"train\",\"image\":\"…\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2},\"volume\":{\"name\":\"data\",\"storage_id\":1},\"ports\":[{\"port\":8888}],\"wait\":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`，站点关闭公开端口后一律按 `private` 处理并显示。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `WORKSPACE_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `WORKSPACE_QUOTA_EXCEEDED`，没有节点能运行 409 `WORKSPACE_NO_NODE`（`params.reason`），字段无效 400 `WORKSPACE_REQUEST_INVALID`（`params.field`、`params.reason`）",
-
-	"POST /api/v1/workspaces/{}/images": "把容器保存为镜像 `{\"name\":\"…\"}`，进度见容器的 `snapshot`",
-
-	"POST /api/v1/workspaces/{}/keep": "推迟闲置停止 `{\"hours\":12}`，上限见策略的 `max_keep_hours`",
-
-	"POST /api/v1/workspaces/{}/ports": "声明一个端口 `{\"port\":8888,\"name\":\"Jupyter\",\"protocol\":\"http\",\"visibility\":\"private\"}`，不用重启",
-
-	"POST /api/v1/workspaces/{}/ports/{}/open": "从浏览器打开一个 HTTP 端口。公开端口返回 `{\"url\":…}`，直接打开；仅自己可见的返回 `{\"url\":…,\"ticket\":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `WORKSPACE_STATE_CONFLICT`，站点没有入口 409 `WORKSPACE_ENTRY_OFF`，端口池用完 409 `WORKSPACE_ENTRY_WAITING`",
-
-	"POST /api/v1/workspaces/{}/restart": "原地重启，卡不变",
-
-	"POST /api/v1/workspaces/{}/start": "启动已停止的容器，可用 `gpu` 换卡、用 `wait` 排队，拒绝同新建",
-
-	"POST /api/v1/workspaces/{}/stop": "停止并交还卡，系统盘与数据卷保留；排队中的容器退出排队",
-
 	"PUT /api/v1/access-address": "重新执行 7 步核对，不通过回 409 与逐项结果且不保存；通过后在同一事务内保存 `access_address` 并改写 Kubernetes/Slurm 条目地址（`https` 条目永不降为 `http`），触发 agent 自动收敛",
 
 	"PUT /api/v1/apikeys/{}/priority": "绑定未吊销 key 的请求优先级，`{\"class\":\"gold\",\"ceiling\":\"\",\"policy\":\"fixed\"}`（形状同列表项的 `priority`）；仅默认租户的管理员，其他用户 403（同创建）。`ceiling_policies` 以外的策略会去掉 `ceiling`；上限低于 key 自身的优先级（未绑定时为默认优先级）400 `PRIORITY_CLASS_INVALID`。返回更新后的 key。下一次请求起生效；优先级不存在 400 `PRIORITY_CLASS_INVALID`，策略未知 400 `PRIORITY_POLICY_INVALID`，未知或已吊销的前缀 404 `API_KEY_NOT_FOUND`",
@@ -478,6 +476,10 @@ var writeRouteDocs = map[string]string{
 	"PUT /api/v1/apikeys/{}/scope": "修改未吊销 key 的可调用范围，`{\"all_deployments\":bool,\"deployment_ids\":[...]}`，`all_deployments` 必填，校验同创建；返回更新后的 key（同列表项）。下一次请求起生效；未知或已吊销的前缀返回 404 `API_KEY_NOT_FOUND`",
 
 	"PUT /api/v1/auth/display-name": "设置当前账号自己的显示名：`{display_name}`，返回与 `auth/me` 相同的结构；只对没有链接外部身份的账号开放",
+
+	"PUT /api/v1/compute-container-policy": "修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `COMPUTE_CONTAINER_POLICY_INVALID`",
+
+	"PUT /api/v1/compute-container-shared-dirs/{}": "修改共享目录",
 
 	"PUT /api/v1/data-retention": "整体替换设置并立即生效（ux.db 的上限立即改，清理与按天汇总立即跑一轮）。body 必须给全 `value` 的每个字段，缺字段 400 `FIELD_INVALID`，多余字段 400 `REQUEST_FIELD_UNKNOWN`（`field`）；超出 `limits`、按天保留短于按小时、时区不存在时 400 `FIELD_INVALID`（`field`、`detail`）且不写入。改短的部分在后台分批删除。返回同 GET。`PUT /settings/data_retention` 回 400 `SETTING_HAS_OWN_ROUTE`，`GET /settings` 不含它",
 
@@ -573,11 +575,7 @@ var writeRouteDocs = map[string]string{
 
 	"PUT /api/v1/usage-report/enabled": "加入或退出 `{\"enabled\":true|false}`：写入 `server.yaml` 的 `usage_report`（加入时删除该键）并立即生效，返回状态。没有 server.yaml 时 409 `USAGE_REPORT_READ_ONLY`，缺少、为 null 或请求体不是合法 JSON 时 400 `USAGE_REPORT_INVALID`，不是布尔值时 400 `REQUEST_FIELD_TYPE`（`params.field` 为 `enabled`）",
 
+	"PUT /api/v1/users/{}/compute-container-quota": "给账号单独的配额 `{\"max_gpus\":8,\"max_compute_containers\":10}`",
+
 	"PUT /api/v1/users/{}/display-name": "设置账号的[显示名](#显示名)：`{display_name}`，`\"\"` 清除。管理员与链接了外部身份的账号也可以改。返回更新后的账号",
-
-	"PUT /api/v1/users/{}/workspace-quota": "给账号单独的配额 `{\"max_gpus\":8,\"max_workspaces\":10}`",
-
-	"PUT /api/v1/workspace-policy": "修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `WORKSPACE_POLICY_INVALID`",
-
-	"PUT /api/v1/workspace-shared-dirs/{}": "修改共享目录",
 }

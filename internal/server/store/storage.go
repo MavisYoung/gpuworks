@@ -490,7 +490,7 @@ func checkStorageIdle(tx *gorm.DB, storageID uint, bound bool) error {
 		return err
 	}
 	inUse.InstanceUUIDs = uuids
-	if err := addStorageWorkspaceUsers(tx, storageID, &inUse); err != nil {
+	if err := addStorageComputeContainerUsers(tx, storageID, &inUse); err != nil {
 		return err
 	}
 	if bound {

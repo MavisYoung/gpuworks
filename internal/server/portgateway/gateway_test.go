@@ -58,7 +58,7 @@ func (s *site) Open(ctx context.Context, _ Target) (net.Conn, error) {
 	return (&net.Dialer{}).DialContext(ctx, "tcp", s.backend)
 }
 
-var target = Target{Container: "ws-0123456789ab", Port: 8888}
+var target = Target{Container: "cc-0123456789ab", Port: 8888}
 
 const host = "8888-ws-0123456789ab.apps.example.com"
 
@@ -273,7 +273,7 @@ func TestAnOpenConnectionEndsWithItsPermission(t *testing.T) {
 			s.set(func() { s.broken = errors.New("database") })
 			g.Recheck(t.Context(), "")
 			s.set(func() { s.broken = nil })
-			g.Recheck(t.Context(), "ws-ffffffffffff")
+			g.Recheck(t.Context(), "cc-ffffffffffff")
 			_, _ = io.WriteString(c, "still\n")
 			if line, err := r.ReadString('\n'); err != nil || line != "still\n" {
 				t.Fatalf("ended without reason: %q %v", line, err)

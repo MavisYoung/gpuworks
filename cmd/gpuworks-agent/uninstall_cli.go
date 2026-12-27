@@ -199,7 +199,7 @@ func runAgentUninstall(ctx context.Context, args []string, in io.Reader, out io.
 	if !jsonOutput {
 		_, _ = fmt.Fprintln(out, "gpuworks-agent service removed; model files, logs and runtime workloads are retained. GPU resource release is not implied.")
 		for _, dir := range states {
-			if kept := keptWorkspaces(dir); kept != "" {
+			if kept := keptComputeContainers(dir); kept != "" {
 				_, _ = fmt.Fprintln(out, kept)
 				break
 			}

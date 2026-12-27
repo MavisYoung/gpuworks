@@ -87,7 +87,7 @@ func (s *storageRuntime) holdRead(path string) (release func()) {
 //   - every compute container the agent holds, in any state;
 //   - model downloads and storage copies in flight;
 //   - peer transfers receiving into it.
-func storageUsers(eng func() *engine.Engine, models func() *nodeModels, compute *workspaceDirs) []func(dir string) bool {
+func storageUsers(eng func() *engine.Engine, models func() *nodeModels, compute *computeContainerDirs) []func(dir string) bool {
 	instances := func(dir string) bool {
 		e := eng()
 		if e == nil {

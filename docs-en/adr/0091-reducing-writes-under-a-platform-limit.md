@@ -18,8 +18,8 @@ The availability authority that sets the limit (outside this repository) has dec
    |---|---|---|
    | `POST /api/v1/deployments/{id}/stop` | Stops a deployment: the record stays, nothing runs | Unconditionally |
    | `DELETE /api/v1/deployments/{id}` | Deletes a deployment and its instances (including `force=true`) | Unconditionally |
-   | `POST /api/v1/workspaces/{id}/stop` | Stops a compute container: its files stay, its cards are given back ([ADR 0173](0173-native-compute-containers.md)) | Unconditionally |
-   | `DELETE /api/v1/workspaces/{id}` | Deletes a compute container; its data volume and saved images stay | Unconditionally |
+   | `POST /api/v1/compute-containers/{id}/stop` | Stops a compute container: its files stay, its cards are given back ([ADR 0173](0173-native-compute-containers.md)) | Unconditionally |
+   | `DELETE /api/v1/compute-containers/{id}` | Deletes a compute container; its data volume and saved images stay | Unconditionally |
    | `PUT /api/v1/deployments/{id}/replicas` | Fewer replicas for a single-node deployment | From the body, see decision 3 |
    | `DELETE /api/v1/nodes/{uuid}` | The node leaves the platform; the handler still refuses while instances remain | Unconditionally |
    | `PUT /api/v1/nodes/{uuid}/scheduling` | Cordons or drains a node | From the body: `cordoned` or `draining` |
@@ -119,7 +119,7 @@ Implemented: `platformUpkeepWrites` and the `platformUpkeep` class, the classifi
 
 <!-- translation-source-sha256: acf87c06212c1ba7b9138ca013c4209273c6322df96a6cac4c31535e5b823b43 ## Background -->
 
-<!-- translation-source-sha256: 23be4fa46d0907bfefa4c7bd65eb899af59bc2cbe31ea94e4ce37c9d345f9c14 ## Decision -->
+<!-- translation-source-sha256: 510acdd8a83940087292db27f88856ccf5f845c35fc34e02357a14f3c25139ba ## Decision -->
 
 <!-- translation-source-sha256: 6ac93a13297a02d6fe1e48663f23f30ba9ffcf32b941b28403cea8158980835a ## Extension level -->
 

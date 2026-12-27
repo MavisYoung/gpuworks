@@ -39,7 +39,7 @@ func newRefusalRig(t *testing.T, tweak func(*Deps)) refusalRig {
 	// The event bus and the agent connect handler are what every server
 	// wires (app.go); without them GET /api/v1/events and GET
 	// /api/v1/agent/connect would only show the router's panic recovery.
-	d := Deps{Store: st, Bus: st.Bus, AuthSigner: signer, Workspaces: workspacesOn(st), Monitor: &fakeMonitorService{},
+	d := Deps{Store: st, Bus: st.Bus, AuthSigner: signer, ComputeContainers: computeContainersOn(st), Monitor: &fakeMonitorService{},
 		AgentConnect: func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }}
 	if tweak != nil {
 		tweak(&d)
@@ -181,7 +181,7 @@ var refusalsProvenElsewhere = map[refusalPair]string{
 	{"GET /api/v1/nodes/{uuid}/health-checks/detail", "NODE_SESSION_RECONNECTING"}:             "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"PATCH /api/v1/nodes/{uuid}/runtime", "NODE_SESSION_RECONNECTING"}:                        "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"GET /api/v1/nodes/{uuid}/terminal", "NODE_SESSION_RECONNECTING"}:                         "TestNodeSessionReconnectingIsARefusalBeforeWork",
-	{"GET /api/v1/workspaces/{id}/terminal", "NODE_SESSION_RECONNECTING"}:                      "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/compute-containers/{id}/terminal", "NODE_SESSION_RECONNECTING"}:              "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"POST /api/v1/nodes/{uuid}/upgrade", "NODE_SESSION_RECONNECTING"}:                         "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"POST /api/v1/storages", "NODE_SESSION_RECONNECTING"}:                                     "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"POST /api/v1/storages/probe", "NODE_SESSION_RECONNECTING"}:                               "TestNodeSessionReconnectingIsARefusalBeforeWork",

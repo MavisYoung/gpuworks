@@ -12,7 +12,7 @@ The users are mainly inside one organization. Rental platforms rely on price to 
 
 ## Decision
 
-1. **Compute containers are a native feature.** The interface calls them "compute containers"; code and API use `workspace`. There are three objects with independent lifetimes: the container, the data volume (`/workspace`) and the saved image. Deleting a container deletes neither of the other two.
+1. **Compute containers are a native feature.** The interface calls them "compute containers"; code and API use `compute_container`. There are three objects with independent lifetimes: the container, the data volume (`/workspace`) and the saved image. Deleting a container deletes neither of the other two.
 2. **A container is created once and then only started and stopped.** The writable layer is the user's files. A stop always releases the cards. The next start prefers the original cards; when the cards change, the writable layer is committed to a node-local image and the container is created again with the new cards. The platform never recreates a lost container and never deletes a compute container that the desired state does not name.
 3. **There is one ledger of cards.** A partial unique index on node and card number in the table `card_claims` guarantees one holder per card. Inference placement, the fleet card view and compute container claims all read it; creating an inference instance refuses a held card in the same transaction.
 4. **One scheduler, two entrances.** "Model × count" is the default; naming a node or cards only adds a condition. The service filters and orders the candidate nodes, and the store checks the quota and claims in one transaction. The queue is first come, first served per card model; a waiter accumulates cards on one candidate node only, and other nodes stay open to later requests.
@@ -47,7 +47,7 @@ L1 configuration under [ADR 0084](0084-extension-levels-and-table-kind-registry.
 
 <!-- translation-source-sha256: 1ae482c0c2854f2b939b253de4484abf8b00fc32c97d441e05c15b59e41b343f ## Background -->
 
-<!-- translation-source-sha256: f5944fb76ed9e67feaf512070df8e85df656a5c366016150e39b3091b863f2b2 ## Decision -->
+<!-- translation-source-sha256: 95d47ca0fc8a7cc010e490b3c37ef89ec55855a52ec143fb4b23b14261ecfd0f ## Decision -->
 
 <!-- translation-source-sha256: f16a2a7474ad3c9c0e2552ba49311136d14ca92c910ad9a1ea855aa41f63f209 ## Rejected approaches -->
 
