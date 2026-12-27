@@ -137,7 +137,7 @@ func (m *Manager) buildBundle(ctx context.Context, b Bundle) (Bundle, error) {
 			}
 			relInSession, err := filepath.Rel(dir, p)
 			if err != nil {
-				return nil
+				return nil //nolint:nilerr // Skip entries whose relative path cannot be computed instead of aborting the bundle.
 			}
 			if strings.HasPrefix(filepath.ToSlash(relInSession), "requests/") {
 				depID, ok := requestFileDeploymentID(d.Name())
