@@ -2496,7 +2496,7 @@ The latest internal test reports failed node pairs in `latest_test.failed_count`
 
 | Method | Path | Description | Authentication |
 |---|---|---|---|
-| GET | `/api/v1/updates` | Check for updates to the server, image catalog, and template catalog. `refresh=true` forces a new check; without a forced check, `auto_check=false` reads only the previous result. Returns `update_available`; the server also includes `self_upgrade` and `self_upgrade_blocker`. Still returns 200 and `available=false` when no source is available, with `unavailable_reason` set to `unpublished/invalid/unreachable`; it is `no_channel`, and no source is queried, when the edition has no online channel. See [Update Check Results](#更新检查结果) | JWT(admin) |
+| GET | `/api/v1/updates` | Check for updates to the server, image catalog, and template catalog. `refresh=true` forces a new check; `cache_only=true` returns local version info and any cached probe immediately without contacting or waiting on remote sources (setting `check_pending=true` when automatic checks are enabled and no fresh result is cached yet); without a forced check, `auto_check=false` reads only the previous result. Returns `update_available`; the server also includes `self_upgrade` and `self_upgrade_blocker`. Still returns 200 and `available=false` when no source is available, with `unavailable_reason` set to `unpublished/invalid/unreachable`; it is `no_channel`, and no source is queried, when the edition has no online channel. See [Update Check Results](#更新检查结果) | JWT(admin) |
 | POST | `/api/v1/updates/prefetch` | The login page asks the server to start checking for updates in the background: requires no login, always returns an empty 204 response, and reveals no results. Does nothing if a recent check exists (a success within 1 hour or a failure within 5 minutes), a check is already running, automatic checks are disabled, or the edition has no online channel. The number of outbound checks made by the server therefore stays the same regardless of call frequency | None |
 | PUT | `/api/v1/updates/channel` | Switch the update channel with `{"channel":"release"\|"nightly"}`: writes `update_channel` to `server.yaml` and takes effect immediately; returns `{channel}`. Returns 409 `UPDATE_CHANNEL_READ_ONLY` if server.yaml does not exist, 400 `UPDATE_CHANNEL_INVALID` for other values, or 409 `UPDATE_NO_CHANNEL` when the edition has no online channel | JWT(admin) |
 | PUT | `/api/v1/updates/auto-check` | Enable or disable automatic checks for new versions with `{"enabled":true\|false}`: writes `auto_check_updates` to `server.yaml` (removes the key when enabled) and takes effect immediately; returns `{enabled}`. When disabled, `prefetch` no longer checks for updates or fetches notices. Automatic checks include the installation ID, server version, and agent version distribution; node counts and GPU models are included only when `usage_report` is enabled (see [Configuration](configuration.md#镜像目录与镜像拉取)). Returns 409 `UPDATE_AUTO_CHECK_READ_ONLY` if server.yaml does not exist, or 400 `UPDATE_AUTO_CHECK_INVALID` if the value is missing or null or the body is not valid JSON, and 400 `REQUEST_FIELD_TYPE` (`params.field` `enabled`) if it is not Boolean | JWT(admin) |
@@ -2569,7 +2569,7 @@ Sync-group create and rename require an exact case-sensitive unique name after t
 
 ### Update Check Results
 
-`GET /api/v1/updates` queries release sources concurrently and uses the first index whose signature passes verification. Results for the same channel are reused for 1 hour; `refresh=true` checks again immediately.
+`GET /api/v1/updates` queries release sources concurrently and uses the first index whose signature passes verification. Results for the same channel are reused for 1 hour; `refresh=true` checks again immediately; `cache_only=true` neither starts nor waits on remote requests and immediately returns local version information with any cached snapshot (setting top-level `check_pending: true` when automatic checks are enabled and no fresh check result or template catalog compatibility verdict is cached yet, and `template_catalog.check_pending: true` when template catalog compatibility has not yet been verified, so the console renders local information first and finishes the remote check in the background).
 
 - `channel`, `channel_editable`: the current channel and whether switching is allowed.
 - `has_channel`: whether the server's edition has an online channel. When `false`, no source is queried and nothing is reported, `channel_editable` is `false` and `unavailable_reason` is `no_channel`; the server and both catalogs are updated only by uploading files (or with `gpuworks upgrade --archive` on the host).
@@ -3788,9 +3788,9 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
-<!-- translation-source-sha256: 512edbcb9d87040a692ad53635dfd6669ec7c237eb1e06f388c6f06078239385 ## Settings / Network Presets -->
+<!-- translation-source-sha256: 91c9b5b2f0842836dba6ffa384d2ec39c0c4df9afc4444ab2ebb628d2048e063 ## Settings / Network Presets -->
 
-<!-- translation-source-sha256: 3e01a2b659cc217358522b051716f9b95a37233a5a5bc3f6eede32926f362c5c ### Update Check Results -->
+<!-- translation-source-sha256: d6920af23420986971f09e5deae87fd23c34d32dcc4a191fd5f2e541cc90077c ### Update Check Results -->
 
 <!-- translation-source-sha256: 28349578154909143d9a8b0f1b2ea417c9f3ecc5b0cb5007ae3ec204695ed01c ### Server Upgrade Restrictions -->
 

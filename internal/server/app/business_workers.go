@@ -6,9 +6,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gpuworks.ai/gpuworks/internal/server/bus"
 	"gpuworks.ai/gpuworks/internal/server/cluster"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/leaderterm"
+	"gpuworks.ai/gpuworks/internal/server/nodeforget"
+	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
 // businessWorkers are the loops that run beside the business handlers of one
@@ -135,7 +138,7 @@ func (a *App) businessWorkerPlan() (leaderterm.Plan, error) {
 		// Whoever deleted a node, forget it here (ADR 0138 decision 6).
 		leaderterm.Every("node_forgetting", "drops what this member keeps in memory of deleted nodes: the agent sessions it holds and its card checks",
 			func(ctx context.Context) {
-				forgetDeletedNodes(ctx, a.store.Bus, a.store, a.log, a.cards.ForgetNodes, a.hub.KickNodes, a.settings.forgetAccessAddressNodes)
+				nodeforget.Deleted(ctx, a.store.Bus, nodeAnnouncements, a.store, a.log, a.cards.ForgetNodes, a.hub.KickNodes, a.settings.forgetAccessAddressNodes)
 			}),
 	}
 	if a.syncMarketplace != nil && (a.ha == nil || !a.ha.clusterMember()) {
@@ -322,3 +325,10 @@ func (w *businessWorkers) stop() {
 		w.setStopStep("done")
 	})
 }
+
+// nodeAnnouncements are where deleted nodes are heard of: a chunk of them
+// fits the buffer.
+var nodeAnnouncements = nodeforget.Announcements{Topic: store.NodeFleetTopic, Buffer: 2 * store.NodeReapChunk, NodeOf: func(ev bus.Event) (uint, bool) {
+	c, ok := store.NodeFleetChangeOf(ev)
+	return c.NodeID, ok
+}}

@@ -2,7 +2,8 @@ import { TableAction } from "@/components/resourceTable/TableAction";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { api, type NodeRequirementsMap, type PullSourceRule } from "../../../api";
+import { api, type PullSourceRule } from "../../../api";
+import { parseRequirementPicks, requirementPicks, validateRequirementPicks } from "../../../nodes/nodeRequirements";
 import { OutboundHostAccess, useOutboundHostAccess } from "../../../components/OutboundHostAccess";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
@@ -24,7 +25,7 @@ interface RuleDraft {
   match: string;
   endpoints: string[];
   allow_upstream: boolean;
-  requirements: NodeRequirementsMap;
+  requirements: string[];
   /** null until chosen: a new site rule without node requirements also serves the management node. */
   control_plane: boolean | null;
   note: string;
@@ -51,6 +52,7 @@ export default function PullRuleDrawer({
   onSaved: () => void;
 }) {
   const { t } = useTranslation("settings");
+  const { t: tNodes } = useTranslation("nodes");
   const { t: tCommon } = useTranslation("common");
   const form = useForm<RuleDraft>({
     shouldFocusError: false,
@@ -59,7 +61,7 @@ export default function PullRuleDrawer({
       match: rule?.match ?? "",
       endpoints: rule?.endpoints?.length ? rule.endpoints : [""],
       allow_upstream: rule?.allow_upstream ?? true,
-      requirements: rule?.node_requirements ?? {},
+      requirements: requirementPicks(rule?.node_requirements),
       control_plane: rule ? rule.control_plane : null,
       note: rule?.note ?? "",
     },
@@ -72,7 +74,7 @@ export default function PullRuleDrawer({
 
   const draft = form.watch();
   const site = draft.kind === "url";
-  const servesManagement = (values: Pick<RuleDraft, "control_plane" | "requirements">) => values.control_plane ?? Object.keys(values.requirements).length === 0;
+  const servesManagement = (values: Pick<RuleDraft, "control_plane" | "requirements">) => values.control_plane ?? values.requirements.length === 0;
   const controlPlane = servesManagement(draft);
   const outboundAccess = useOutboundHostAccess([...draft.endpoints, ...(draft.allow_upstream ? [draft.match] : [])], site && controlPlane);
   const suffix = site ? "Url" : "";
@@ -83,7 +85,7 @@ export default function PullRuleDrawer({
       endpoints: values.endpoints.map((item) => item.trim()).filter(Boolean),
       allow_upstream: values.allow_upstream,
       note: values.note.trim(),
-      node_requirements: values.requirements,
+      node_requirements: parseRequirementPicks(values.requirements).requirements,
       ...(values.kind === "url" ? { control_plane: servesManagement(values) } : {}),
     };
     try {
@@ -94,6 +96,8 @@ export default function PullRuleDrawer({
     } catch (err) {
       showPullError(form, values.kind === "url" ? [...RULE_FIELDS, "control_plane"] : RULE_FIELDS, t, tCommon, err);
     }
+  }, (errors) => {
+    if (errors.requirements) form.setFocus("requirements");
   }));
   const enter = onEnter(() => void save());
 
@@ -191,7 +195,13 @@ export default function PullRuleDrawer({
           )}
         </FormField>
 
-        <FormField control={form.control} name="requirements" label={t("pull.rules.nodes")} description={t("pull.rules.nodesHelp")}>
+        <FormField
+          control={form.control}
+          name="requirements"
+          label={t("pull.rules.nodes")}
+          description={t("pull.rules.nodesHelp")}
+          rules={{ validate: (picks) => validateRequirementPicks(picks, tNodes) }}
+        >
           {({ id, ref, value, ...field }) => (
             <NodeRequirementsSelect ref={ref} id={id} ariaLabel={t("pull.rules.nodes")} value={value}
               onChange={(next) => form.setValue("requirements", next, { shouldDirty: true, shouldValidate: true })}
