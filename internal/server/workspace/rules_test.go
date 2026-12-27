@@ -53,11 +53,11 @@ func TestCandidatesPreferTheImageThenTheTightestFit(t *testing.T) {
 }
 
 func TestCandidatesSayWhyANodeIsLeftOut(t *testing.T) {
-	offline, old, cordoned, unknown := node(2, 8, 0), node(3, 8, 0), node(4, 8, 0), node(7, 8, 0)
-	offline.Online, old.Capable, cordoned.Schedulable, unknown.MemoryBytes = false, false, false, 0
-	nodes := []Node{node(1, 8, 0), offline, old, cordoned, node(5, 1, 0), node(6, 8, 0), unknown}
+	offline, old, cordoned, unknown, slurm := node(2, 8, 0), node(3, 8, 0), node(4, 8, 0), node(7, 8, 0), node(8, 8, 0)
+	offline.Online, old.Capable, cordoned.Schedulable, unknown.MemoryBytes, slurm.Batch = false, false, false, 0, true
+	nodes := []Node{node(1, 8, 0), offline, old, cordoned, node(5, 1, 0), node(6, 8, 0), unknown, slurm}
 	_, refused, _ := Candidates(open(), nodes, wsrow.Want{Model: "H200", Count: 2}, func(id uint) bool { return id != 6 }, nil)
-	want := map[uint]string{2: NodeOffline, 3: NodeAgent, 4: NodeCordoned, 5: NodeCards, 6: NodeStorage, 7: NodeUnmeasured}
+	want := map[uint]string{2: NodeOffline, 3: NodeAgent, 4: NodeCordoned, 5: NodeCards, 6: NodeStorage, 7: NodeUnmeasured, 8: NodeBatch}
 	if len(refused) != len(want) {
 		t.Fatalf("refused %v", refused)
 	}

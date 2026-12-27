@@ -19,6 +19,7 @@ const (
 	NodeClosed      = "closed"      // the site did not open it
 	NodeOffline     = "offline"     // not connected
 	NodeAgent       = "agent"       // its agent or runtime runs no workspaces
+	NodeBatch       = "batch"       // a batch system hands out its cards
 	NodeCordoned    = "cordoned"    // an operator keeps new work off it
 	NodeStorage     = "storage"     // a storage or model is not there
 	NodeCards       = "cards"       // it has too few such cards, free or not
@@ -28,7 +29,7 @@ const (
 )
 
 // nodeReasons orders them from the farthest to the closest to a yes.
-var nodeReasons = []string{NodeNotSelected, NodeClosed, NodeOffline, NodeAgent, NodeCordoned, NodeStorage, NodeCards, NodeCardsNamed, NodeUnmeasured}
+var nodeReasons = []string{NodeNotSelected, NodeClosed, NodeOffline, NodeAgent, NodeBatch, NodeCordoned, NodeStorage, NodeCards, NodeCardsNamed, NodeUnmeasured}
 
 // Size is the CPU and memory a workspace of count cards gets on a node: each
 // card brings an equal share of what the site does not reserve. Without cards
@@ -62,6 +63,8 @@ func refuse(p wsrow.Policy, node Node, want wsrow.Want, mounts func(uint) bool) 
 		return NodeOffline
 	case !node.Capable:
 		return NodeAgent
+	case node.Batch:
+		return NodeBatch
 	case !node.Schedulable:
 		return NodeCordoned
 	case !mounts(node.ID):

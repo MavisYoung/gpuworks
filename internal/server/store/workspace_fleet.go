@@ -36,6 +36,7 @@ func workspaceNode(node *Node, taken map[cardAt]bool) wsrow.Node {
 	out := wsrow.Node{
 		ID: node.ID, UUID: node.UUID, Name: node.DisplayName(), Labels: labels,
 		Online: node.State == NodeStateOnline, Schedulable: node.Scheduling.TakesReplicas(),
+		Batch:     node.SlurmClusterID != 0,
 		CPUMillis: int64(node.CPUCores) * 1000, MemoryBytes: node.MemTotalKB * 1024,
 		Cards: make([]wsrow.NodeCard, 0, len(node.GPUs)),
 	}
