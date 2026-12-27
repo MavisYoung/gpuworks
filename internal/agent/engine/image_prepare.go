@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"gpuworks.ai/gpuworks/internal/agent/imagepull"
@@ -76,6 +77,13 @@ func firstLocalImage(ctx context.Context, driver runtime.Driver, refs []string) 
 // from whichever candidate was pulled.
 func (e *Engine) prepareImage(ctx context.Context, driver runtime.Driver, spec proto.InstanceDesiredState, name string) (string, bool) {
 	candidates, serverPlanned := e.pullCandidates(spec)
+	// An image made of a compute container holds its user's files; a
+	// deployment, whoever asks for it, does not run one.
+	if slices.ContainsFunc(append(candidateRefs(candidates), spec.Image), proto.IsWorkspaceImage) {
+		const refused = "an image saved from a compute container cannot be deployed"
+		e.reportFailed(spec.UUID, proto.RuntimeFailure{Code: proto.ErrorImagePullFailed, Phase: proto.PhaseImageVerify, Detail: refused}, refused, failedStatus{})
+		return "", false
+	}
 	localRefs := localImageRefs(spec, candidateRefs(candidates))
 	pinned := imageDigest(spec.Image)
 

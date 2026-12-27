@@ -270,3 +270,10 @@ type NodeSet struct {
 	Volumes    map[string]Volume      // by ID, those the workspaces mount
 	Keys       map[uint][]sshkeys.Key // by owner
 }
+
+// SavedImage is an image a user saved from a workspace.
+type SavedImage struct {
+	ImageID uint // of the image catalog
+	UserID  uint
+	Ref     string
+}
