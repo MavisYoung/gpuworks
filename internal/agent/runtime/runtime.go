@@ -170,6 +170,12 @@ type WorkloadSpec struct {
 	// is none. Only a driver whose entry says ResourceLimits renders them.
 	Resources ResourceLimits
 	Ports     []int // published ports (ignored under host network)
+	// Network is the container network to join instead of the runtime's
+	// default (ignored under host network); Hostname overrides the
+	// container's. Empty keeps the default. Only docker and nerdctl render
+	// them (ContainerArgs).
+	Network  Network
+	Hostname string
 	// PreparationNotes are factual host/runtime changes or checks performed
 	// while constructing the workload. The engine reports them before launch so
 	// persistent mutations such as Ascend device-share remain in the instance
@@ -239,6 +245,8 @@ type WorkloadInspection struct {
 
 	ContainerID string
 	ImageID     string
+	// Labels are the container's labels.
+	Labels      map[string]string
 	Entrypoint  []string
 	Cmd         []string
 	Path        string

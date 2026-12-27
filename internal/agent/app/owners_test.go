@@ -35,6 +35,7 @@ const (
 	ownLogs      owner = "logs"
 	ownPlatform  owner = "platform"
 	ownRelay     owner = "relay"
+	ownWorkspace owner = "workspaces"
 	ownShared    owner = "shared"
 	ownWiring    owner = "wiring"
 	ownElsewhere owner = "elsewhere"
@@ -56,6 +57,8 @@ var owners = map[owner]string{
 	ownLogs:      "instance, node and agent logs, debug sessions",
 	ownPlatform:  "the allocator a node is a guest of: Kubernetes or Slurm",
 	ownRelay:     "the relayed connection between two nodes' transfers; the payload is its own owner's",
+
+	ownWorkspace: "compute containers: package workspaces, held beside the node rather than in it",
 
 	ownShared:    "what several owners read and the composition root holds: ADR 0066 decision 5",
 	ownWiring:    "the composition root's own: the connection and what waits to be sent on it, the process's identity and directories, injected dependencies",
@@ -88,6 +91,8 @@ var extracted = map[owner]extraction{
 
 // rpcOwners is the owner of every RPC that no extracted owner's table serves.
 var rpcOwners = map[string]owner{
+	// Answered by package workspaces, which package conn asks directly.
+	proto.RPCWorkspaceVolumeFiles: ownWorkspace,
 	// Answered by package conn.
 	proto.RPCNodeConnectionDiagnostics: ownElsewhere,
 	proto.RPCAgentUpgrade:              ownElsewhere,
@@ -110,6 +115,7 @@ var streamOwners = map[string]owner{
 	proto.StreamTunnel:           ownInstances,
 	proto.StreamTerminal:         ownInstances,
 	proto.StreamLogtail:          ownLogs,
+	proto.StreamWorkspaceTunnel:  ownWorkspace,
 	proto.StreamDiagnosticsRead:  ownLogs,
 	proto.StreamPeerRelaySend:    ownRelay,
 	proto.StreamPeerRelayReceive: ownRelay,
@@ -144,7 +150,8 @@ var stateOwners = map[string]owner{
 	"OrphanCleanup": ownInstances, "ReleasedDirGroups": ownInstances, "ReleasedDirDeployments": ownInstances,
 	"ModelFiles": ownModels, "RemovedModelFiles": ownModels,
 	"Benchmarks": ownBench, "RemovedBenchmarks": ownBench,
-	"ImageRefs":             ownImages,
+	"ImageRefs":  ownImages,
+	"Workspaces": ownWorkspace, "WorkspaceNetwork": ownWorkspace,
 	"Storages":              ownStorage,
 	"RuntimePreference":     ownRuntime,
 	"AcceleratorPreference": ownCards,

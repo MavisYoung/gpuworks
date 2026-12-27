@@ -109,7 +109,7 @@ func parseWorkloadInspection(data []byte) (runtime.WorkloadInspection, error) {
 	result := runtime.WorkloadInspection{
 		ImageLookupRef: recordedImageTarget(raw.Image, raw.Config.Labels[imageTargetLabel]),
 
-		ContainerID: raw.ID, Entrypoint: nonNilStrings(raw.Config.Entrypoint),
+		ContainerID: raw.ID, Labels: raw.Config.Labels, Entrypoint: nonNilStrings(raw.Config.Entrypoint),
 		Cmd: nonNilStrings(raw.Config.Cmd), Path: raw.Path, Args: nonNilStrings(raw.Args),
 		Env: parseEnv(raw.Config.Env), Mounts: make([]runtime.InspectedMount, 0, len(raw.Mounts)),
 		Devices:     make([]string, 0, len(raw.HostConfig.Devices)+len(raw.HostConfig.DeviceRequests)),

@@ -61,6 +61,11 @@ type DesiredState struct {
 	// its hello (Hello.ManagedDirGroups) whose deployment no longer exists:
 	// the agent removes each one no desired instance mounts.
 	ReleasedDirGroups []string `json:"released_dir_groups,omitempty"`
+	// Workspaces is every workspace placed on the node, stopped ones and
+	// ones being deleted included; WorkspaceNetwork what they may reach.
+	// Sent to agents advertising CapWorkspaces.
+	Workspaces       []Workspace       `json:"workspaces,omitempty"`
+	WorkspaceNetwork *WorkspaceNetwork `json:"workspace_network,omitempty"`
 }
 
 // StateUpdate is the payload of a state.update (incremental) message. Each list
@@ -90,6 +95,10 @@ type StateUpdate struct {
 	// The server sends it to every connected agent advertising CapManagedDirs,
 	// because only the nodes know which of them hold a group.
 	ReleasedDirDeployments []uint `json:"released_dir_deployments,omitempty"`
+	// Workspaces are workspaces that changed; a nil WorkspaceNetwork leaves
+	// it unchanged.
+	Workspaces       []Workspace       `json:"workspaces,omitempty"`
+	WorkspaceNetwork *WorkspaceNetwork `json:"workspace_network,omitempty"`
 }
 
 // ObservationUpdate is one instance's new observation together with the

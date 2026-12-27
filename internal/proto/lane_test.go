@@ -19,6 +19,7 @@ var streamLanes = map[string]string{
 
 	"StreamLogtail":          LaneData,
 	"StreamTunnel":           LaneData,
+	"StreamWorkspaceTunnel":  LaneData,
 	"StreamPeerRelaySend":    LaneData,
 	"StreamPeerRelayReceive": LaneData,
 	"StreamModelRead":        LaneData,

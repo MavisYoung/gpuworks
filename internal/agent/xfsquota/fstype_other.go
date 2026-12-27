@@ -1,6 +1,6 @@
 //go:build !linux
 
-package engine
+package xfsquota
 
 import "errors"
 

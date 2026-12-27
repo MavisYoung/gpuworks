@@ -371,6 +371,7 @@ func (d *Driver) buildRunArgs(spec runtime.WorkloadSpec) []string {
 	args = append(args, runtime.LabelArgs(spec.Labels)...)
 
 	args = append(args, spec.Resources.DockerArgs()...)
+	args = append(args, spec.ContainerArgs()...)
 	if spec.ShmBytes > 0 {
 		args = append(args, "--shm-size", strconv.FormatInt(spec.ShmBytes, 10))
 	}

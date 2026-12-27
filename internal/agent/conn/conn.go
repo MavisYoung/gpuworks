@@ -147,6 +147,8 @@ type Conn struct {
 	onReg    OnRegistered
 	handlers Handlers
 	prober   gpu.Prober
+	// workspaces serves the node's compute containers; nil: it has none.
+	workspaces Workspaces
 
 	ysess               *yamux.Session
 	ctrl                io.ReadWriteCloser
@@ -537,6 +539,7 @@ func (c *Conn) handleInbound(env proto.Envelope) {
 			c.log.Warn("bad state.sync", "err", safeConnectionError(err))
 			return
 		}
+		c.syncWorkspaces(ctx, ds)
 		c.handlers.OnStateSync(ctx, ds)
 		c.setEnginePorts(ctx, ds.Network.EnginePorts)
 	case proto.TStateUpdate:
@@ -545,6 +548,7 @@ func (c *Conn) handleInbound(env proto.Envelope) {
 			c.log.Warn("bad state.update", "err", safeConnectionError(err))
 			return
 		}
+		c.updateWorkspaces(ctx, su)
 		imageRefsChanged := c.handlers.OnStateUpdate(ctx, su)
 		if su.Network != nil {
 			c.setEnginePorts(ctx, su.Network.EnginePorts)

@@ -34,6 +34,8 @@ func parseWorkloadInspection(data []byte) (runtime.WorkloadInspection, error) {
 			Entrypoint []string `json:"Entrypoint"`
 			Cmd        []string `json:"Cmd"`
 			Env        []string `json:"Env"`
+
+			Labels map[string]string `json:"Labels"`
 		} `json:"Config"`
 		HostConfig struct {
 			Runtime     string `json:"Runtime"`
@@ -59,7 +61,7 @@ func parseWorkloadInspection(data []byte) (runtime.WorkloadInspection, error) {
 		return runtime.WorkloadInspection{}, fmt.Errorf("docker container inspect missing immutable identity")
 	}
 	result := runtime.WorkloadInspection{
-		ContainerID: raw.ID, ImageID: raw.Image, Entrypoint: nonNilStrings(raw.Config.Entrypoint),
+		ContainerID: raw.ID, ImageID: raw.Image, Labels: raw.Config.Labels, Entrypoint: nonNilStrings(raw.Config.Entrypoint),
 		Cmd: nonNilStrings(raw.Config.Cmd), Path: raw.Path, Args: nonNilStrings(raw.Args),
 		Env: parseEnv(raw.Config.Env), Mounts: make([]runtime.InspectedMount, 0, len(raw.Mounts)),
 		Devices:     make([]string, 0, len(raw.HostConfig.Devices)+len(raw.HostConfig.DeviceRequests)),
