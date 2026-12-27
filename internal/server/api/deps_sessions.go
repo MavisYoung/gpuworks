@@ -102,6 +102,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"CatalogPackages.Prune":                    memberNone,
 	"CatalogPackages.PruneReceived":            memberNone,
 	"CatalogPackages.PruneUnreferenced":        memberNone,
+	"CatalogPackages.PublishedAt":              memberNone,
 	"CatalogPackages.Put":                      memberNone,
 	"CatalogPackages.PutArchive":               memberNone,
 	"CatalogPackages.PutLoaded":                memberNone,
