@@ -146,7 +146,7 @@ test("with no extension the frame is the built-in one and reads the manifest onc
   assert.deepEqual(structure, [
     ["Overview", ["Overview /dashboard"]],
     ["Monitoring & Analytics", ["Monitor Center /monitor", "Scheduling analysis /scheduling", "Usage analytics /analytics"]],
-    ["Compute", ["External Platforms /providers", "Compute Nodes /nodes", "GPU Devices /gpus", "Storage /storage", "Networks /networks"]],
+    ["Compute", ["External Platforms /providers", "Compute Nodes /nodes", "GPU Devices /gpus", "Storage /storage", "Networks /networks", "Compute containers /compute-containers"]],
     ["Models", ["Model Repository /models", "Inference Templates /inference-templates", "Images /images"]],
     ["Inference", ["Inference Services /deployments", "Batches /batches", "Playground /playground/chat", "Evaluations /evaluations"]],
     ["Administration", ["API Tokens /apikeys", "Logs /logs", "Settings /settings"]],
@@ -634,6 +634,7 @@ const mainRoutes: Record<string, string[]> = {
   "/batches": ["/api/v1/batches"], "/playground/chat": ["/api/v1/playground/models"], "/evaluations": ["/api/v1/benchmarks"],
   "/apikeys": ["/api/v1/apikeys", "/api/v1/platform-tokens"], "/logs": ["/api/v1/logs/search"], "/settings": ["/api/v1/settings"],
   "/tenants": ["/api/v1/tenants"],
+  "/compute-containers": ["/api/v1/compute-containers"],
   "/accounts": ["/api/v1/users"],
 };
 

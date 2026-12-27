@@ -21,11 +21,22 @@ import { Notice } from "../ui-kit/Notice";
 // This module is loaded lazily so xterm (~250 KB) stays out of the main bundle;
 // only operators who actually open a terminal download it.
 
+/** A terminal other than a node's: where its socket is and how to ask whether it may open. */
+export interface TerminalEndpoint {
+  path: string;
+  /** What kind of terminal the bar names. */
+  title: string;
+  /** Rejects with the server's refusal. */
+  check: () => Promise<void>;
+}
+
 interface Props {
-  nodeUUID: string;
+  nodeUUID?: string;
   hostname?: string;
   target?: TerminalTarget;
   ref_?: string; // container id for the container target
+  /** Set instead of nodeUUID; it must keep its identity while the session is to stay open. */
+  endpoint?: TerminalEndpoint;
 }
 
 type Status =
@@ -35,7 +46,7 @@ type Status =
   | { kind: "exited"; code: number; reason: string; cause?: string }
   | { kind: "error"; message: string };
 
-export default function NodeTerminal({ nodeUUID, hostname, target = "host", ref_ }: Props) {
+export default function NodeTerminal({ nodeUUID = "", hostname, target = "host", ref_, endpoint }: Props) {
   const { t } = useTranslation("nodes");
   const { t: tCommon } = useTranslation("common");
   const holder = useRef<HTMLDivElement | null>(null);
@@ -80,16 +91,16 @@ export default function NodeTerminal({ nodeUUID, hostname, target = "host", ref_
     // an unexplained connection failure.
     (async () => {
       try {
-        const pre = await terminalPreflight(nodeUUID);
+        const pre = endpoint ? await endpoint.check() : await terminalPreflight(nodeUUID);
         if (disposed) return;
-        setContainerRuntime(target === "container" ? (pre.container_runtime ?? "") : "");
-        if (!pre.can_open) {
+        setContainerRuntime(target === "container" ? (pre?.container_runtime ?? "") : "");
+        if (pre && !pre.can_open) {
           ended = true;
           lockInput();
           setStatus({ kind: "error", message: terminalPreflightReason(pre.reason, t) || t("terminalView.cannotOpen") });
           return;
         }
-        if (target === "container" && !pre.container_supported) {
+        if (pre && target === "container" && !pre.container_supported) {
           ended = true;
           lockInput();
           setStatus({ kind: "error", message: terminalPreflightReason(pre.container_reason, t) || t("terminalView.containerUnsupported") });
@@ -98,6 +109,7 @@ export default function NodeTerminal({ nodeUUID, hostname, target = "host", ref_
 
         sock = openTerminalSocket({
           nodeUUID,
+          path: endpoint?.path,
           target,
           ref: ref_,
           rows: term.rows,
@@ -182,7 +194,7 @@ export default function NodeTerminal({ nodeUUID, hostname, target = "host", ref_
       term.dispose();
       termRef.current = null;
     };
-  }, [nodeUUID, target, ref_, attempt, t, tCommon]);
+  }, [nodeUUID, target, ref_, endpoint, attempt, t, tCommon]);
 
   const label = hostname || nodeUUID;
   const closed = status.kind === "exited" || status.kind === "error";
@@ -197,7 +209,7 @@ export default function NodeTerminal({ nodeUUID, hostname, target = "host", ref_
       <div className="node-terminal-bar">
         <span className="inline-flex flex-wrap items-center gap-2">
           <span className="font-semibold" style={{ color: terminalOptions.theme.foreground }}>
-            {t(target === "container" ? "terminalView.container" : "terminalView.host")} · {label}
+            {endpoint?.title ?? t(target === "container" ? "terminalView.container" : "terminalView.host")} · {label}
           </span>
           {status.kind === "connecting" && <Badge status="info">{t("terminalView.status.connecting")}</Badge>}
           {status.kind === "open" && <Badge status="success">{t("terminalView.status.open")}</Badge>}

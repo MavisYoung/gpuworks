@@ -82,6 +82,8 @@ const NetworkTopologyGuide = lazyPage(() => import("./pages/networks/topology/Ne
 const GPUPage = lazyPage(() => import("./pages/GPUPage"));
 const TerminalPage = lazyPage(() => import("./pages/TerminalPage"));
 const PlaygroundPage = lazyPage(() => import("./pages/playground/PlaygroundPage"));
+const ComputeContainersPage = lazyPage(() => import("./pages/computeContainers/ComputeContainersPage"));
+const ContainerTerminalPage = lazyPage(() => import("./pages/computeContainers/ContainerTerminalPage"));
 
 
 export default function App() {
@@ -105,6 +107,9 @@ export default function App() {
             {/* The terminal uses the full viewport and shares the session gate. */}
             <Route element={<CoreRouteGuard action="nodes.terminal" />}>
               <Route path="/nodes/:uuid/terminal" element={<Suspense fallback={<PageLoading />}><TerminalPage /></Suspense>} />
+            </Route>
+            <Route element={<CoreRouteGuard action="compute_containers.operate" />}>
+              <Route path="/compute-containers/:id/terminal" element={<Suspense fallback={<PageLoading />}><ContainerTerminalPage /></Suspense>} />
             </Route>
             <Route path="*" element={<AuthenticatedShell onLogout={logout} />} />
           </Routes>
@@ -206,6 +211,7 @@ function AuthenticatedShell({ onLogout }: { onLogout: () => Promise<void> }) {
               <Route path="/scheduling" element={<SchedulingPage />} />
               <Route path="/batches" element={<BatchesPage />} />
               <Route path="/playground/*" element={<PlaygroundPage />} />
+              <Route path="/compute-containers" element={<ComputeContainersPage />} />
               <Route path="/evaluations" element={<EvaluationsPage />} />
               <Route path="/evaluations/compare" element={<EvaluationComparePage />} />
               <Route path="/evaluations/:id" element={<EvaluationDetailPage />} />

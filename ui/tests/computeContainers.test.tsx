@@ -1,0 +1,229 @@
+import assert from "node:assert/strict";
+import { after, afterEach, beforeEach, test } from "node:test";
+import React from "react";
+import { I18nextProvider } from "react-i18next";
+import { createI18n, dom } from "./helpers/dom.ts";
+import { trackMessageChannels } from "./helpers/trackedMessageChannels.ts";
+import { container, offer, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
+
+// The compute containers page: the list's states, the controls the server's
+// actions allow, a start refused for lack of cards, creating a container by
+// keyboard, the data volumes and SSH keys tabs, and opening a private port.
+
+const closeChannels = trackMessageChannels();
+Object.defineProperty(dom.window.document, "hidden", { value: false, configurable: true });
+Object.defineProperty(globalThis, "localStorage", { value: dom.window.localStorage, configurable: true });
+class Events { addEventListener() {} removeEventListener() {} close() {} }
+Object.defineProperty(globalThis, "EventSource", { value: Events, configurable: true });
+const { i18n, locale } = await createI18n(["computeContainers"]);
+const { cleanup, render, screen, waitFor, within } = await import("@testing-library/react");
+const userEvent = (await import("@testing-library/user-event")).default;
+const { FeedbackHost, message } = await import("../src/ui-kit/feedback/index.tsx");
+const { MemoryRouter } = await import("react-router-dom");
+const { api } = await import("../src/api.ts");
+const { APIError } = await import("../src/apiError.ts");
+const { computeContainerApi } = await import("../src/computeContainerApi.ts");
+const { consoleManifestApi } = await import("../src/consoleManifest.ts");
+const { loadConsoleManifest, resetConsoleManifestForTest } = await import("../src/extensions/featureAccess.ts");
+const { default: ComputeContainersPage } = await import("../src/pages/computeContainers/ComputeContainersPage.tsx");
+const { openContainerPort } = await import("../src/pages/computeContainers/openPort.ts");
+type Container = import("../src/computeContainerApi.ts").ComputeContainer;
+
+const t = locale.computeContainers;
+const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{\{(\w+)\}\}/g, (_, key) => String(values[key]));
+const original = { containers: { ...computeContainerApi }, api: { ...api }, manifest: consoleManifestApi.manifest };
+const MEMBER = ["compute_containers.read", "compute_containers.create", "compute_containers.operate", "compute_containers.delete", "ssh_keys.manage"];
+
+let calls: unknown[][] = [];
+
+async function grant(actions: string[]) {
+  resetConsoleManifestForTest();
+  consoleManifestApi.manifest = async () => ({ edition: "community", features: [], nav: [], banners: [], actions }) as never;
+  await loadConsoleManifest();
+}
+
+function serve(items: Container[]) {
+  computeContainerApi.list = async (query) => { calls.push(["list", query]); return { items, total: items.length, page: query.page, page_size: query.page_size }; };
+  computeContainerApi.get = async (id) => items.find((item) => item.id === id) ?? container({ id });
+}
+
+beforeEach(async () => {
+  localStorage.clear();
+  calls = [];
+  await grant(MEMBER);
+  computeContainerApi.offers = async () => ({ items: [offer()], total: 1 });
+  computeContainerApi.volumes = async () => ({ items: [volume()], total: 1 });
+  computeContainerApi.sharedDirs = async () => ({ items: [], total: 0 });
+  computeContainerApi.sshKeys = async () => ({ items: [sshKey()], total: 1 });
+  api.storages = async () => ({ items: [{ id: 2, name: "nas", is_default: true, enabled: true }], total: 1 }) as never;
+  api.models = async () => ({ items: [], total: 0 }) as never;
+  api.imageVersions = async () => ({ items: [], total: 0 }) as never;
+});
+afterEach(() => {
+  message.destroy();
+  cleanup();
+  Object.assign(computeContainerApi, original.containers);
+  Object.assign(api, original.api);
+  consoleManifestApi.manifest = original.manifest;
+});
+after(() => closeChannels());
+
+function mount(entry = "/compute-containers") {
+  render(
+    <I18nextProvider i18n={i18n}><FeedbackHost />
+      <MemoryRouter initialEntries={[entry]}><ComputeContainersPage pollMs={0} /></MemoryRouter>
+    </I18nextProvider>,
+  );
+  return userEvent.setup({ document: dom.window.document });
+}
+
+test("the list loads, then shows the containers without offering a search", async () => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  serve([container()]);
+  const list = computeContainerApi.list;
+  computeContainerApi.list = async (query) => { await gate; return list(query); };
+  mount();
+  assert.equal(screen.queryByText("train-a"), null);
+  release();
+  await screen.findByText("train-a");
+  assert.ok(screen.getByText(t.state.running));
+  assert.equal(screen.queryByRole("searchbox"), null);
+});
+
+test("an empty list offers creating, only to a viewer who may create", async () => {
+  serve([]);
+  mount();
+  await screen.findByText(t.list.empty);
+  assert.ok(screen.getAllByRole("button", { name: t.action.create }).length > 0);
+  cleanup();
+  await grant(["compute_containers.read"]);
+  mount();
+  await screen.findByText(t.list.empty);
+  assert.equal(screen.queryByRole("button", { name: t.action.create }), null);
+  assert.equal(screen.queryByRole("tab", { name: t.tabs.sshKeys }), null);
+});
+
+test("a failed read says why and can be retried", async () => {
+  serve([container()]);
+  const list = computeContainerApi.list;
+  let down = true;
+  computeContainerApi.list = async (query) => { if (down) throw new Error("connection reset"); return list(query); };
+  const user = mount();
+  const alert = await screen.findByRole("alert");
+  assert.match(alert.textContent ?? "", /connection reset/);
+  down = false;
+  await user.click(within(alert).getByRole("button", { name: t.retry }));
+  await screen.findByText("train-a");
+});
+
+test("the drawer shows only the controls the server lists", async () => {
+  serve([container({ state: "stopped", actions: ["start", "delete"], ssh_command: "", ssh_config: "" })]);
+  mount("/compute-containers?detail=cc-1");
+  const drawer = await screen.findByRole("dialog");
+  await within(drawer).findByRole("button", { name: t.action.start });
+  assert.ok(within(drawer).getByRole("button", { name: t.action.delete }));
+  for (const name of [t.action.stop, t.action.restart, t.action.saveImage, t.action.keep, t.port.add]) {
+    assert.equal(within(drawer).queryByRole("button", { name }), null, name);
+  }
+  assert.equal(within(drawer).queryByRole("link", { name: t.action.terminal }), null);
+  assert.equal(within(drawer).queryByRole("tab", { name: t.drawer.logs }), null);
+  assert.ok(within(drawer).getByText(t.drawer.noSSH));
+});
+
+test("the drawer of a running container gives the ways in", async () => {
+  serve([container()]);
+  mount("/compute-containers?detail=cc-1");
+  const drawer = await screen.findByRole("dialog");
+  assert.equal((await within(drawer).findByRole("link", { name: t.action.terminal })).getAttribute("href"), "/compute-containers/cc-1/terminal");
+  assert.ok(within(drawer).getByText("ssh cc-1@gateway.example.test -p 2222"));
+  assert.ok(within(drawer).getByRole("tab", { name: t.drawer.logs }));
+  assert.ok(within(drawer).getByRole("button", { name: fill(t.port.open, { port: 8888 }) }));
+});
+
+test("a start refused for lack of cards offers the server's other ways", async () => {
+  serve([container({ state: "stopped", actions: ["start", "delete"] })]);
+  computeContainerApi.start = async (id, request) => {
+    calls.push(["start", id, request]);
+    if (!request?.wait) {
+      throw new APIError("COMPUTE_CONTAINER_NO_FREE_CARDS", undefined, "no free cards", 409, undefined, undefined, {
+        start_options: [{ kind: "wait", ahead: 1 }, { kind: "cpu_only" }],
+      });
+    }
+    return container({ state: "waiting" });
+  };
+  const user = mount();
+  await screen.findByText("train-a");
+  await user.click(screen.getByRole("button", { name: t.action.start }));
+  const dialog = await screen.findByRole("dialog", { name: fill(t.startOptions.title, { name: "train-a" }) });
+  assert.ok(within(dialog).getByRole("button", { name: t.startOptions.cpu }));
+  await user.click(within(dialog).getByRole("button", { name: fill(t.startOptions.wait, { count: 1 }) }));
+  await waitFor(() => assert.deepEqual(calls.filter((call) => call[0] === "start").at(-1), ["start", "cc-1", { wait: true }]));
+});
+
+test("a container is created from the keyboard, with the default storage", async () => {
+  serve([]);
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); return container({ name: request.name }); };
+  const user = mount();
+  await screen.findByText(t.list.empty);
+  await user.click(screen.getAllByRole("button", { name: t.action.create })[0]);
+  const dialog = await screen.findByRole("dialog");
+  const name = await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) });
+  name.focus();
+  await user.keyboard("{Enter}");
+  await within(dialog).findByText(t.create.imageRequired);
+  assert.equal(calls.filter((call) => call[0] === "create").length, 0);
+  await user.type(name, "train-b");
+  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "ubuntu:24.04");
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await user.keyboard("{ArrowDown}{Enter}");
+  name.focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => assert.equal(calls.filter((call) => call[0] === "create").length, 1));
+  assert.deepEqual(calls.find((call) => call[0] === "create")?.[1], {
+    name: "train-b", image: "ubuntu:24.04", gpu: { vendor: "nvidia", model: "RTX 4090", count: 1 }, volume: { name: "", storage_id: 2 },
+  });
+});
+
+test("data volumes offer what each one's actions list", async () => {
+  computeContainerApi.volumes = async () => ({
+    items: [volume(), volume({ id: "ccv-2", name: "old", state: "trashed", purge_at: "2027-01-01T00:00:00Z", actions: ["restore", "purge"] })], total: 2,
+  });
+  computeContainerApi.restoreVolume = async (id, name) => { calls.push(["restore", id, name]); return volume({ id }); };
+  const user = mount("/compute-containers?tab=volumes");
+  await screen.findByText("old");
+  assert.equal(screen.getAllByRole("button", { name: t.volumes.delete }).length, 1);
+  assert.equal(screen.getAllByRole("button", { name: t.volumes.purge }).length, 1);
+  await user.click(screen.getByRole("button", { name: t.volumes.restore }));
+  const dialog = await screen.findByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: t.volumes.restore }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["restore", "ccv-2", undefined]));
+});
+
+test("an SSH key is added from a pasted public key", async () => {
+  computeContainerApi.addSSHKey = async (request) => { calls.push(["key", request]); return sshKey(); };
+  const user = mount("/compute-containers?tab=keys");
+  await screen.findByText("SHA256:abcdefgh");
+  await user.click(screen.getByRole("button", { name: t.keys.add }));
+  const dialog = await screen.findByRole("dialog");
+  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.keys.publicKey}`) }), "ssh-ed25519 AAAAC3Nza work");
+  await user.click(within(dialog).getByRole("button", { name: t.keys.add }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["key", { public_key: "ssh-ed25519 AAAAC3Nza work" }]));
+});
+
+test("a private port posts its ticket in a form, never in the address", async () => {
+  computeContainerApi.openPort = async () => ({ url: "https://p8888-cc-1.example.test/.gpuworks/enter", ticket: "one-time" });
+  const proto = dom.window.HTMLFormElement.prototype;
+  const submit = proto.submit;
+  const sent: Record<string, string>[] = [];
+  proto.submit = function (this: HTMLFormElement) {
+    sent.push({ method: this.method, action: this.action, target: this.target, ticket: (this.elements.namedItem("ticket") as HTMLInputElement).value });
+  };
+  try {
+    await openContainerPort("cc-1", 8888);
+  } finally {
+    proto.submit = submit;
+  }
+  assert.deepEqual(sent, [{ method: "post", action: "https://p8888-cc-1.example.test/.gpuworks/enter", target: "_blank", ticket: "one-time" }]);
+  assert.equal(document.querySelector("form"), null);
+});

@@ -1,0 +1,74 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useEvents, usePolling } from "../../api";
+import { computeContainerApi, type ComputeContainer } from "../../computeContainerApi";
+import DetailDrawer from "../../components/detail/DetailDrawer";
+import { Button } from "../../components/ui/button";
+import { Notice } from "../../ui-kit/Notice";
+import { Spinner } from "../../ui-kit/Spinner";
+import ContainerAccess from "./ContainerAccess";
+import { StateBadge } from "./containerDisplay";
+import ContainerFacts from "./ContainerFacts";
+import ContainerLogs from "./ContainerLogs";
+import ContainerNotices from "./ContainerNotices";
+import ContainerPorts from "./ContainerPorts";
+import DrawerActions from "./DrawerActions";
+import KeepDialog from "./KeepDialog";
+import SaveImageDialog from "./SaveImageDialog";
+import type { ContainerActions } from "./useContainerActions";
+
+export default function ContainerDrawer({ id, actions, pollMs, onClose, onChanged }: {
+  id: string | null;
+  actions: ContainerActions;
+  pollMs: number;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation("computeContainers");
+  const [dialog, setDialog] = useState<"keep" | "save" | null>(null);
+  const detail = usePolling<ComputeContainer | null>(() => (id ? computeContainerApi.get(id) : Promise.resolve(null)), id ? pollMs : 0, [id]);
+  useEvents("compute_container", () => { if (id) void detail.refresh(); });
+  // A start or stop made from here or from the list changes this container.
+  const container = detail.data && detail.data.id === id ? detail.data : null;
+  const changed = () => { void detail.refresh(); onChanged(); };
+  const [pending, setPending] = useState(actions.pending);
+  if (pending !== actions.pending) {
+    setPending(actions.pending);
+    if (actions.pending === null && id) void detail.refresh();
+  }
+
+  let body = null;
+  if (id && !container && detail.error) {
+    body = <Notice tone="danger" role="alert" title={t("drawer.loadFailed")} action={<Button variant="secondary" onClick={() => void detail.refetch()}>{t("retry")}</Button>}>{detail.error.message}</Notice>;
+  } else if (id && !container) {
+    body = <Spinner label={t("drawer.loading")} />;
+  }
+
+  const overview = container && (
+    <div className="flex min-w-0 flex-col gap-5">
+      <ContainerNotices container={container} onKeep={() => setDialog("keep")} />
+      <DrawerActions container={container} actions={actions} onKeep={() => setDialog("keep")} onSave={() => setDialog("save")} onDeleted={onClose} />
+      <ContainerAccess container={container} />
+      <ContainerPorts container={container} onChanged={changed} />
+      <ContainerFacts container={container} />
+    </div>
+  );
+
+  return (
+    <DetailDrawer
+      key={id ?? ""}
+      open={!!id}
+      onClose={onClose}
+      title={container ? t("drawer.title", { name: container.name }) : t("tabs.containers")}
+      subtitle={container ? <StateBadge state={container.state} /> : undefined}
+      tabs={container ? [
+        { key: "overview", label: t("drawer.overview"), children: overview },
+        ...(container.actions.includes("logs") ? [{ key: "logs", label: t("drawer.logs"), children: <ContainerLogs id={container.id} /> }] : []),
+      ] : undefined}
+    >
+      {body}
+      {container && dialog === "keep" && <KeepDialog id={container.id} onClose={() => setDialog(null)} onDone={changed} />}
+      {container && dialog === "save" && <SaveImageDialog id={container.id} onClose={() => setDialog(null)} onDone={changed} />}
+    </DetailDrawer>
+  );
+}
