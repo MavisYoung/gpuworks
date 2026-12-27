@@ -82,10 +82,31 @@ func (t *TenantStore) registerSavedImage(tx *gorm.DB, row *ComputeContainer, r *
 
 // SavedImages are the images saved from the tenant's compute containers.
 func (t *TenantStore) SavedImages() ([]ccrow.SavedImage, error) {
+	var rows []ComputeContainerImage
+	if err := t.mark(t.reader()).Where("tenant_id = ?", t.id).Order("image_id").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	ids := make([]uint, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ImageID
+	}
+	refs := map[uint]string{}
+	err := inChunks(ids, func(chunk []uint) error {
+		var images []Image
+		err := t.reader().Select("id", "image_ref").Where("id IN ?", chunk).Find(&images).Error
+		for _, image := range images {
+			refs[image.ID] = image.ImageRef
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
 	var out []ccrow.SavedImage
-	err := t.mark(t.reader()).Model(&ComputeContainerImage{}).
-		Select("compute_container_images.image_id", "compute_container_images.user_id", "image_versions.image_ref AS ref").
-		Joins("JOIN image_versions ON image_versions.id = compute_container_images.image_id").
-		Where("compute_container_images.tenant_id = ?", t.id).Order("compute_container_images.image_id").Scan(&out).Error
-	return out, err
+	for _, row := range rows {
+		if ref, ok := refs[row.ImageID]; ok { // else deleted since
+			out = append(out, ccrow.SavedImage{ImageID: row.ImageID, UserID: row.UserID, Ref: ref})
+		}
+	}
+	return out, nil
 }
