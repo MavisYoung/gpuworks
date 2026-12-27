@@ -11,6 +11,10 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/messages"
 )
 
+var httpShutdownGrace = 5 * time.Second
+
+const forcedCutoffGrace = 250 * time.Millisecond
+
 // stopRun is the one stop/drain order for cancellation and listener failure.
 // App resources stay open after it; Close owns their final release.
 func (a *App) stopRun(lns []*trackingListener, waitRequests func(), workers *businessWorkers) {
@@ -19,9 +23,11 @@ func (a *App) stopRun(lns []*trackingListener, waitRequests func(), workers *bus
 	a.hub.MarkStopping()
 	a.proxy.StopHolding()
 	a.stopLeaderEventStreams()
-	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	shutCtx, cancel := context.WithTimeout(context.Background(), httpShutdownGrace)
 	defer cancel()
 	if err := a.http.Shutdown(shutCtx); err != nil {
+		a.lifetime.forcedClose.Store(true)
+		a.proxy.AbortInFlight(forcedCutoffGrace)
 		_ = a.http.Close()
 		if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
 			a.log.Warn("forced HTTP shutdown", "err", err)
