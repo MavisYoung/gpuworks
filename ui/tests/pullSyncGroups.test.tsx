@@ -395,3 +395,35 @@ test("correct a missing rate and keep typing across wheel events", async () => {
     name: "Limited", node_requirements: {}, rate_limit_kib_s: 102400,
   }));
 });
+
+test("incomplete node labels stay visible, explain key=value format, and block saving a sync group", async () => {
+  const { fake, user } = setup();
+  await waitFor(() => assert.equal(rows().length, 2));
+  await user.click(screen.getByRole("button", { name: new RegExp(text.new) }));
+  const drawer = await screen.findByRole("dialog");
+  await user.type(within(drawer).getByLabelText(text.name), "BadSelector");
+
+  const combo = within(drawer).getByRole("combobox", { name: text.selector });
+  await user.type(combo, "4090");
+  await user.click(within(drawer).getByLabelText(text.name));
+  assert.ok(within(drawer).getByText("4090"));
+  await within(drawer).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "4090" }));
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  assert.equal(fake.calls.filter((call) => call.method === "createSyncGroup").length, 0);
+
+  // Removing the invalid pick and entering "=a" still blocks Enter-submit from the name field.
+  await user.click(within(drawer).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "4090" }) }));
+  await user.type(combo, "=a{Enter}{Escape}");
+  await within(drawer).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "=a" }));
+  await user.type(within(drawer).getByLabelText(text.name), "{Enter}");
+  assert.equal(fake.calls.filter((call) => call.method === "createSyncGroup").length, 0);
+
+  // Replacing the invalid pick with a valid label allows saving with matching requirements.
+  await user.click(within(drawer).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "=a" }) }));
+  await user.type(combo, "pool=a{Enter}{Escape}");
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  await waitFor(() => assert.equal(rows().length, 3));
+  assert.deepEqual(fake.calls.find((call) => call.method === "createSyncGroup")?.args[0], {
+    name: "BadSelector", node_requirements: { pool: ["a"] }, rate_limit_kib_s: 0,
+  });
+});

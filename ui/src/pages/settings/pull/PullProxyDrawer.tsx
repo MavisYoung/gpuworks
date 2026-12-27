@@ -1,6 +1,7 @@
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { api, type NodeRequirementsMap, type PullProxy, type PullProxyRequest } from "../../../api";
+import { api, type PullProxy, type PullProxyRequest } from "../../../api";
+import { parseRequirementPicks, requirementPicks, validateRequirementPicks } from "../../../nodes/nodeRequirements";
 import { Button } from "../../../components/ui/button";
 import { Checkbox } from "../../../components/ui/checkbox";
 import { Input } from "../../../components/ui/input";
@@ -20,7 +21,7 @@ interface ProxyDraft {
   username: string;
   password: string;
   clear_password: boolean;
-  requirements: NodeRequirementsMap;
+  requirements: string[];
   /** null until chosen: a new entry without node requirements also serves the management node. */
   control_plane: boolean | null;
   note: string;
@@ -43,6 +44,7 @@ export default function PullProxyDrawer({
   onSaved: () => void;
 }) {
   const { t } = useTranslation("settings");
+  const { t: tNodes } = useTranslation("nodes");
   const { t: tCommon } = useTranslation("common");
   const form = useForm<ProxyDraft>({
     shouldFocusError: false,
@@ -53,7 +55,7 @@ export default function PullProxyDrawer({
       username: proxy?.username ?? "",
       password: "",
       clear_password: false,
-      requirements: proxy?.node_requirements ?? {},
+      requirements: requirementPicks(proxy?.node_requirements),
       control_plane: proxy ? proxy.control_plane : null,
       note: proxy?.note ?? "",
     },
@@ -61,7 +63,7 @@ export default function PullProxyDrawer({
   const once = useSingleRun();
   const saving = form.formState.isSubmitting;
   const clearPassword = form.watch("clear_password");
-  const servesManagement = (draft: Pick<ProxyDraft, "control_plane" | "requirements">) => draft.control_plane ?? Object.keys(draft.requirements).length === 0;
+  const servesManagement = (draft: Pick<ProxyDraft, "control_plane" | "requirements">) => draft.control_plane ?? draft.requirements.length === 0;
   const stored = Boolean(proxy?.has_password);
 
   const save = () => once(form.handleSubmit(async (draft) => {
@@ -72,7 +74,7 @@ export default function PullProxyDrawer({
       username: draft.username.trim(),
       control_plane: servesManagement(draft),
       note: draft.note.trim(),
-      node_requirements: draft.requirements,
+      node_requirements: parseRequirementPicks(draft.requirements).requirements,
     };
     // Omitted keeps the stored password; "" removes it.
     if (draft.clear_password) body.password = "";
@@ -84,6 +86,8 @@ export default function PullProxyDrawer({
     } catch (err) {
       showPullError(form, FORM_FIELDS, t, tCommon, err);
     }
+  }, (errors) => {
+    if (errors.requirements) form.setFocus("requirements");
   }));
 
   return (
@@ -131,7 +135,13 @@ export default function PullProxyDrawer({
             {t("pull.proxies.clearPassword")}
           </label>
         )}
-        <FormField control={form.control} name="requirements" label={t("pull.rules.nodes")} description={t("pull.proxies.nodesHelp")}>
+        <FormField
+          control={form.control}
+          name="requirements"
+          label={t("pull.rules.nodes")}
+          description={t("pull.proxies.nodesHelp")}
+          rules={{ validate: (picks) => validateRequirementPicks(picks, tNodes) }}
+        >
           {({ id, ref, value, ...field }) => (
             <NodeRequirementsSelect ref={ref} id={id} ariaLabel={t("pull.rules.nodes")} value={value}
               onChange={(next) => form.setValue("requirements", next, { shouldDirty: true, shouldValidate: true })}

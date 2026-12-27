@@ -338,3 +338,32 @@ test("clear an unfinished condition and select a system label by its displayed n
   assert.deepEqual(body.node_requirements, { "gpuworks.ai/provider": ["runpod"] });
   assert.equal(body.control_plane, false);
 });
+
+test("incomplete node labels stay visible, explain key=value format, and block saving a proxy", async () => {
+  const { fake, user } = setup({ proxies: [] });
+  await screen.findByText(text.empty);
+  await user.click(screen.getByRole("button", { name: text.new }));
+  const drawer = await screen.findByRole("dialog");
+  await user.type(within(drawer).getByLabelText(text.httpsProxy), "http://p:1");
+
+  const combo = within(drawer).getByRole("combobox", { name: rules.nodes });
+  await user.type(combo, "4090");
+  await user.click(within(drawer).getByLabelText(text.note));
+  assert.ok(within(drawer).getByText("4090"));
+  await within(drawer).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "4090" }));
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  assert.equal(fake.calls.filter((call) => call.method === "createPullProxy").length, 0);
+
+  await user.click(within(drawer).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "4090" }) }));
+  await user.type(combo, "=a{Enter}{Escape}");
+  await within(drawer).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "=a" }));
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  assert.equal(fake.calls.filter((call) => call.method === "createPullProxy").length, 0);
+
+  await user.click(within(drawer).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "=a" }) }));
+  await user.type(combo, "pool=a{Enter}{Escape}");
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  await waitFor(() => assert.equal(rows().length, 1));
+  const body = fake.calls.find((call) => call.method === "createPullProxy")?.args[0] as { node_requirements: unknown };
+  assert.deepEqual(body.node_requirements, { pool: ["a"] });
+});
