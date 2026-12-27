@@ -83,6 +83,20 @@ var routeDocs = map[string]string{
 
 	"/api/v1/community/plans/{}": "必传 `hub` 和 `release_id`，只读同版签名详情、可选展示资料、本地差异和适配检查。此接口不发票据或下载原件",
 
+	"/api/v1/compute-container-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器不能访问的内网、容器自己的网段",
+
+	"/api/v1/compute-container-shared-dirs": "容器可以挂载的共享目录 `items[]`",
+
+	"/api/v1/compute-container-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示存储强制执行 `limit_bytes`，`compute_container_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
+
+	"/api/v1/compute-containers": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（一个状态）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
+
+	"/api/v1/compute-containers/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡",
+
+	"/api/v1/compute-containers/{}": "一个容器",
+
+	"/api/v1/compute-containers/{}/logs": "容器日志流（SSE），同实例日志",
+
 	"/api/v1/console/manifest": "控制台外壳在自身页面之外显示的内容 `{edition, features, nav, banners, actions}`，全部由 server 决定，控制台只负责渲染，见[控制台清单与扩展路由](#控制台清单与扩展路由)。社区版服务端返回 `{\"edition\":\"community\",\"features\":[],\"nav\":[],\"banners\":[],\"actions\":[...]}`，`actions` 是调用方的角色上限",
 
 	"/api/v1/dashboard/attention": "概览「需要关注」：每类需要处理的对象一项 `{code,count,list,filter,objects?}`，计数与列表筛选由 server 用同一谓词算出，字段见[需要关注](#需要关注)",
@@ -139,7 +153,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/images/nodes/{}/runtime-images": "扫描带标签的节点镜像。可选查询参数 `namespace`；返回镜像引用、不可变标识、大小及来源和部署用的 namespace。",
 
-	"/api/v1/images/versions": "镜像版本行列表；每行带 `present_nodes`/`total_nodes` 与 `reference_count`，不带逐节点行（节点行见系列详情）",
+	"/api/v1/images/versions": "镜像版本行列表；每行带 `present_nodes`/`total_nodes` 与 `reference_count`，不带逐节点行（节点行见系列详情）。从算力容器保存的镜像只列给它的主人、所在租户的管理员和平台管理员",
 
 	"/api/v1/images/{}": "镜像系列详情；各版本的节点行带 `node_name`、`node_state`、`image_digest_id`、`updated_at`，节点间同步来的行另带 `source_node_name`。`state` 只表示节点运行时里有没有该镜像；上一次获取的结局看 `transfer_error_code` 与 `message`：`present` 且 `transfer_error_code=IMAGE_REFETCH_FAILED` 表示强制重新获取失败、节点保留了原有镜像，`message` 是失败原因，保留到下一次获取；`PEER_TRANSFER_CANCELED` 表示节点间传输被操作员取消；`PEER_DIRECT_CONNECT_FAILED` 表示源节点连不上目标节点且未经中继，`message` 是连接错误；`PEER_TRANSFER_INTERRUPTED` 表示协调这次节点间传输的 server 进程停止，接手时源节点不可用，可以重试；`PEER_SOURCE_DISCONNECTED` 表示源节点在发送中与协调它的 server 断开会话，`message` 是会话错误，可以重试；`PEER_SOURCE_UNAVAILABLE` 表示所选源节点在选定或开始时、或两次中继忙的尝试之间已离线、不再有这个镜像或与目标没有存储同步网络；`NODE_OFFLINE` 表示两次中继忙的尝试之间目标节点离线；`PEER_TARGET_BUSY` 表示目标正在另一次传输中接收这个镜像；`PEER_ARCHIVE_TOO_LARGE` 表示镜像归档超过节点间传输的大小上限；`PEER_TARGET_UNCONFIRMED` 表示归档已发完，目标没有在确认等待内上报载入；`PEER_TAKEOVER_FAILED` 表示协调它的 server 进程停止后，源节点在线，但宽限内没能重新开始复制；`PEER_TRANSFER_FAILED` 表示其他失败，`message` 是原文；这些都可以重试。目标节点上报的失败与它的拒绝带目标侧的码，`message` 是节点的原文：`PEER_RECEIVE_INTERRUPTED`（归档没有完整到达：连接断开，或源没有及时连上）、`PEER_TARGET_DISK_FULL`（目标空间不够）、`PEER_COPY_INVALID`（收到的副本解不开或校验不过）、`PEER_TARGET_STORAGE_UNAVAILABLE`（目标存储不可用）、`PEER_TARGET_UNSUPPORTED`（目标运行时不能载入镜像归档）、`PEER_ARCHIVE_TOO_LARGE`、`IMAGE_ARCHIVE_LOAD_FAILED`（镜像归档到了，载入失败）；它们取代 server 的 `PEER_TRANSFER_FAILED` 与 `PEER_TARGET_UNCONFIRMED`。源节点因自己的副本没能发完时带源侧的码，`message` 是源节点的原文：被要求发送时已没有完整副本（模型目录不在或没下完、运行时里没有这个镜像）记 `PEER_SOURCE_UNAVAILABLE`，副本在但读不出（发送前检查或发送中途模型文件缺失、读错误，镜像保存失败）记 `PEER_SOURCE_READ_FAILED`，应检查源节点上的副本或换一个源节点。旧 agent 不带码的失败上报记 `PEER_TRANSFER_FAILED`。`present` 行带上面某个节点间传输码时，表示强制重新获取以这个码失败、节点保留了原有镜像",
 
@@ -353,6 +367,8 @@ var routeDocs = map[string]string{
 
 	"/api/v1/slurm/defaults": "表单要用的字典：`{run_as, install_dir, script_dir, idle_return_seconds, idle_return_min_seconds, idle_return_max_seconds, pending_timeout_seconds, pending_timeout_min_seconds, pending_timeout_max_seconds, health_check_interval_seconds, stalled_after_seconds, report_interval_seconds, missing_nodes_limit, quick_tunnel_url}`；`report_interval_seconds` 是 agent 上报与取设置的间隔，即编辑设置后传到各节点最长要等多久；`quick_tunnel_url` 是平台自己此刻的临时公网地址（`gpuworks expose` 的 Cloudflare quick 入口开着且在线时的地址），没有时为空串：条目的 `server_url` 不要填它（连接器重建后会变），表单据此提示，不阻止",
 
+	"/api/v1/ssh-keys": "自己的 SSH 公钥 `items[]`",
+
 	"/api/v1/storages": "存储列表（类型、路径或导出、节点汇总与问题节点、模型数、在用部署）；本地存储的 `nodes.on_shared_fs` 是目录落在共享文件系统上的节点数，`?all_nodes=1` 时这些节点的状态带 `shared_fs:{type,source?}`（如 `nfs4`、`10.0.0.5:/opt`；mountinfo 没说时 `type` 为 `network`）",
 
 	"/api/v1/storages/settings": "控制面显示名与缓存盘保留空间",
@@ -388,6 +404,8 @@ var routeDocs = map[string]string{
 	"/api/v1/usage-report/preview": "下一份报告的原文（`application/json`，与实际发送的字节相同，不取走进程内计数）；未接入改进计划的服务端 404 `USAGE_REPORT_UNAVAILABLE`",
 
 	"/api/v1/users": "本租户（平台管理员可用 `?tenant_id=` 指定租户）的全部账号，含已停用、已锁定的：`{items:[{id,username,display_name,role,local_admin,disabled,disabled_at,state,lock,api_keys_active,api_keys_usable,mfa_methods,actions,created_at,updated_at}], total}`，字段见下文[账号的状态字段](#账号的状态字段)。带 `page` 或 `page_size`（每页 1 到 200 个，缺省 50）时按 id 顺序只返回那一页：`{items, page, page_size, total}`，`total` 是租户的账号数；不带这两个参数时返回租户的全部账号（为脚本保留），控制台应分页读取；不接受 `q` 与 `state`（`400 LIST_FILTER_INVALID`）",
+
+	"/api/v1/users/{}/compute-container-quota": "账号的配额与已用量",
 
 	"/api/v1/users/{}/identities": "该账号的外部身份链接：`{items:[{id,source,subject,created_at,last_sign_in_at}], total}`",
 }

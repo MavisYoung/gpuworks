@@ -47,7 +47,7 @@ function NodeCard({ node }: { node: BoardNode }) {
 
 /** The badge colour of a card state; a state the page does not know is plain. */
 const STATE_COLORS = {
-  awake: "blue", asleep: "purple", free: "green", held_outside: "orange", unhealthy: "red", offline: "gray",
+  awake: "blue", asleep: "purple", free: "green", compute_container: "amber", held_outside: "orange", unhealthy: "red", offline: "gray",
 } as const;
 
 function GpuRow({ node, gpu }: { node: BoardNode; gpu: BoardGPU }) {
