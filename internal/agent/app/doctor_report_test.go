@@ -152,6 +152,20 @@ func TestDoctorReportKeepsFindingsWhenProcessListingFails(t *testing.T) {
 	}
 }
 
+func TestDoctorReportKeepsPartialProcessList(t *testing.T) {
+	withNoTools(t)
+	p := newDoctorPPUProber()
+	p.procsErr = gpu.ErrPartialProcessList
+	r := buildDoctorReport(context.Background(), p, nil)
+	if len(r.Findings) <= 1 || len(r.Findings[1].Targets) == 0 {
+		t.Fatalf("findings missing process target: %+v", r.Findings)
+	}
+	procs := r.Findings[1].Targets[0].Processes
+	if len(procs) != 1 || procs[0].PID != 135707 || procs[0].Name != "sglang::scheduler" {
+		t.Fatalf("processes = %+v", procs)
+	}
+}
+
 func TestDoctorReportSkipsProcessListingWithoutActions(t *testing.T) {
 	withNoTools(t)
 	p := newDoctorPPUProber()

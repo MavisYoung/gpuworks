@@ -154,8 +154,8 @@ func (c *nodeCards) cardHealthFindings(ctx context.Context, gpus []proto.GPUInfo
 		// runtime check asks which cards are ours too (cardsInUse).
 		c.occupancy.learnCards(gpus)
 	}
-	c.applyForeignProcesses(ctx, gpus, probeOK)
-	c.occupancyChecks(gpus, now, round)
+	partial := c.applyForeignProcesses(ctx, gpus, probeOK)
+	c.occupancyChecks(gpus, now, round, partial)
 	prober := c.deps.prober()
 	// Cards that exist only in a fixture have no PCIe path on this host.
 	if !gpu.IsSynthetic(prober) {

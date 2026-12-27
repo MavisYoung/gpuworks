@@ -372,7 +372,7 @@ func attachProcesses(ctx context.Context, p gpu.Prober, findings map[string]*pro
 	if !needed {
 		return
 	}
-	procs, err := lister.ComputeProcesses(ctx)
+	list, err := gpu.ReadComputeProcesses(ctx, lister)
 	if err != nil {
 		return
 	}
@@ -382,7 +382,7 @@ func attachProcesses(ctx context.Context, p gpu.Prober, findings map[string]*pro
 			if len(t.Actions) == 0 {
 				continue
 			}
-			for _, proc := range procs {
+			for _, proc := range list.Processes {
 				if gpu.SameBDF(proc.PCIeBDF, t.PCIeBDF) {
 					t.Processes = append(t.Processes, proto.DoctorProcess{PID: proc.PID, Name: proc.Name})
 				}

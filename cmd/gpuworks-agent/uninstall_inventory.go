@@ -362,12 +362,12 @@ func agentGPUChecklist(ctx context.Context) []uninstallcheck.Item {
 		lister, ok := p.(gpu.ComputeProcessLister)
 		if ok && p.Vendor() == vendor && ctx.Err() == nil {
 			probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			procs, err := lister.ComputeProcesses(probeCtx)
+			list, err := gpu.ReadComputeProcesses(probeCtx, lister)
 			cancel()
 			if err == nil {
 				item.Summary = "Vendor compute-process observation (ownership and full-host coverage are not established)"
 				item.Status = uninstallcheck.Warn
-				for _, proc := range procs {
+				for _, proc := range list.Processes {
 					item.Details = append(item.Details, fmt.Sprintf("PID %d; device %s; GPU memory %s", proc.PID, safeDeviceAddress(proc.PCIeBDF), gpuProcessMemory(proc.MemoryBytes)))
 				}
 			}

@@ -32,8 +32,8 @@ type occupiedProber struct {
 
 func (p *occupiedProber) ComputeProcesses(ctx context.Context) ([]gpu.ComputeProcess, error) {
 	gpu.RecordResultSpan(ctx, p.began, p.at)
-	if p.partial {
-		gpu.MarkPartialResult(ctx)
+	if p.partial && p.err == nil {
+		return p.procs, gpu.ErrPartialProcessList
 	}
 	return p.procs, p.err
 }
