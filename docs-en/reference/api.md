@@ -572,7 +572,7 @@ Every count in `GET /api/v1/dashboard/summary` is computed by the server; the da
 | `current_metrics.vram_used_bytes`, `current_metrics.vram_total_bytes` | VRAM used and total of the online nodes' own cards, summed only over cards with a sample of both in the last two minutes, so their ratio is the VRAM utilization; both are `null` when no card has both |
 | `deployments.running`, `warming`, `sleeping`, `pending`, `other` | Deployments bucketed by effective state; each deployment is in exactly one bucket and they add up to `total`. `warming` is pulling an image or starting, `sleeping` is asleep or going to sleep as a whole, `pending` is waiting for a placement, and `other` includes partially ready (`partial`) PD deployments as well as stopped, failed, or offline deployments |
 | `cards` | The same card state counts as the `summary` of `GET /api/v1/scheduling/overview`, plus `allocated`; `null` when the scheduling overview cannot be built, meaning unknown rather than no cards |
-| `cards.allocated` | Cards held by deployments, i.e. `awake + asleep`: a sleeping deployment's cards stay reserved for its wake and count as allocated; cards held outside the platform, unhealthy or offline do not. `allocated / cards` is the allocation rate |
+| `cards.allocated` | Cards held by deployments and compute containers, i.e. `awake + asleep + workspace`: a sleeping deployment's cards stay reserved for its wake and count as allocated; cards held outside the platform, unhealthy or offline do not. `allocated / cards` is the allocation rate |
 | `tasks.batches` | Batches the caller may see (every user's for an administrator, otherwise the caller's own): `active` are in progress or finalizing, `waiting` are validating their input; `null` when the Batch API is not served or the count failed |
 | `tasks.benchmarks` | Evaluation runs admitted and waiting to start, or running, of every user (evaluation runs are not owned per user) |
 | `tasks.benchmarks_queued` | Evaluation runs waiting in the queue and not admitted yet, also of every user; counted apart from `tasks.benchmarks` |
@@ -1673,7 +1673,7 @@ Each occurrence runs once; after a server outage only the newest missed occurren
 
 | Field | Meaning |
 |---|---|
-| `nodes` | A paged object (`items`, `page`, `page_size`, `total`) with nodes sorted by name; `q` matches part of the name, hostname or UUID (case-insensitively, as the node list does). Each node has `uuid`, `name`, `online`, and `gpus[]`: `index`, `name`, `memory_bytes`, `awake_bytes`, `sleeping_bytes`, `free_bytes`, `state` (the card's state, with the values of `states` in the [Scheduling Overview](#调度总览): `offline`, `unhealthy`, `held_outside`, `awake`, `asleep`, `free`, derived by the server), `held_outside`, `switching` (an instance on the card is starting, going to sleep, waking or draining), and `occupants[]` (`deployment_id`, `deployment`, `yield_policy`, `instance`, `state`: `awake` or `asleep`, `sleep_level`, `claim_bytes`, `residue_bytes`) |
+| `nodes` | A paged object (`items`, `page`, `page_size`, `total`) with nodes sorted by name; `q` matches part of the name, hostname or UUID (case-insensitively, as the node list does). Each node has `uuid`, `name`, `online`, and `gpus[]`: `index`, `name`, `memory_bytes`, `awake_bytes`, `sleeping_bytes`, `free_bytes`, `state` (the card's state, with the values of `states` in the [Scheduling Overview](#调度总览): `offline`, `unhealthy`, `workspace`, `held_outside`, `awake`, `asleep`, `free`, derived by the server), `held_outside`, `switching` (an instance on the card is starting, going to sleep, waking or draining), and `occupants[]` (`deployment_id`, `deployment`, `yield_policy`, `instance`, `state`: `awake` or `asleep`, `sleep_level`, `claim_bytes`, `residue_bytes`) |
 | `pending` | Active deployments refused by the scheduler in the last 30 minutes: `deployment_id`, `deployment`, `reason{code,params}`, `at` |
 | `waiting_wakes` | Wakes waiting for room: `deployment_id`, `deployment`, `instances`, `since` |
 | `upcoming` | Schedule actions in the next 24 hours: `deployment_id`, `deployment`, `schedule_id`, `action`, `sleep_level`, `replicas` (only for a `replicas` action, 0 included), `role` (a `replicas` action of a PD role), `at` |
@@ -1690,24 +1690,24 @@ For timeline event codes see [Use Scheduling Analysis](../how-to/scheduling-cent
 {
   "summary": {
     "nodes": 3, "online_nodes": 2, "cards": 6,
-    "awake": 2, "asleep": 1, "free": 1, "held_outside": 1, "unhealthy": 0, "offline": 1,
+    "awake": 2, "asleep": 1, "free": 1, "workspace": 0, "held_outside": 1, "unhealthy": 0, "offline": 1,
     "contention": {"waiting_wakes": 1, "held_requests": 3, "yields_last_hour": 1}
   },
-  "states": ["offline", "unhealthy", "held_outside", "awake", "asleep", "free"],
+  "states": ["offline", "unhealthy", "workspace", "held_outside", "awake", "asleep", "free"],
   "models": ["L20", "H100"],
   "deployments": [{"id": 7, "name": "qwen", "yield_policy": "never"}, {"id": 9, "name": "night", "yield_policy": "idle"}],
   "nodes": [{
     "uuid": "…", "name": "gpu-a", "online": true, "labels": {"zone": "a"}, "contention": 5,
-    "cards": [[0, 0, 49152, 100, 0, 3, 0, [0]], [1, 0, 49152, 25, 4, 3, 1, [2, 1]]]
+    "cards": [[0, 0, 49152, 100, 0, 4, 0, [0]], [1, 0, 49152, 25, 4, 4, 1, [2, 1]]]
   }]
 }
 ```
 
 | Field | Meaning |
 |---|---|
-| `summary` | The card counts of the whole cluster. A card is counted once, in the first bucket that holds, in this order: `offline` (its node is not online), `unhealthy` (the card is faulty or unusable because of ownership or health), `held_outside` (a process outside the platform uses it), `awake` (an instance holds memory on it), `asleep` (only sleepers' residue is on it), `free`; the six buckets add up to `cards` |
+| `summary` | The card counts of the whole cluster. A card is counted once, in the first bucket that holds, in this order: `offline` (its node is not online), `unhealthy` (the card is faulty or unusable because of ownership or health), `workspace` (a compute container holds it), `held_outside` (a process outside the platform uses it), `awake` (an instance holds memory on it), `asleep` (only sleepers' residue is on it), `free`; the seven buckets add up to `cards` |
 | `summary.contention` | `waiting_wakes`: deployments with a sleeping instance waiting for room to wake; `held_requests`: requests the gateway holds for a wake right now; `yields_last_hour`: sleeps in the last hour that made room for another deployment. A yield is counted one way: the residency arbiter's preemption (`AUTO_SLEEP` with `trigger` `preempt`) and an operator's yielding wake (`YIELDED_FOR_WAKE`) both count, and the timeline's `yielded` and `yielded_to` count the same events; a yielding wake records `for_deployment` too |
-| `states` | The names of the card states, in the order of the disjoint buckets above: `offline`, `unhealthy`, `held_outside`, `awake`, `asleep`, `free`; a card refers to one by its index. Which state a card is in is decided by the server (the board's `gpus[].state` is the same result); a client only maps it to colour and words and does not work it out again |
+| `states` | The names of the card states, in the order of the disjoint buckets above: `offline`, `unhealthy`, `workspace`, `held_outside`, `awake`, `asleep`, `free`; a card refers to one by its index. Which state a card is in is decided by the server (the board's `gpus[].state` is the same result); a client only maps it to colour and words and does not work it out again |
 | `models`, `deployments` | The dictionaries the cards refer to: GPU model names, and the deployments that occupy a card (`id`, `name`, `yield_policy`: `never`, `idle`, `timeslice`, or `anytime`), each in order of first appearance |
 | `nodes[]` | Sorted by name. `labels` are the node labels an operator wrote (omitted when none); `contention` is the number of the node's sleepers waiting to wake, plus the requests held for deployments asleep on it, plus the yields of the deployments that have cards on it (omitted when 0) |
 | `nodes[].cards[]` | The array `[index, model, memory_mib, awake_pct, sleeping_pct, state, switching, occupants]`: `index` is the card's device index on the node; `model` an index into `models`; `memory_mib` the memory in MiB; `awake_pct` / `sleeping_pct` the shares of the memory claimed by awake instances and kept by sleepers (0 to 100, a non-zero share is never rounded to 0, and the two never add up to more than 100); `state` an index into `states`; `switching` 1 when an instance on the card is switching (starting, going to sleep, waking, draining), otherwise 0 (it replaces the old `flags` bits); `occupants` is left out when empty (the array then has only 7 elements), otherwise a list of integers `index * 2` (`+ 1` when asleep) where the index is into `deployments` |
@@ -2426,6 +2426,44 @@ Installation failures return 424 `{error}`, with reasons requiring action, such 
 | GET | `/api/v1/nodes/{uuid}/terminal` | Open a web terminal session (WS upgrade; host or container target). Clients may send `{"type":"ping"}` keepalives, which the server answers with `{"type":"pong"}` without refreshing the idle timeout. When the session ends the server sends `{"type":"exit","code":…}`; when the shell did not exit by itself it also carries `cause` (`{code, message}`, `message` being the English fallback): `TERMINAL_AGENT_DISCONNECTED` (the connection to the node's agent was cut), `TERMINAL_INPUT_FAILED` (the shell on the node stopped taking input; the connection itself stands), `TERMINAL_ACCESS_ENDED` (the caller's sign-in or terminal permission ended during the session), or `TERMINAL_ACCESS_UNCHECKED` (the server could not re-check the caller's access for a moment; not a refusal); an idle timeout carries `reason`. A connection that closes without an exit is a lost connection to the control plane | Administrator login session (any platform token gets 403 `PLATFORM_TOKEN_NOT_ALLOWED`, a `write` token included) |
 | GET | `/api/v1/nodes/{uuid}/terminal/settings` | Terminal capabilities and limits for this node (kill switch, concurrency limit, etc.) | JWT(admin) |
 | GET | `/api/v1/terminal/sessions` | Terminal session audit records (metadata only; terminal content is not retained) | JWT(admin) |
+
+## Workspaces (compute containers)
+
+A compute container is one person's development container with whole cards of its own ([ADR 0173](../adr/0173-native-compute-containers.md)). A member sees only their own containers and data volumes; somebody else's answers 404 `WORKSPACE_NOT_FOUND`. A tenant administrator has every right of the owner over those of the tenant, a platform administrator over those of every tenant. The `actions[]` of a container are what the caller can do with it now (`start`, `stop`, `restart`, `delete`, `save_image`, `edit_ports`, `keep`, `connect`, `logs`).
+
+| Method | Path | Description | Authentication |
+|---|---|---|---|
+| GET | `/api/v1/workspaces` | The containers, newest first: `items[]`, `page`, `page_size`, `total`. Takes `page`, `page_size`, `state` (one state) and `mine=true` (an administrator's own only). Each has its `state`, the `code` of a failure or a stop, `gpu` (the model and count asked for; `indexes` are the cards held now), `volume`, `ports[]`, `snapshot`, `ssh_command`, `queue_ahead` and `wait_deadline` while it waits, and `idle_since`, `idle_stop_at` and `idle_stop_soon` while it is idle | JWT |
+| POST | `/api/v1/workspaces` | Create and start one: `{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`. `gpu.node_uuid` and `gpu.gpu_indexes` name the node and cards; without them the platform chooses. A port's `protocol` is `http` and its `visibility` `public` unless given. `web_password` is the login of the template's web page (8 to 128 bytes), stored only as a hash. Answers 201. With no free cards and no `wait`, 409 `WORKSPACE_NO_FREE_CARDS`, with what could start at once in `start_options[]`; with `wait` it becomes `waiting`. Over the quota 409 `WORKSPACE_QUOTA_EXCEEDED`, no node able to run it 409 `WORKSPACE_NO_NODE` (`params.reason`), an invalid field 400 `WORKSPACE_REQUEST_INVALID` (`params.field`, `params.reason`) | JWT |
+| GET | `/api/v1/workspaces/offers` | The cards to choose from: `items[]` has the free and total number by vendor and model, and each node's free cards | JWT |
+| GET | `/api/v1/workspaces/{id}` | One container | JWT |
+| DELETE | `/api/v1/workspaces/{id}` | Delete a container and its system disk; the data volume stays. 204 when no node has the container, else 202: it disappears once the node has removed it | JWT |
+| POST | `/api/v1/workspaces/{id}/start` | Start a stopped container, with other cards (`gpu`) or in the queue (`wait`) if asked; refused as creation is | JWT |
+| POST | `/api/v1/workspaces/{id}/stop` | Stop it and give its cards back; the system disk and data volume stay. A waiting container leaves the queue | JWT |
+| POST | `/api/v1/workspaces/{id}/restart` | Restart it in place with the same cards | JWT |
+| POST | `/api/v1/workspaces/{id}/images` | Save the container as an image `{"name":"…"}`; the container's `snapshot` shows the progress | JWT |
+| POST | `/api/v1/workspaces/{id}/keep` | Put the idle stop off `{"hours":12}`, at most the policy's `max_keep_hours` | JWT |
+| POST | `/api/v1/workspaces/{id}/ports` | Declare a port `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`; no restart is needed | JWT |
+| PATCH | `/api/v1/workspaces/{id}/ports/{port}` | Change its visibility `{"visibility":"public"}`; 403 `WORKSPACE_PUBLIC_PORTS_OFF` when the site allows no public ports | JWT |
+| DELETE | `/api/v1/workspaces/{id}/ports/{port}` | Withdraw a port | JWT |
+| GET | `/api/v1/workspaces/{id}/logs` | The container's log stream (SSE), as an instance's | JWT |
+| GET | `/api/v1/workspace-volumes` | The data volumes `items[]`, with `mine=true` the caller's own; `enforced` says the storage enforces `limit_bytes`, `workspace_id` is the container that mounts it. `state` is `active`, `trashing` or `trashed` (in the trash, erased at `purge_at`), `restoring` or `deleting`; `actions[]` is what can be done with it now (`resize`, `delete`, `restore`, `purge`) | JWT |
+| POST | `/api/v1/workspace-volumes` | Create a data volume `{"name":"data","storage_id":1,"limit_bytes":0}`; without `limit_bytes` it gets the site's default | JWT |
+| PATCH | `/api/v1/workspace-volumes/{id}` | Change its size limit `{"limit_bytes":107374182400}` | JWT |
+| DELETE | `/api/v1/workspace-volumes/{id}` | Put a data volume into the trash, answers 202; the policy's `volume_trash_hours` says how long it is kept, and with 0 it is deleted for good. `?permanent=true` deletes it for good at once, also out of the trash. 409 `WORKSPACE_VOLUME_IN_USE` while a container mounts it, 409 `WORKSPACE_STATE_CONFLICT` when it is in the trash already | JWT |
+| POST | `/api/v1/workspace-volumes/{id}/restore` | Take it out of the trash with the body `{}`, answers 202; 409 `WORKSPACE_NAME_TAKEN` when its name was taken meanwhile, `{"name":"data-2"}` restores it under another. Once it is being erased it cannot be restored: 409 `WORKSPACE_STATE_CONFLICT` | JWT |
+| GET | `/api/v1/workspace-policy` | The site's policy: which nodes are open, quotas, the idle stop, how long the trash is kept, whether public ports are allowed and which internal networks containers may reach | JWT(admin) |
+| PUT | `/api/v1/workspace-policy` | Change the policy; a field left out stays as it is. Connected nodes are told of a change of `deny_networks` within 15 seconds. 400 `WORKSPACE_POLICY_INVALID` for a value out of range | JWT(admin) |
+| GET | `/api/v1/workspace-shared-dirs` | The shared directories containers can mount, `items[]` | JWT |
+| POST | `/api/v1/workspace-shared-dirs` | Create a shared directory `{"name":"datasets","storage_id":1,"path":"datasets","read_only":true}`, answers 201 | JWT(admin) |
+| PUT | `/api/v1/workspace-shared-dirs/{id}` | Change a shared directory | JWT(admin) |
+| DELETE | `/api/v1/workspace-shared-dirs/{id}` | Withdraw a shared directory without deleting files; 409 `WORKSPACE_SHARED_DIR_IN_USE` while containers mount it | JWT(admin) |
+| GET | `/api/v1/users/{id}/workspace-quota` | An account's quota and use | Administrator login session |
+| PUT | `/api/v1/users/{id}/workspace-quota` | Give an account its own quota `{"max_gpus":8,"max_workspaces":10}` | Administrator login session |
+| DELETE | `/api/v1/users/{id}/workspace-quota` | Go back to the site's quota | Administrator login session |
+| GET | `/api/v1/ssh-keys` | The caller's SSH public keys `items[]` | Login session |
+| POST | `/api/v1/ssh-keys` | Add a key `{"name":"laptop","public_key":"ssh-ed25519 …"}`; running containers take it shortly after. An unusable one 400 `SSH_KEY_INVALID` (`params.reason`), one registered already 409 `SSH_KEY_TAKEN` | Login session |
+| DELETE | `/api/v1/ssh-keys/{id}` | Remove a key | Login session |
 
 ## Networks
 
@@ -3403,6 +3441,9 @@ The routes without an action are a closed list: routes outside management authen
 | GET | `/api/v1/ssh-key` | `nodes.read` | platform | member |
 | PUT | `/api/v1/ssh-key` | `nodes.access` | platform | administrator |
 | POST | `/api/v1/ssh-key/rotate` | `nodes.access` | platform | administrator |
+| GET | `/api/v1/ssh-keys` | `ssh_keys.manage` | tenant | member |
+| POST | `/api/v1/ssh-keys` | `ssh_keys.manage` | tenant | member |
+| DELETE | `/api/v1/ssh-keys/{id}` | `ssh_keys.manage` | tenant | member |
 | GET | `/api/v1/storages` | `storages.read` | platform | member |
 | POST | `/api/v1/storages` | `storages.manage` | platform | administrator |
 | POST | `/api/v1/storages/probe` | `storages.manage` | platform | administrator |
@@ -3461,6 +3502,34 @@ The routes without an action are a closed list: routes outside management authen
 | POST | `/api/v1/users/{id}/revoke-admin` | `users.manage` | tenant | administrator |
 | POST | `/api/v1/users/{id}/revoke-api-keys` | `users.manage` | tenant | administrator |
 | POST | `/api/v1/users/{id}/unlock` | `users.manage` | tenant | administrator |
+| DELETE | `/api/v1/users/{id}/workspace-quota` | `users.manage` | tenant | administrator |
+| GET | `/api/v1/users/{id}/workspace-quota` | `users.read` | tenant | administrator |
+| PUT | `/api/v1/users/{id}/workspace-quota` | `users.manage` | tenant | administrator |
+| GET | `/api/v1/workspace-policy` | `workspaces.configure` | platform | administrator |
+| PUT | `/api/v1/workspace-policy` | `workspaces.configure` | platform | administrator |
+| GET | `/api/v1/workspace-shared-dirs` | `workspaces.read` | tenant | member |
+| POST | `/api/v1/workspace-shared-dirs` | `workspaces.configure` | platform | administrator |
+| DELETE | `/api/v1/workspace-shared-dirs/{id}` | `workspaces.configure` | platform | administrator |
+| PUT | `/api/v1/workspace-shared-dirs/{id}` | `workspaces.configure` | platform | administrator |
+| GET | `/api/v1/workspace-volumes` | `workspaces.read` | tenant | member |
+| POST | `/api/v1/workspace-volumes` | `workspaces.create` | tenant | member |
+| DELETE | `/api/v1/workspace-volumes/{id}` | `workspaces.delete` | tenant | member |
+| PATCH | `/api/v1/workspace-volumes/{id}` | `workspaces.operate` | tenant | member |
+| POST | `/api/v1/workspace-volumes/{id}/restore` | `workspaces.operate` | tenant | member |
+| GET | `/api/v1/workspaces` | `workspaces.read` | tenant | member |
+| POST | `/api/v1/workspaces` | `workspaces.create` | tenant | member |
+| GET | `/api/v1/workspaces/offers` | `workspaces.read` | tenant | member |
+| DELETE | `/api/v1/workspaces/{id}` | `workspaces.delete` | tenant | member |
+| GET | `/api/v1/workspaces/{id}` | `workspaces.read` | tenant | member |
+| POST | `/api/v1/workspaces/{id}/images` | `workspaces.operate` | tenant | member |
+| POST | `/api/v1/workspaces/{id}/keep` | `workspaces.operate` | tenant | member |
+| GET | `/api/v1/workspaces/{id}/logs` | `workspaces.read` | tenant | member |
+| POST | `/api/v1/workspaces/{id}/ports` | `workspaces.operate` | tenant | member |
+| DELETE | `/api/v1/workspaces/{id}/ports/{port}` | `workspaces.operate` | tenant | member |
+| PATCH | `/api/v1/workspaces/{id}/ports/{port}` | `workspaces.operate` | tenant | member |
+| POST | `/api/v1/workspaces/{id}/restart` | `workspaces.operate` | tenant | member |
+| POST | `/api/v1/workspaces/{id}/start` | `workspaces.operate` | tenant | member |
+| POST | `/api/v1/workspaces/{id}/stop` | `workspaces.operate` | tenant | member |
 | GET | `/v1/batches` | `batches.read` | tenant | member |
 | POST | `/v1/batches` | `batches.submit` | tenant | member |
 | GET | `/v1/batches/{id}` | `batches.read` | tenant | member |
@@ -3583,7 +3652,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: a85d7ec252cf64daefb3de7b679f146e91724083426b38d758e429fcdc5389eb ### Node List Filters and Response Fields -->
 
-<!-- translation-source-sha256: 5cbc41e3db2b2140cf4de6083271d425ace9f2101f59ec95a7daf1ed758eb953 ### Dashboard Summary Response Fields -->
+<!-- translation-source-sha256: 06ee939c040e0854ad7e57078f739b75c318ec69c1aed351e4aab620f3c1b779 ### Dashboard Summary Response Fields -->
 
 <!-- translation-source-sha256: d2312562723f9c4da6da1cf0f6a40ecec12992034cc9da48b43ba765245317a7 ### Needs attention -->
 
@@ -3659,9 +3728,9 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: c4ccfcdf9aba569f30fef80195fedf6bfea949ac0e85c172a65179834a222914 ### Schedules -->
 
-<!-- translation-source-sha256: c4a7172711a0b5be1e0554d9f7cebcdbf63b233978824fec033008301170d4f9 ### Scheduling Board -->
+<!-- translation-source-sha256: 0a32514de40fa76cff90dc6d57d43e41ad891242b0f4135c8ea533a7964bda50 ### Scheduling Board -->
 
-<!-- translation-source-sha256: 7ca55e54e1dbb4a5c6fa8545beafe46f7e83be691f604854140d24a28ee08f1d ### Scheduling Overview -->
+<!-- translation-source-sha256: fb1ba664693f6ebbfd2bb57ff052d7b53e4a8678afd65901713e7966bcae20b4 ### Scheduling Overview -->
 
 <!-- translation-source-sha256: a7d29b78e156a4d1b532197264538ec524451fdb7669a3c1b6d33ee5e7deec82 ### Residency Timeline -->
 
@@ -3711,6 +3780,8 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
+<!-- translation-source-sha256: d2c05d4968f65ddae0a94553946b3a91269efcde1bca5dc3bec7140e1093e34f ## Workspaces (compute containers) -->
+
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
 <!-- translation-source-sha256: 512edbcb9d87040a692ad53635dfd6669ec7c237eb1e06f388c6f06078239385 ## Settings / Network Presets -->
@@ -3757,7 +3828,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: 3c5f9595c8f020a43134963ca9b9f500df9187f3c93ef79be8c73c1e7fb85fa2 ## Route Actions -->
+<!-- translation-source-sha256: e2e349572eaae7275110b88e4629080361de503441c4fff74c3b18d55b001802 ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

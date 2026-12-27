@@ -1,0 +1,86 @@
+# Compute Containers
+
+A compute container is a long-lived development environment: choose an image and GPUs, create it once, then stop and start it at any time and keep the files. It differs from a deployment, whose instances the platform creates again whenever it needs to; a compute container is never created again. For the design decisions see [ADR 0173](../adr/0173-native-compute-containers.md), for the interface the [REST API](../reference/api.md).
+
+## Three Objects
+
+| Object | What it holds | When it goes away |
+|---|---|---|
+| Container | The system disk: installed software, changed files | Its owner or an administrator deletes it |
+| Data volume | The directory mounted at `/workspace`, with an optional size limit | Deleted on its own, into the trash first; refused while a container uses it |
+| Saved image | The system disk at one moment | Deleted on its own |
+
+Deleting a container deletes neither its data volume nor its saved images. The next container can use the same data volume.
+
+When a container is lost (for example, someone removed it by hand on the node), the platform says so and never puts an empty one in its place.
+
+## The Trash of Data Volumes
+
+When a data volume is deleted, its node renames the directory into the trash of the same storage. From then on nothing can mount it. Every file is kept, and still takes disk space.
+
+- It is kept for 72 hours by default and then deleted for good. An administrator can change the time; with 0, deleting a volume deletes it for good. A change applies to volumes deleted afterwards; those already in the trash keep their time.
+- Until then its owner and administrators can restore it, or delete it for good at once.
+- A volume in the trash does not hold its name. If the name was taken meanwhile, restore it under another.
+- While its node is offline, moving and erasing wait until it is connected again.
+
+## Starting and Stopping
+
+A stop always releases the GPUs; the files stay on the node. On the next start:
+
+1. The container gets its former GPUs back if they are free.
+2. If they are taken and the same node has other free ones, the platform commits the system disk to an image local to the node and creates the container again with the new GPUs. The files are the same; the start takes longer.
+3. If none are free, the start waits or fails, as the request says.
+
+## Queue and Quota
+
+There is one queue per vendor and model, first come first served. When GPUs come free, the earliest request gets them; a request for several GPUs gathers them on one node only and does not hold back the free GPUs of the whole cluster. A wait longer than the limit (24 hours by default) ends.
+
+By default an account holds at most 4 GPUs and has at most 5 containers. Administrators can change the default and give an account a quota of its own.
+
+A GPU has one holder at a time: no inference instance is placed on a GPU a compute container holds, and no compute container gets a GPU an inference instance uses.
+
+## CPU and Memory
+
+Each GPU brings a fixed share of the node's CPU and memory: (total − system reserve) ÷ number of GPUs. A container without GPUs has a fixed size (2 cores and 8 GiB by default). Going over the memory limit affects that container only.
+
+## Idle Stop
+
+By default a container that is idle for 8 hours in a row is stopped and its GPUs released; the console warns 30 minutes before. Idle means that every GPU is below 5% utilization and the CPU use is below one core. An open terminal or editor does not count as use.
+
+The owner can put the stop off, by at most 72 hours at a time. While monitoring data is missing, a container does not count as idle and is not stopped.
+
+## Which Nodes
+
+No node is open by default; an administrator opens all of them, those with a label, or chosen ones. A node needs Linux, an agent that runs as root, and docker or nerdctl.
+
+## Permissions
+
+- An ordinary account sees only its own containers and data volumes.
+- A tenant administrator for the tenant's containers, and a platform administrator for all of them, have every right of the owner: view, start, stop, log in, save, delete.
+- Every change is recorded as an audit event, including what an administrator does to somebody else's container.
+
+## Isolation
+
+Containers are on a bridge of their own. They cannot reach each other, the node itself, the cloud metadata address, or the networks an administrator denies. When the rules cannot be put in place, the container is marked as not isolated.
+
+Containers share the node's kernel. This isolation suits people of one organization who trust each other; it is not a security boundary against strangers.
+
+<!-- translation-source-sha256: 3026c63d7397636a0086b2e978f6de2617f5cbfcd6ea9042dca9275ae1180939 # Compute Containers -->
+
+<!-- translation-source-sha256: 801ebf422bb35cf292713d20f649e7100bc85d1dc6220b741e03b28cd3bb3815 ## Three Objects -->
+
+<!-- translation-source-sha256: b2d061a425da23fda6541b8d30ad97558093c9908e5785ee84d10e9f5fc92e90 ## The Trash of Data Volumes -->
+
+<!-- translation-source-sha256: 4f1767f9c59681bf849397c32effed9557bc0b3a58b6440ff2fb0514e81131b0 ## Starting and Stopping -->
+
+<!-- translation-source-sha256: 744fdc4f40cd2c791ab72805412a550ea8a8cd6ce57c41566b8f11f1437f98e7 ## Queue and Quota -->
+
+<!-- translation-source-sha256: 30c629ae530050aa29362a6853742bb83551c6c7c2979ec53e5c619c922babe8 ## CPU and Memory -->
+
+<!-- translation-source-sha256: 2a4268b4de32124d891080f73c69e35b27cc43be9d2a5a5957281ccf568a53fa ## Idle Stop -->
+
+<!-- translation-source-sha256: 2ff9b10989bcc1486a98d249eb78a84d8a5f7a89cb1a474c7ee9ac392aac0cdb ## Which Nodes -->
+
+<!-- translation-source-sha256: 8cab57576312a25b7ccd3064dec8d21622c3307133abd3e36ccea047865ae5f4 ## Permissions -->
+
+<!-- translation-source-sha256: 5c787daa8f4ae5cdde8d80f39893c32d87a8ab3a87bb5c7332fd2f9c1d60e189 ## Isolation -->
