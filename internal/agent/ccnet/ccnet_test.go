@@ -19,7 +19,27 @@ type node struct {
 	unreadable bool
 	noDocker   bool
 	fail       string
-	calls      []string
+	// disorder: this many loads put a chain's last rule first.
+	disorder int
+	calls    []string
+}
+
+// load replaces the chains a restore input declares.
+func (n *node) load(rules map[string][]string, input string) {
+	for _, line := range strings.Split(input, "\n") {
+		if name, ok := strings.CutPrefix(line, ":"); ok {
+			rules[strings.Fields(name)[0]] = nil
+		}
+		if strings.HasPrefix(line, "-A ") {
+			chain := strings.Fields(line)[1]
+			rules[chain] = append(rules[chain], line)
+		}
+	}
+	if n.disorder > 0 {
+		n.disorder--
+		in := rules["GPUWORKS-CC-IN"]
+		rules["GPUWORKS-CC-IN"] = append([]string{in[len(in)-1]}, in[:len(in)-1]...)
+	}
 }
 
 func (n *node) run(_ context.Context, stdin, name string, args ...string) (string, error) {
@@ -31,9 +51,14 @@ func (n *node) run(_ context.Context, stdin, name string, args ...string) (strin
 	switch name {
 	case "iptables-restore":
 		n.restored = stdin
+		n.load(n.rules, stdin)
 		return "", nil
 	case "ip6tables-restore":
 		n.restore6 = stdin
+		if n.rules6 == nil {
+			n.rules6 = map[string][]string{}
+		}
+		n.load(n.rules6, stdin)
 		return "", nil
 	case "sh":
 		if n.noIPv6 {
@@ -129,6 +154,36 @@ func TestFilterReportsWhatItCouldNotSet(t *testing.T) {
 	}
 }
 
+func TestAFilterLoadedInAnotherOrderIsLoadedAgain(t *testing.T) {
+	n := &node{rules: map[string][]string{}, disorder: 2}
+	if err := EnsureFilter(t.Context(), n.run, Policy{}); err != nil {
+		t.Fatal(err)
+	}
+	if in := n.rules["GPUWORKS-CC-IN"]; !strings.Contains(in[len(in)-1], "REJECT") {
+		t.Fatalf("INPUT chain: %v", in)
+	}
+	n.disorder = loadAttempts
+	if err := EnsureFilter(t.Context(), n.run, Policy{}); err == nil || !strings.Contains(err.Error(), "GPUWORKS-CC-IN") {
+		t.Fatalf("a chain that stays out of order: %v", err)
+	}
+}
+
+// A rule that accepts or returns would open the forward chain, were the order
+// of its rules ever another than the one written.
+func TestTheForwardChainOnlyRefuses(t *testing.T) {
+	for _, rules := range []string{render(Policy{Deny: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, NodePorts: []int{8800}}), render6()} {
+		got := targets(rules, forwardChain)
+		if len(got) == 0 {
+			t.Fatal("no rules")
+		}
+		for _, target := range got {
+			if target != "REJECT" && target != "DROP" {
+				t.Fatalf("targets = %v", got)
+			}
+		}
+	}
+}
+
 func TestPolicyRendersDeniedNetworksAndNodePorts(t *testing.T) {
 	got := render(Policy{Deny: []netip.Prefix{netip.MustParsePrefix("10.9.8.7/16"), netip.MustParsePrefix("10.9.0.0/16"), netip.MustParsePrefix("fd00::/8")},
 		NodePorts: []int{8800, 443, 8800, 0}})
@@ -139,7 +194,6 @@ func TestPolicyRendersDeniedNetworksAndNodePorts(t *testing.T) {
 -A GPUWORKS-CC-FWD -d 169.254.0.0/16 -j REJECT --reject-with icmp-admin-prohibited
 -A GPUWORKS-CC-FWD -d 100.100.100.200/32 -j REJECT --reject-with icmp-admin-prohibited
 -A GPUWORKS-CC-FWD -d 10.9.0.0/16 -j REJECT --reject-with icmp-admin-prohibited
--A GPUWORKS-CC-FWD -j RETURN
 -A GPUWORKS-CC-IN -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 -A GPUWORKS-CC-IN -p udp --dport 53 -j ACCEPT
 -A GPUWORKS-CC-IN -p tcp --dport 53 -j ACCEPT

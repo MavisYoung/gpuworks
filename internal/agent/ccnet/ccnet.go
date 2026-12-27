@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -99,8 +100,8 @@ func EnsureFilter(ctx context.Context, run Runner, p Policy) error {
 // them first; alsoIn is a second chain the forward jump goes to when the node
 // has it.
 func ensureChains(ctx context.Context, run Runner, tool, rules, alsoIn string) error {
-	if out, err := run(ctx, rules, tool+"-restore", "-w", "5", "--noflush"); err != nil {
-		return fmt.Errorf("%w: %w: %s", ErrNoFilter, err, strings.TrimSpace(out))
+	if err := loadChains(ctx, run, tool, rules); err != nil {
+		return err
 	}
 	// FORWARD itself, ahead of the chains a runtime or CNI plugin put there:
 	// CNI's accepts everything a container sends. Docker's own chain too,
@@ -116,6 +117,53 @@ func ensureChains(ctx context.Context, run Runner, tool, rules, alsoIn string) e
 		}
 	}
 	return ensureJump(ctx, run, tool, "INPUT", inputChain)
+}
+
+// loadAttempts bounds how often a load that came out wrong is repeated.
+const loadAttempts = 3
+
+// loadChains loads the chains and reads them back. On a node where other
+// programs change the packet filter all the time, a load that succeeded was
+// seen with its rules in another order.
+func loadChains(ctx context.Context, run Runner, tool, rules string) error {
+	var wrong string
+	for range loadAttempts {
+		if out, err := run(ctx, rules, tool+"-restore", "-w", "5", "--noflush"); err != nil {
+			return fmt.Errorf("%w: %w: %s", ErrNoFilter, err, strings.TrimSpace(out))
+		}
+		wrong = ""
+		for _, chain := range []string{forwardChain, inputChain} {
+			out, err := run(ctx, "", tool, "-w", "5", "-S", chain)
+			if err != nil {
+				return fmt.Errorf("list %s: %w: %s", chain, err, strings.TrimSpace(out))
+			}
+			if want, got := targets(rules, chain), targets(out, chain); !slices.Equal(want, got) {
+				wrong = fmt.Sprintf("%s of %s has the rules %v instead of %v", chain, tool, got, want)
+			}
+		}
+		if wrong == "" {
+			return nil
+		}
+	}
+	return errors.New(wrong)
+}
+
+// targets are what the rules of chain do, in order. The tools print the rest
+// of a rule in a form of their own.
+func targets(rules, chain string) []string {
+	var out []string
+	for _, line := range strings.Split(rules, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "-A" || fields[1] != chain {
+			continue
+		}
+		target := ""
+		if i := slices.Index(fields, "-j"); i >= 0 && i+1 < len(fields) {
+			target = fields[i+1]
+		}
+		out = append(out, target)
+	}
+	return out
 }
 
 // ensureJump makes the jump to chain the first rule of parent: a rule before
@@ -160,6 +208,8 @@ func render(p Policy) string {
 	var b strings.Builder
 	b.WriteString("*filter\n:" + forwardChain + " - [0:0]\n:" + inputChain + " - [0:0]\n")
 	reject := " -j REJECT --reject-with icmp-admin-prohibited\n"
+	// The forward chain only refuses, so the order of its rules does not
+	// matter; what none refuses goes on to the parent chain's next rule.
 	// Never one container to another, whatever the network's own setting.
 	b.WriteString("-A " + forwardChain + " -o " + Bridge + reject)
 	for _, cidr := range metadata {
@@ -174,7 +224,6 @@ func render(p Policy) string {
 	for _, cidr := range sorted(deny) {
 		b.WriteString("-A " + forwardChain + " -d " + cidr + reject)
 	}
-	b.WriteString("-A " + forwardChain + " -j RETURN\n")
 
 	b.WriteString("-A " + inputChain + " -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n")
 	// A resolver on the node itself.

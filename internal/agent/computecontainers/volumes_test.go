@@ -171,6 +171,30 @@ func TestVolumeFilesRefusals(t *testing.T) {
 }
 
 // While one removal runs, asking again starts no second and says not done.
+func TestADeletedComputeContainerLetsGoOfItsVolumeBeforeItSaysSo(t *testing.T) {
+	h := newHarness(t)
+	spec := h.spec()
+	spec.Mounts[0].Rel = proto.ComputeContainerVolumeRel(volID)
+	h.apply(spec)
+	h.rec.state(t, proto.ComputeContainerRunning, "")
+	spec.Desired = proto.ComputeContainerDesiredDeleted
+	h.apply(spec)
+	removed := func(st proto.ComputeContainerStatus) bool { return st.Removed }
+	h.rec.wait(t, "removed", removed)
+	if out, err := h.m.VolumeFiles(proto.ComputeContainerVolumeFilesParams{StorageID: 2, VolumeID: volID, Want: proto.ComputeContainerVolumeInTrash}); err != nil || !out.Done {
+		t.Fatalf("to the trash = %+v, %v", out, err)
+	}
+	eventually(t, "the worker to end", func() bool {
+		h.m.mu.Lock()
+		defer h.m.mu.Unlock()
+		return len(h.m.workers)+len(h.m.leaving) == 0
+	})
+	// A server that missed the report lists it again and is told again.
+	h.rec.reset()
+	h.sync(spec)
+	h.rec.wait(t, "removed, told again", removed)
+}
+
 func TestErasingIsAskedAgainWhileItRuns(t *testing.T) {
 	h := newHarness(t)
 	h.seedVolume(t, volID, t.TempDir())

@@ -227,10 +227,8 @@ func (m *Manager) apply(specs []proto.ComputeContainer, full bool) {
 	if full {
 		for id, w := range m.workers {
 			if !listed[id] {
-				w.dropped = true
 				w.interruptLocked()
-				delete(m.workers, id)
-				m.leaving[id] = w.done
+				w.leaveLocked()
 			}
 			w.resend = true
 			w.wake()
@@ -271,6 +269,11 @@ func (m *Manager) upsertLocked(spec proto.ComputeContainer) {
 				<-previous // interrupted, so it ends soon
 			}
 			w.run()
+			m.mu.Lock()
+			if m.leaving[w.id] == w.done {
+				delete(m.leaving, w.id)
+			}
+			m.mu.Unlock()
 		}()
 	}
 	old := w.spec

@@ -12,7 +12,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/planning"
 )
 
-// Compute containers is the compute container service as sessions use it. The hub
+// ComputeContainers is the compute container service as sessions use it. The hub
 // carries its messages and knows none of its rules.
 type ComputeContainers interface {
 	// NodeState is the compute container part of a node's full desired state.
@@ -41,7 +41,7 @@ func (s *Session) addComputeContainers(nodeID uint, ds *proto.DesiredState) erro
 func (s *Session) handleComputeContainerStatus(raw json.RawMessage) {
 	var st proto.ComputeContainerStatus
 	if err := json.Unmarshal(raw, &st); err != nil {
-		s.hub.log.Warn("bad status.compute container", "node", s.NodeUUID, "err", err)
+		s.hub.log.Warn("bad status.compute_container", "node", s.NodeUUID, "err", err)
 		return
 	}
 	if s.hub.computeContainers == nil {
@@ -49,7 +49,7 @@ func (s *Session) handleComputeContainerStatus(raw json.RawMessage) {
 	}
 	s.submitReport(func() {
 		if _, err := s.applyCurrent(func(nodeID uint) error { return s.hub.computeContainers.HandleStatus(nodeID, st) }); err != nil {
-			s.hub.log.Warn("apply status.compute container", "node", s.NodeUUID, "compute_container", st.ID, "err", err)
+			s.hub.log.Warn("apply status.compute_container", "node", s.NodeUUID, "compute_container", st.ID, "err", err)
 		}
 	})
 }

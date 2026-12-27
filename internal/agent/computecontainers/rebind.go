@@ -178,6 +178,9 @@ func (w *worker) remove(ctx context.Context, driver runtime.Driver, spec proto.C
 		return w.m.cfg.Backoff
 	}
 	w.m.dropMarker(w.id)
+	// First out of the list: once told, the server may ask for the volume's
+	// files, which a compute container still listed would hold on to.
+	w.leave()
 	w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerDeleting, Removed: true}, 0, 0)
 	return -1
 }

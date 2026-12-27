@@ -20,7 +20,7 @@ import (
 // handlers decode, call the service and answer; every rule, including who may
 // do what, is the service's.
 
-// Compute containers is the compute container service (compute
+// ComputeContainers is the compute container service (compute
 // container.Service) as the handlers use it.
 type ComputeContainers interface {
 	List(c computecontainer.Caller, q computecontainer.ListQuery) ([]dto.ComputeContainer, int64, error)

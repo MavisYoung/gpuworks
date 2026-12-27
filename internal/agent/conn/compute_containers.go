@@ -14,7 +14,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
-// Compute containers is the node's compute containers as the connection serves them.
+// ComputeContainers is the node's compute containers as the connection serves them.
 // It persists across reconnects, like Handlers.
 type ComputeContainers interface {
 	// Supported: the node can run compute containers (proto.CapComputeContainers).
