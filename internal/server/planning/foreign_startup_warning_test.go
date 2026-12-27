@@ -190,4 +190,60 @@ func TestWholeCardForeignOccupancyStartupWarning(t *testing.T) {
 			t.Fatalf("unloaded evaluation leaked foreign warning: %+v", w)
 		}
 	})
+
+	t.Run("non-utilization-sized engine uses PerGPUBytes instead of MemoryTotal*GPUMemUtil", func(t *testing.T) {
+		// On GPU 0, ~17.9 GiB is physically free beside the 122.5 GiB foreign process.
+		// Engine "callable" does not size itself by gpu_memory_utilization (UtilizationIsShare == false):
+		// a 27.5 GiB model warns with PerGPUBytes (~29.5 GiB), while a 10 GiB model fits without warning.
+		in := base
+		in.Engine = "callable"
+		in.GPUIndexes = []int{0}
+		out := in.Evaluate(st)
+		if !out.Result.OK || out.Result.Plan == nil {
+			t.Fatalf("callable 27.5 GiB on GPU 0 = ok %v %+v", out.Result.OK, out.Result.Message)
+		}
+		w := findWarning(out.Warnings, messages.WarningPlanningForeignOccupancyStartup)
+		if w == nil {
+			t.Fatalf("expected %s warning for callable 27.5 GiB model, got %+v", messages.WarningPlanningForeignOccupancyStartup, out.Warnings)
+		}
+		if w.Params["required_gib"] != startupGiB(out.Result.Plan.PerGPUBytes) || w.Params["available_gib"] != "17.9" {
+			t.Fatalf("callable warning params = %+v, want required_gib=%s available_gib=17.9", w.Params, startupGiB(out.Result.Plan.PerGPUBytes))
+		}
+		small := in
+		small.Model = &store.Model{WeightBytes: 10 << 30}
+		smallOut := small.Evaluate(st)
+		if !smallOut.Result.OK {
+			t.Fatalf("callable 10 GiB on GPU 0 = %+v", smallOut.Result.Message)
+		}
+		if w := findWarning(smallOut.Warnings, messages.WarningPlanningForeignOccupancyStartup); w != nil {
+			t.Fatalf("callable 10 GiB fits in 17.9 GiB free and should not warn: %+v", w)
+		}
+	})
+
+	t.Run("sleeping residue and foreign occupancy combine when computing free memory", func(t *testing.T) {
+		// 140.4 GiB card with 50 GiB foreign + 20 GiB sleeping residue -> 70.4 GiB free.
+		// Whole-card startup at util=0.55 needs 77.2 GiB (> 70.4 GiB), while without
+		// sleeping residue 90.4 GiB would be enough; verify both are deducted.
+		snap := scheduler.NodeSnapshot{
+			GPUs: []scheduler.GPU{{
+				Index: 0, MemoryTotal: h20Total, Schedulable: true,
+				HeldOutsidePlatform: true, ForeignBytes: 50 << 30, SleepingBytes: 20 << 30,
+			}},
+		}
+		req := scheduler.Request{GPUMemUtil: 0.55, UtilizationIsShare: true}
+		res := scheduler.Result{OK: true, Plan: &scheduler.Plan{GPUIndexes: []int{0}, PerGPUBytes: 30 << 30}}
+		warnings := foreignWholeCardStartupWarnings(snap, req, res)
+		w := findWarning(warnings, messages.WarningPlanningForeignOccupancyStartup)
+		if w == nil {
+			t.Fatalf("expected %s when sleeping + foreign leave 70.4 GiB < 77.2 GiB", messages.WarningPlanningForeignOccupancyStartup)
+		}
+		if w.Params["gpus"] != "0" || w.Params["foreign_gib"] != "50.0" || w.Params["required_gib"] != "77.2" || w.Params["available_gib"] != "70.4" {
+			t.Fatalf("combined sleeping+foreign params = %+v", w.Params)
+		}
+		// Without sleeping residue, 90.4 GiB free >= 77.2 GiB -> no warning.
+		snap.GPUs[0].SleepingBytes = 0
+		if got := foreignWholeCardStartupWarnings(snap, req, res); len(got) != 0 {
+			t.Fatalf("without sleeping residue expected no warning, got %+v", got)
+		}
+	})
 }
