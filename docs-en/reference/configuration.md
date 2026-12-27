@@ -500,9 +500,9 @@ The following names appear in the code but are not user-configurable settings. D
 
 <!-- translation-source-sha256: 934362a313ec8d5e8788abc767afd37e33f00874ee7c6dd78642341ef2950964 ### Management Sessions -->
 
-<!-- translation-source-sha256: 785bc2e3c4a3a3b8ef366bc398e54e93b9ce5d0e48069ffc90ba5fd086e05e1c ### SSH gateway for compute containers -->
+<!-- translation-source-sha256: 6d4fda3eac37557c16ad6079e82ca633e520e8dedc10fda754d7628067afb8df ### SSH gateway for compute containers -->
 
-<!-- translation-source-sha256: cacdb4862e0bbb88db514ef56d589512d85a9884fa04ff728f19ddb59471ec80 ### HTTP ports of compute containers -->
+<!-- translation-source-sha256: 3583b41b66ca30bbdefb776ab19648c0600daa9373189c26bd0083b1c3f03e50 ### HTTP ports of compute containers -->
 
 <!-- translation-source-sha256: b4b7537ec834f28badc079be352e1fbbd35c58bfe41c8f0d8b432a738119d30e ### Peer Relay Resource Limits -->
 

@@ -23,6 +23,10 @@ When a data volume is deleted, its node renames the directory into the trash of 
 - A volume in the trash does not hold its name. If the name was taken meanwhile, restore it under another.
 - While its node is offline, moving and erasing wait until it is connected again.
 
+## What an Image Needs
+
+A container runs its image's own command, or one given when it is created. When that command ends, the container stops. Images whose default command is a shell or the Python interpreter, such as `ubuntu` and `pytorch/pytorch`, keep running on docker nodes. nerdctl nodes cannot do this: give a command that does not end, such as `sleep infinity`.
+
 ## Starting and Stopping
 
 A stop always releases the GPUs; the files stay on the node. On the next start:
@@ -75,6 +79,8 @@ Containers share the node's kernel. This isolation suits people of one organizat
 <!-- translation-source-sha256: 7ec31e17d6c51241b407ebcd83b5be8d827f0359ae364ac62d5c244db15f6401 ## Three Objects -->
 
 <!-- translation-source-sha256: b2d061a425da23fda6541b8d30ad97558093c9908e5785ee84d10e9f5fc92e90 ## The Trash of Data Volumes -->
+
+<!-- translation-source-sha256: 199bb184fe7011e36ec2ac7613f3e496c5db00ad5fba96aff7f989c7820969bd ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 

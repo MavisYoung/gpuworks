@@ -363,6 +363,7 @@ type fakeHost struct {
 	network   bool
 	rules     map[string][]string // parent chain -> rules
 	restores  []string
+	rules6    string // the last IPv6 load
 	netErr    error
 	filterErr error
 }
@@ -388,7 +389,12 @@ func (h *fakeHost) run(_ context.Context, stdin, name string, args ...string) (s
 		}
 		h.network = true
 		return "", nil
-	case name == "ip6tables-restore" || name == "ip6tables":
+	case name == "ip6tables-restore":
+		h.rules6 = stdin
+		return "", nil
+	case name == "ip6tables" && args[2] == "-S":
+		return h.rules6, nil
+	case name == "ip6tables":
 		return "", nil
 	case name == "iptables-restore":
 		if h.filterErr != nil {
@@ -397,7 +403,10 @@ func (h *fakeHost) run(_ context.Context, stdin, name string, args ...string) (s
 		h.restores = append(h.restores, stdin)
 		return "", nil
 	case name == "iptables" && args[2] == "-S":
-		return strings.Join(h.rules[args[3]], "\n"), nil
+		if rules, ok := h.rules[args[3]]; ok || len(h.restores) == 0 {
+			return strings.Join(rules, "\n"), nil
+		}
+		return h.restores[len(h.restores)-1], nil
 	case name == "iptables" && args[2] == "-I":
 		h.rules[args[3]] = append([]string{"-A " + args[3] + " " + strings.Join(args[5:], " ")}, h.rules[args[3]]...)
 		return "", nil

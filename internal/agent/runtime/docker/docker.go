@@ -360,6 +360,9 @@ func (d *Driver) RunningContainers(ctx context.Context) ([]string, error) {
 
 func buildRunArgs(spec runtime.WorkloadSpec) []string {
 	args := []string{"run", "-d", "--name", spec.Name, "--restart", "no"}
+	if spec.KeepStdin {
+		args = append(args, "--interactive")
+	}
 
 	// Linux can reach host-network containers directly. Docker Desktop runs
 	// the daemon in a VM, so a Darwin/Windows agent must publish the same port

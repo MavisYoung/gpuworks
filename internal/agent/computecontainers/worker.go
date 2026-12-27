@@ -22,7 +22,7 @@ type worker struct {
 	known         bool
 	fresh         bool // the lifecycle changed: a failure held to is let go
 	resend        bool // report the last status again (a new connection)
-	dropped       bool // no longer listed: the worker ends
+	dropped       bool // no longer listed, or removed: the worker ends
 	failure       *failure
 	restart       bool // a new start came while the container may still run
 	cancelAttempt context.CancelFunc
@@ -63,6 +63,24 @@ func (w *worker) interruptLocked() {
 	if w.cancelAttempt != nil {
 		w.cancelAttempt()
 	}
+}
+
+// leave takes the worker of a removed compute container off the list. Its goroutine
+// ends with the next turn; a body sent again gets a worker of its own.
+func (w *worker) leave() {
+	w.m.mu.Lock()
+	defer w.m.mu.Unlock()
+	if !w.dropped {
+		w.leaveLocked()
+	}
+	w.wake()
+}
+
+// leaveLocked: the caller holds m.mu and wakes the worker.
+func (w *worker) leaveLocked() {
+	w.dropped = true
+	delete(w.m.workers, w.id)
+	w.m.leaving[w.id] = w.done
 }
 
 type attempt struct {

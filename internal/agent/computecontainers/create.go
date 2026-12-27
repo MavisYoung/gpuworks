@@ -20,7 +20,7 @@ const (
 	envID         = "GPUWORKS_COMPUTE_CONTAINER_ID"
 	envName       = "GPUWORKS_COMPUTE_CONTAINER_NAME"
 	envGPUIndexes = "GPUWORKS_GPU_INDEXES"
-	envVolumeDir  = "COMPUTE_CONTAINER_DIR"
+	envVolumeDir  = "GPUWORKS_VOLUME_DIR"
 )
 
 // checkLimits refuses a body that lacks one of the limits every compute
@@ -57,6 +57,7 @@ func (w *worker) workload(ctx context.Context, spec proto.ComputeContainer, imag
 		Resources:  runtime.ResourceLimits{CPUMillis: spec.CPUMillis, MemoryBytes: spec.MemoryBytes, PidsLimit: spec.PidsLimit},
 		Network:    runtime.Network(ccnet.Network),
 		Hostname:   hostname(spec),
+		KeepStdin:  true,
 		Labels:     w.labels(spec),
 		Entrypoint: slices.Clone(spec.Entrypoint),
 		Cmd:        slices.Clone(spec.Command),

@@ -182,6 +182,10 @@ type WorkloadSpec struct {
 	// them (ContainerArgs).
 	Network  Network
 	Hostname string
+	// KeepStdin leaves the main process's input open with nobody at it: a
+	// shell, the default command of most base images, waits instead of
+	// exiting. nerdctl refuses that for a detached container and ignores it.
+	KeepStdin bool
 	// PreparationNotes are factual host/runtime changes or checks performed
 	// while constructing the workload. The engine reports them before launch so
 	// persistent mutations such as Ascend device-share remain in the instance

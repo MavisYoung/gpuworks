@@ -21,7 +21,7 @@ func TestCreatedOnceWithItsNetworkLimitsAccessAndCards(t *testing.T) {
 	h := newHarness(t)
 	spec := h.run(t)
 	cc := h.lastRun()
-	if cc.Name != ccName || cc.HostNetwork || len(cc.Ports) != 0 || cc.Network != "gpuworks-compute-containers" || cc.Hostname != "alice-dev" {
+	if cc.Name != ccName || cc.HostNetwork || len(cc.Ports) != 0 || cc.Network != "gpuworks-compute-containers" || cc.Hostname != "alice-dev" || !cc.KeepStdin {
 		t.Fatalf("workload = %+v", cc)
 	}
 	if cc.Resources.CPUMillis != 4000 || cc.Resources.MemoryBytes != 8<<30 || cc.Resources.PidsLimit != 4096 || cc.ShmBytes != 1<<30 {

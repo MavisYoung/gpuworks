@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"gpuworks.ai/gpuworks/internal/agent/runtime"
 )
 
 func TestComputeContainerCommands(t *testing.T) {
@@ -57,5 +59,13 @@ func TestComputeContainerCommandFailures(t *testing.T) {
 	}
 	if _, err := d.ContainerImageLayers(ctx, "gwcc-a"); err == nil {
 		t.Fatal("layers of a missing container")
+	}
+}
+
+func TestOnlyAWorkloadThatAsksKeepsItsInputOpen(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		if got := slices.Contains(buildRunArgs(runtime.WorkloadSpec{Name: "x", Image: "i", KeepStdin: keep}), "--interactive"); got != keep {
+			t.Errorf("KeepStdin %v: --interactive %v", keep, got)
+		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -99,8 +100,8 @@ func EnsureFilter(ctx context.Context, run Runner, p Policy) error {
 // them first; alsoIn is a second chain the forward jump goes to when the node
 // has it.
 func ensureChains(ctx context.Context, run Runner, tool, rules, alsoIn string) error {
-	if out, err := run(ctx, rules, tool+"-restore", "-w", "5", "--noflush"); err != nil {
-		return fmt.Errorf("%w: %w: %s", ErrNoFilter, err, strings.TrimSpace(out))
+	if err := loadChains(ctx, run, tool, rules); err != nil {
+		return err
 	}
 	// FORWARD itself, ahead of the chains a runtime or CNI plugin put there:
 	// CNI's accepts everything a container sends. Docker's own chain too,
@@ -118,40 +119,128 @@ func ensureChains(ctx context.Context, run Runner, tool, rules, alsoIn string) e
 	return ensureJump(ctx, run, tool, "INPUT", inputChain)
 }
 
-// ensureJump makes the jump to chain the first rule of parent: a rule before
-// it could accept what it refuses.
-func ensureJump(ctx context.Context, run Runner, tool, parent, chain string) error {
-	want := "-A " + parent + " -i " + Bridge + " -j " + chain
-	out, err := run(ctx, "", tool, "-w", "5", "-S", parent)
-	if err != nil {
-		return fmt.Errorf("list %s: %w: %s", parent, err, strings.TrimSpace(out))
+// loadAttempts bounds how often a change that came out wrong is repeated.
+const loadAttempts = 3
+
+// loadChains loads the chains and reads them back. On a node where other
+// programs change the packet filter all the time, a load that succeeded was
+// seen with its rules in another order.
+func loadChains(ctx context.Context, run Runner, tool, rules string) error {
+	var wrong string
+	for range loadAttempts {
+		if out, err := run(ctx, rules, tool+"-restore", "-w", "5", "--noflush"); err != nil {
+			return fmt.Errorf("%w: %w: %s", ErrNoFilter, err, strings.TrimSpace(out))
+		}
+		wrong = ""
+		for _, chain := range []string{forwardChain, inputChain} {
+			out, err := run(ctx, "", tool, "-w", "5", "-S", chain)
+			if err != nil {
+				return fmt.Errorf("list %s: %w: %s", chain, err, strings.TrimSpace(out))
+			}
+			if want, got := targets(rules, chain), targets(out, chain); !slices.Equal(want, got) {
+				wrong = fmt.Sprintf("%s of %s has the rules %v instead of %v", chain, tool, got, want)
+			}
+		}
+		if wrong == "" {
+			return nil
+		}
 	}
-	var rules []string
-	present := 0
-	for _, line := range strings.Split(out, "\n") {
-		if line = strings.TrimSpace(line); strings.HasPrefix(line, "-A ") {
-			rules = append(rules, line)
-			if line == want {
-				present++
+	return errors.New(wrong)
+}
+
+// targets are what the rules of chain do, in order. The tools print the rest
+// of a rule in a form of their own.
+func targets(rules, chain string) []string {
+	var out []string
+	for _, line := range strings.Split(rules, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "-A" || fields[1] != chain {
+			continue
+		}
+		target := ""
+		if i := slices.Index(fields, "-j"); i >= 0 && i+1 < len(fields) {
+			target = fields[i+1]
+		}
+		out = append(out, target)
+	}
+	return out
+}
+
+// jumpForms are two spellings of the jump to chain. A new one goes in under the
+// spelling the old one does not have, so that the old one can be taken out by
+// what it says: by its number, a rule somebody else moved there would go.
+func jumpForms(chain string) [2][]string {
+	return [2][]string{
+		{"-i", Bridge, "-j", chain},
+		{"-i", Bridge, "-m", "comment", "--comment", "gpuworks", "-j", chain},
+	}
+}
+
+// ensureJump makes the jump to chain the first rule of parent, and the only
+// one: a rule before it could accept what it refuses. It looks again after a
+// change, since other programs change the same chain.
+func ensureJump(ctx context.Context, run Runner, tool, parent, chain string) error {
+	var failed error
+	for range loadAttempts {
+		out, err := run(ctx, "", tool, "-w", "5", "-S", parent)
+		if err != nil {
+			return fmt.Errorf("list %s: %w: %s", parent, err, strings.TrimSpace(out))
+		}
+		first, count := findJumps(out, parent, chain)
+		if first && count[0]+count[1] == 1 {
+			return nil
+		}
+		if failed, err = replaceJumps(ctx, run, tool, parent, chain, count); err != nil {
+			return err
+		}
+	}
+	if failed != nil {
+		return failed
+	}
+	return fmt.Errorf("the jump to %s does not stay the first rule of %s", chain, parent)
+}
+
+// findJumps counts the jumps to chain by spelling in the listing of parent,
+// and says whether its first rule is one.
+func findJumps(listing, parent, chain string) (first bool, count [2]int) {
+	forms, rules := jumpForms(chain), 0
+	for _, line := range strings.Split(listing, "\n") {
+		if line = strings.TrimSpace(line); !strings.HasPrefix(line, "-A ") {
+			continue
+		}
+		for i, form := range forms {
+			if line == "-A "+parent+" "+strings.Join(form, " ") {
+				count[i]++
+				first = first || rules == 0
+			}
+		}
+		rules++
+	}
+	return first, count
+}
+
+// replaceJumps puts a new jump first and takes the others out. While there is
+// a jump there is never a moment without one. failed is a removal that did
+// not work; the next look tells whether it matters.
+func replaceJumps(ctx context.Context, run Runner, tool, parent, chain string, count [2]int) (failed, err error) {
+	forms := jumpForms(chain)
+	old, next := 0, 1
+	if count[0] == 0 {
+		old, next = 1, 0
+	}
+	remove := func(form int) {
+		for range count[form] {
+			if out, err := run(ctx, "", tool, append([]string{"-w", "5", "-D", parent}, forms[form]...)...); err != nil {
+				failed = fmt.Errorf("remove a duplicate jump from %s: %w: %s", parent, err, strings.TrimSpace(out))
 			}
 		}
 	}
-	if present == 1 && rules[0] == want {
-		return nil
+	remove(next)
+	if out, err := run(ctx, "", tool, append([]string{"-w", "5", "-I", parent, "1"}, forms[next]...)...); err != nil {
+		return failed, fmt.Errorf("add the jump from %s: %w: %s", parent, err, strings.TrimSpace(out))
 	}
-	// The new jump goes in before the old ones come out: no moment without.
-	if out, err := run(ctx, "", tool, "-w", "5", "-I", parent, "1", "-i", Bridge, "-j", chain); err != nil {
-		return fmt.Errorf("add the jump from %s: %w: %s", parent, err, strings.TrimSpace(out))
-	}
-	for i := len(rules); i >= 1; i-- {
-		if rules[i-1] != want {
-			continue
-		}
-		if out, err := run(ctx, "", tool, "-w", "5", "-D", parent, strconv.Itoa(i+1)); err != nil {
-			return fmt.Errorf("remove a duplicate jump from %s: %w: %s", parent, err, strings.TrimSpace(out))
-		}
-	}
-	return nil
+	remove(old)
+	return failed, nil
 }
 
 // render is the iptables-restore input of the two chains. Declaring a chain
@@ -160,6 +249,8 @@ func render(p Policy) string {
 	var b strings.Builder
 	b.WriteString("*filter\n:" + forwardChain + " - [0:0]\n:" + inputChain + " - [0:0]\n")
 	reject := " -j REJECT --reject-with icmp-admin-prohibited\n"
+	// The forward chain only refuses, so the order of its rules does not
+	// matter; what none refuses goes on to the parent chain's next rule.
 	// Never one container to another, whatever the network's own setting.
 	b.WriteString("-A " + forwardChain + " -o " + Bridge + reject)
 	for _, cidr := range metadata {
@@ -174,7 +265,6 @@ func render(p Policy) string {
 	for _, cidr := range sorted(deny) {
 		b.WriteString("-A " + forwardChain + " -d " + cidr + reject)
 	}
-	b.WriteString("-A " + forwardChain + " -j RETURN\n")
 
 	b.WriteString("-A " + inputChain + " -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n")
 	// A resolver on the node itself.
