@@ -12,16 +12,18 @@ import (
 // Offers are the kinds of card a caller can ask for now, with the nodes that
 // have them for whoever wants to pick cards by hand. Only nodes that could
 // take a compute container count, by the rule a start uses.
-func (s *Service) Offers(ctx context.Context) ([]dto.ComputeContainerOffer, error) {
+func (s *Service) Offers(ctx context.Context) (dto.ComputeContainerOffers, error) {
 	nodes, err := s.fleet.read(ctx)
 	if err != nil {
-		return nil, err
+		return dto.ComputeContainerOffers{}, err
 	}
 	waiting, err := s.Store.WaitingComputeContainersAcrossTenants()
 	if err != nil {
-		return nil, err
+		return dto.ComputeContainerOffers{}, err
 	}
-	return offers(s.Store.ComputeContainerPolicy(), nodes, waiting), nil
+	p := s.Store.ComputeContainerPolicy()
+	return dto.ComputeContainerOffers{Items: offers(p, nodes, waiting), PublicPorts: p.PublicPorts, MaxKeepHours: p.MaxKeepHours,
+		CPUOnly: dto.ComputeContainerSize{CPUMillis: p.CPUOnlyMillis, MemoryBytes: p.CPUOnlyMemoryBytes}}, nil
 }
 
 func offers(p ccrow.Policy, nodes []Node, waiting []ccrow.ComputeContainer) []dto.ComputeContainerOffer {

@@ -11,10 +11,11 @@ import type { CreateValues } from "./createForm";
 import PortFields, { emptyPort } from "./PortFields";
 
 /** Mounts, ports, environment variables and the SSH user: everything a container can do without. */
-export default function ExtraFields({ form, models, sharedDirs }: {
+export default function ExtraFields({ form, models, sharedDirs, publicPorts }: {
   form: UseFormReturn<CreateValues>;
   models: Model[];
   sharedDirs: SharedDir[];
+  publicPorts: boolean;
 }) {
   const { t } = useTranslation("computeContainers");
   const ports = useFieldArray({ control: form.control, name: "ports" });
@@ -36,10 +37,10 @@ export default function ExtraFields({ form, models, sharedDirs }: {
         <legend className="mb-2 p-0 font-medium">{t("create.ports")}</legend>
         {ports.fields.map((field, index) => (
           <FormField key={field.id} control={form.control} name={`ports.${index}`} label={<span className="sr-only">{`${t("create.ports")} ${index + 1}`}</span>}>
-            {(binding) => <PortFields value={binding.value} onChange={binding.onChange}>{removeButton(index, () => ports.remove(index))}</PortFields>}
+            {(binding) => <PortFields value={binding.value} onChange={binding.onChange} publicPorts={publicPorts}>{removeButton(index, () => ports.remove(index))}</PortFields>}
           </FormField>
         ))}
-        <Button type="button" variant="secondary" size="sm" leadingIcon={ConsoleIcon.add} onClick={() => ports.append(emptyPort())}>{t("create.addPort")}</Button>
+        <Button type="button" variant="secondary" size="sm" leadingIcon={ConsoleIcon.add} onClick={() => ports.append(emptyPort(publicPorts))}>{t("create.addPort")}</Button>
       </fieldset>
       <fieldset className="m-0 flex flex-col items-start gap-2 border-0 p-0">
         <legend className="mb-2 p-0 font-medium">{t("create.env")}</legend>

@@ -4,7 +4,7 @@ import React from "react";
 import { I18nextProvider } from "react-i18next";
 import { createI18n, dom } from "./helpers/dom.ts";
 import { trackMessageChannels } from "./helpers/trackedMessageChannels.ts";
-import { container, offer, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
+import { container, offers, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
 
 // The compute containers page: the list's states, the controls the server's
 // actions allow, a start refused for lack of cards, creating a container by
@@ -51,7 +51,7 @@ beforeEach(async () => {
   localStorage.clear();
   calls = [];
   await grant(MEMBER);
-  computeContainerApi.offers = async () => ({ items: [offer()], total: 1 });
+  computeContainerApi.offers = async () => offers();
   computeContainerApi.volumes = async () => ({ items: [volume()], total: 1 });
   computeContainerApi.sharedDirs = async () => ({ items: [], total: 0 });
   computeContainerApi.sshKeys = async () => ({ items: [sshKey()], total: 1 });
@@ -77,7 +77,7 @@ function mount(entry = "/compute-containers") {
   return userEvent.setup({ document: dom.window.document });
 }
 
-test("the list loads, then shows the containers without offering a search", async () => {
+test("the list loads, then shows the containers", async () => {
   let release = () => {};
   const gate = new Promise<void>((resolve) => { release = resolve; });
   serve([container()]);
@@ -88,7 +88,6 @@ test("the list loads, then shows the containers without offering a search", asyn
   release();
   await screen.findByText("train-a");
   assert.ok(screen.getByText(t.state.running));
-  assert.equal(screen.queryByRole("searchbox"), null);
 });
 
 test("an empty list offers creating, only to a viewer who may create", async () => {
@@ -119,7 +118,7 @@ test("a failed read says why and can be retried", async () => {
 
 test("the drawer shows only the controls the server lists", async () => {
   serve([container({ state: "stopped", actions: ["start", "delete"], ssh_command: "", ssh_config: "" })]);
-  mount("/compute-containers?detail=cc-1");
+  mount("/compute-containers?detail=cc-0123456789ab");
   const drawer = await screen.findByRole("dialog");
   await within(drawer).findByRole("button", { name: t.action.start });
   assert.ok(within(drawer).getByRole("button", { name: t.action.delete }));
@@ -133,10 +132,10 @@ test("the drawer shows only the controls the server lists", async () => {
 
 test("the drawer of a running container gives the ways in", async () => {
   serve([container()]);
-  mount("/compute-containers?detail=cc-1");
+  mount("/compute-containers?detail=cc-0123456789ab");
   const drawer = await screen.findByRole("dialog");
-  assert.equal((await within(drawer).findByRole("link", { name: t.action.terminal })).getAttribute("href"), "/compute-containers/cc-1/terminal");
-  assert.ok(within(drawer).getByText("ssh cc-1@gateway.example.test -p 2222"));
+  assert.equal((await within(drawer).findByRole("link", { name: t.action.terminal })).getAttribute("href"), "/compute-containers/cc-0123456789ab/terminal");
+  assert.ok(within(drawer).getByText("ssh -J gw@gateway.example.test:2222 root@cc-0123456789ab"));
   assert.ok(within(drawer).getByRole("tab", { name: t.drawer.logs }));
   assert.ok(within(drawer).getByRole("button", { name: fill(t.port.open, { port: 8888 }) }));
 });
@@ -158,7 +157,7 @@ test("a start refused for lack of cards offers the server's other ways", async (
   const dialog = await screen.findByRole("dialog", { name: fill(t.startOptions.title, { name: "train-a" }) });
   assert.ok(within(dialog).getByRole("button", { name: t.startOptions.cpu }));
   await user.click(within(dialog).getByRole("button", { name: fill(t.startOptions.wait, { count: 1 }) }));
-  await waitFor(() => assert.deepEqual(calls.filter((call) => call[0] === "start").at(-1), ["start", "cc-1", { wait: true }]));
+  await waitFor(() => assert.deepEqual(calls.filter((call) => call[0] === "start").at(-1), ["start", "cc-0123456789ab", { wait: true }]));
 });
 
 test("a container is created from the keyboard, with the default storage", async () => {
@@ -212,7 +211,7 @@ test("an SSH key is added from a pasted public key", async () => {
 });
 
 test("a private port posts its ticket in a form, never in the address", async () => {
-  computeContainerApi.openPort = async () => ({ url: "https://p8888-cc-1.example.test/.gpuworks/enter", ticket: "one-time" });
+  computeContainerApi.openPort = async () => ({ url: "https://8888-cc-0123456789ab.apps.example.test/.gpuworks/enter", ticket: "one-time" });
   const proto = dom.window.HTMLFormElement.prototype;
   const submit = proto.submit;
   const sent: Record<string, string>[] = [];
@@ -220,10 +219,43 @@ test("a private port posts its ticket in a form, never in the address", async ()
     sent.push({ method: this.method, action: this.action, target: this.target, ticket: (this.elements.namedItem("ticket") as HTMLInputElement).value });
   };
   try {
-    await openContainerPort("cc-1", 8888);
+    await openContainerPort("cc-0123456789ab", 8888);
   } finally {
     proto.submit = submit;
   }
-  assert.deepEqual(sent, [{ method: "post", action: "https://p8888-cc-1.example.test/.gpuworks/enter", target: "_blank", ticket: "one-time" }]);
+  assert.deepEqual(sent, [{ method: "post", action: "https://8888-cc-0123456789ab.apps.example.test/.gpuworks/enter", target: "_blank", ticket: "one-time" }]);
   assert.equal(document.querySelector("form"), null);
+});
+
+test("the search and the states go to the server", async () => {
+  serve([container()]);
+  mount("/compute-containers");
+  await screen.findByText("train-a");
+  await userEvent.type(screen.getByRole("searchbox", { name: t.list.search }), "train");
+  await waitFor(() => assert.equal((calls.filter((call) => call[0] === "list").at(-1)?.[1] as { filters?: { q?: string }; q?: string }).filters?.q ?? (calls.at(-1)?.[1] as { q?: string }).q, "train"));
+});
+
+test("a new port is public where the site allows it, and only private where it does not", async () => {
+  for (const allowed of [true, false]) {
+    computeContainerApi.offers = async () => offers({ public_ports: allowed });
+    serve([container({ ports: [] })]);
+    mount("/compute-containers?detail=cc-0123456789ab");
+    const added = await screen.findByRole("combobox", { name: t.port.visibility });
+    assert.equal(added.textContent, allowed ? t.port.public : t.port.private);
+    cleanup();
+  }
+});
+
+test("keeping a container running names the site's limit", async () => {
+  computeContainerApi.offers = async () => offers({ max_keep_hours: 12 });
+  const kept: unknown[][] = [];
+  computeContainerApi.keep = async (id, hours) => { kept.push([id, hours]); return container(); };
+  serve([container()]);
+  mount("/compute-containers?detail=cc-0123456789ab");
+  await userEvent.click(await screen.findByRole("button", { name: t.action.keep }));
+  const dialog = await screen.findByRole("dialog", { name: t.keep.title });
+  within(dialog).getByText(fill(t.keep.hoursMax, { count: 12 }));
+  await userEvent.type(within(dialog).getByLabelText(new RegExp(t.keep.hours)), "8");
+  await userEvent.click(within(dialog).getByRole("button", { name: t.action.keep }));
+  await waitFor(() => assert.deepEqual(kept, [["cc-0123456789ab", 8]]));
 });

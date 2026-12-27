@@ -146,7 +146,7 @@ test("with no extension the frame is the built-in one and reads the manifest onc
   assert.deepEqual(structure, [
     ["Overview", ["Overview /dashboard"]],
     ["Monitoring & Analytics", ["Monitor Center /monitor", "Scheduling analysis /scheduling", "Usage analytics /analytics"]],
-    ["Compute", ["External Platforms /providers", "Compute Nodes /nodes", "GPU Devices /gpus", "Storage /storage", "Networks /networks", "Compute containers /compute-containers"]],
+    ["Compute", ["External Platforms /providers", "Compute Nodes /nodes", "GPU Devices /gpus", "Storage /storage", "Networks /networks"]],
     ["Models", ["Model Repository /models", "Inference Templates /inference-templates", "Images /images"]],
     ["Inference", ["Inference Services /deployments", "Batches /batches", "Playground /playground/chat", "Evaluations /evaluations"]],
     ["Administration", ["API Tokens /apikeys", "Logs /logs", "Settings /settings"]],

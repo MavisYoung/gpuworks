@@ -1,6 +1,6 @@
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import type { ComputeContainerOffer } from "../../computeContainerApi";
+import type { ComputeContainerOffer, ComputeContainerOffers } from "../../computeContainerApi";
 import { formatBytes } from "../../format";
 import { FormField } from "../../ui-kit/form/FormField";
 import { MultiSelect } from "../../ui-kit/MultiSelect";
@@ -17,7 +17,7 @@ const range = (values: number[], format: (value: number) => string | number) => 
   return low === high ? String(format(low)) : `${format(low)}–${format(high)}`;
 };
 
-export default function GpuFields({ form, offers }: { form: UseFormReturn<CreateValues>; offers: ComputeContainerOffer[] }) {
+export default function GpuFields({ form, offers, cpuOnly }: { form: UseFormReturn<CreateValues>; offers: ComputeContainerOffer[]; cpuOnly: ComputeContainerOffers["cpu_only"] }) {
   const { t } = useTranslation("computeContainers");
   const [model, count, node, gpuIndexes] = useWatch({ control: form.control, name: ["model", "count", "node", "gpuIndexes"] });
   const offer = offers.find((item) => offerKey(item) === model);
@@ -38,7 +38,7 @@ export default function GpuFields({ form, offers }: { form: UseFormReturn<Create
             {(binding) => <OptionSelect id={binding.id} aria-invalid={binding["aria-invalid"]} aria-describedby={binding["aria-describedby"]} value={binding.value} onChange={(value) => { binding.onChange(value); place(""); }}
               options={offers.map((item) => ({ value: offerKey(item), label: t("create.modelOption", { model: item.model, free: item.free, total: item.total }) }))} />}
           </FormField>
-        ) : <div />}
+        ) : <p className="m-0 self-end pb-2 text-fg-muted">{t("create.cpuOnly", { resources: resourcesText(t, cpuOnly.cpu_millis, cpuOnly.memory_bytes) })}</p>}
         <FormField control={form.control} name="count" label={t("create.count")} description={t("create.countZero")}>
           {(binding) => <NumberInput {...binding} min={0} max={offer?.max_on_one_node} precision={0}
             disabled={gpuIndexes.length > 0} value={gpuIndexes.length || binding.value} />}

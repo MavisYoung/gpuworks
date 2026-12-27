@@ -66,8 +66,12 @@ func filterComputeContainers(q *gorm.DB, f ccrow.Filter) *gorm.DB {
 	if f.UserID != 0 {
 		q = q.Where("user_id = ?", f.UserID)
 	}
-	if f.State != "" {
-		q = q.Where("state = ?", f.State)
+	if len(f.States) > 0 {
+		q = q.Where("state IN ?", f.States)
+	}
+	if f.Search != "" {
+		pattern := likeContains(f.Search)
+		q = q.Where(`(name LIKE ? ESCAPE '\' OR id LIKE ? ESCAPE '\' OR image LIKE ? ESCAPE '\')`, pattern, pattern, pattern)
 	}
 	if f.NodeID != 0 {
 		q = q.Where("node_id = ?", f.NodeID)

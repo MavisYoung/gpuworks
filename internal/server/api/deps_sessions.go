@@ -401,6 +401,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"Telemetry.UpdateExport":                   memberNone,
 	"Terminal.Open":                            memberCall,
 	"Terminal.Sessions.Active":                 memberNone, // store only: admission and audit
+	"Terminal.Sessions.Admits":                 memberNone, // store only: admission
 	"Terminal.Sessions.Begin":                  memberNone, // store only: admission and audit
 	"UIHandler.ServeHTTP":                      memberNone,
 	"UsageReport.Counters":                     memberNone,

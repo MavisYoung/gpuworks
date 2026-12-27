@@ -250,3 +250,33 @@ func TestTheNodeIsToldWhatTheOwnerChose(t *testing.T) {
 		t.Errorf("the owner's key is not among %v", spec.Access.AuthorizedKeys)
 	}
 }
+
+func TestOffersSayWhatTheSiteAllows(t *testing.T) {
+	site := newComputeContainerSite(t, func(p *ccrow.Policy) {
+		p.PublicPorts, p.MaxKeepHours, p.CPUOnlyMillis, p.CPUOnlyMemoryBytes = false, 12, 4000, 16<<30
+	})
+	ann := site.signIn(store.DefaultTenantID, "ann", "user")
+	rec := site.do(ann, "GET", "/api/v1/compute-containers/offers", "")
+	const want = `"cpu_only":{"cpu_millis":4000,"memory_bytes":17179869184},"public_ports":false,"max_keep_hours":12}`
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.HasPrefix(body, `{"items":[{"vendor":"nvidia","model":"H100"`) || !strings.Contains(body, want) {
+		t.Fatalf("offers = %d %s", rec.Code, body)
+	}
+}
+
+func TestTheListTakesTextAndStates(t *testing.T) {
+	site := newComputeContainerSite(t)
+	ann, bob := site.signIn(store.DefaultTenantID, "ann", "user"), site.signIn(store.DefaultTenantID, "bob", "user")
+	train := site.create(ann, "train", 0, false)
+	site.create(ann, "eval", 0, false)
+	site.create(bob, "train", 0, false)
+	for query, total := range map[string]int64{"q=TRAI": 1, "q=train&state=pending,running": 1, "state=pending,running": 2, "q=none": 0} {
+		rec := site.do(ann, "GET", "/api/v1/compute-containers?"+query, "")
+		var page dto.ComputeContainerPage
+		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK || page.Total != total {
+			t.Errorf("%s: %d, total %d, want %d (%v)", query, rec.Code, page.Total, total, err)
+		} else if strings.HasPrefix(query, "q=TRAI") && page.Items[0].ID != train.ID {
+			t.Errorf("%s found %s", query, page.Items[0].ID)
+		}
+	}
+	site.want(site.do(ann, "GET", "/api/v1/compute-containers?state=gone", ""), http.StatusBadRequest, "LIST_FILTER_INVALID")
+}

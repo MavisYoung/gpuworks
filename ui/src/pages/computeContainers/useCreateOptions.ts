@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type ImageCatalogEntry, type Model, type Storage } from "../../api";
-import { computeContainerApi, type ComputeContainerOffer, type ComputeContainerVolume, type SharedDir } from "../../computeContainerApi";
+import { computeContainerApi, type ComputeContainerOffers, type ComputeContainerVolume, type SharedDir } from "../../computeContainerApi";
 
 export interface CreateOptions {
-  offers: ComputeContainerOffer[];
+  offers: ComputeContainerOffers;
   storages: Storage[];
   volumes: ComputeContainerVolume[];
   models: Model[];
@@ -22,7 +22,7 @@ async function read(): Promise<CreateOptions> {
     // Without the catalog the image is still typed by hand.
     api.imageVersions().catch(() => ({ items: [] as ImageCatalogEntry[], total: 0 })),
   ]);
-  return { offers: offers.items, storages: storages.items, volumes: volumes.items, models: models.items, sharedDirs: sharedDirs.items, images: images.items };
+  return { offers, storages: storages.items, volumes: volumes.items, models: models.items, sharedDirs: sharedDirs.items, images: images.items };
 }
 
 /** What a container can be created with, read when the dialog opens. */

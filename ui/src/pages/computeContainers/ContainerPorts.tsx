@@ -13,10 +13,10 @@ import { codeText } from "./containerDisplay";
 import { openContainerPort } from "./openPort";
 import PortFields, { emptyPort, portRequest, visibilityOptions } from "./PortFields";
 
-export default function ContainerPorts({ container, onChanged }: { container: ComputeContainer; onChanged: () => void }) {
+export default function ContainerPorts({ container, publicPorts, onChanged }: { container: ComputeContainer; publicPorts: boolean; onChanged: () => void }) {
   const { t } = useTranslation("computeContainers");
   const { t: tCommon } = useTranslation("common");
-  const [draft, setDraft] = useState(emptyPort);
+  const [draft, setDraft] = useState(() => emptyPort(publicPorts));
   const [adding, setAdding] = useState(false);
   const canEdit = container.actions.includes("edit_ports");
   const canOpen = container.actions.includes("open_port");
@@ -33,7 +33,7 @@ export default function ContainerPorts({ container, onChanged }: { container: Co
   };
   const add = async () => {
     setAdding(true);
-    if (await attempt(() => computeContainerApi.addPort(container.id, portRequest(draft)))) setDraft(emptyPort());
+    if (await attempt(() => computeContainerApi.addPort(container.id, portRequest(draft)))) setDraft(emptyPort(publicPorts));
     setAdding(false);
   };
 
@@ -50,7 +50,7 @@ export default function ContainerPorts({ container, onChanged }: { container: Co
       render: (_: unknown, row) => {
         if (row.protocol !== "http") return "—";
         if (!canEdit) return t(row.visibility === "public" ? "port.public" : "port.private");
-        return <OptionSelect size="sm" aria-label={t("port.visibilityOf", { port: row.port })} value={row.visibility} options={visibilityOptions(t)}
+        return <OptionSelect size="sm" aria-label={t("port.visibilityOf", { port: row.port })} value={row.visibility} options={visibilityOptions(t, publicPorts)}
           onChange={(value) => void attempt(() => computeContainerApi.setPortVisibility(container.id, row.port, value as PortVisibility))} />;
       },
     },
@@ -74,7 +74,7 @@ export default function ContainerPorts({ container, onChanged }: { container: Co
       <h3 className="text-body font-semibold">{t("drawer.ports")}</h3>
       <ResourceTable<ComputeContainerPort> embedded tableId="compute-container-ports" rowKey="port" columns={columns} data={container.ports} emptyDescription={t("port.none")} />
       {canEdit && (
-        <PortFields value={draft} onChange={setDraft}>
+        <PortFields value={draft} onChange={setDraft} publicPorts={publicPorts}>
           <Button variant="secondary" loading={adding} disabled={draft.port === null} onClick={() => void add()}>{t("port.add")}</Button>
         </PortFields>
       )}

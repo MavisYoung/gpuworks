@@ -41,7 +41,7 @@ function CreateForm({ onClose, onCreated }: Props) {
     if (!options) return;
     const storage = options.storages.find((item) => item.is_default);
     if (storage && !form.getValues("storageId")) form.setValue("storageId", String(storage.id));
-    if (options.offers.length === 0) form.setValue("count", 0);
+    if (options.offers.items.length === 0) form.setValue("count", 0);
   }, [options, form]);
 
   const send = async (request: ComputeContainerCreateRequest) => {
@@ -63,7 +63,7 @@ function CreateForm({ onClose, onCreated }: Props) {
       <DialogContent nestedBackdrop closeButtonLabel={tCommon("actions.close")} closeButtonDisabled={submitting} className="flex flex-col" style={{ width: "min(680px, calc(100vw - 32px))", maxWidth: "calc(100vw - 32px)" }}>
         <DialogHeader><DialogTitle>{t("create.title")}</DialogTitle></DialogHeader>
         <form ref={formRef} noValidate className="flex min-h-0 flex-col gap-4"
-          onSubmit={formSubmit(form, () => formRef.current, (values) => send(createRequest(values, options?.offers ?? [])))}>
+          onSubmit={formSubmit(form, () => formRef.current, (values) => send(createRequest(values, options?.offers.items ?? [])))}>
           <div className="flex min-h-0 flex-col gap-4 overflow-auto p-1">
             {loadError && !options
               ? <Notice tone="danger" role="alert" title={t("create.loadFailed")} action={<Button type="button" variant="secondary" size="sm" onClick={retry}>{t("create.retry")}</Button>}>{loadError.message}</Notice>
@@ -74,7 +74,7 @@ function CreateForm({ onClose, onCreated }: Props) {
           {failure && (
             <Notice tone="danger" role="alert" title={failure.text}>
               {failure.options.length > 0 && <StartOptionButtons options={failure.options} disabled={submitting}
-                onChoose={(option) => void send(applyStartOption(createRequest(form.getValues(), options?.offers ?? []), option))} />}
+                onChoose={(option) => void send(applyStartOption(createRequest(form.getValues(), options?.offers.items ?? []), option))} />}
             </Notice>
           )}
           <DialogFooter>
@@ -101,9 +101,9 @@ function Fields({ form, options }: { form: ReturnType<typeof useForm<CreateValue
       <FormField control={form.control} name="image" label={t("create.image")} required>
         {(binding) => <SuggestInput {...binding} options={images} />}
       </FormField>
-      <GpuFields form={form} offers={options.offers} />
+      <GpuFields form={form} offers={options.offers.items} cpuOnly={options.offers.cpu_only} />
       <VolumeFields form={form} storages={options.storages} volumes={options.volumes} />
-      <ExtraFields form={form} models={options.models} sharedDirs={options.sharedDirs} />
+      <ExtraFields form={form} models={options.models} sharedDirs={options.sharedDirs} publicPorts={options.offers.public_ports} />
     </>
   );
 }

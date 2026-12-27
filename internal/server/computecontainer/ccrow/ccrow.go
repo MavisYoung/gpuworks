@@ -259,7 +259,8 @@ func (e *QuotaError) Error() string { return "quota exceeded: " + e.Kind }
 // limit.
 type Filter struct {
 	UserID uint
-	State  string
+	States []string // any of them; none for all
+	Search string   // contained in the name, the ID or the image
 	NodeID uint
 	Offset int
 	Limit  int

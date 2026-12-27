@@ -3,9 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -19,11 +20,11 @@ import (
 // handlers decode, call the service and answer; every rule, including who may
 // do what, is the service's.
 
-// ComputeContainers is the compute container service (compute
-// container.Service) as the handlers use it.
+// ComputeContainers is the compute container service
+// (computecontainer.Service) as the handlers use it.
 type ComputeContainers interface {
 	List(c computecontainer.Caller, q computecontainer.ListQuery) ([]dto.ComputeContainer, int64, error)
-	Offers(ctx context.Context) ([]dto.ComputeContainerOffer, error)
+	Offers(ctx context.Context) (dto.ComputeContainerOffers, error)
 	Find(c computecontainer.Caller, id string) (computecontainer.Row, error)
 	Allow(c computecontainer.Caller, id string, a computecontainer.Action) (computecontainer.Row, error)
 	Show(c computecontainer.Caller, list ...computecontainer.Row) ([]dto.ComputeContainer, error)
@@ -159,13 +160,8 @@ func (a *apiHandlers) listComputeContainers(w http.ResponseWriter, r *http.Reque
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	state := r.URL.Query().Get("state")
-	if q.search != "" || len(q.states) > 1 {
-		writeErr(w, http.StatusBadRequest, listFilterError("state", state))
-		return
-	}
 	items, total, err := a.d.ComputeContainers.List(a.computeContainerCaller(r), computecontainer.ListQuery{
-		Mine: r.URL.Query().Get("mine") == "true", State: strings.TrimSpace(state), Offset: (q.page - 1) * q.pageSize, Limit: q.pageSize,
+		Mine: r.URL.Query().Get("mine") == "true", States: slices.Sorted(maps.Keys(q.states)), Search: q.search, Offset: (q.page - 1) * q.pageSize, Limit: q.pageSize,
 	})
 	if err != nil {
 		writeComputeContainerError(w, r, err)
@@ -180,7 +176,7 @@ func (a *apiHandlers) computeContainerOffers(w http.ResponseWriter, r *http.Requ
 		writeComputeContainerError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]dto.ComputeContainerOffer{"items": offers})
+	writeJSON(w, http.StatusOK, offers)
 }
 
 func (a *apiHandlers) getComputeContainer(w http.ResponseWriter, r *http.Request) {

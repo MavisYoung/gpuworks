@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useEvents, usePolling } from "../../api";
-import { computeContainerApi, type ComputeContainer } from "../../computeContainerApi";
+import { computeContainerApi, type ComputeContainer, type ComputeContainerOffers } from "../../computeContainerApi";
 import DetailDrawer from "../../components/detail/DetailDrawer";
 import { Button } from "../../components/ui/button";
 import { Notice } from "../../ui-kit/Notice";
@@ -28,6 +28,8 @@ export default function ContainerDrawer({ id, actions, pollMs, onClose, onChange
   const [dialog, setDialog] = useState<"keep" | "save" | null>(null);
   const detail = usePolling<ComputeContainer | null>(() => (id ? computeContainerApi.get(id) : Promise.resolve(null)), id ? pollMs : 0, [id]);
   useEvents("compute_container", () => { if (id) void detail.refresh(); });
+  // What the site allows, for the port and keep forms; without it they are not shown.
+  const site = usePolling<ComputeContainerOffers | null>(() => (id ? computeContainerApi.offers() : Promise.resolve(null)), 0, [id]).data;
   // A start or stop made from here or from the list changes this container.
   const container = detail.data && detail.data.id === id ? detail.data : null;
   const changed = () => { void detail.refresh(); onChanged(); };
@@ -49,7 +51,7 @@ export default function ContainerDrawer({ id, actions, pollMs, onClose, onChange
       <ContainerNotices container={container} onKeep={() => setDialog("keep")} />
       <DrawerActions container={container} actions={actions} onKeep={() => setDialog("keep")} onSave={() => setDialog("save")} onDeleted={onClose} />
       <ContainerAccess container={container} />
-      <ContainerPorts container={container} onChanged={changed} />
+      {site && <ContainerPorts container={container} publicPorts={site.public_ports} onChanged={changed} />}
       <ContainerFacts container={container} />
     </div>
   );
@@ -67,7 +69,7 @@ export default function ContainerDrawer({ id, actions, pollMs, onClose, onChange
       ] : undefined}
     >
       {body}
-      {container && dialog === "keep" && <KeepDialog id={container.id} onClose={() => setDialog(null)} onDone={changed} />}
+      {container && site && dialog === "keep" && <KeepDialog id={container.id} maxHours={site.max_keep_hours} onClose={() => setDialog(null)} onDone={changed} />}
       {container && dialog === "save" && <SaveImageDialog id={container.id} onClose={() => setDialog(null)} onDone={changed} />}
     </DetailDrawer>
   );

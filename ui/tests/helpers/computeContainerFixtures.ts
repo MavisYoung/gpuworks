@@ -1,9 +1,9 @@
-import type { ComputeContainer, ComputeContainerOffer, ComputeContainerVolume, SSHKey } from "../../src/computeContainerApi.ts";
+import type { ComputeContainer, ComputeContainerOffer, ComputeContainerOffers, ComputeContainerVolume, SSHKey } from "../../src/computeContainerApi.ts";
 
 /** Wire shapes of internal/server/api/dto/compute_containers.go. */
 export function volume(overrides: Partial<ComputeContainerVolume> = {}): ComputeContainerVolume {
   return {
-    id: "ccv-1", name: "workspace", owner_id: 3, owner: "alice", storage_id: 2, storage: "nas", shared: true,
+    id: "vol-0123456789ab", name: "workspace", owner_id: 3, owner: "alice", storage_id: 2, storage: "nas", shared: true,
     node_uuid: "", node: "", limit_bytes: 100 * 1024 ** 3, used_bytes: 10 * 1024 ** 3, measured_at: "2026-12-20T08:00:00Z",
     enforced: true, compute_container_id: "", state: "active", purge_at: null, actions: ["resize", "delete"],
     created_at: "2026-12-01T08:00:00Z", ...overrides,
@@ -12,12 +12,12 @@ export function volume(overrides: Partial<ComputeContainerVolume> = {}): Compute
 
 export function container(overrides: Partial<ComputeContainer> = {}): ComputeContainer {
   return {
-    id: "cc-1", name: "train-a", owner_id: 3, owner: "alice", state: "running", node_uuid: "node-1", node: "gpu-01",
+    id: "cc-0123456789ab", name: "train-a", owner_id: 3, owner: "alice", state: "running", node_uuid: "node-1", node: "gpu-01",
     image: "gpuworks/gpuworks-runner:cuda13.0-vllm0.31.0-r1", template: "",
     gpu: { vendor: "nvidia", model: "RTX 4090", count: 2, indexes: [0, 1] },
-    cpu_millis: 16000, memory_bytes: 64 * 1024 ** 3, volume: volume({ compute_container_id: "cc-1", actions: ["resize"] }),
-    mounts: [], ports: [{ port: 8888, name: "jupyter", protocol: "http", visibility: "private", url: "https://p8888-cc-1.example.test/", address: "" }],
-    snapshot: null, ssh_command: "ssh cc-1@gateway.example.test -p 2222", ssh_config: "Host train-a\n  HostName gateway.example.test",
+    cpu_millis: 16000, memory_bytes: 64 * 1024 ** 3, volume: volume({ compute_container_id: "cc-0123456789ab", actions: ["resize"] }),
+    mounts: [], ports: [{ port: 8888, name: "jupyter", protocol: "http", visibility: "private", url: "https://8888-cc-0123456789ab.apps.example.test/", address: "" }],
+    snapshot: null, ssh_command: "ssh -J gw@gateway.example.test:2222 root@cc-0123456789ab", ssh_config: "Host cc-0123456789ab\n  HostName cc-0123456789ab\n  User root\n  ProxyJump gw@gateway.example.test:2222",
     system_disk_bytes: 5 * 1024 ** 3, unisolated: false, queue_ahead: null, wait_deadline: null, idle_since: null, idle_stop_at: null,
     idle_stop_soon: false, actions: ["stop", "restart", "delete", "save_image", "edit_ports", "keep", "connect", "logs", "open_port"],
     created_at: "2026-12-20T08:00:00Z", started_at: "2026-12-20T08:01:00Z", stopped_at: null, ...overrides,
@@ -31,6 +31,10 @@ export function offer(overrides: Partial<ComputeContainerOffer> = {}): ComputeCo
     ...overrides,
   };
 }
+
+export const offers = (overrides: Partial<ComputeContainerOffers> = {}): ComputeContainerOffers => ({
+  items: [offer()], cpu_only: { cpu_millis: 2000, memory_bytes: 8 * 1024 ** 3 }, public_ports: true, max_keep_hours: 24, ...overrides,
+});
 
 export const sshKey = (overrides: Partial<SSHKey> = {}): SSHKey => ({
   id: 7, name: "laptop", public_key: "ssh-ed25519 AAAAC3Nza laptop", fingerprint: "SHA256:abcdefgh", created_at: "2026-12-02T08:00:00Z", ...overrides,

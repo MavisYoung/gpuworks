@@ -81,7 +81,7 @@
     "deadline": "Waits until {{time}}"
   },
   "list": {
-    "search": "Search",
+    "search": "Search by name, ID or image",
     "mine": "Mine",
     "all": "All",
     "scope": "Scope",
@@ -176,7 +176,8 @@
     "remove": "Remove item {{index}}",
     "sshUser": "SSH user",
     "sshUserEmpty": "Empty takes the default user",
-    "created": "{{name}} created"
+    "created": "{{name}} created",
+    "cpuOnly": "{{resources}}, no GPU"
   },
   "port": {
     "number": "Port",
@@ -232,7 +233,8 @@
     "title": "Keep running",
     "hours": "Hours",
     "hoursRequired": "Enter the hours",
-    "done": "The stop was put off"
+    "done": "The stop was put off",
+    "hoursMax": "At most {{count}} hours"
   },
   "save": {
     "title": "Save as image",

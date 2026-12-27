@@ -2433,9 +2433,9 @@ A compute container is one person's development container with whole cards of it
 
 | Method | Path | Description | Authentication |
 |---|---|---|---|
-| GET | `/api/v1/compute-containers` | The containers, newest first: `items[]`, `page`, `page_size`, `total`. Takes `page`, `page_size`, `state` (one state) and `mine=true` (an administrator's own only). Each has its `state`, the `code` of a failure or a stop, `gpu` (the model and count asked for; `indexes` are the cards held now), `volume`, `ports[]`, `snapshot`, `ssh_command`, `queue_ahead` and `wait_deadline` while it waits, and `idle_since`, `idle_stop_at` and `idle_stop_soon` while it is idle | JWT |
+| GET | `/api/v1/compute-containers` | The containers, newest first: `items[]`, `page`, `page_size`, `total`. Takes `page`, `page_size`, `state` (several separated by commas), `q` (found in the name, the ID or the image, ignoring case) and `mine=true` (an administrator's own only). Each has its `state`, the `code` of a failure or a stop, `gpu` (the model and count asked for; `indexes` are the cards held now), `volume`, `ports[]`, `snapshot`, `ssh_command`, `queue_ahead` and `wait_deadline` while it waits, and `idle_since`, `idle_stop_at` and `idle_stop_soon` while it is idle | JWT |
 | POST | `/api/v1/compute-containers` | Create and start one: `{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`. `gpu.node_uuid` and `gpu.gpu_indexes` name the node and cards; without them the platform chooses. A port's `protocol` is `http` and its `visibility` `public` unless given. `web_password` is the login of the template's web page (8 to 128 bytes), stored only as a hash. Answers 201. With no free cards and no `wait`, 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`, with what could start at once in `start_options[]`; with `wait` it becomes `waiting`. Over the quota 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`, no node able to run it 409 `COMPUTE_CONTAINER_NO_NODE` (`params.reason`), an invalid field 400 `COMPUTE_CONTAINER_REQUEST_INVALID` (`params.field`, `params.reason`) | JWT |
-| GET | `/api/v1/compute-containers/offers` | The cards to choose from: `items[]` has the free and total number by vendor and model, and each node's free cards | JWT |
+| GET | `/api/v1/compute-containers/offers` | The cards to choose from: `items[]` has the free and total number by vendor and model, and each node's free cards; `cpu_only` is the CPU and memory of a container without cards, `public_ports` whether the site allows public ports, `max_keep_hours` the longest a container can be kept running at a time | JWT |
 | GET | `/api/v1/compute-containers/{id}` | One container | JWT |
 | DELETE | `/api/v1/compute-containers/{id}` | Delete a container and its system disk; the data volume stays. 204 when no node has the container, else 202: it disappears once the node has removed it | JWT |
 | POST | `/api/v1/compute-containers/{id}/start` | Start a stopped container, with other cards (`gpu`) or in the queue (`wait`) if asked; refused as creation is | JWT |
@@ -3784,7 +3784,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: 61a8bb0db88d62ceb2e3fb09cf7bdf5a313676e25d055d3c14ebc6baa93e84b7 ## Compute containers -->
+<!-- translation-source-sha256: dcc7a0fa1eba735150404f59a83b14f8568557b2cffa737f9421fbed0f9fef33 ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 

@@ -81,7 +81,7 @@
     "deadline": "最晚等到 {{time}}"
   },
   "list": {
-    "search": "搜索",
+    "search": "搜索名称、ID 或镜像",
     "mine": "只看我的",
     "all": "全部",
     "scope": "范围",
@@ -176,7 +176,8 @@
     "remove": "移除第 {{index}} 项",
     "sshUser": "SSH 用户名",
     "sshUserEmpty": "留空使用默认用户",
-    "created": "已创建 {{name}}"
+    "created": "已创建 {{name}}",
+    "cpuOnly": "{{resources}}，不占用 GPU"
   },
   "port": {
     "number": "端口号",
@@ -232,7 +233,8 @@
     "title": "保持运行",
     "hours": "小时数",
     "hoursRequired": "请填写小时数",
-    "done": "已推迟自动停止"
+    "done": "已推迟自动停止",
+    "hoursMax": "最多 {{count}} 小时"
   },
   "save": {
     "title": "保存为镜像",

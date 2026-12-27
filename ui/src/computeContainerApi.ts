@@ -146,6 +146,16 @@ export interface ComputeContainerOffer {
   }[];
 }
 
+/** The cards a caller can ask for now, and what the site lets every container do. */
+export interface ComputeContainerOffers {
+  items: ComputeContainerOffer[];
+  /** The size of a container without cards. */
+  cpu_only: { cpu_millis: number; memory_bytes: number };
+  public_ports: boolean;
+  /** The longest an idle stop can be put off at a time. */
+  max_keep_hours: number;
+}
+
 export interface ComputeContainerPolicy {
   open: "none" | "all" | "label" | "list";
   label: string;
@@ -205,7 +215,7 @@ const quotaOf = (userID: number) => `/api/v1/users/${userID}/compute-container-q
 export const computeContainerApi = {
   list: (query: ListQuery) => getJSON<ListPage<ComputeContainer>>(`${containers}?${listQueryString(query)}`),
   get: (id: string) => getJSON<ComputeContainer>(one(containers, id)),
-  offers: () => getJSON<List<ComputeContainerOffer>>(`${containers}/offers`),
+  offers: () => getJSON<ComputeContainerOffers>(`${containers}/offers`),
   create: (request: ComputeContainerCreateRequest) => sendJSON<ComputeContainer>("POST", containers, request),
   start: (id: string, request: { gpu?: GPURequest; wait?: boolean } = {}) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/start`, request),
   stop: (id: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/stop`),

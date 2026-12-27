@@ -226,6 +226,24 @@ type ComputeContainerStartOption struct {
 	Ahead int    `json:"ahead,omitempty"` // wait
 }
 
+// ComputeContainerOffers is what a caller can ask for now: the cards, and what
+// the site lets every compute container do.
+type ComputeContainerOffers struct {
+	Items []ComputeContainerOffer `json:"items"`
+	// CPUOnly is the size of a compute container without cards.
+	CPUOnly ComputeContainerSize `json:"cpu_only"`
+	// PublicPorts allows HTTP ports anyone may open without signing in.
+	PublicPorts bool `json:"public_ports"`
+	// MaxKeepHours is the longest an idle stop can be put off at a time.
+	MaxKeepHours int `json:"max_keep_hours"`
+}
+
+// ComputeContainerSize is the CPU and memory of a compute container.
+type ComputeContainerSize struct {
+	CPUMillis   int64 `json:"cpu_millis"`
+	MemoryBytes int64 `json:"memory_bytes"`
+}
+
 // ComputeContainerOffer is a kind of card the caller can ask for.
 type ComputeContainerOffer struct {
 	Vendor string `json:"vendor"`

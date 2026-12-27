@@ -430,6 +430,44 @@ func TestComputeContainerTenantsAndOwnersAreApart(t *testing.T) {
 	}
 }
 
+func TestComputeContainerListFindsTextAndStates(t *testing.T) {
+	f := newWSFixture(t, 1)
+	train := f.create(t, f.alice, "train_a", f.claim(1, f.nodes[0]))
+	eval := f.create(t, f.bob, "eval", f.claim(0, f.nodes[0]))
+	if _, err := f.tenant(DefaultTenantID).StopComputeContainer(eval.ID, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := f.tenant(DefaultTenantID).ComputeContainer(eval.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		f    ccrow.Filter
+		want []string
+	}{
+		{"name, ignoring case", ccrow.Filter{Search: "TRAIN"}, []string{train.ID}},
+		{"id", ccrow.Filter{Search: eval.ID[3:]}, []string{eval.ID}},
+		{"image", ccrow.Filter{Search: train.Image}, []string{eval.ID, train.ID}},
+		{"a wildcard is text", ccrow.Filter{Search: "%"}, nil},
+		{"an underscore is text", ccrow.Filter{Search: "n_a"}, []string{train.ID}},
+		{"one state", ccrow.Filter{States: []string{train.State}}, []string{train.ID}},
+		{"two states", ccrow.Filter{States: []string{train.State, stopped.State}}, []string{eval.ID, train.ID}},
+		{"text of another owner", ccrow.Filter{Search: "eval", UserID: f.alice}, nil},
+	} {
+		rows, total, err := f.tenant(DefaultTenantID).ComputeContainers(c.f)
+		var got []string
+		for _, row := range rows {
+			got = append(got, row.ID)
+		}
+		slices.Sort(got)
+		slices.Sort(c.want)
+		if err != nil || !slices.Equal(got, c.want) || total != int64(len(c.want)) {
+			t.Errorf("%s: %v (%d, %v), want %v", c.name, got, total, err, c.want)
+		}
+	}
+}
+
 func TestComputeContainerCardsFollowARenumbering(t *testing.T) {
 	f := newWSFixture(t, 2)
 	w := f.create(t, f.alice, "dev", f.claim(2, f.nodes[0]))

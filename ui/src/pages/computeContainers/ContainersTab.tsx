@@ -32,9 +32,10 @@ export default function ContainersTab({ createOpen, onCreateOpen, pollMs = CONTA
   const seesAll = manifestGrants(manifest, "compute_containers.manage_all");
   const detail = useDetailParam("detail");
   const [state, setState] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
   const [mine, setMine] = useState(false);
   const list = usePagedList(computeContainerApi.list, {
-    filters: { state, extra: mine ? { mine: ["true"] } : {} },
+    filters: { q: search, state, extra: mine ? { mine: ["true"] } : {} },
     pageSize: storedPageSize(TABLE_ID, 20),
     intervalMs: pollMs,
   });
@@ -45,7 +46,7 @@ export default function ContainersTab({ createOpen, onCreateOpen, pollMs = CONTA
     t, actions, open: detail.open, stateFilter: state,
     states: CONTAINER_STATES.map((value) => ({ value, text: t(`state.${value}`) })),
   });
-  const filtering = state.length > 0 || mine;
+  const filtering = state.length > 0 || mine || search !== "";
   const created = (container: ComputeContainer) => {
     onCreateOpen(false);
     refresh();
@@ -54,7 +55,6 @@ export default function ContainersTab({ createOpen, onCreateOpen, pollMs = CONTA
 
   return (
     <>
-      {/* No table search: the list API takes no search term, only a state and "mine". */}
       <ResourceTable<ComputeContainer>
         tableId={TABLE_ID}
         rowKey="id"
@@ -64,6 +64,7 @@ export default function ContainersTab({ createOpen, onCreateOpen, pollMs = CONTA
         loadingRows={4}
         error={!list.loading && !list.data ? list.error : null}
         errorContent={<Notice tone="danger" role="alert" title={t("loadFailed")} action={<Button variant="secondary" onClick={() => void list.refetch()}>{t("retry")}</Button>}>{list.error?.message}</Notice>}
+        search={{ label: t("list.search"), value: search, onChange: setSearch, emptyDescription: t("list.emptyFiltered") }}
         toolbar={seesAll ? <Segmented label={t("list.scope")} value={mine ? "mine" : "all"} onChange={(value) => setMine(value === "mine")} options={[{ value: "all", label: t("list.all") }, { value: "mine", label: t("list.mine") }]} /> : undefined}
         onRefresh={() => void list.refetch()}
         updatedAt={list.updatedAt}

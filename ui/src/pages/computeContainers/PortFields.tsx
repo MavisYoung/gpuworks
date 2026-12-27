@@ -7,7 +7,8 @@ import { OptionSelect } from "../../ui-kit/OptionSelect";
 
 export type PortDraft = { port: number | null; name: string; protocol: PortProtocol; visibility: PortVisibility };
 
-export const emptyPort = (): PortDraft => ({ port: null, name: "", protocol: "http", visibility: "private" });
+/** A port is public unless the site allows none, as the server has it. */
+export const emptyPort = (publicPorts: boolean): PortDraft => ({ port: null, name: "", protocol: "http", visibility: publicPorts ? "public" : "private" });
 
 /** The request for a port as typed. A TCP connection says nothing about who opened it, so it has no access choice. */
 export function portRequest(draft: PortDraft): PortRequest {
@@ -19,12 +20,12 @@ export function portRequest(draft: PortDraft): PortRequest {
   };
 }
 
-export const visibilityOptions = (t: (key: "port.private" | "port.public") => string) => [
+export const visibilityOptions = (t: (key: "port.private" | "port.public") => string, publicPorts: boolean) => [
+  ...(publicPorts ? [{ value: "public", label: t("port.public") }] : []),
   { value: "private", label: t("port.private") },
-  { value: "public", label: t("port.public") },
 ];
 
-export default function PortFields({ value, onChange, children }: { value: PortDraft; onChange: (value: PortDraft) => void; children?: ReactNode }) {
+export default function PortFields({ value, onChange, publicPorts, children }: { value: PortDraft; onChange: (value: PortDraft) => void; publicPorts: boolean; children?: ReactNode }) {
   const { t } = useTranslation("computeContainers");
   const set = (patch: Partial<PortDraft>) => onChange({ ...value, ...patch });
   return (
@@ -38,7 +39,7 @@ export default function PortFields({ value, onChange, children }: { value: PortD
       </div>
       {value.protocol === "http" && (
         <div className="w-32">
-          <OptionSelect aria-label={t("port.visibility")} value={value.visibility} onChange={(visibility) => set({ visibility: visibility as PortVisibility })} options={visibilityOptions(t)} />
+          <OptionSelect aria-label={t("port.visibility")} value={value.visibility} onChange={(visibility) => set({ visibility: visibility as PortVisibility })} options={visibilityOptions(t, publicPorts)} />
         </div>
       )}
       {children}

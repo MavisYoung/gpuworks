@@ -114,7 +114,8 @@ type VolumeRow = ccrow.Volume
 type ListQuery struct {
 	// Mine narrows an administrator's list to the caller's own.
 	Mine   bool
-	State  string // "" for all
+	States []string // any of them; none for all
+	Search string   // contained in the name, the ID or the image
 	Offset int
 	Limit  int
 }
@@ -122,7 +123,7 @@ type ListQuery struct {
 // List is a page of the compute containers c may see, newest first, and how
 // many there are.
 func (s *Service) List(c Caller, q ListQuery) ([]dto.ComputeContainer, int64, error) {
-	f := ccrow.Filter{State: q.State, Offset: q.Offset, Limit: q.Limit}
+	f := ccrow.Filter{States: q.States, Search: q.Search, Offset: q.Offset, Limit: q.Limit}
 	if q.Mine || !c.administers(c.TenantID) {
 		f.UserID = c.UserID
 	}
