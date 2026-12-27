@@ -11,7 +11,6 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
-	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/workspace"
 )
@@ -108,11 +107,9 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 func (a *apiHandlers) workspaceCaller(r *http.Request) workspace.Caller {
 	claims, _ := a.claimsFromRequest(r)
 	writes := a.d.Store.AuditedWorkspaces(a.audit(r))
-	return workspace.Caller{
-		Writes: workspace.WritesIn(writes.InTenant), Site: writes,
-		TenantID: uint(requestTenant(r)), UserID: claims.UserID,
-		TenantAdmin: claims.May(auth.ActionWorkspacesManageAll), PlatformAdmin: claims.May(auth.ActionWorkspacesConfigure),
-	}
+	caller := workspace.CallerOf(claims)
+	caller.Writes, caller.Site = workspace.WritesIn(writes.InTenant), writes
+	return caller
 }
 
 // workspaceStatuses is the HTTP status of the service's refusals.

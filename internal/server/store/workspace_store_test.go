@@ -457,14 +457,14 @@ func TestSSHKeyAccounts(t *testing.T) {
 	if _, err := f.tenant(2).AddSSHKey(key); err != nil {
 		t.Fatalf("the same key on another account: %v", err)
 	}
-	found, err := f.s.SSHKeysByFingerprintAcrossTenants("SHA256:x")
+	found, err := f.s.SSHLoginsByFingerprintAcrossTenants("SHA256:x")
 	if err != nil || len(found) != 2 {
 		t.Fatalf("found = %+v, %v", found, err)
 	}
 	if err := f.s.DB().Model(&User{}).Where("id = ?", f.carol).Update("disabled_at", time.Now()).Error; err != nil {
 		t.Fatal(err)
 	}
-	found, err = f.s.SSHKeysByFingerprintAcrossTenants("SHA256:x")
+	found, err = f.s.SSHLoginsByFingerprintAcrossTenants("SHA256:x")
 	if err != nil || len(found) != 1 || found[0].UserID != f.alice {
 		t.Fatalf("with carol disabled = %+v, %v", found, err)
 	}
@@ -555,7 +555,7 @@ func TestWorkspaceHotQueryPlans(t *testing.T) {
 			_, err := f.tenant(DefaultTenantID).CreateWorkspace(wsrow.Workspace{UserID: f.bob, Name: "w", Image: "x"}, nil, f.waiting(f.claim(1, f.nodes[0])))
 			return err
 		},
-		"keys": func() error { _, err := f.s.SSHKeysByFingerprintAcrossTenants("SHA256:x"); return err },
+		"keys": func() error { _, err := f.s.SSHLoginsByFingerprintAcrossTenants("SHA256:x"); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			var queries []string

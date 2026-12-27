@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"testing"
 	"time"
 
@@ -21,6 +22,9 @@ func (workspaceNodes) HasCap(string, string) bool                 { return true 
 func (workspaceNodes) PushToNode(string, proto.StateUpdate) error { return nil }
 func (workspaceNodes) CallNode(context.Context, string, string, any) (json.RawMessage, error) {
 	return nil, errors.New("unknown method")
+}
+func (workspaceNodes) OpenWorkspaceTunnel(context.Context, string, string, int) (net.Conn, error) {
+	return nil, errors.New("no tunnel")
 }
 func (workspaceNodes) ImagePullPlan(uint, string) ([]proto.ImagePullCandidate, error) {
 	return nil, nil

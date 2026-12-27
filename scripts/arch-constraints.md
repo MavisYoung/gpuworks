@@ -976,7 +976,7 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `workspace_queue.go` `readVolumes`（c）：上一项读它们的数据卷。
 - `workspace_queue.go` `readBounds`（c）：上一项读它们绑定过的卡。
 - `ssh_keys.go` `deleteSSHKeysTx`（c）：删除集函数，id 由调用方经租户句柄读出。
-- `ssh_keys.go` `SSHKeysByFingerprintAcrossTenants`（b）：SSH 跳板在知道租户之前按指纹找公钥行。
+- `ssh_keys.go` `SSHLoginsByFingerprintAcrossTenants`（b）：SSH 跳板在知道租户之前按指纹找登记过公钥的账号。
 - `ssh_keys.go` `SSHKeysOfAccountsAcrossTenants`（a）：下发节点内容时按属主账号取公钥。
 - `storage_workspace_users.go` `addStorageWorkspaceUsers`（c）：删除或搬移存储前的引用检查。
 - `tenant_store_workspace_claim.go` `queueClaim`（c）：等待队列是全平台共用的，按总长限流。

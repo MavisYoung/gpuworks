@@ -17,16 +17,16 @@ func deleteSSHKeysTx(tx *gorm.DB, ids []uint) error {
 	})
 }
 
-// SSHKeysByFingerprintAcrossTenants are the registrations of the key with
-// fingerprint by accounts that may sign in now: a key is not unique across
-// accounts, and a disabled or locked account's key, or one of a disabled
-// tenant, lets nobody in.
-func (s *Store) SSHKeysByFingerprintAcrossTenants(fingerprint string) ([]sshkeys.Key, error) {
+// SSHLoginsByFingerprintAcrossTenants are the accounts that registered the key
+// with fingerprint and may sign in now: a key is not unique across accounts,
+// and a disabled or locked account's key, or one of a disabled tenant, lets
+// nobody in.
+func (s *Store) SSHLoginsByFingerprintAcrossTenants(fingerprint string) ([]auth.Claims, error) {
 	var rows []UserSSHKey
 	if err := acrossTenants(s.reader()).db.Where("fingerprint = ?", fingerprint).Order("id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	var out []sshkeys.Key
+	var out []auth.Claims
 	now := time.Now().UTC()
 	for _, r := range rows {
 		if s.TenantRefusal(r.TenantID) != nil {
@@ -38,7 +38,8 @@ func (s *Store) SSHKeysByFingerprintAcrossTenants(fingerprint string) ([]sshkeys
 			return nil, err
 		}
 		if len(users) == 1 && AccountRefusal(&users[0], AccountUseManagementSession, now) == nil {
-			out = append(out, r.key())
+			u := users[0]
+			out = append(out, auth.Claims{UserID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Role: u.Role, TenantID: uint(u.TenantID)})
 		}
 	}
 	return out, nil

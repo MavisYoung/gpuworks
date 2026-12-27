@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -133,6 +134,9 @@ type Nodes interface {
 	HasCap(nodeUUID, capability string) bool
 	PushToNode(nodeUUID string, update proto.StateUpdate) error
 	CallNode(ctx context.Context, nodeUUID, method string, params any) (json.RawMessage, error)
+	// OpenWorkspaceTunnel connects to a TCP port inside a container, as seen
+	// from inside it.
+	OpenWorkspaceTunnel(ctx context.Context, nodeUUID, id string, port int) (net.Conn, error)
 	// ImagePullPlan is where a node pulls an image from, in order.
 	ImagePullPlan(nodeID uint, image string) ([]proto.ImagePullCandidate, error)
 }
