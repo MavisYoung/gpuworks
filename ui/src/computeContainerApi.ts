@@ -1,5 +1,4 @@
-// Client for compute containers ("compute containers" in the API; docs/reference/api.md
-// "Compute containers"). The wire types mirror the server's compute container DTOs.
+// Client for compute containers (docs/reference/api.md "Compute containers"). The wire types mirror the server's compute container DTOs.
 // What a viewer may do to a container or a volume is its `actions`: the
 // console shows a control exactly when the server lists it.
 import { getJSON, listQueryString, sendJSON, type List, type ListPage, type ListQuery } from "./api";
@@ -106,6 +105,7 @@ export interface PortRequest {
 export interface ComputeContainerCreateRequest {
   name: string;
   image: string;
+  template?: string;
   gpu: GPURequest;
   /** An existing volume by id, or a new one by name and storage. */
   volume?: { id: string } | { name: string; storage_id: number; limit_bytes?: number };
@@ -115,6 +115,7 @@ export interface ComputeContainerCreateRequest {
   entrypoint?: string[];
   command?: string[];
   ssh_user?: string;
+  web_password?: string;
   /** Queue the start when no node has the cards now. */
   wait?: boolean;
 }
@@ -184,7 +185,7 @@ export interface ComputeContainerQuota {
   /** The account has a quota of its own rather than the site's. */
   own: boolean;
   gpus: number;
-  computeContainers: number;
+  compute_containers: number;
 }
 
 export interface SSHKey {
