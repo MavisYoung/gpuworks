@@ -411,6 +411,7 @@ func (in Input) Evaluate(st EvaluateReader) Output {
 	out.GPUCandidates = scheduler.GPUCandidates(req, candidates)
 	out.Result = scheduler.Schedule(req, snap)
 	out.Warnings = append(out.Warnings, crossCPUWarnings(snap.Topology, in.Parallel, out.Result)...)
+	out.Warnings = append(out.Warnings, foreignWholeCardStartupWarnings(snap, req, out.Result)...)
 	explainDiskRefusal(st, in, req, snap, &out.Result)
 	explainManagedDirRefusal(in, managedDirs, &out.Result)
 	if candidateError != nil && !out.Result.OK {
