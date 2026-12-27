@@ -69,6 +69,7 @@
     "WORKSPACE_VOLUME_IN_USE": "The data volume “{{name}}” is in use by another container.",
     "WORKSPACE_PUBLIC_PORTS_OFF": "The administrator does not allow public ports. Make the port private.",
     "WORKSPACE_ENTRY_OFF": "This site offers no access to container ports from outside yet.",
+    "WORKSPACE_ENTRY_WAITING": "This port waits for a free address. If it stays so, all addresses of the site are in use; ask the administrator for more.",
     "WORKSPACE_POLICY_INVALID": "A setting is out of its allowed range: {{detail}}.",
     "SSH_KEY_INVALID": "The SSH public key cannot be used: $t(workspaces:sshKeyReason.{{reason}}).",
     "SSH_KEY_TAKEN": "You registered this SSH key already.",

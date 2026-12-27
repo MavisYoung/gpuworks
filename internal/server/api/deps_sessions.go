@@ -420,6 +420,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"Workspaces.Keys":                          memberNone,
 	"Workspaces.List":                          memberRead, // what the nodes reported, and whether one is connected
 	"Workspaces.Offers":                        memberRead, // what the nodes reported, and whether one is connected
+	"Workspaces.OpenPort":                      memberNone,
 	"Workspaces.Policy":                        memberNone,
 	"Workspaces.Quota":                         memberNone,
 	"Workspaces.RemoveKey":                     memberNone,

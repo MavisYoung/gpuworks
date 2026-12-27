@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -43,6 +45,19 @@ func (s *Store) SSHLoginsByFingerprintAcrossTenants(fingerprint string) ([]auth.
 		}
 	}
 	return out, nil
+}
+
+// ConsoleLoginAcrossTenants is the account signed in to the console with the
+// session hash names, false once it is signed out or may not sign in.
+func (s *Store) ConsoleLoginAcrossTenants(ctx context.Context, hash string) (auth.Claims, bool, error) {
+	u, _, err := s.ManagementSessionByHashContext(ctx, hash)
+	switch {
+	case err == nil:
+		return auth.Claims{UserID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Role: u.Role, TenantID: uint(u.TenantID)}, true, nil
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrUserDisabled), errors.Is(err, ErrAccountLocked), errors.Is(err, ErrTenantDisabled):
+		return auth.Claims{}, false, nil
+	}
+	return auth.Claims{}, false, err
 }
 
 // SSHKeysOfAccountsAcrossTenants are the keys of the accounts userIDs, by

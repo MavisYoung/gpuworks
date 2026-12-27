@@ -7,11 +7,8 @@ import (
 	"crypto/hkdf"
 	"crypto/sha256"
 	"errors"
-	"log/slog"
 	"net"
 	"slices"
-	"sync"
-	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -24,20 +21,30 @@ import (
 // Containers is the compute container service (*workspace.Service).
 type Containers interface {
 	Allow(c workspace.Caller, id string, a workspace.Action) (workspace.Row, error)
+	PublicPort(id string, port int) (bool, error)
 	Dial(ctx context.Context, id string, port int) (net.Conn, error)
 }
 
-// Accounts finds who a key signs in (*store.Store).
+// Accounts finds who is signed in, and what is behind a port (*store.Store).
 type Accounts interface {
 	// SSHLoginsByFingerprintAcrossTenants are the accounts that registered
 	// the key and may sign in now.
 	SSHLoginsByFingerprintAcrossTenants(fingerprint string) ([]auth.Claims, error)
+	// ConsoleLoginAcrossTenants is the account signed in with a console
+	// session, false once it is not.
+	ConsoleLoginAcrossTenants(ctx context.Context, session string) (auth.Claims, bool, error)
+	// WorkspaceBehindEntryPortAcrossTenants is the container and its port
+	// that hold a port of the entry pool, or wsrow.ErrNotFound.
+	WorkspaceBehindEntryPortAcrossTenants(entry int) (id string, port int, err error)
 }
 
 // SSHAccess answers the SSH gateway.
 type SSHAccess struct {
 	Containers Containers
 	Accounts   Accounts
+	// Record notes who connects to what, before a byte goes through; ended
+	// is told the bytes once it is over.
+	Record func(ctx context.Context, login auth.Claims, sess sshgateway.Session) (ended func(in, out int64), err error)
 }
 
 var _ sshgateway.Access = SSHAccess{}
@@ -83,47 +90,21 @@ func (a SSHAccess) Open(ctx context.Context, container string) (net.Conn, error)
 	return a.Containers.Dial(ctx, container, sshgateway.ContainerPort)
 }
 
-// retryListen is how long the gateway waits to listen again after its address
-// could not be bound.
-const retryListen = 30 * time.Second
-
-// ServeSSH runs the gateway on addrs until ctx ends. An address that cannot be
-// bound is logged and tried again: it must not keep the server from serving
-// models.
-func ServeSSH(ctx context.Context, addrs []string, master string, access SSHAccess, log *slog.Logger) {
-	if len(addrs) == 0 {
-		return
-	}
-	key, err := HostKey(master)
+// begin records a forwarded connection.
+func (a SSHAccess) begin(ctx context.Context, sess sshgateway.Session) (func(in, out int64), error) {
+	logins, err := a.Accounts.SSHLoginsByFingerprintAcrossTenants(sess.Fingerprint)
 	if err != nil {
-		log.Error("ssh gateway not started", "err", err)
-		return
+		return nil, err
 	}
-	g, err := sshgateway.New(sshgateway.Config{HostKey: key, Access: access, Log: log})
+	i := slices.IndexFunc(logins, func(l auth.Claims) bool { return l.UserID == sess.UserID })
+	if i < 0 {
+		return nil, sshgateway.ErrDenied
+	}
+	ended, err := a.Record(ctx, logins[i], sess)
 	if err != nil {
-		log.Error("ssh gateway not started", "err", err)
-		return
+		return nil, err
 	}
-	var wg sync.WaitGroup
-	for _, addr := range addrs {
-		wg.Go(func() {
-			for ctx.Err() == nil {
-				l, err := net.Listen("tcp", addr)
-				if err == nil {
-					log.Info("ssh gateway listening", "addr", addr, "host_key", ssh.FingerprintSHA256(key.PublicKey()))
-					err = g.Serve(ctx, l)
-				}
-				if err != nil {
-					log.Error("ssh gateway is not serving", "addr", addr, "err", err)
-				}
-				select {
-				case <-ctx.Done():
-				case <-time.After(retryListen):
-				}
-			}
-		})
-	}
-	wg.Wait()
+	return ended, nil
 }
 
 // HostKey is the gateway's host key. It is derived from the installation's

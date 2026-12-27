@@ -17,6 +17,9 @@ type Entry interface {
 	// Port is where a declared port is reached: a URL for HTTP, host:port
 	// for TCP, or a code saying why it is not reachable.
 	Port(ws wsrow.Workspace, p wsrow.Port) (address, unavailable string)
+	// Ticket signs login, a console session, in to a private port: where the
+	// browser posts it, and the ticket.
+	Ticket(ws wsrow.Workspace, p wsrow.Port, login string) (address, ticket string)
 }
 
 // noEntry is a site that offers no way in from outside.
@@ -27,6 +30,8 @@ func (noEntry) SSH(wsrow.Workspace) (command, config string) { return "", "" }
 func (noEntry) Port(wsrow.Workspace, wsrow.Port) (address, unavailable string) {
 	return "", messages.ErrorWorkspaceEntryOff
 }
+
+func (noEntry) Ticket(wsrow.Workspace, wsrow.Port, string) (address, ticket string) { return "", "" }
 
 // names are the names the rows of one answer refer to, read in one go.
 type names struct {
@@ -155,13 +160,16 @@ func (s *Service) show(c Caller, policy wsrow.Policy, n names, ws wsrow.Workspac
 	}
 	out.SSHCommand, out.SSHConfig = s.Entry.SSH(ws)
 	for _, p := range ws.Ports {
-		out.Ports = append(out.Ports, s.showPort(ws, p))
+		out.Ports = append(out.Ports, s.showPort(policy, ws, p))
 	}
 	return out
 }
 
-func (s *Service) showPort(ws wsrow.Workspace, p wsrow.Port) dto.WorkspacePort {
+func (s *Service) showPort(policy wsrow.Policy, ws wsrow.Workspace, p wsrow.Port) dto.WorkspacePort {
 	out := dto.WorkspacePort{Port: p.Port, Name: p.Name, Protocol: p.Protocol, Visibility: p.Visibility}
+	if p.Protocol == wsrow.PortHTTP && !policy.Public(p) {
+		out.Visibility = wsrow.VisibilityPrivate // also when the site turned public ports off
+	}
 	address, unavailable := s.Entry.Port(ws, p)
 	if out.Unavailable = unavailable; p.Protocol == wsrow.PortHTTP {
 		out.URL = address

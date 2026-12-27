@@ -90,6 +90,14 @@ type WorkspacePort struct {
 	Unavailable string `json:"unavailable,omitempty"`
 }
 
+// WorkspacePortOpen is how a browser opens an HTTP port. With a Ticket it posts
+// that, once and within a minute, as the form field "ticket" to URL; without
+// one it goes to URL.
+type WorkspacePortOpen struct {
+	URL    string `json:"url"`
+	Ticket string `json:"ticket,omitempty"`
+}
+
 // WorkspaceVolume is a data volume.
 type WorkspaceVolume struct {
 	ID          string     `json:"id"`

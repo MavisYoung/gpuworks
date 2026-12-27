@@ -24,22 +24,26 @@ func init() {
 		objectID: answeredID,
 	}}
 	for route, c := range map[string]struct{ state, suffix, body string }{
-		"DELETE /api/v1/workspaces/{id}":              {proto.WorkspaceRunning, "", ""},
-		"POST /api/v1/workspaces/{id}/start":          {proto.WorkspaceStopped, "/start", `{}`},
-		"POST /api/v1/workspaces/{id}/stop":           {proto.WorkspaceRunning, "/stop", ""},
-		"POST /api/v1/workspaces/{id}/restart":        {proto.WorkspaceRunning, "/restart", ""},
-		"POST /api/v1/workspaces/{id}/images":         {proto.WorkspaceRunning, "/images", `{"name":"saved"}`},
-		"POST /api/v1/workspaces/{id}/keep":           {proto.WorkspaceRunning, "/keep", `{"hours":12}`},
-		"POST /api/v1/workspaces/{id}/ports":          {proto.WorkspaceRunning, "/ports", `{"port":7860}`},
-		"PATCH /api/v1/workspaces/{id}/ports/{port}":  {proto.WorkspaceRunning, "/ports/8888", `{"visibility":"public"}`},
-		"DELETE /api/v1/workspaces/{id}/ports/{port}": {proto.WorkspaceRunning, "/ports/8888", ""},
+		"DELETE /api/v1/workspaces/{id}":                 {proto.WorkspaceRunning, "", ""},
+		"POST /api/v1/workspaces/{id}/start":             {proto.WorkspaceStopped, "/start", `{}`},
+		"POST /api/v1/workspaces/{id}/stop":              {proto.WorkspaceRunning, "/stop", ""},
+		"POST /api/v1/workspaces/{id}/restart":           {proto.WorkspaceRunning, "/restart", ""},
+		"POST /api/v1/workspaces/{id}/images":            {proto.WorkspaceRunning, "/images", `{"name":"saved"}`},
+		"POST /api/v1/workspaces/{id}/keep":              {proto.WorkspaceRunning, "/keep", `{"hours":12}`},
+		"POST /api/v1/workspaces/{id}/ports":             {proto.WorkspaceRunning, "/ports", `{"port":7860}`},
+		"PATCH /api/v1/workspaces/{id}/ports/{port}":     {proto.WorkspaceRunning, "/ports/8888", `{"visibility":"public"}`},
+		"DELETE /api/v1/workspaces/{id}/ports/{port}":    {proto.WorkspaceRunning, "/ports/8888", ""},
+		"POST /api/v1/workspaces/{id}/ports/{port}/open": {proto.WorkspaceRunning, "/ports/8888/open", ""},
+		"GET /api/v1/workspaces/{id}/terminal":           {proto.WorkspaceRunning, "/terminal", ""},
 	} {
 		// The caller is the site's administrator: the second case changes
 		// another tenant's container, and the event is that tenant's.
 		for _, second := range []bool{false, true} {
 			auditCases[route] = append(auditCases[route], auditCase{
 				storage: map[bool]string{false: "default tenant", true: "second tenant"}[second],
+				send:    map[bool]func(*testing.T, auditCaseRun) (*httptest.ResponseRecorder, string){true: sendTerminalWebSocket}[c.suffix == "/terminal"],
 				request: func(t *testing.T, rig *tokenRig) (string, string, auditCaseObject) {
+					workspaceDoors(rig)
 					tenant, owner := auditTenantActor(t, rig, second)
 					ws := seedWorkspace(t, rig.st, tenant, owner, openWorkspaceNode(t, rig.st), "train")
 					reportWorkspace(t, rig.st, ws, proto.WorkspaceRunning)

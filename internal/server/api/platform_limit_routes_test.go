@@ -16,6 +16,7 @@ change GET /api/v1/kube/clusters/{uuid}/manifest
 change GET /api/v1/nodes/{uuid}/terminal
 change GET /api/v1/slurm/clusters/{uuid}/script
 change GET /api/v1/slurm/clusters/{uuid}/setup
+change GET /api/v1/workspaces/{id}/terminal
 change GET /install.sh
 change GET /kube/manifest.yaml
 change GET /slurm/setup.sh

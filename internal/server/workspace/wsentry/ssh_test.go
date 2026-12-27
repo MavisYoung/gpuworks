@@ -64,7 +64,7 @@ type site struct {
 
 func newSite(t *testing.T) *site {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"), bus.New())
+	st, err := store.OpenWith(filepath.Join(t.TempDir(), "s.db"), bus.New(), store.OpenOptions{Audit: true})
 	if err != nil {
 		t.Fatal(err)
 	}

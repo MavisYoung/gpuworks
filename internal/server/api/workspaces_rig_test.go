@@ -9,8 +9,12 @@ import (
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/proto"
+	"gpuworks.ai/gpuworks/internal/server/portgateway"
+	"gpuworks.ai/gpuworks/internal/server/serverconfig"
 	"gpuworks.ai/gpuworks/internal/server/store"
+	"gpuworks.ai/gpuworks/internal/server/webterm"
 	"gpuworks.ai/gpuworks/internal/server/workspace"
+	"gpuworks.ai/gpuworks/internal/server/workspace/wsentry"
 	"gpuworks.ai/gpuworks/internal/server/workspace/wsrow"
 )
 
@@ -36,10 +40,23 @@ func (noGPUMetrics) GPUPercent(context.Context, time.Time) (map[string]map[int]f
 	return nil, nil
 }
 
-// workspacesOn is the service as the server wires it, over st.
+// workspacesOn is the service as the server wires it, over st, on a site whose
+// ports have names under apps.example.com.
 func workspacesOn(st *store.Store) *workspace.Service {
-	return workspace.New(workspace.Config{Store: st, InTenant: workspace.InTenant(st.InTenant), Nodes: workspaceNodes{},
+	return workspace.New(workspace.Config{Entry: wsentry.Addresses{Keys: portgateway.NewKeys("m"), HTTP: serverconfig.HTTPEntry{Scheme: "https", Domain: "apps.example.com"}}, Store: st, InTenant: workspace.InTenant(st.InTenant), Nodes: workspaceNodes{},
 		Metrics: noGPUMetrics{}, ServerPorts: func() []int { return nil }})
+}
+
+// workspaceDoors gives rig terminals whose agent hangs up at once.
+func workspaceDoors(rig *tokenRig) {
+	rig.deps.Online = func(string) bool { return true }
+	rig.deps.Terminal.Sessions = webterm.New(rig.st.WebTermRepo())
+	rig.deps.Terminal.Open = func(string, string, string, uint16, uint16, int) (net.Conn, error) {
+		s, c := net.Pipe()
+		_ = c.Close()
+		return s, nil
+	}
+	rig.h = Router(rig.deps)
 }
 
 // seedWorkspace stores a compute container without cards, placed on node.

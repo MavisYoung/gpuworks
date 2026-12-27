@@ -70,6 +70,10 @@ func (e *WorkspaceTunnelError) Error() string {
 	return "connect into the compute container: " + e.Reply.Code + ": " + e.Reply.Message
 }
 
+// TunnelCode is the node's code (proto.ErrorWorkspace*), for who does not
+// import the hub.
+func (e *WorkspaceTunnelError) TunnelCode() string { return e.Reply.Code }
+
 // workspaceReplyTimeout is how long the node may take to connect and answer.
 // It is longer than the agent's own limit for the connection.
 const workspaceReplyTimeout = 15 * time.Second

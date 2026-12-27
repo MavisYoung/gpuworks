@@ -97,15 +97,12 @@ type Access interface {
 	Open(ctx context.Context, container string) (net.Conn, error)
 }
 
-// Session is one forwarded connection that ended.
+// Session is one forwarded connection.
 type Session struct {
-	Container  string
-	UserID     uint
-	RemoteAddr string
-	Started    time.Time
-	Duration   time.Duration
-	// BytesIn went to the container, BytesOut came from it.
-	BytesIn, BytesOut int64
+	Container   string
+	UserID      uint
+	Fingerprint string
+	RemoteAddr  string
 }
 
 // Config is what a Gateway needs.
@@ -113,8 +110,9 @@ type Config struct {
 	HostKey ssh.Signer
 	Access  Access
 	Limits  Limits
-	// Ended is told of every forwarded connection when it ends.
-	Ended func(Session)
+	// Begin records a connection about to be forwarded, which is refused when
+	// that fails. ended is told what went to the container and came from it.
+	Begin func(context.Context, Session) (ended func(bytesIn, bytesOut int64), err error)
 	Log   *slog.Logger
 }
 
@@ -386,9 +384,20 @@ func (c *connection) forward(ctx context.Context, nch ssh.NewChannel) {
 		_ = nch.Reject(ssh.ConnectionFailed, "the container's SSH service does not answer")
 		return
 	}
+	ended := func(_, _ int64) {}
+	if c.g.cfg.Begin != nil {
+		ended, err = c.g.cfg.Begin(openCtx, Session{Container: target.Host, UserID: grant.UserID, Fingerprint: c.fingerprint, RemoteAddr: c.remote})
+		if err != nil {
+			c.g.cfg.Log.Error("ssh gateway: session not recorded", "container", target.Host, "err", err)
+			_ = upstream.Close()
+			_ = nch.Reject(ssh.ConnectionFailed, "the session could not be recorded; try again")
+			return
+		}
+	}
 	ch, requests, err := nch.Accept()
 	if err != nil {
 		_ = upstream.Close()
+		ended(0, 0)
 		return
 	}
 	go ssh.DiscardRequests(requests)
@@ -405,13 +414,9 @@ func (c *connection) forward(ctx context.Context, nch ssh.NewChannel) {
 	c.mu.Unlock()
 	stop := context.AfterFunc(ctx, closeBoth)
 	defer stop()
-	started := time.Now()
 	in, out := relay(ch, upstream, c.g.limits.IdleTimeout, closeBoth)
 	closeBoth()
-	if c.g.cfg.Ended != nil {
-		c.g.cfg.Ended(Session{Container: target.Host, UserID: grant.UserID, RemoteAddr: c.remote, Started: started,
-			Duration: time.Since(started), BytesIn: in, BytesOut: out})
-	}
+	ended(in, out)
 }
 
 // reserve counts a forward against the connection's and the container's

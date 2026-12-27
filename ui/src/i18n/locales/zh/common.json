@@ -69,6 +69,7 @@
     "WORKSPACE_VOLUME_IN_USE": "数据卷“{{name}}”正被另一个容器使用。",
     "WORKSPACE_PUBLIC_PORTS_OFF": "管理员不允许公开端口，请把端口设为私有。",
     "WORKSPACE_ENTRY_OFF": "本站点还没有提供从外部访问容器端口的入口。",
+    "WORKSPACE_ENTRY_WAITING": "这个端口在等待空闲的访问地址。长时间没有分到时，说明站点的地址已用完，请联系管理员增加。",
     "WORKSPACE_POLICY_INVALID": "有设置超出允许范围：{{detail}}。",
     "SSH_KEY_INVALID": "SSH 公钥无法使用：$t(workspaces:sshKeyReason.{{reason}})。",
     "SSH_KEY_TAKEN": "你已经添加过这个 SSH 公钥。",

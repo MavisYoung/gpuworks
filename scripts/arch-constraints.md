@@ -983,7 +983,9 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `tenant_store_workspace_claim.go` `readQueue`（c）：认领时读所有租户排在前面的请求。
 - `workspace_delete.go` `deleteWorkspacesTx`（c）：删除集函数：节点删除跨租户删计算容器。
 - `workspace_images.go` `deleteSavedImagesTx`（c）：删除平台镜像目录行时一并删掉保存者记录。
-- `workspace_ports.go` `entryPortsInUse`（c）：入口端口池是全平台共用的。
+- `workspace_ports.go` `AssignWorkspaceEntryPortsAcrossTenants`（c）：入口端口池是全平台共用的，一次给所有租户缺端口的容器分配。
+- `workspace_ports.go` `portsWithoutEntry`（c）：找出所有租户运行中的容器里还没有入口端口的 HTTP 端口。
+- `workspace_ports.go` `WorkspaceBehindEntryPortAcrossTenants`（a）：浏览器连到端口池的一个端口时，按端口号找到它属于哪个容器。
 - `workspace_quotas.go` `deleteWorkspaceQuotasTx`（c）：删除集函数，账号 id 由调用方经租户句柄确认。
 - `workspace_shared_dirs.go` `deleteWorkspaceSharedDirsTx`（c）：删共享目录前查所有租户的挂载。
 - `workspace_volumes.go` `deleteWorkspaceVolumesTx`（c）：删除集函数。

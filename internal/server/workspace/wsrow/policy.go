@@ -173,3 +173,9 @@ func (p Policy) Notice() time.Duration { return time.Duration(p.IdleNoticeMinute
 
 // Quota is the site's quota of one person.
 func (p Policy) Quota() Quota { return Quota{MaxCards: p.MaxCards, MaxWorkspaces: p.MaxWorkspaces} }
+
+// Public reports whether p is open to everybody: declared so, on a site that
+// allows it.
+func (p Policy) Public(port Port) bool {
+	return p.PublicPorts && port.Protocol == PortHTTP && port.Visibility == VisibilityPublic
+}

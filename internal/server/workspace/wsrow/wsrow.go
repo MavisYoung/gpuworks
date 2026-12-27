@@ -270,3 +270,6 @@ type NodeSet struct {
 	Volumes    map[string]Volume      // by ID, those the workspaces mount
 	Keys       map[uint][]sshkeys.Key // by owner
 }
+
+// PortRange are the ports First to Last; the zero value is none.
+type PortRange struct{ First, Last int }

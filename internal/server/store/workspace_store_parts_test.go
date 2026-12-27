@@ -26,16 +26,6 @@ func TestWorkspacePortsIdleAndKeep(t *testing.T) {
 	if err != nil || got.Ports[0].Visibility != wsrow.VisibilityPublic {
 		t.Fatalf("visibility = %+v, %v", got.Ports, err)
 	}
-	pool := []int{20000}
-	if p, err := ten.AssignWorkspaceEntryPort(w.ID, 22, pool); err != nil || p != 20000 {
-		t.Fatalf("assign = %d, %v", p, err)
-	}
-	if p, err := ten.AssignWorkspaceEntryPort(w.ID, 80, pool); err != nil || p != 0 {
-		t.Fatalf("assign from an empty pool = %d, %v", p, err)
-	}
-	if p, err := ten.AssignWorkspaceEntryPort(w.ID, 22, pool); err != nil || p != 20000 {
-		t.Fatalf("assign again = %d, %v", p, err)
-	}
 	if _, err := ten.RemoveWorkspacePort(w.ID, 81); !errors.Is(err, wsrow.ErrNotFound) {
 		t.Fatalf("remove an undeclared port = %v", err)
 	}

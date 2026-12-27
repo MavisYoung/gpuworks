@@ -94,6 +94,9 @@ type Store interface {
 	// SetWorkspacesIdleAcrossTenants stores since when each workspace is
 	// idle (nil: in use) in one transaction.
 	SetWorkspacesIdleAcrossTenants(since map[string]*time.Time) error
+	// AssignWorkspaceEntryPortsAcrossTenants gives the HTTP ports of running
+	// workspaces that have none one of pool.
+	AssignWorkspaceEntryPortsAcrossTenants(pool wsrow.PortRange) error
 	GetWorkspaceVolumeAcrossTenants(id string) (wsrow.Volume, error)
 	ListWorkspaceVolumesAcrossTenants() ([]wsrow.Volume, error)
 	// PurgeDueWorkspaceVolumesAcrossTenants marks what is in the trash past

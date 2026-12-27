@@ -116,6 +116,30 @@ workspaces:
 
 端口绑定失败时 server 照常运行，日志里记录原因，每 30 秒重试一次。
 
+### 算力容器的 HTTP 端口
+
+容器里的网页（Jupyter、TensorBoard 等）各有自己的地址，不与控制台共用一个源。两种方式选一种，都不写就不能从外部打开：
+
+```yaml
+workspaces:
+  http_address: https://*.apps.example.com
+```
+
+**泛域名**：每个端口一个子域名，形如 `https://8888-ws-0123456789ab.apps.example.com`，由 server 在自己原有的监听地址上应答。需要把
+`*.apps.example.com` 解析到 server，并让证书包含这个泛域名：`tls_cert_file` 的证书，或前置代理的证书。前置代理要保留 `Host` 头并转发 WebSocket。
+
+```yaml
+workspaces:
+  http_listen: 0.0.0.0:30000-30099
+  http_address: https://gpu.example.com
+```
+
+**端口池**：没有泛域名时使用，运行中的容器每个 HTTP 端口占用一个，停止后归还，最多 1000 个。server 配了 `tls_cert_file` 时这些端口也用它。
+`http_address` 是用户看到的协议和主机名，省略时用监听地址；防火墙要放行整段端口。端口池用完时，新端口等到有空闲的为止。
+
+公开的端口任何能访问到地址的人都能打开；仅自己可见的端口要从控制台打开，退出登录、账号停用或失去权限后，已打开的连接在 30 秒内断开。
+平台把自己的 Cookie 从转发给容器的请求中去掉。
+
 ### 节点间中继的资源限制
 
 模型和镜像的中继共用当前 server 进程的预算，在 `server.yaml` 配置，重启后生效：

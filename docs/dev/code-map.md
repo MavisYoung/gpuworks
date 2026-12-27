@@ -92,7 +92,10 @@
 - `inferencecatalog`：ADR 0009 扁平目录（原始模型 + 可执行 spec 列表）、已安装推理模板库的用例（`Library`：目录的每次写入都在同一把锁下经 `Library.Update` 执行，发布至多一个包、改库、失败时收回没有被引用的新包、成功后清理不再引用的包；删除模板与档位、导出快照 `Snapshot`；包文件经窄接口 `PackageStore` 读写，不依赖 `net/http` 与 `api`，由 `make check-architecture` 守护；导入、评估、克隆、官方目录与在线模板的写入也都在这里（`library_{import,edit,clone,official}.go`），缺省的权重大小在取锁之前经调用方传入的 `FetchModelMeta` 查询）、`inferencecatalog/seed`（内置包）、`inferencecatalog/packages`（内容寻址包仓库，DB 只存 digest/投影）。
 - `chipmatch` / `hardwarecatalog` / `placement` / `partitioncap`：spec GPU 谓词与上报硬件事实匹配、假想规划用静态加速卡目录、spec 内嵌 Starlark 拓扑 resolver（确定性、无 I/O、硬限额），以及部署请求与存储列共用的放置文档 `placement.Document`（钉卡、并行度、PD 与多机副本形状，请求严格解码、存量行宽松读；规则在 `planning`）、dGPU 能力推导（status/reason 文本唯一产地）。
 - `messages`：语言中立 ProductError（稳定 code + 插值参数 + 英文 fallback），人类可读文本归客户端 locale。
-- `webterm`：web 终端会话策略（kill switch、并发上限、空闲超时、审计）。
+- `webterm`：web 终端会话策略（kill switch、并发上限、空闲超时、审计）；节点、实例与算力容器的终端共用。
+- `workspace`：算力容器的规则与服务，依赖声明在 `deps.go` 的窄接口上；`workspace/wsrow` 是它与 store 共用的纯类型，`workspace/wsentry` 把下面两个入口接到账号与容器上。
+- `sshgateway`：算力容器的 SSH 统一网关，只认证公钥、转发到容器的 22 端口。
+- `portgateway`：算力容器 HTTP 端口的反向代理（泛域名或端口池），含私有端口的登录票据与 Cookie；不认识账号和容器，由调用方回答能否访问。
 - `agentbin`：构建时将所选平台的原始 agent 保存在 `bin/dl/`，首个平台作为 zstd 基准，其余平台存为差分。Server 启动时按发布清单校验并准备完整文件，缓存按清单隔离。节点下载和升级继续读取完整 agent。同一构建的完整 Agent 可放入 `<data>/dl/` 恢复损坏的平台；自定义覆盖包的升级仍需随附清单。
 - `webui`：`go:embed` 内嵌前端构建产物（`internal/server/webui/dist`），文本资源在首次被请求时 gzip 一次并缓存在内存，构建产物不再附带 `.gz` 副本。`HandlerFS` 服务任意同布局的构建，单独构建的服务端经 `app.Extensions.UI` 换上自己的控制台。
 - `extpkg`：插件包（`.gwpkg`）的处理，不拉起进程：`extpkg` 按协议的校验顺序校验包并在数据目录里安装、重新校验与移除（`Host`）；`extpkg/archive` 带上限地读取包；`extpkg/trust` 解析根密钥、主机信任的签发者、吊销与最低版本并导入信任更新与吊销列表；`extpkg/layout` 管 `<data>/plugins/` 的暂存、原子切换与文件哈希缓存；`extpkg/catalog` 导入包索引并选择可装的版本；`extpkg/compat` 是核心降级的版本标记检查；`extpkg/hostsetup` 把包清单里的 `host_setup` 封闭词表渲染成宿主机 udev 规则与插件沙箱（Landlock）策略。持久化在 store 的 `plugin_*` 表里，经窄接口访问，不依赖 store。

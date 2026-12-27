@@ -2446,7 +2446,9 @@ A compute container is one person's development container with whole cards of it
 | POST | `/api/v1/workspaces/{id}/ports` | Declare a port `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`; no restart is needed | JWT |
 | PATCH | `/api/v1/workspaces/{id}/ports/{port}` | Change its visibility `{"visibility":"public"}`; 403 `WORKSPACE_PUBLIC_PORTS_OFF` when the site allows no public ports | JWT |
 | DELETE | `/api/v1/workspaces/{id}/ports/{port}` | Withdraw a port | JWT |
+| POST | `/api/v1/workspaces/{id}/ports/{port}/open` | Open an HTTP port in the browser. A public port answers `{"url":…}`, to go to; a private one `{"url":…,"ticket":…}`: post the form field `ticket` to `url` within a minute, once, and the browser is signed in to the port. A container that does not run answers 409 `WORKSPACE_STATE_CONFLICT`, a site without an entry 409 `WORKSPACE_ENTRY_OFF`, a used-up port pool 409 `WORKSPACE_ENTRY_WAITING` | login session (no platform token) |
 | GET | `/api/v1/workspaces/{id}/logs` | The container's log stream (SSE), as an instance's | JWT |
+| GET | `/api/v1/workspaces/{id}/terminal` | A web terminal in the container (WS upgrade), with optional `rows` and `cols`; the messages are those of a node's terminal. At most 8 per container, which do not count towards the node terminals' limits; input and output both keep one open. 403 when web terminals are switched off for the site | login session (no platform token) |
 | GET | `/api/v1/workspace-volumes` | The data volumes `items[]`, with `mine=true` the caller's own; `enforced` says the storage enforces `limit_bytes`, `workspace_id` is the container that mounts it. `state` is `active`, `trashing` or `trashed` (in the trash, erased at `purge_at`), `restoring` or `deleting`; `actions[]` is what can be done with it now (`resize`, `delete`, `restore`, `purge`) | JWT |
 | POST | `/api/v1/workspace-volumes` | Create a data volume `{"name":"data","storage_id":1,"limit_bytes":0}`; without `limit_bytes` it gets the site's default | JWT |
 | PATCH | `/api/v1/workspace-volumes/{id}` | Change its size limit `{"limit_bytes":107374182400}` | JWT |
@@ -3527,9 +3529,11 @@ The routes without an action are a closed list: routes outside management authen
 | POST | `/api/v1/workspaces/{id}/ports` | `workspaces.operate` | tenant | member |
 | DELETE | `/api/v1/workspaces/{id}/ports/{port}` | `workspaces.operate` | tenant | member |
 | PATCH | `/api/v1/workspaces/{id}/ports/{port}` | `workspaces.operate` | tenant | member |
+| POST | `/api/v1/workspaces/{id}/ports/{port}/open` | `workspaces.operate` | tenant | member |
 | POST | `/api/v1/workspaces/{id}/restart` | `workspaces.operate` | tenant | member |
 | POST | `/api/v1/workspaces/{id}/start` | `workspaces.operate` | tenant | member |
 | POST | `/api/v1/workspaces/{id}/stop` | `workspaces.operate` | tenant | member |
+| GET | `/api/v1/workspaces/{id}/terminal` | `workspaces.operate` | tenant | member |
 | GET | `/v1/batches` | `batches.read` | tenant | member |
 | POST | `/v1/batches` | `batches.submit` | tenant | member |
 | GET | `/v1/batches/{id}` | `batches.read` | tenant | member |
@@ -3780,7 +3784,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: d2c05d4968f65ddae0a94553946b3a91269efcde1bca5dc3bec7140e1093e34f ## Workspaces (compute containers) -->
+<!-- translation-source-sha256: b8b7f5054f8a5ecd567c0caa61af675f2507595e9b93610fc96195ac412a8161 ## Workspaces (compute containers) -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
@@ -3828,7 +3832,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: e2e349572eaae7275110b88e4629080361de503441c4fff74c3b18d55b001802 ## Route Actions -->
+<!-- translation-source-sha256: 3f8128614e145439f72710f1b0ac88747098d2a2b063bd49af9b37def7035dd7 ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

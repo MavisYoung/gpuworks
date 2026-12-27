@@ -85,12 +85,18 @@ func echo(t *testing.T) func() (net.Conn, error) {
 	return func() (net.Conn, error) { return net.Dial("tcp", l.Addr().String()) }
 }
 
+// endedSession is a recorded connection and what went through it.
+type endedSession struct {
+	Session
+	BytesIn, BytesOut int64
+}
+
 type fixture struct {
 	g     *Gateway
 	addr  string
 	site  *site
 	alice ssh.Signer
-	ended chan Session
+	ended chan endedSession
 }
 
 func start(t *testing.T, limits Limits) fixture {
@@ -98,8 +104,10 @@ func start(t *testing.T, limits Limits) fixture {
 	alice := signer(t)
 	s := &site{keys: map[string]uint{ssh.FingerprintSHA256(alice.PublicKey()): 7}, owners: map[string]uint{"ws-alice": 7, "ws-bob": 8},
 		stopped: map[string]bool{}, backend: echo(t)}
-	ended := make(chan Session, 16)
-	g, err := New(Config{HostKey: signer(t), Access: s, Limits: limits, Ended: func(e Session) { ended <- e }})
+	ended := make(chan endedSession, 16)
+	g, err := New(Config{HostKey: signer(t), Access: s, Limits: limits, Begin: func(_ context.Context, e Session) (func(int64, int64), error) {
+		return func(in, out int64) { ended <- endedSession{e, in, out} }, nil
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}

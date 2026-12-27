@@ -455,13 +455,15 @@ var writeRouteDocs = map[string]string{
 
 	"POST /api/v1/workspace-volumes/{}/restore": "从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `WORKSPACE_NAME_TAKEN`，可用 `{\"name\":\"data-2\"}` 换名恢复。开始清除后不能恢复，409 `WORKSPACE_STATE_CONFLICT`",
 
-	"POST /api/v1/workspaces": "新建并启动：`{\"name\":\"train\",\"image\":\"…\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2},\"volume\":{\"name\":\"data\",\"storage_id\":1},\"ports\":[{\"port\":8888}],\"wait\":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `WORKSPACE_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `WORKSPACE_QUOTA_EXCEEDED`，没有节点能运行 409 `WORKSPACE_NO_NODE`（`params.reason`），字段无效 400 `WORKSPACE_REQUEST_INVALID`（`params.field`、`params.reason`）",
+	"POST /api/v1/workspaces": "新建并启动：`{\"name\":\"train\",\"image\":\"…\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2},\"volume\":{\"name\":\"data\",\"storage_id\":1},\"ports\":[{\"port\":8888}],\"wait\":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`，站点关闭公开端口后一律按 `private` 处理并显示。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `WORKSPACE_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `WORKSPACE_QUOTA_EXCEEDED`，没有节点能运行 409 `WORKSPACE_NO_NODE`（`params.reason`），字段无效 400 `WORKSPACE_REQUEST_INVALID`（`params.field`、`params.reason`）",
 
 	"POST /api/v1/workspaces/{}/images": "把容器保存为镜像 `{\"name\":\"…\"}`，进度见容器的 `snapshot`",
 
 	"POST /api/v1/workspaces/{}/keep": "推迟闲置停止 `{\"hours\":12}`，上限见策略的 `max_keep_hours`",
 
 	"POST /api/v1/workspaces/{}/ports": "声明一个端口 `{\"port\":8888,\"name\":\"Jupyter\",\"protocol\":\"http\",\"visibility\":\"private\"}`，不用重启",
+
+	"POST /api/v1/workspaces/{}/ports/{}/open": "从浏览器打开一个 HTTP 端口。公开端口返回 `{\"url\":…}`，直接打开；仅自己可见的返回 `{\"url\":…,\"ticket\":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `WORKSPACE_STATE_CONFLICT`，站点没有入口 409 `WORKSPACE_ENTRY_OFF`，端口池用完 409 `WORKSPACE_ENTRY_WAITING`",
 
 	"POST /api/v1/workspaces/{}/restart": "原地重启，卡不变",
 

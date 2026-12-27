@@ -498,7 +498,7 @@ func assembleBusiness(cfg Config, log *slog.Logger, b *bus.Bus, st *store.Store,
 
 	// No read/write timeouts: the agent WS and SSE are long-lived. The WS
 	// route bypasses these via hijacking; SSE flushes keepalives.
-	a.http = &http.Server{Handler: handler}
+	a.http = &http.Server{Handler: a.workspaces.doors.Wrap(handler)}
 	return a, nil
 }
 

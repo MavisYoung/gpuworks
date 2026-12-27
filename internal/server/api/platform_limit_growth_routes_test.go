@@ -286,6 +286,7 @@ served POST /api/v1/workspace-volumes/{id}/restore
 served POST /api/v1/workspaces/{id}/images
 served POST /api/v1/workspaces/{id}/keep
 served POST /api/v1/workspaces/{id}/ports
+served POST /api/v1/workspaces/{id}/ports/{port}/open
 served POST /api/v1/workspaces/{id}/restart
 served POST /api/v1/workspaces/{id}/stop
 served POST /api/v1/x/sample/things

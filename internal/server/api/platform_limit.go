@@ -180,6 +180,7 @@ var platformChangingReads = map[string]bool{
 	"GET /api/v1/slurm/clusters/{uuid}/setup":   true,
 	"GET /api/v1/slurm/clusters/{uuid}/script":  true,
 	"GET /api/v1/nodes/{uuid}/terminal":         true,
+	"GET /api/v1/workspaces/{id}/terminal":      true,
 }
 
 // platformReachingReads are GET routes that change nothing here but reach

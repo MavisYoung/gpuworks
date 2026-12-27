@@ -37,6 +37,7 @@ type Workspaces interface {
 	AddPort(c workspace.Caller, id string, req dto.WorkspacePortRequest) (workspace.Row, error)
 	SetPortVisibility(c workspace.Caller, id string, port int, visibility string) (workspace.Row, error)
 	RemovePort(c workspace.Caller, id string, port int) (workspace.Row, error)
+	OpenPort(c workspace.Caller, login, id string, port int) (workspace.Row, dto.WorkspacePortOpen, error)
 	Volumes(c workspace.Caller, mine bool) ([]workspace.VolumeRow, error)
 	ShowVolumes(list ...workspace.VolumeRow) ([]dto.WorkspaceVolume, error)
 	CreateVolume(c workspace.Caller, req dto.WorkspaceVolumeRequest) (workspace.VolumeRow, error)
@@ -60,10 +61,13 @@ func (a *apiHandlers) workspaceRoutes(r chi.Router) {
 		r.Use(a.managementAuth, tokensWithinScope, compressJSON)
 		a.containerRoutes(r)
 	})
-	// An SSH key logs in as its account and a quota is part of managing one,
-	// so like the rest of accounts they take a login session, no token.
+	// A terminal and an opened port are for whoever sits at the browser, an SSH key logs in as its
+	// account and a quota is part of managing one, so like the rest of accounts
+	// they take a login session, no token.
 	r.Group(func(r chi.Router) {
 		r.Use(a.managementAuth, sessionOnly)
+		r.Get("/workspaces/{id}/terminal", a.workspaceTerminal)
+		r.Post("/workspaces/{id}/ports/{port}/open", a.openWorkspacePort)
 		r.Get("/ssh-keys", a.listSSHKeys)
 		r.Post("/ssh-keys", a.addSSHKey)
 		r.Delete("/ssh-keys/{id}", a.removeSSHKey)

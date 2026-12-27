@@ -117,6 +117,34 @@ key, so set `ssh_address` to the virtual IP.
 
 If the port cannot be bound the server runs on, logs the reason and tries again every 30 seconds.
 
+### HTTP ports of compute containers
+
+Web pages in a container (Jupyter, TensorBoard and so on) each have an address of their own and never share the console's origin.
+Choose one of two ways; with neither they cannot be opened from outside:
+
+```yaml
+workspaces:
+  http_address: https://*.apps.example.com
+```
+
+**Wildcard domain**: every port has a host name, such as `https://8888-ws-0123456789ab.apps.example.com`, which the server answers on the
+addresses it listens on already. Point `*.apps.example.com` at the server and have a certificate cover it: that of `tls_cert_file`, or the
+one of the proxy in front. A proxy has to keep the `Host` header and forward WebSockets.
+
+```yaml
+workspaces:
+  http_listen: 0.0.0.0:30000-30099
+  http_address: https://gpu.example.com
+```
+
+**Port pool**: for a site without a wildcard domain. Every HTTP port of a running container takes one and gives it back when the container
+stops; at most 1000. With `tls_cert_file` the server uses that certificate on them too. `http_address` is the scheme and host users see;
+without it the listen address is shown. Open the whole range in the firewall. When the pool is used up, a new port waits for a free one.
+
+Whoever reaches the address of a public port can open it. A private port is opened from the console; connections that are open end within
+30 seconds of signing out, of the account being disabled or of losing access. The platform takes its own cookies out of what it forwards to
+the container.
+
 ### Peer Relay Resource Limits
 
 Model and image relays share the current server process budget. Configure it in `server.yaml` and restart to apply:
@@ -471,6 +499,8 @@ The following names appear in the code but are not user-configurable settings. D
 <!-- translation-source-sha256: 934362a313ec8d5e8788abc767afd37e33f00874ee7c6dd78642341ef2950964 ### Management Sessions -->
 
 <!-- translation-source-sha256: 785bc2e3c4a3a3b8ef366bc398e54e93b9ce5d0e48069ffc90ba5fd086e05e1c ### SSH gateway for compute containers -->
+
+<!-- translation-source-sha256: 9182f27652469ab7f34cd37f6a9958b87dc117985f7d01b390858b2b6d9d9541 ### HTTP ports of compute containers -->
 
 <!-- translation-source-sha256: b4b7537ec834f28badc079be352e1fbbd35c58bfe41c8f0d8b432a738119d30e ### Peer Relay Resource Limits -->
 

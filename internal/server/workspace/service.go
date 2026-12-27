@@ -19,6 +19,9 @@ type Config struct {
 	Nodes    Nodes
 	Metrics  Metrics
 	Entry    Entry // nil while the site has none
+	// EntryPool are the server's ports the HTTP ports of workspaces are
+	// reached at, none when each has a host name.
+	EntryPool wsrow.PortRange
 	// ServerPorts are the server's own TCP ports. Workspaces may reach them
 	// on any node: the server may run on it, and elsewhere nothing answers.
 	ServerPorts func() []int

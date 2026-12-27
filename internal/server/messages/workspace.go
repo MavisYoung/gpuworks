@@ -30,6 +30,9 @@ const (
 	// ErrorWorkspaceEntryOff: the site offers no way to reach a container's
 	// ports from outside.
 	ErrorWorkspaceEntryOff = "WORKSPACE_ENTRY_OFF"
+	// ErrorWorkspaceEntryWaiting: the port waits for a free one of the
+	// site's entry pool.
+	ErrorWorkspaceEntryWaiting = "WORKSPACE_ENTRY_WAITING"
 	// ErrorWorkspaceSharedDirInUse: compute containers mount the shared
 	// directory.
 	ErrorWorkspaceSharedDirInUse = "WORKSPACE_SHARED_DIR_IN_USE"

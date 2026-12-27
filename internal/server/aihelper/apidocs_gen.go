@@ -408,4 +408,6 @@ var routeDocs = map[string]string{
 	"/api/v1/workspaces/{}": "一个容器",
 
 	"/api/v1/workspaces/{}/logs": "容器日志流（SSE），同实例日志",
+
+	"/api/v1/workspaces/{}/terminal": "容器里的网页终端（WS upgrade），可带 `rows`、`cols`；消息格式同节点终端。每个容器最多 8 个，不占节点终端的名额；有输入或输出就不算空闲。全站关闭网页终端时 403",
 }

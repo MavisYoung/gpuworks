@@ -334,6 +334,7 @@ GET /api/v1/workspaces [action=workspaces.read]
 GET /api/v1/workspaces/offers [action=workspaces.read]
 GET /api/v1/workspaces/{id} [action=workspaces.read]
 GET /api/v1/workspaces/{id}/logs [action=workspaces.read]
+GET /api/v1/workspaces/{id}/terminal [action=workspaces.operate]
 GET /healthz
 GET /install.sh
 GET /kube/check.sh
@@ -553,6 +554,7 @@ POST /api/v1/workspaces [action=workspaces.create]
 POST /api/v1/workspaces/{id}/images [action=workspaces.operate]
 POST /api/v1/workspaces/{id}/keep [action=workspaces.operate]
 POST /api/v1/workspaces/{id}/ports [action=workspaces.operate]
+POST /api/v1/workspaces/{id}/ports/{port}/open [action=workspaces.operate]
 POST /api/v1/workspaces/{id}/restart [action=workspaces.operate]
 POST /api/v1/workspaces/{id}/start [action=workspaces.operate]
 POST /api/v1/workspaces/{id}/stop [action=workspaces.operate]

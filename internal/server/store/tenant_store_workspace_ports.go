@@ -1,7 +1,6 @@
 package store
 
 import (
-	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -60,41 +59,6 @@ func (t *TenantStore) removeWorkspacePort(by *Audit, id string, port int) (wsrow
 // setWorkspacePortVisibility is the write of AuditedTenantWorkspaces.SetWorkspacePortVisibility.
 func (t *TenantStore) setWorkspacePortVisibility(by *Audit, id string, port int, visibility string) (wsrow.Workspace, error) {
 	return t.onePort(by, id, port, func(q *gorm.DB) *gorm.DB { return q.Update("visibility", visibility) })
-}
-
-// AssignWorkspaceEntryPort gives a declared port the first port of pool no
-// workspace's port holds, unless it holds one of pool already, and answers it;
-// 0 when every one is taken. It is released when the workspace stops.
-func (t *TenantStore) AssignWorkspaceEntryPort(id string, port int, pool []int) (int, error) {
-	assigned := 0
-	_, err := t.changeWorkspace(nil, id, func(tx *gorm.DB, _ *Workspace) (workspaceChange, error) {
-		var row WorkspacePort
-		if err := t.portsOf(tx, id).Where("port = ?", port).Limit(1).Find(&row).Error; err != nil {
-			return unchanged, err
-		}
-		if row.Port == 0 {
-			return unchanged, wsrow.ErrNotFound
-		}
-		if slices.Contains(pool, row.EntryPort) {
-			assigned = row.EntryPort
-			return unchanged, nil
-		}
-		used, err := entryPortsInUse(tx)
-		if err != nil {
-			return unchanged, err
-		}
-		for _, p := range pool {
-			if p > 0 && !slices.Contains(used, p) {
-				assigned = p
-				break
-			}
-		}
-		if assigned == 0 {
-			return unchanged, nil
-		}
-		return rowChanged, t.portsOf(tx, id).Where("port = ?", port).Update("entry_port", assigned).Error
-	})
-	return assigned, err
 }
 
 // keepWorkspaceUntil is the write of AuditedTenantWorkspaces.KeepWorkspaceUntil.
