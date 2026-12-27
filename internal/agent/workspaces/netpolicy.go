@@ -127,9 +127,10 @@ func (m *Manager) ensureNetwork(ctx context.Context, driver runtime.Driver) erro
 	m.net.op.Lock()
 	defer m.net.op.Unlock()
 	m.net.mu.Lock()
-	networked := m.net.networked
+	networked, policy := m.net.networked, m.net.policy
 	m.net.mu.Unlock()
 	if !networked {
+		pool, _ := netip.ParsePrefix(policy.Pool) // none is refused when it is needed
 		command := commander.NetworkCommand()
 		run := func(ctx context.Context, stdin, name string, args ...string) (string, error) {
 			ctx, cancel := context.WithTimeout(ctx, commandTimeout)
@@ -139,9 +140,9 @@ func (m *Manager) ensureNetwork(ctx context.Context, driver runtime.Driver) erro
 			}
 			return m.cfg.Command(ctx, stdin, name, args...)
 		}
-		ensure := func() error { return wsnet.EnsureNetwork(ctx, run, command[0]) }
+		ensure := func() error { return wsnet.EnsureNetwork(ctx, run, command[0], pool) }
 		if cni, ok := driver.(runtime.CNINetworker); ok {
-			ensure = func() error { return wsnet.EnsureCNINetwork(ctx, run, command[0], cni.CNIConfigDir()) }
+			ensure = func() error { return wsnet.EnsureCNINetwork(ctx, run, command[0], cni.CNIConfigDir(), pool) }
 		}
 		if err := ensure(); err != nil {
 			if ctx.Err() != nil {

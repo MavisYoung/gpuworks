@@ -577,7 +577,7 @@ var writeRouteDocs = map[string]string{
 
 	"PUT /api/v1/users/{}/workspace-quota": "给账号单独的配额 `{\"max_gpus\":8,\"max_workspaces\":10}`",
 
-	"PUT /api/v1/workspace-policy": "修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；超出范围 400 `WORKSPACE_POLICY_INVALID`",
+	"PUT /api/v1/workspace-policy": "修改策略，省略的字段不变；`deny_networks` 的改动在 15 秒内通知在线节点；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `WORKSPACE_POLICY_INVALID`",
 
 	"PUT /api/v1/workspace-shared-dirs/{}": "修改共享目录",
 }

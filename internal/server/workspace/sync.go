@@ -136,13 +136,13 @@ func (s *Service) setOf(ws wsrow.Workspace) (wsrow.NodeSet, error) {
 	return set, err
 }
 
-// networksChanged tells the connected nodes that run workspaces what those may
-// reach once the denied networks differ from told, those of the last look; nil
+// networksChanged tells the connected nodes that run workspaces about their
+// network once the site's prefixes differ from told, those of the last look; nil
 // is the first look, which sends nothing, as in keySync. A node that cannot be
 // told now reads them with its next full state.
 func (s *Service) networksChanged(ctx context.Context, told *[]string) {
 	p := s.Store.WorkspacePolicy()
-	now := append([]string{}, p.DenyNetworks...)
+	now := append([]string{p.ContainerNetwork}, p.DenyNetworks...)
 	if *told == nil || slices.Equal(*told, now) {
 		*told = now
 		return

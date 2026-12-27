@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,13 +13,17 @@ import (
 
 // EnsureCNINetwork is EnsureNetwork for nerdctl, which takes neither a bridge
 // name nor an inter-container switch when it creates a network. It lets
-// nerdctl create the network (and pick its subnet) and then sets both in the
+// nerdctl create the network and then sets both in the
 // CNI configuration nerdctl wrote in confDir, which it reads at every
 // container start. The firewall rules name the interface, and port isolation
 // keeps containers apart at layer 2 whatever the kernel's bridge filtering.
-func EnsureCNINetwork(ctx context.Context, run Runner, cli, confDir string) error {
+func EnsureCNINetwork(ctx context.Context, run Runner, cli, confDir string, pool netip.Prefix) error {
 	if _, err := run(ctx, "", cli, "network", "inspect", Network); err != nil {
-		if out, err := run(ctx, "", cli, "network", "create", "--driver", "bridge", Network); err != nil {
+		args, err := createArgs(ctx, run, pool)
+		if err != nil {
+			return err
+		}
+		if out, err := run(ctx, "", cli, args...); err != nil {
 			return fmt.Errorf("create network %s: %w: %s", Network, err, strings.TrimSpace(out))
 		}
 	}

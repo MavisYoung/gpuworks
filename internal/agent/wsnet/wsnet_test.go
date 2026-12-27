@@ -155,7 +155,10 @@ COMMIT
 func TestNetworkThatLetsContainersTalkIsRefused(t *testing.T) {
 	answers := map[string]string{}
 	created := 0
-	run := func(_ context.Context, _, _ string, args ...string) (string, error) {
+	run := func(_ context.Context, _, name string, args ...string) (string, error) {
+		if name == "ip" {
+			return "", nil
+		}
 		if args[1] == "create" {
 			created++
 			return "", nil
@@ -165,15 +168,15 @@ func TestNetworkThatLetsContainersTalkIsRefused(t *testing.T) {
 		}
 		return "no such network", errors.New("exit status 1")
 	}
-	if err := EnsureNetwork(t.Context(), run, "docker"); err != nil || created != 1 {
+	if err := EnsureNetwork(t.Context(), run, "docker", testPool); err != nil || created != 1 {
 		t.Fatalf("err %v, created %d", err, created)
 	}
 	answers["inspect"] = "gwws0|false\n"
-	if err := EnsureNetwork(t.Context(), run, "docker"); err != nil || created != 1 {
+	if err := EnsureNetwork(t.Context(), run, "docker", testPool); err != nil || created != 1 {
 		t.Fatalf("err %v, created %d", err, created)
 	}
 	answers["inspect"] = "gwws0|true\n"
-	if err := EnsureNetwork(t.Context(), run, "docker"); err == nil {
+	if err := EnsureNetwork(t.Context(), run, "docker", testPool); err == nil {
 		t.Fatal("a network with inter-container traffic was accepted")
 	}
 }

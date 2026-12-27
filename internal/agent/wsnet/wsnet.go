@@ -47,8 +47,8 @@ type Policy struct {
 
 // EnsureNetwork creates the network when the runtime (docker or nerdctl) has
 // none. An existing one that lets containers reach each other is refused
-// rather than used.
-func EnsureNetwork(ctx context.Context, run Runner, cli string) error {
+// rather than used. A new one gets a subnet of pool that is free on the node.
+func EnsureNetwork(ctx context.Context, run Runner, cli string, pool netip.Prefix) error {
 	const format = `{{index .Options "com.docker.network.bridge.name"}}|{{index .Options "com.docker.network.bridge.enable_icc"}}`
 	out, err := run(ctx, "", cli, "network", "inspect", "--format", format, Network)
 	if err == nil {
@@ -57,10 +57,13 @@ func EnsureNetwork(ctx context.Context, run Runner, cli string) error {
 		}
 		return nil
 	}
-	out, err = run(ctx, "", cli, "network", "create", "--driver", "bridge",
+	args, err := createArgs(ctx, run, pool,
 		"--opt", "com.docker.network.bridge.name="+Bridge,
-		"--opt", "com.docker.network.bridge.enable_icc=false", Network)
+		"--opt", "com.docker.network.bridge.enable_icc=false")
 	if err != nil {
+		return err
+	}
+	if out, err := run(ctx, "", cli, args...); err != nil {
 		return fmt.Errorf("create network %s: %w: %s", Network, err, strings.TrimSpace(out))
 	}
 	return nil

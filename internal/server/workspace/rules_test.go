@@ -115,7 +115,7 @@ func TestPolicyDecoding(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	for _, raw := range []string{`null`, `[]`, `{"open":"some"}`, `{"open":"label","label":"a b"}`, `{"max_gpus":-1}`,
-		`{"idle_hours":1,"idle_notice_minutes":60}`, `{"deny_networks":["10.0.0.1"]}`, `{"cpu_only_memory_bytes":1}`} {
+		`{"idle_hours":1,"idle_notice_minutes":60}`, `{"deny_networks":["10.0.0.1"]}`, `{"container_network":""}`, `{"container_network":"fd00::/16"}`, `{"container_network":"10.0.0.0/30"}`, `{"cpu_only_memory_bytes":1}`} {
 		if p, err := wsrow.DecodePolicy(raw); err == nil || p.Open != wsrow.OpenNone {
 			t.Errorf("%s: accepted, or not the defaults: %+v", raw, p)
 		}

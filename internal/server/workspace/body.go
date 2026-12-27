@@ -105,8 +105,8 @@ func cards(held []wsrow.Card) (indexes []int, idents []string) {
 	return indexes, idents
 }
 
-// network is what the workspaces of a node may reach; serverPorts are the
+// network is the network of a node's workspaces; serverPorts are the
 // server's own TCP ports when it runs on that node.
 func network(p wsrow.Policy, serverPorts []int) *proto.WorkspaceNetwork {
-	return &proto.WorkspaceNetwork{Deny: p.DenyNetworks, NodePorts: serverPorts}
+	return &proto.WorkspaceNetwork{Pool: p.ContainerNetwork, Deny: p.DenyNetworks, NodePorts: serverPorts}
 }

@@ -301,7 +301,7 @@ func TestARuntimeThatCannotRunWorkspaces(t *testing.T) {
 	h.m.Close()
 	// Docker's plain driver, without what workspaces need of it.
 	h.cfg.Driver = func() runtime.Driver { return struct{ runtime.Driver }{h.d} }
-	h.m = New(h.cfg)
+	h.start()
 	if h.m.Supported(t.Context()) {
 		t.Fatal("supported")
 	}

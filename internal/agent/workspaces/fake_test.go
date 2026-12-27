@@ -330,6 +330,8 @@ func (h *fakeHost) run(_ context.Context, stdin, name string, args ...string) (s
 	defer h.mu.Unlock()
 	line := name + " " + strings.Join(args, " ")
 	switch {
+	case name == "ip":
+		return "default via 10.0.0.1 dev eth0\n", nil
 	case strings.HasPrefix(line, "docker network inspect"):
 		if h.netErr != nil {
 			return h.netErr.Error(), h.netErr
@@ -516,16 +518,22 @@ func newHarness(t *testing.T, tweak ...func(*Config)) *harness {
 	for _, f := range tweak {
 		f(&h.cfg)
 	}
-	h.m = New(h.cfg)
+	h.start()
 	t.Cleanup(func() { h.m.Close() })
 	return h
+}
+
+// start is the agent starting and hearing from the server.
+func (h *harness) start() {
+	h.m = New(h.cfg)
+	h.m.ApplyUpdate(context.Background(), nil, &proto.WorkspaceNetwork{Pool: "100.96.0.0/16"})
 }
 
 // restart is the agent restarting: a new Manager over the same node.
 func (h *harness) restart() {
 	h.m.Close()
 	h.rec.reset()
-	h.m = New(h.cfg)
+	h.start()
 }
 
 func (h *harness) spec() proto.Workspace {
@@ -546,7 +554,7 @@ func (h *harness) apply(spec proto.Workspace) {
 }
 
 func (h *harness) sync(specs ...proto.Workspace) {
-	h.m.ApplySync(context.Background(), specs, &proto.WorkspaceNetwork{})
+	h.m.ApplySync(context.Background(), specs, &proto.WorkspaceNetwork{Pool: "100.96.0.0/16"})
 }
 
 func (h *harness) run(t *testing.T) proto.Workspace {

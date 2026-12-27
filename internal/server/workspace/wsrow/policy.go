@@ -59,6 +59,9 @@ type Policy struct {
 	PublicPorts bool `json:"public_ports"`
 	// DenyNetworks are prefixes no workspace may reach.
 	DenyNetworks []string `json:"deny_networks"`
+	// ContainerNetwork is the IPv4 prefix nodes take the workspaces' own
+	// subnet from. A node that has their network already keeps it.
+	ContainerNetwork string `json:"container_network"`
 }
 
 const gib = int64(1) << 30
@@ -72,6 +75,9 @@ func DefaultPolicy() Policy {
 		ReservePercent: 10, CPUOnlyMillis: 2000, CPUOnlyMemoryBytes: 8 * gib,
 		VolumeLimitBytes: 200 * gib, ImageLimitBytes: 50 * gib, VolumeTrashHours: 72,
 		PublicPorts: true,
+		// Of the range for carriers (RFC 6598): sites use 10, 172.16 and
+		// 192.168, and a bridge on their addresses cuts a node off.
+		ContainerNetwork: "100.96.0.0/16",
 	}
 }
 
@@ -123,6 +129,9 @@ func (p Policy) Check() error {
 		if _, err := netip.ParsePrefix(n); err != nil {
 			return fmt.Errorf("deny_networks: %q is not a prefix such as 10.0.0.0/8", n)
 		}
+	}
+	if n, err := netip.ParsePrefix(p.ContainerNetwork); err != nil || !n.Addr().Is4() || n.Bits() < 8 || n.Bits() > 28 {
+		return fmt.Errorf("container_network: %q is not an IPv4 prefix of 8 to 28 bits, such as 100.96.0.0/16", p.ContainerNetwork)
 	}
 	return nil
 }
