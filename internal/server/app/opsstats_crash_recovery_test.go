@@ -107,8 +107,8 @@ func TestUsageCrashRecoveryReconcilesAnalyticsAfterUngracefulStop(t *testing.T) 
 		ops1.ObserveRequest(testUsageRec(now, 17, 3, 16, 8, 4, 2))
 	}
 	reqs, prompt, comp, _, _ = queryAnalyticsUsage(t, st, ops1, from, to)
-	if reqs != 10 {
-		t.Fatalf("before restart DB should still hold only baseline 10, got %d", reqs)
+	if reqs != 10 || prompt != 160 || comp != 80 {
+		t.Fatalf("before restart DB should still hold only baseline (10, 160, 80), got (%d, %d, %d)", reqs, prompt, comp)
 	}
 
 	// Process 2 starts on the same data directory and main DB 6s later.
