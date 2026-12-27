@@ -66,7 +66,7 @@ func newWSFixtureWith(t *testing.T, opts OpenOptions, cards ...int) ccFixture {
 
 func (f ccFixture) addNode(t *testing.T, n, cards int) *Node {
 	t.Helper()
-	uuid := fmt.Sprintf("ws-node-%d", n)
+	uuid := fmt.Sprintf("cc-node-%d", n)
 	if _, err := f.s.RegisterNode(uuid, HashToken(uuid), uuid); err != nil {
 		t.Fatal(err)
 	}
