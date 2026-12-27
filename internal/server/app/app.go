@@ -493,7 +493,7 @@ func assembleBusiness(cfg Config, log *slog.Logger, b *bus.Bus, st *store.Store,
 	handler := a.apiRouter(apiDeps, cfg.sessionPolicy(proxies))
 	// Only the automation, a leader-only worker, scales through this.
 	a.scaleReplicas = planning.Scaling{Store: a.termStore, Resolve: termNetworks.Resolve, Online: h.Online, UCXNetlinkHang: h.UCXNetlinkHang, Scheduling: true}.ScaleScheduled
-	handler = businessChain(proxies, log, cfg.DataDir, cfg.experienceGuard(handler))
+	handler = businessChain(proxies, log, cfg.DataDir, cfg.experienceGuard(handler), a.lifetime.forcedClose.Load)
 	handler = publicHandler(handler, a.memberHandler, notServedAnswer(proxies, log, cfg.DataDir), generation)
 
 	// No read/write timeouts: the agent WS and SSE are long-lived. The WS
