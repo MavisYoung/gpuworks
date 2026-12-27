@@ -11,7 +11,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
 )
 
-// What compute containers need of nerdctl (runtime/compute-container.go).
+// What compute containers need of nerdctl (runtime/compute_container.go).
 
 var (
 	_ runtime.ContainerStarter  = (*Driver)(nil)
