@@ -83,11 +83,11 @@ func (s *Service) ImageExists(ctx context.Context, ref, nodeUUID string) (bool, 
 func (s *Service) RemoveImageFromNode(ctx context.Context, imageID uint, targetNodeUUID string) (*ImageNode, error) {
 	image, err := s.store.GetImage(imageID)
 	if err != nil {
-		return nil, err
+		return nil, imageNotFoundErr(imageID, err)
 	}
 	target, err := s.store.NodeByUUID(targetNodeUUID)
 	if err != nil {
-		return nil, err
+		return nil, nodeNotFoundErr(targetNodeUUID, err)
 	}
 	if !s.transport.Online(target.UUID) {
 		return nil, errors.New("target node is offline")

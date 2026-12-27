@@ -185,7 +185,7 @@ func (t *TenantStore) DeploymentTimelineIn(deploymentID uint, window EventWindow
 	if deploymentID == 0 {
 		return nil, nil
 	}
-	ok, err := t.hasDeploymentHistory(deploymentID)
+	ok, err := t.HasDeploymentHistory(deploymentID)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -263,9 +263,9 @@ func windowedScope(scope string, args []any, ids eventIDRange, window EventWindo
 	return scope, args
 }
 
-// hasDeploymentHistory reports whether id is a deployment of the tenant,
+// HasDeploymentHistory reports whether id is a deployment of the tenant,
 // live or deleted: the parent its events take their tenant from.
-func (t *TenantStore) hasDeploymentHistory(id uint) (bool, error) {
+func (t *TenantStore) HasDeploymentHistory(id uint) (bool, error) {
 	var n int64
 	if err := t.deployments(t.reader()).Where("id = ?", id).Count(&n).Error; err != nil || n > 0 {
 		return n > 0, err

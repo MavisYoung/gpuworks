@@ -2,6 +2,7 @@ package imagetransfer
 
 import (
 	"context"
+	"errors"
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/messages"
@@ -12,14 +13,17 @@ import (
 func (s *Service) CancelImageTransfer(ctx context.Context, imageID uint, targetNodeUUID string) (*ImageNode, error) {
 	image, err := s.store.GetImage(imageID)
 	if err != nil {
-		return nil, err
+		return nil, imageNotFoundErr(imageID, err)
 	}
 	target, err := s.store.NodeByUUID(targetNodeUUID)
 	if err != nil {
-		return nil, err
+		return nil, nodeNotFoundErr(targetNodeUUID, err)
 	}
 	row, err := s.store.ImageNode(image.ID, target.ID)
 	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, errors.New("image transfer is not active")
+		}
 		return nil, err
 	}
 	return s.cancelImageTransferRow(ctx, image, target, row, "the transfer was cancelled")

@@ -148,7 +148,7 @@ func (a *apiHandlers) fetchImageForNode(w http.ResponseWriter, r *http.Request, 
 		}
 		row, err := a.d.PeerSync.SyncImageWithRate(r.Context(), imageID, chi.URLParam(r, "uuid"), req.SourceNode, req.RateLimitKiB)
 		if err != nil {
-			writeErr(w, http.StatusConflict, err)
+			writeTransferErr(w, err)
 			return
 		}
 		_ = a.d.Store.AppendAudit(r.Context(), a.audit(r), a.auditImageObject(imageID), store.AuditResultOK, "")
@@ -176,7 +176,7 @@ func (a *apiHandlers) fetchImageForNode(w http.ResponseWriter, r *http.Request, 
 	}
 	row, err := a.d.ImageFetch.Pull(r.Context(), imageID, chi.URLParam(r, "uuid"), fetch)
 	if err != nil {
-		writeErr(w, http.StatusConflict, err)
+		writeTransferErr(w, err)
 		return
 	}
 	_ = a.d.Store.AppendAudit(r.Context(), a.audit(r), a.auditImageObject(imageID), store.AuditResultOK, "")
@@ -200,7 +200,7 @@ func (a *apiHandlers) declaredArchiveURL(w http.ResponseWriter, imageID uint, ra
 	image, err := a.d.Store.GetImage(imageID)
 	if err != nil {
 		status := http.StatusInternalServerError
-		if err == store.ErrNotFound {
+		if errors.Is(err, store.ErrNotFound) {
 			status = http.StatusNotFound
 		}
 		writeErr(w, status, err)

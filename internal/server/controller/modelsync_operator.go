@@ -3,12 +3,27 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
+
+func modelNotFoundErr(modelID uint, err error) error {
+	if errors.Is(err, store.ErrNotFound) {
+		return messages.WrapProductError(messages.ErrorNotFound, fmt.Sprintf("model %d not found", modelID), map[string]any{"model_id": modelID}, err)
+	}
+	return err
+}
+
+func nodeNotFoundErr(uuid string, err error) error {
+	if errors.Is(err, store.ErrNotFound) {
+		return messages.WrapProductError(messages.ErrorNotFound, "node "+uuid+" not found", map[string]any{"node": uuid}, err)
+	}
+	return err
+}
 
 // The operator's entry points to a peer model sync: start or retry one
 // (syncModelToNode) and cancel one (cancelModelSync). Both work on the run
@@ -17,11 +32,11 @@ import (
 func (c *Controller) syncModelToNode(ctx context.Context, st *store.Store, modelID uint, nodeUUID, sourceUUID string, rateLimitKiB int) (*store.ModelFile, error) {
 	model, err := st.GetModel(modelID)
 	if err != nil {
-		return nil, err
+		return nil, modelNotFoundErr(modelID, err)
 	}
 	node, err := st.NodeByUUID(nodeUUID)
 	if err != nil {
-		return nil, err
+		return nil, nodeNotFoundErr(nodeUUID, err)
 	}
 	if !c.hub.Online(node.UUID) {
 		return nil, errors.New("target node is offline")
@@ -110,9 +125,12 @@ func peerSyncTargetPath(existing, fallback string) string {
 
 // cancelModelSync stops both the local coordinator and the target listener.
 func (c *Controller) cancelModelSync(ctx context.Context, st *store.Store, modelID uint, nodeUUID string) (*store.ModelFile, error) {
+	if _, err := st.GetModel(modelID); err != nil {
+		return nil, modelNotFoundErr(modelID, err)
+	}
 	node, err := st.NodeByUUID(nodeUUID)
 	if err != nil {
-		return nil, err
+		return nil, nodeNotFoundErr(nodeUUID, err)
 	}
 	c.syncs.mu.Lock()
 	mf, err := st.SyncingModelFile(modelID, node.ID)

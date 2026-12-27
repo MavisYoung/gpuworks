@@ -80,11 +80,11 @@ func (s *Service) startImageSync(ctx context.Context, imageID uint, targetNodeUU
 	}
 	image, err := s.store.GetImage(imageID)
 	if err != nil {
-		return nil, err
+		return nil, imageNotFoundErr(imageID, err)
 	}
 	target, err := s.store.NodeByUUID(targetNodeUUID)
 	if err != nil {
-		return nil, err
+		return nil, nodeNotFoundErr(targetNodeUUID, err)
 	}
 	if !s.transport.Online(target.UUID) {
 		return nil, errors.New("target node is offline")
@@ -240,14 +240,17 @@ func (s *Service) RetryImageSync(ctx context.Context, imageID uint, targetNodeUU
 	defer done()
 	image, err := s.store.GetImage(imageID)
 	if err != nil {
-		return nil, err
+		return nil, imageNotFoundErr(imageID, err)
 	}
 	target, err := s.store.NodeByUUID(targetNodeUUID)
 	if err != nil {
-		return nil, err
+		return nil, nodeNotFoundErr(targetNodeUUID, err)
 	}
 	row, err := s.store.ImageNode(image.ID, target.ID)
 	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, errors.New("failed image sync has no source node to retry")
+		}
 		return nil, err
 	}
 	if row.SourceNodeID == 0 {
