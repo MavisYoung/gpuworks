@@ -276,7 +276,6 @@ served PUT /*
 served PUT /api/v1/access-address
 served PUT /api/v1/apikeys/{prefix}/priority
 served PUT /api/v1/apikeys/{prefix}/scope
-served PUT /api/v1/auth/display-name
 served PUT /api/v1/data-retention
 served PUT /api/v1/deployments/{id}/dgpu
 served PUT /api/v1/deployments/{id}/health-check

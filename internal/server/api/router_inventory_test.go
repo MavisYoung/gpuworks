@@ -534,7 +534,6 @@ PUT /*
 PUT /api/v1/access-address [action=server.configure]
 PUT /api/v1/apikeys/{prefix}/priority [action=priority_classes.assign]
 PUT /api/v1/apikeys/{prefix}/scope [action=apikeys.manage]
-PUT /api/v1/auth/display-name
 PUT /api/v1/data-retention [action=settings.manage]
 PUT /api/v1/deployments/{id} [action=deployments.update]
 PUT /api/v1/deployments/{id}/dgpu [action=deployments.update]
