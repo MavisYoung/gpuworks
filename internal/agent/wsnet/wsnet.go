@@ -29,8 +29,10 @@ const (
 	dockerUser   = "DOCKER-USER"
 )
 
-// linkLocal holds the cloud metadata address (169.254.169.254).
-const linkLocal = "169.254.0.0/16"
+// metadata is where clouds answer a machine about itself, its credentials
+// included: a link-local address (169.254.169.254 and its like) on most,
+// 100.100.100.200 on Alibaba Cloud.
+var metadata = []string{"169.254.0.0/16", "100.100.100.200/32"}
 
 // Runner runs a command on the node with stdin and returns its combined
 // output.
@@ -160,7 +162,9 @@ func render(p Policy) string {
 	reject := " -j REJECT --reject-with icmp-admin-prohibited\n"
 	// Never one container to another, whatever the network's own setting.
 	b.WriteString("-A " + forwardChain + " -o " + Bridge + reject)
-	b.WriteString("-A " + forwardChain + " -d " + linkLocal + reject)
+	for _, cidr := range metadata {
+		b.WriteString("-A " + forwardChain + " -d " + cidr + reject)
+	}
 	deny := map[string]bool{}
 	for _, prefix := range p.Deny {
 		if prefix.IsValid() && prefix.Addr().Is4() {

@@ -137,6 +137,7 @@ func TestPolicyRendersDeniedNetworksAndNodePorts(t *testing.T) {
 :GPUWORKS-WS-IN - [0:0]
 -A GPUWORKS-WS-FWD -o gwws0 -j REJECT --reject-with icmp-admin-prohibited
 -A GPUWORKS-WS-FWD -d 169.254.0.0/16 -j REJECT --reject-with icmp-admin-prohibited
+-A GPUWORKS-WS-FWD -d 100.100.100.200/32 -j REJECT --reject-with icmp-admin-prohibited
 -A GPUWORKS-WS-FWD -d 10.9.0.0/16 -j REJECT --reject-with icmp-admin-prohibited
 -A GPUWORKS-WS-FWD -j RETURN
 -A GPUWORKS-WS-IN -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
