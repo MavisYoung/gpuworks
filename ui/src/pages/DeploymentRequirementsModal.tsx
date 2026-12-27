@@ -13,12 +13,14 @@ import { apiErrorText } from "../apiError";
 import SystemLabelConditions, { systemConditionsToRequirements } from "../components/SystemLabelConditions";
 import { systemLabelValue } from "../components/SystemLabelTags";
 import NodePicker from "../nodes/NodePicker";
+import { requirementPicks, requirementPicksError } from "../nodes/nodeRequirements";
 import { useNodeFacets } from "../nodes/useNodeFacets";
 import { HelpTip } from "../ui-kit/HelpTip";
 
 const NODE_KEY = "gpuworks.ai/node";
 const VENDOR_KEY = "gpuworks.ai/vendor";
 const SYSTEM_PREFIX = "gpuworks.ai/";
+const LABEL_SEPARATORS = [","];
 
 type Values = {
   nodes: string[];
@@ -43,9 +45,11 @@ export function splitRequirements(reqs: Record<string, string[]> = {}): Omit<Val
 
 // joinRequirements is the request body's node_requirements: the controls'
 // picks merged, values of one key being alternatives. The vendor is left
-// out; the server keeps it.
+// out; the server keeps it. Malformed picks throw instead of being dropped.
 export function joinRequirements(values: Omit<Values, "placement_strategy">): Record<string, string[]> {
-  const out = systemConditionsToRequirements([...(values.system_conditions ?? []), ...(values.label_conditions ?? [])]);
+  const { requirements, invalid } = systemConditionsToRequirements([...(values.system_conditions ?? []), ...(values.label_conditions ?? [])]);
+  if (invalid.length > 0) throw new Error(`Invalid node label requirement: ${invalid.join(", ")}`);
+  const out = { ...requirements };
   if ((values.nodes ?? []).length > 0) out[NODE_KEY] = [...values.nodes];
   return out;
 }
@@ -87,20 +91,35 @@ function RequirementsModal({ dep, onClose, onChanged }: { dep: Deployment; onClo
   // requirements as placement matches them.
   const sameVendor = useMemo(() => ({ label: vendor ? [`${VENDOR_KEY}=${vendor}`] : [] }), [vendor]);
   const facets = useNodeFacets(sameVendor);
-  const reqs = joinRequirements(watched ?? initial);
-  const reqPairs = Object.entries(reqs).flatMap(([key, values]) => values.map((value) => `${key}=${value}`));
+  const current = watched ?? initial;
+  const parsed = systemConditionsToRequirements([...(current.system_conditions ?? []), ...(current.label_conditions ?? [])]);
+  const hasInvalid = parsed.invalid.length > 0;
+  const reqs = { ...parsed.requirements, ...((current.nodes ?? []).length > 0 ? { [NODE_KEY]: [...current.nodes] } : {}) };
+  const reqPairs = requirementPicks(reqs);
   const match = usePolling(
-    () => api.nodesPage({ page: 1, page_size: 1, label: [...sameVendor.label, ...reqPairs] }),
+    () => (hasInvalid ? Promise.resolve(null) : api.nodesPage({ page: 1, page_size: 1, label: [...sameVendor.label, ...reqPairs] })),
     0,
-    [vendor, reqPairs.join("\n")],
+    [vendor, hasInvalid, reqPairs.join("\n")],
   );
   const matching = match.data?.total ?? 0;
   const labelOptions = useMemo(
     () => (facets.data?.labels ?? []).flatMap(({ key, values }) => values.map(({ value }) => `${key}=${value}`)).map((value) => ({ value, label: value })),
     [facets.data],
   );
+  const labelRules = useMemo(() => [{
+    validator: (_rule: unknown, value: unknown) => {
+      const msg = requirementPicksError(value, tNodes);
+      if (msg) throw new Error(msg);
+    },
+  }], [tNodes]);
 
-  const save = async (values: Values) => {
+  const save = async () => {
+    let values: Values;
+    try {
+      values = (await form.validateFields()) as Values;
+    } catch {
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -145,8 +164,8 @@ function RequirementsModal({ dep, onClose, onChanged }: { dep: Deployment; onClo
           />
         </DeployField>
         <SystemLabelConditions facets={facets.data?.system_labels} />
-        <DeployField name="label_conditions" label={t("detail.placement.edit.labels")} extra={t("detail.placement.edit.labelsHint")}>
-          <MultiSelect options={labelOptions} placeholder={t("detail.placement.edit.labelsPlaceholder")} allowCreate clearable />
+        <DeployField name="label_conditions" label={t("detail.placement.edit.labels")} extra={t("detail.placement.edit.labelsHint")} rules={labelRules}>
+          <MultiSelect options={labelOptions} placeholder={t("detail.placement.edit.labelsPlaceholder")} allowCreate separators={LABEL_SEPARATORS} clearable />
         </DeployField>
         <DeployField name="placement_strategy" label={t("detail.placement.edit.strategy")}>
           <RadioGroup>
@@ -156,7 +175,7 @@ function RequirementsModal({ dep, onClose, onChanged }: { dep: Deployment; onClo
         </DeployField>
       </DeploymentForm>
       <div style={{ width: "100%" }} className="inline-flex flex-col gap-2">
-        {match.data && (matching === 0
+        {!hasInvalid && match.data && (matching === 0
           ? <Alert type="warning" showIcon message={t("detail.placement.edit.noMatch")} />
           : <span className="text-fg-muted">{t("detail.placement.edit.matches", { count: matching, total: match.data.all })}</span>)}
         {error && <Alert type="error" showIcon message={t("detail.placement.edit.failed", { detail: error })} />}
@@ -164,7 +183,7 @@ function RequirementsModal({ dep, onClose, onChanged }: { dep: Deployment; onClo
         </div>
         <DialogFooter>
           <Button variant="tertiary" disabled={saving} onClick={onClose}>{tCommon("actions.cancel")}</Button>
-          <Button variant="primary" loading={saving} onClick={() => save(form.getFieldsValue(true) as Values)}>{t("detail.placement.edit.save")}</Button>
+          <Button variant="primary" loading={saving} onClick={() => void save()}>{t("detail.placement.edit.save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

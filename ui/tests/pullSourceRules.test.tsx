@@ -351,3 +351,50 @@ test("Tab saves the highlighted GPU label in a new pull rule", async () => {
     match: "ghcr.io", endpoints: [], allow_upstream: true, note: "", node_requirements: { "gpuworks.ai/gpu-model": ["RTX 4090"] },
   }));
 });
+
+test("incomplete node labels stay visible, explain key=value format, and block saving a source rule", async () => {
+  const { fake, user } = setup({ rules: RULES, fleet: [{ name: "gpu", labels: { "gpuworks.ai/gpu-model": "GeForce RTX 4090", pool: "a" } }] });
+  await waitFor(() => assert.equal(rows().length, 3));
+  await user.click(screen.getByRole("button", { name: text.new }));
+  const drawer = await screen.findByRole("dialog");
+  await user.type(within(drawer).getByLabelText(text.match), "bug-demo.example.com");
+  await user.type(within(drawer).getByLabelText(fill(text.endpointN, { n: 1 })), "mirror.example.com");
+
+  // Repro: type "4090" without picking from the list, blur to Note, then click Save.
+  const nodes = within(drawer).getByRole("combobox", { name: text.nodes });
+  await user.type(nodes, "4090");
+  await user.click(within(drawer).getByLabelText(text.note));
+  assert.ok(within(drawer).getByText("4090"), "incomplete label stays in the control instead of disappearing");
+  await within(drawer).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "4090" }));
+  assert.equal(within(drawer).queryByText(i18n.t("pull.selector.allNodes", { ns: "settings", count: 1 })), null, "does not claim all nodes while invalid");
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  assert.equal(fake.calls.filter((call) => call.method === "createPullSourceRule").length, 0, "no save request is sent");
+
+  // Empty key ("=a") and empty system value ("gpuworks.ai/gpu-model=") are also refused via Enter.
+  await user.click(within(drawer).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "4090" }) }));
+  await pickLabel(user, nodes, "=a");
+  await within(drawer).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "=a" }));
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  assert.equal(fake.calls.filter((call) => call.method === "createPullSourceRule").length, 0);
+
+  await user.click(within(drawer).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "=a" }) }));
+  await pickLabel(user, nodes, "gpuworks.ai/gpu-model=");
+  await within(drawer).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "gpuworks.ai/gpu-model=" }));
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  assert.equal(fake.calls.filter((call) => call.method === "createPullSourceRule").length, 0);
+
+  // Removing the invalid pick and entering valid comma-separated labels (plus written empty-value pool=) succeeds.
+  await user.click(within(drawer).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "gpuworks.ai/gpu-model=" }) }));
+  await user.type(nodes, "pool=a,env=");
+  fireEvent.keyDown(nodes, { key: "Enter", keyCode: 13, which: 13 });
+  await user.keyboard("{Escape}");
+  await user.click(within(drawer).getByRole("button", { name: saveName }));
+  await waitFor(() => assert.equal(rows().length, 4));
+  assert.deepEqual(fake.calls.find((call) => call.method === "createPullSourceRule")?.args[0], {
+    match: "bug-demo.example.com",
+    endpoints: ["mirror.example.com"],
+    allow_upstream: true,
+    note: "",
+    node_requirements: { pool: ["a"], env: [""] },
+  });
+});
