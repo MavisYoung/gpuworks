@@ -366,7 +366,7 @@ func NetworkAuditObject(n *Network) AuditObject {
 
 // ManagementNetworkAuditObject is the built-in management network (id 0).
 func ManagementNetworkAuditObject() AuditObject {
-	return AuditObject{kind: auditObjectNetwork, id: "0", name: "management"}
+	return AuditObject{kind: auditObjectNetwork, id: "0", name: managementNetworkName}
 }
 
 // ProviderAuditObject is a cloud account by its id and label, never its
