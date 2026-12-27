@@ -22,7 +22,8 @@ const computeContainerTerminalCheck = 5 * time.Second
 
 // computeContainerTerminal serves GET /api/v1/compute-containers/{id}/terminal,
 // a WebSocket like a node's terminal: a shell in the container for everyone who
-// may connect to it.
+// may connect to it. A plain GET opens nothing and answers 204, or why a
+// terminal would be refused: a browser cannot read that off a failed handshake.
 func (a *apiHandlers) computeContainerTerminal(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.requestIdentity(w, r)
 	if !ok || !a.terminalsOn(w) {
@@ -42,11 +43,20 @@ func (a *apiHandlers) computeContainerTerminal(w http.ResponseWriter, r *http.Re
 		return
 	}
 	object := store.ComputeContainerAuditObject(cc)
-	a.serveTerminal(w, r, webterm.Request{
+	req := webterm.Request{
 		UserID: id.claims.UserID, Username: id.claims.Username,
 		NodeUUID: node.UUID, Target: proto.TermTargetContainer, Ref: cc.ID, ComputeContainer: true,
 		BindSessions: store.BindWebTermAudit(r.Context(), a.audit(r), &object),
-	}, terminalAccess{every: computeContainerTerminalCheck, check: func(ctx context.Context) streamAccess {
+	}
+	if r.Header.Get("Upgrade") == "" {
+		if err := a.d.Terminal.Sessions.Admits(req); err != nil {
+			writeErr(w, terminalStatus(err), err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	a.serveTerminal(w, r, req, terminalAccess{every: computeContainerTerminalCheck, check: func(ctx context.Context) streamAccess {
 		return a.streamAccessOf(r.WithContext(ctx), func(claims auth.Claims) streamAccess {
 			return a.mayConnect(claims, cc.ID)
 		})

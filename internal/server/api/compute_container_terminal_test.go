@@ -85,6 +85,11 @@ func TestATerminalIntoAContainer(t *testing.T) {
 		t.Fatalf("a refused request reached the node: %v", agent.refs)
 	}
 
+	// A plain GET says that one can be opened, and opens none.
+	if rec := site.do(ann, "GET", "/api/v1/compute-containers/"+cc.ID+"/terminal", ""); rec.Code != http.StatusNoContent || len(agent.refs) != 0 {
+		t.Fatalf("asked beforehand: %d %s, opened %v", rec.Code, rec.Body, agent.refs)
+	}
+
 	c, _ := dialShell(t, srv, ann, cc.ID)
 	if c == nil {
 		t.Fatal("the owner is refused")

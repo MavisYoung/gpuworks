@@ -1,0 +1,242 @@
+// Client for compute containers ("compute containers" in the API; docs/reference/api.md
+// "Compute containers"). The wire types mirror the server's compute container DTOs.
+// What a viewer may do to a container or a volume is its `actions`: the
+// console shows a control exactly when the server lists it.
+import { getJSON, listQueryString, sendJSON, type List, type ListPage, type ListQuery } from "./api";
+
+export type ComputeContainerState =
+  | "waiting" | "pending" | "pulling" | "starting" | "running"
+  | "stopping" | "stopped" | "failed" | "snapshotting" | "deleting";
+
+export type ComputeContainerAction =
+  | "start" | "stop" | "restart" | "delete" | "save_image"
+  | "edit_ports" | "keep" | "connect" | "logs" | "open_port";
+
+export type PortProtocol = "http" | "tcp";
+export type PortVisibility = "public" | "private";
+
+export interface ComputeContainerPort {
+  port: number;
+  name: string;
+  protocol: PortProtocol;
+  visibility: PortVisibility;
+  url: string;
+  address: string;
+  /** Why the port has no address, as a product code. */
+  unavailable?: string;
+}
+
+export type VolumeAction = "resize" | "delete" | "restore" | "purge";
+
+export interface ComputeContainerVolume {
+  id: string;
+  name: string;
+  owner_id: number;
+  owner: string;
+  storage_id: number;
+  storage: string;
+  /** Usable from every node of the storage; otherwise only on `node`. */
+  shared: boolean;
+  node_uuid: string;
+  node: string;
+  /** 0 is no limit. */
+  limit_bytes: number;
+  used_bytes: number | null;
+  measured_at: string | null;
+  enforced: boolean;
+  /** The container that has it mounted, if any. */
+  compute_container_id: string;
+  state: "active" | "trashing" | "trashed" | "restoring" | "deleting";
+  purge_at: string | null;
+  actions: VolumeAction[];
+  created_at: string;
+}
+
+export interface ComputeContainer {
+  id: string;
+  name: string;
+  owner_id: number;
+  owner: string;
+  state: ComputeContainerState;
+  code?: string;
+  message?: string;
+  node_uuid: string;
+  node: string;
+  image: string;
+  template: string;
+  gpu: { vendor: string; model: string; count: number; indexes: number[] };
+  cpu_millis: number;
+  memory_bytes: number;
+  volume: ComputeContainerVolume | null;
+  mounts: { kind: "model" | "shared"; id: number; target: string }[];
+  ports: ComputeContainerPort[];
+  snapshot: { name: string; state: string; code?: string; message?: string; size_bytes: number } | null;
+  /** Empty while the site has no SSH gateway. */
+  ssh_command: string;
+  ssh_config: string;
+  system_disk_bytes: number | null;
+  unisolated: boolean;
+  /** Earlier requests for the same card, while it waits. */
+  queue_ahead: number | null;
+  wait_deadline: string | null;
+  idle_since: string | null;
+  idle_stop_at: string | null;
+  idle_stop_soon: boolean;
+  actions: ComputeContainerAction[];
+  created_at: string;
+  started_at: string | null;
+  stopped_at: string | null;
+}
+
+export interface GPURequest {
+  vendor?: string;
+  model?: string;
+  count: number;
+  node_uuid?: string;
+  gpu_indexes?: number[];
+}
+
+export interface PortRequest {
+  port: number;
+  name?: string;
+  protocol?: PortProtocol;
+  visibility?: PortVisibility;
+}
+
+export interface ComputeContainerCreateRequest {
+  name: string;
+  image: string;
+  gpu: GPURequest;
+  /** An existing volume by id, or a new one by name and storage. */
+  volume?: { id: string } | { name: string; storage_id: number; limit_bytes?: number };
+  mounts?: { kind: "model" | "shared"; id: number }[];
+  ports?: PortRequest[];
+  env?: Record<string, string>;
+  entrypoint?: string[];
+  command?: string[];
+  ssh_user?: string;
+  /** Queue the start when no node has the cards now. */
+  wait?: boolean;
+}
+
+/** What else can be started when the cards asked for are taken (`start_options` of COMPUTE_CONTAINER_NO_FREE_CARDS). */
+export interface StartOption {
+  kind: "wait" | "fewer" | "other_model" | "cpu_only";
+  model?: string;
+  count?: number;
+  ahead?: number;
+}
+
+export interface ComputeContainerOffer {
+  vendor: string;
+  model: string;
+  memory_bytes: number;
+  total: number;
+  free: number;
+  max_on_one_node: number;
+  max_free_on_one_node: number;
+  waiting: number;
+  nodes: {
+    uuid: string;
+    name: string;
+    cpu_millis_per_gpu: number;
+    memory_bytes_per_gpu: number;
+    gpus: { index: number; free: boolean }[];
+  }[];
+}
+
+export interface ComputeContainerPolicy {
+  open: "none" | "all" | "label" | "list";
+  label: string;
+  nodes: string[];
+  max_gpus: number;
+  max_compute_containers: number;
+  idle_hours: number;
+  idle_notice_minutes: number;
+  max_keep_hours: number;
+  wait_hours: number;
+  reserve_percent: number;
+  cpu_only_millis: number;
+  cpu_only_memory_bytes: number;
+  volume_limit_bytes: number;
+  image_limit_bytes: number;
+  volume_trash_hours: number;
+  public_ports: boolean;
+  deny_networks: string[];
+  container_network: string;
+}
+
+export interface SharedDirRequest {
+  name: string;
+  storage_id: number;
+  path: string;
+  read_only: boolean;
+}
+
+export interface SharedDir extends SharedDirRequest {
+  id: number;
+  storage: string;
+}
+
+export interface ComputeContainerQuota {
+  max_gpus: number;
+  max_compute_containers: number;
+  /** The account has a quota of its own rather than the site's. */
+  own: boolean;
+  gpus: number;
+  computeContainers: number;
+}
+
+export interface SSHKey {
+  id: number;
+  name: string;
+  public_key: string;
+  fingerprint: string;
+  created_at: string;
+}
+
+const containers = "/api/v1/compute-containers";
+const volumes = "/api/v1/compute-container-volumes";
+const sharedDirs = "/api/v1/compute-container-shared-dirs";
+const one = (base: string, id: string | number) => `${base}/${encodeURIComponent(id)}`;
+const quotaOf = (userID: number) => `/api/v1/users/${userID}/compute-container-quota`;
+
+export const computeContainerApi = {
+  list: (query: ListQuery) => getJSON<ListPage<ComputeContainer>>(`${containers}?${listQueryString(query)}`),
+  get: (id: string) => getJSON<ComputeContainer>(one(containers, id)),
+  offers: () => getJSON<List<ComputeContainerOffer>>(`${containers}/offers`),
+  create: (request: ComputeContainerCreateRequest) => sendJSON<ComputeContainer>("POST", containers, request),
+  start: (id: string, request: { gpu?: GPURequest; wait?: boolean } = {}) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/start`, request),
+  stop: (id: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/stop`),
+  restart: (id: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/restart`),
+  remove: (id: string) => sendJSON<void>("DELETE", one(containers, id)),
+  saveImage: (id: string, name: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/images`, { name }),
+  keep: (id: string, hours: number) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/keep`, { hours }),
+  addPort: (id: string, request: PortRequest) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/ports`, request),
+  setPortVisibility: (id: string, port: number, visibility: PortVisibility) =>
+    sendJSON<ComputeContainer>("PATCH", `${one(containers, id)}/ports/${port}`, { visibility }),
+  removePort: (id: string, port: number) => sendJSON<ComputeContainer>("DELETE", `${one(containers, id)}/ports/${port}`),
+  openPort: (id: string, port: number) => sendJSON<{ url: string; ticket?: string }>("POST", `${one(containers, id)}/ports/${port}/open`),
+
+  volumes: (mine = false) => getJSON<List<ComputeContainerVolume>>(`${volumes}${mine ? "?mine=true" : ""}`),
+  createVolume: (request: { name: string; storage_id: number; limit_bytes?: number }) => sendJSON<ComputeContainerVolume>("POST", volumes, request),
+  resizeVolume: (id: string, limitBytes: number) => sendJSON<ComputeContainerVolume>("PATCH", one(volumes, id), { limit_bytes: limitBytes }),
+  /** Moves the volume to the trash; permanent erases its files at once. */
+  removeVolume: (id: string, permanent = false) => sendJSON<ComputeContainerVolume>("DELETE", `${one(volumes, id)}${permanent ? "?permanent=true" : ""}`),
+  restoreVolume: (id: string, name?: string) => sendJSON<ComputeContainerVolume>("POST", `${one(volumes, id)}/restore`, { name }),
+
+  policy: () => getJSON<ComputeContainerPolicy>("/api/v1/compute-container-policy"),
+  setPolicy: (policy: ComputeContainerPolicy) => sendJSON<ComputeContainerPolicy>("PUT", "/api/v1/compute-container-policy", policy),
+  sharedDirs: () => getJSON<List<SharedDir>>(sharedDirs),
+  createSharedDir: (request: SharedDirRequest) => sendJSON<SharedDir>("POST", sharedDirs, request),
+  updateSharedDir: (id: number, request: SharedDirRequest) => sendJSON<SharedDir>("PUT", one(sharedDirs, id), request),
+  removeSharedDir: (id: number) => sendJSON<void>("DELETE", one(sharedDirs, id)),
+
+  quota: (userID: number) => getJSON<ComputeContainerQuota>(quotaOf(userID)),
+  setQuota: (userID: number, quota: Pick<ComputeContainerQuota, "max_gpus" | "max_compute_containers">) => sendJSON<ComputeContainerQuota>("PUT", quotaOf(userID), quota),
+  resetQuota: (userID: number) => sendJSON<ComputeContainerQuota>("DELETE", quotaOf(userID)),
+
+  sshKeys: () => getJSON<List<SSHKey>>("/api/v1/ssh-keys"),
+  addSSHKey: (request: { name?: string; public_key: string }) => sendJSON<SSHKey>("POST", "/api/v1/ssh-keys", request),
+  removeSSHKey: (id: number) => sendJSON<void>("DELETE", one("/api/v1/ssh-keys", id)),
+};
