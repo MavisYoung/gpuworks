@@ -16,6 +16,7 @@
     "closed": "the administrator has not opened a suitable node to compute containers",
     "offline": "the suitable nodes are offline",
     "agent": "the agent or container runtime of the suitable nodes does not support compute containers",
+    "batch": "Slurm hands out the GPUs of the suitable nodes, so compute containers cannot use them",
     "cordoned": "the suitable nodes take no new work",
     "storage": "the storage or model is not ready on a suitable node",
     "cards": "no node has that many GPUs of this model",

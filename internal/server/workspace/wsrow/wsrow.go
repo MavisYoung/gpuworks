@@ -273,3 +273,10 @@ type NodeSet struct {
 
 // PortRange are the ports First to Last; the zero value is none.
 type PortRange struct{ First, Last int }
+
+// SavedImage is an image a user saved from a workspace.
+type SavedImage struct {
+	ImageID uint // of the image catalog
+	UserID  uint
+	Ref     string
+}

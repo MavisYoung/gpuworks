@@ -26,6 +26,9 @@ type marker struct {
 	Image         string   `json:"image,omitempty"`
 	RebindImage   string   `json:"rebind_image,omitempty"`
 	BindingImages []string `json:"binding_images,omitempty"`
+	// Volumes are the volumes the runtime made for the paths the image
+	// declares as one: a commit leaves them out, so a rebind hands them on.
+	Volumes []imageVolume `json:"volumes,omitempty"`
 	// Sources are the storage and model directories bound into the container,
 	// known to a restarted agent before it looks at the storages again.
 	Sources []string `json:"sources,omitempty"`

@@ -79,3 +79,13 @@ func (t *TenantStore) registerSavedImage(tx *gorm.DB, row *Workspace, r *wsrow.S
 	return ref, t.mark(tx).Create(&WorkspaceImage{ImageID: image.ID, TenantID: t.id, UserID: row.UserID,
 		WorkspaceID: row.ID, CreatedAt: time.Now().UTC()}).Error
 }
+
+// SavedImages are the images saved from the tenant's workspaces.
+func (t *TenantStore) SavedImages() ([]wsrow.SavedImage, error) {
+	var out []wsrow.SavedImage
+	err := t.mark(t.reader()).Model(&WorkspaceImage{}).
+		Select("workspace_images.image_id", "workspace_images.user_id", "image_versions.image_ref AS ref").
+		Joins("JOIN image_versions ON image_versions.id = workspace_images.image_id").
+		Where("workspace_images.tenant_id = ?", t.id).Order("workspace_images.image_id").Scan(&out).Error
+	return out, err
+}

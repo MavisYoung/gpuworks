@@ -20,6 +20,9 @@ type Node struct {
 	Online bool
 	// Schedulable: no operator keeps new work off it.
 	Schedulable bool
+	// Batch: a batch system (Slurm) hands out the node's cards, and does not
+	// know of the platform's containers.
+	Batch       bool
 	CPUMillis   int64
 	MemoryBytes int64
 	Cards       []NodeCard

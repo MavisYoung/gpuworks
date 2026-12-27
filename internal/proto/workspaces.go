@@ -3,6 +3,7 @@ package proto
 import (
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // Compute containers ("workspaces" in code, ADR 0173): long-lived containers
@@ -202,16 +203,28 @@ type WorkspaceSnapshot struct {
 	MaxBytes int64 `json:"max_bytes"`
 }
 
+// workspaceImageRegistry is the registry of the images made of workspaces. No
+// such registry exists: they are never pushed or pulled.
+const workspaceImageRegistry = "gpuworks.local"
+
+// IsWorkspaceImage reports whether ref names an image made of a workspace. It
+// holds what a user kept in there, so only the workspaces code runs one, after
+// the server checked whose it is.
+func IsWorkspaceImage(ref string) bool {
+	registry, _, found := strings.Cut(strings.TrimSpace(ref), "/")
+	return found && strings.EqualFold(registry, workspaceImageRegistry)
+}
+
 // WorkspaceSnapshotRepository is the local repository every snapshot image
 // is committed to: WorkspaceSnapshotRepository + ":" + <workspace ID> +
 // "-" + <seq>, never pushed anywhere (WorkspaceSnapshotRef).
-const WorkspaceSnapshotRepository = "gpuworks.local/workspace-snapshot"
+const WorkspaceSnapshotRepository = workspaceImageRegistry + "/workspace-snapshot"
 
 // WorkspaceBindingRepository holds the images a rebind commits a stopped
 // container's writable layer to: WorkspaceBindingRepository + ":" +
 // <workspace ID> + "-b" + <binding>. The agent removes the previous one
 // when it rebinds again and every one of a workspace when it is deleted.
-const WorkspaceBindingRepository = "gpuworks.local/workspace-binding"
+const WorkspaceBindingRepository = workspaceImageRegistry + "/workspace-binding"
 
 // WorkspaceStatus is one workspace's observed state.
 type WorkspaceStatus struct {

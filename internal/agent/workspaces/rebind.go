@@ -17,7 +17,7 @@ const flattenLayers = 100
 
 // rebind changes the cards of the stopped container: its writable layer is
 // committed to the binding image, the container removed and created again
-// from that image with the new cards. Everything that can refuse is asked
+// from that image with the new cards and the volumes its image declares. Everything that can refuse is asked
 // before the old container goes.
 func (w *worker) rebind(ctx context.Context, driver runtime.Driver, name string, spec proto.Workspace, mk marker) error {
 	refuse := func(what string, err error) error {
@@ -37,6 +37,10 @@ func (w *worker) rebind(ctx context.Context, driver runtime.Driver, name string,
 	if err != nil {
 		return refuse("save the container to change its cards", err)
 	}
+	volumes, err := imageVolumes(ctx, driver, name)
+	if err != nil {
+		return refuse("keep the files in the volumes of the container's image", err)
+	}
 	w.report(spec, proto.WorkspaceStatus{State: proto.WorkspaceStarting, Message: "changing the workspace's cards"}, 0, 0)
 	if err := w.m.ensureNetwork(ctx, driver); err != nil {
 		return err
@@ -51,7 +55,7 @@ func (w *worker) rebind(ctx context.Context, driver runtime.Driver, name string,
 	if err := commit(ctx, image); err != nil {
 		return refuse("save the container to change its cards", err)
 	}
-	mk.Generation, mk.RebindImage = spec.Generation, image
+	mk.Generation, mk.RebindImage, mk.Volumes = spec.Generation, image, volumes
 	if err := w.m.writeMarker(w.id, mk); err != nil {
 		return refuse("record the binding image", err)
 	}
@@ -127,10 +131,16 @@ func (w *worker) discard(ctx context.Context, driver runtime.Driver, name string
 	if err := driver.Stop(ctx, name); err != nil {
 		w.m.log.Warn("workspace container stop failed; removing it forcibly", "workspace", w.id, "err", err)
 	}
+	if volumes, err := imageVolumes(ctx, driver, name); err == nil {
+		mk.Volumes = volumes
+	} else {
+		w.m.log.Warn("volumes of the workspace's image unknown", "workspace", w.id, "err", err)
+	}
 	if err := driver.Remove(ctx, name); err != nil {
 		return err
 	}
 	w.setExists(false)
+	w.m.dropVolumes(ctx, driver, mk)
 	for _, image := range []string{mk.Image, mk.RebindImage} {
 		if isBindingImage(w.id, image) && !slices.Contains(mk.BindingImages, image) {
 			mk.BindingImages = append(mk.BindingImages, image)
@@ -160,6 +170,7 @@ func (w *worker) remove(ctx context.Context, driver runtime.Driver, spec proto.W
 		}
 	} else {
 		w.setExists(false)
+		w.m.dropVolumes(ctx, driver, &mk)
 		w.m.dropBindingImages(ctx, driver, &mk, "")
 	}
 	if err := w.m.removeAccess(w.id); err != nil {

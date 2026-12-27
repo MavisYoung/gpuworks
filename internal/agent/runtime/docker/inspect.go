@@ -49,6 +49,7 @@ func parseWorkloadInspection(data []byte) (runtime.WorkloadInspection, error) {
 		} `json:"HostConfig"`
 		Mounts []struct {
 			Type        string `json:"Type"`
+			Name        string `json:"Name"`
 			Source      string `json:"Source"`
 			Destination string `json:"Destination"`
 			RW          bool   `json:"RW"`
@@ -69,7 +70,7 @@ func parseWorkloadInspection(data []byte) (runtime.WorkloadInspection, error) {
 	}
 	for _, mount := range raw.Mounts {
 		result.Mounts = append(result.Mounts, runtime.InspectedMount{
-			Type: mount.Type, Source: mount.Source, Destination: mount.Destination, ReadOnly: !mount.RW,
+			Type: mount.Type, Name: mount.Name, Source: mount.Source, Destination: mount.Destination, ReadOnly: !mount.RW,
 		})
 	}
 	for _, device := range raw.HostConfig.Devices {

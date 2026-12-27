@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/workspace/wsrow"
@@ -81,7 +82,7 @@ func (s *Service) requested(ctx context.Context, c Caller, req dto.WorkspaceCrea
 		return ws, asked, err
 	}
 	var err error
-	if ws.Image, err = image(req.Image); err != nil {
+	if ws.Image, err = s.requestedImage(c, req.Image); err != nil {
 		return ws, asked, err
 	}
 	if ws.Entrypoint, err = arguments("entrypoint", req.Entrypoint); err != nil {
@@ -104,6 +105,26 @@ func (s *Service) requested(ctx context.Context, c Caller, req dto.WorkspaceCrea
 	}
 	asked, err = s.requestedCards(ctx, req.GPU)
 	return ws, asked, err
+}
+
+// requestedImage is the image a create request names. One saved from a
+// workspace holds its user's files: only that user and the administrators may
+// start from it, and to anyone else there is none.
+func (s *Service) requestedImage(c Caller, asked string) (string, error) {
+	ref, err := image(asked)
+	if err != nil || !proto.IsWorkspaceImage(ref) {
+		return ref, err
+	}
+	saved, err := s.InTenant(c.TenantID).SavedImages()
+	if err != nil {
+		return "", err
+	}
+	for _, i := range saved {
+		if i.Ref == ref && (i.UserID == c.UserID || c.administers(c.TenantID)) {
+			return ref, nil
+		}
+	}
+	return "", notFound("image")
 }
 
 func (s *Service) requestedCards(ctx context.Context, g dto.WorkspaceGPURequest) (wsrow.Want, error) {

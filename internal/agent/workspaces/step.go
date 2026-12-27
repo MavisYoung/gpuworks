@@ -58,6 +58,12 @@ func (w *worker) recover(spec proto.Workspace) (marker, error) {
 func (w *worker) existing(ctx context.Context, driver runtime.Driver, spec proto.Workspace, mk marker, st runtime.Status, restart bool) time.Duration {
 	name := ContainerName(w.id)
 	gen, binding := w.identity(ctx, driver, name, mk)
+	if gen == 0 {
+		// Neither the container nor the marker says which it is. Taken for an
+		// old one it would be removed, and the user's files with it.
+		w.m.log.Warn("workspace container not identified; left alone", "workspace", w.id)
+		return w.m.cfg.Backoff
+	}
 	next := decideExisting(spec, observed{running: st.Running, ran: w.ran, restart: restart, generation: gen, binding: binding})
 	if next == actRecreate {
 		if err := w.discard(ctx, driver, name, &mk); err != nil {
@@ -180,7 +186,7 @@ func (w *worker) restarted(spec proto.Workspace) {
 }
 
 // identity is the generation and binding of the existing container: its
-// labels, or (no inspection) the marker.
+// labels, or (no inspection) the marker; 0 when neither tells.
 func (w *worker) identity(ctx context.Context, driver runtime.Driver, name string, mk marker) (int64, int64) {
 	if inspector, ok := driver.(runtime.WorkloadInspector); ok {
 		if in, err := inspector.InspectWorkload(ctx, name); err == nil && in.Labels[LabelGeneration] != "" {
@@ -220,9 +226,13 @@ func (w *worker) adopt(ctx context.Context, driver runtime.Driver, spec proto.Wo
 // container.
 func (w *worker) absent(ctx context.Context, driver runtime.Driver, spec proto.Workspace, mk marker) time.Duration {
 	next := decideAbsent(spec, mk)
-	switch {
-	case next == actCreateFromRebind:
+	if next == actCreateFromRebind {
 		return w.after(spec, w.create(ctx, driver, spec, mk, mk.RebindImage))
+	}
+	if err := w.settleAbsent(ctx, driver, spec, &mk); err != nil {
+		return w.fail(spec, proto.ErrorWorkspaceStart, "record the workspace's container: "+err.Error())
+	}
+	switch {
 	case next == actReportStopped && mk.RebindImage != "" && mk.Generation == spec.Generation:
 		// The files are in the image: the workspace keeps its container's
 		// identity.
@@ -230,9 +240,6 @@ func (w *worker) absent(ctx context.Context, driver runtime.Driver, spec proto.W
 		return -1
 	case next == actLost:
 		return w.fail(spec, proto.ErrorWorkspaceContainerLost, "the workspace's container is gone; it is not created again")
-	}
-	if err := w.settleAbsent(ctx, driver, spec, &mk); err != nil {
-		return w.fail(spec, proto.ErrorWorkspaceStart, "record the workspace's container: "+err.Error())
 	}
 	if next == actReportStopped {
 		w.report(spec, proto.WorkspaceStatus{State: proto.WorkspaceStopped}, 0, 0)
@@ -249,12 +256,13 @@ func (w *worker) absent(ctx context.Context, driver runtime.Driver, spec proto.W
 	return w.after(spec, w.create(ctx, driver, spec, mk, image))
 }
 
-// settleAbsent drops the binding images of a generation that is over, and
+// settleAbsent drops the binding images and volumes of a generation that is over, and
 // answers a snapshot that has no container to be taken of.
 func (w *worker) settleAbsent(ctx context.Context, driver runtime.Driver, spec proto.Workspace, mk *marker) error {
 	changed := false
-	if mk.Generation < spec.Generation && len(mk.BindingImages) > 0 {
+	if mk.Generation < spec.Generation && len(mk.BindingImages)+len(mk.Volumes) > 0 {
 		mk.RebindImage = ""
+		w.m.dropVolumes(ctx, driver, mk)
 		w.m.dropBindingImages(ctx, driver, mk, "")
 		changed = true
 	}

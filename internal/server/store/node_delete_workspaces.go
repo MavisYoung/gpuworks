@@ -52,6 +52,17 @@ func nodeWorkspaceRefusals(tx *gorm.DB, ids []uint) (map[uint]error, error) {
 	return out, nil
 }
 
+// NodeWorkspaceRefusal is NODE_DELETE_HAS_WORKSPACES when compute containers or
+// local data volumes keep node id, for whoever asks before the deletion
+// itself, whose transaction decides again.
+func (s *Store) NodeWorkspaceRefusal(id uint) error {
+	refusals, err := nodeWorkspaceRefusals(s.reader(), []uint{id})
+	if err != nil {
+		return err
+	}
+	return refusals[id]
+}
+
 // forsakenWorkspace is a workspace a forced node deletion took the node of.
 type forsakenWorkspace struct {
 	id      string

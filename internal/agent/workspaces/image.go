@@ -48,7 +48,7 @@ func prepareImage(ctx context.Context, puller ImagePuller, driver runtime.Driver
 			}
 		}
 	}
-	if ref, found, err := firstLocalImage(ctx, driver, local); found {
+	if ref, found, err := imagepull.FirstLocal(ctx, driver, local); found {
 		return ref, nil
 	} else if errors.Is(err, runtime.ErrRuntimeUnavailable) {
 		return "", err
@@ -92,7 +92,7 @@ func prepareImage(ctx context.Context, puller ImagePuller, driver runtime.Driver
 		},
 		// A pull can fail after it delivered what is needed.
 		Recovered: func(ctx context.Context) (string, bool) {
-			ref, ok, _ := firstLocalImage(ctx, driver, local)
+			ref, ok, _ := imagepull.FirstLocal(ctx, driver, local)
 			return ref, ok
 		},
 	})
@@ -103,23 +103,4 @@ func prepareImage(ctx context.Context, puller ImagePuller, driver runtime.Driver
 		launch = res.Ref
 	}
 	return launch, nil
-}
-
-// firstLocalImage returns the first of refs the runtime holds. A failed check
-// proves nothing about absence: the first error comes back with found=false.
-func firstLocalImage(ctx context.Context, driver runtime.Driver, refs []string) (ref string, found bool, err error) {
-	var firstErr error
-	for _, ref := range refs {
-		present, err := driver.ImageExists(ctx, ref)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		if present {
-			return ref, true, nil
-		}
-	}
-	return "", false, firstErr
 }

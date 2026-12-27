@@ -35,6 +35,9 @@ type TenantStore interface {
 	RemoveWorkspaceVolume(id string) error
 
 	SSHKeys(userID uint) ([]sshkeys.Key, error)
+
+	// SavedImages are the images saved from the tenant's workspaces.
+	SavedImages() ([]wsrow.SavedImage, error)
 }
 
 // TenantWrites are a request's writes of one tenant's rows, each recorded in

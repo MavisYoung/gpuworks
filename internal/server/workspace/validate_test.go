@@ -27,7 +27,7 @@ func TestImageReferences(t *testing.T) {
 			t.Errorf("%q: %q %v", in, got, err)
 		}
 	}
-	for _, in := range []string{"", "-v", "a b", "a//b", "a:", "a/", "--privileged", "a;b"} {
+	for _, in := range []string{"", "-v", "a b", "a//b", "a:", "a/", "--privileged", "a;b", "sha256:0123"} {
 		if got, err := image(in); err == nil {
 			t.Errorf("%q accepted as %q", in, got)
 		}
@@ -84,5 +84,18 @@ func TestEnvironmentKeepsThePlatformsNames(t *testing.T) {
 		if _, err := environment(env); err == nil {
 			t.Errorf("%v accepted", env)
 		}
+	}
+}
+
+// Which devices a container gets is the platform's to say, not its
+// environment's.
+func TestEnvironmentHandsOutNoDevices(t *testing.T) {
+	for _, name := range []string{"ASCEND_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES", "NVIDIA_MOFED", "AMD_VISIBLE_DEVICES", "ASCEND_RUNTIME_OPTIONS", "GPUWORKS_X"} {
+		if _, err := environment(map[string]string{name: "all"}); err == nil || reasonOf(t, err) != ReasonReserved {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got, err := environment(map[string]string{"HF_HOME": "/workspace/hf"}); err != nil || len(got) != 1 {
+		t.Errorf("an ordinary variable: %v %v", got, err)
 	}
 }

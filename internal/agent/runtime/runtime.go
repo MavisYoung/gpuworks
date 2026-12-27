@@ -136,6 +136,12 @@ type NamedVolumeDriver interface {
 	NamedVolumes() bool
 }
 
+// VolumeRemover deletes a volume the runtime owns; one that is not there is
+// no error.
+type VolumeRemover interface {
+	RemoveVolume(ctx context.Context, name string) error
+}
+
 // SupportsNamedVolumes reports whether driver runs Volume mounts.
 func SupportsNamedVolumes(driver Driver) bool {
 	named, ok := driver.(NamedVolumeDriver)
@@ -259,7 +265,9 @@ type WorkloadInspection struct {
 }
 
 type InspectedMount struct {
-	Type        string
+	Type string
+	// Name is a volume's name.
+	Name        string
 	Source      string
 	Destination string
 	ReadOnly    bool
