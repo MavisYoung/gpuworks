@@ -83,10 +83,11 @@ func EnsureFilter(ctx context.Context, run Runner, p Policy) error {
 	if err == nil {
 		return nil
 	}
-	if out, cerr := run(ctx, "", "cat", "/proc/net/if_inet6"); cerr != nil || strings.TrimSpace(out) == "" {
-		return nil // the node has no IPv6 to reach
+	addresses, readErr := run(ctx, "", "sh", "-c", "[ ! -e /proc/net/if_inet6 ] || cat /proc/net/if_inet6")
+	if readErr != nil || strings.TrimSpace(addresses) != "" {
+		return err
 	}
-	return err
+	return nil // the node has no IPv6 to reach
 }
 
 // ensureChains loads the chains with tool's restore and puts the jumps to

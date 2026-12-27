@@ -103,7 +103,7 @@ func (w *worker) run() {
 		if a.fresh {
 			w.ran = false
 		}
-		wait := time.Duration(-1)
+		var wait time.Duration
 		if a.failure == nil {
 			wait = w.step(a.ctx, a.spec, a.restart)
 		} else {

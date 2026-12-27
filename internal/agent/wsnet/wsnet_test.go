@@ -15,9 +15,11 @@ type node struct {
 	restored string
 	restore6 string
 	noIPv6   bool
-	noDocker bool
-	fail     string
-	calls    []string
+	// unreadable: the node does not say whether it has IPv6.
+	unreadable bool
+	noDocker   bool
+	fail       string
+	calls      []string
 }
 
 func (n *node) run(_ context.Context, stdin, name string, args ...string) (string, error) {
@@ -33,9 +35,12 @@ func (n *node) run(_ context.Context, stdin, name string, args ...string) (strin
 	case "ip6tables-restore":
 		n.restore6 = stdin
 		return "", nil
-	case "cat":
+	case "sh":
 		if n.noIPv6 {
-			return "cat: /proc/net/if_inet6: No such file or directory", errors.New("exit status 1")
+			return "", nil
+		}
+		if n.unreadable {
+			return "cat: /proc/net/if_inet6: Permission denied", errors.New("exit status 1")
 		}
 		return "00000000000000000000000000000001 01 80 10 80 lo\n", nil
 	}
@@ -190,6 +195,11 @@ func TestIPv6FromContainersIsRefused(t *testing.T) {
 	if err := EnsureFilter(t.Context(), n.run, Policy{}); !errors.Is(err, ErrNoFilter) {
 		t.Fatalf("err = %v", err)
 	}
+	n.unreadable = true
+	if err := EnsureFilter(t.Context(), n.run, Policy{}); !errors.Is(err, ErrNoFilter) {
+		t.Fatalf("a node that does not say whether it has IPv6: %v", err)
+	}
+	n.unreadable = false
 	n.noIPv6 = true
 	if err := EnsureFilter(t.Context(), n.run, Policy{}); err != nil {
 		t.Fatalf("without IPv6: %v", err)

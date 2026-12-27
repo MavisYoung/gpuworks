@@ -417,7 +417,7 @@ func (f *candidateCards) on(node uint) ([]wsrow.Card, bool, error) {
 func (t *TenantStore) noCards(db *gorm.DB, row *Workspace, claim wsrow.Claim) error {
 	p, err := planClaim(txClaimFacts{t, db}, row, claim, false)
 	if err != nil || p.on != nil {
-		return nil
+		return nil //nolint:nilerr // Only an early answer: the transaction meets the same failure and reports it.
 	}
 	return &wsrow.BusyError{Ahead: p.ahead}
 }

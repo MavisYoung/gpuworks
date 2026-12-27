@@ -76,13 +76,13 @@ func (t *TenantStore) createWorkspace(by *Audit, w wsrow.Workspace, newVolume *w
 func (t *TenantStore) refusedBeforeCreate(w wsrow.Workspace, newVolume *wsrow.Volume, claim wsrow.Claim) error {
 	db := t.reader()
 	if t.admitWorkspace(db, w, claim.Quota) != nil {
-		return nil
+		return nil //nolint:nilerr // The transaction refuses it, with the reason.
 	}
 	row := Workspace{ID: w.ID, TenantID: t.id, UserID: w.UserID}
 	if newVolume == nil {
 		var err error
 		if row.VolumeID, err = t.attachVolume(db, w, nil); err != nil {
-			return nil
+			return nil //nolint:nilerr // The transaction refuses it, with the reason.
 		}
 	}
 	return t.noCards(db, &row, claim)
