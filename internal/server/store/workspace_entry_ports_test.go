@@ -68,6 +68,10 @@ func TestEntryPortsAreHeldWhileAWorkspaceRuns(t *testing.T) {
 	if len(held) != 2 || held[20000] == "" || held[20001] == "" || without.ID == "" {
 		t.Fatalf("held = %v", held)
 	}
+	// With the pool used up, asking again plans nothing, so nothing is written.
+	if given, err := freeEntryPorts(f.s.reader(), pool); err != nil || len(given) != 0 {
+		t.Fatalf("a full pool still gives %v %v", given, err)
+	}
 	if id, port, err := f.s.WorkspaceBehindEntryPortAcrossTenants(20001); err != nil || id != held[20001] || port != 80 {
 		t.Fatalf("behind 20001: %s %d %v", id, port, err)
 	}

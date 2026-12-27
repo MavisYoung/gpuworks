@@ -140,6 +140,8 @@ workspaces:
 **Port pool**: for a site without a wildcard domain. Every HTTP port of a running container takes one and gives it back when the container
 stops; at most 1000. With `tls_cert_file` the server uses that certificate on them too. `http_address` is the scheme and host users see;
 without it the listen address is shown. Open the whole range in the firewall. When the pool is used up, a new port waits for a free one.
+Browsers send the cookies of a host name to all of its ports, so with a pool the page of one container receives the cookies a user has from
+that of another (never the platform's). Use a wildcard domain where the owners of containers do not trust each other.
 
 Whoever reaches the address of a public port can open it. A private port is opened from the console; connections that are open end within
 30 seconds of signing out, of the account being disabled or of losing access. The platform takes its own cookies out of what it forwards to
@@ -500,7 +502,7 @@ The following names appear in the code but are not user-configurable settings. D
 
 <!-- translation-source-sha256: 785bc2e3c4a3a3b8ef366bc398e54e93b9ce5d0e48069ffc90ba5fd086e05e1c ### SSH gateway for compute containers -->
 
-<!-- translation-source-sha256: 9182f27652469ab7f34cd37f6a9958b87dc117985f7d01b390858b2b6d9d9541 ### HTTP ports of compute containers -->
+<!-- translation-source-sha256: a11db874e963018dc35d5d56dad77e7222ed4026f3121e5cc84b42bc3eb20ad9 ### HTTP ports of compute containers -->
 
 <!-- translation-source-sha256: b4b7537ec834f28badc079be352e1fbbd35c58bfe41c8f0d8b432a738119d30e ### Peer Relay Resource Limits -->
 

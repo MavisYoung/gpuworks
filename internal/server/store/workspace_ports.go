@@ -20,42 +20,52 @@ func portsWithoutEntry(db *gorm.DB, pool wsrow.PortRange) ([]WorkspacePort, erro
 	return out, err
 }
 
+// freeEntryPorts gives the ports of portsWithoutEntry a free port of pool each,
+// for as many as there are. Nothing is written.
+func freeEntryPorts(db *gorm.DB, pool wsrow.PortRange) ([]WorkspacePort, error) {
+	missing, err := portsWithoutEntry(db, pool)
+	if err != nil || len(missing) == 0 {
+		return nil, err
+	}
+	var used []int
+	if err := acrossTenants(db).db.Model(&WorkspacePort{}).Where("entry_port > 0").Pluck("entry_port", &used).Error; err != nil {
+		return nil, err
+	}
+	taken := map[int]bool{}
+	for _, p := range used {
+		taken[p] = true
+	}
+	given := 0
+	for entry := pool.First; entry <= pool.Last && given < len(missing); entry++ {
+		if !taken[entry] {
+			missing[given].EntryPort = entry
+			given++
+		}
+	}
+	return missing[:given], nil
+}
+
 // AssignWorkspaceEntryPortsAcrossTenants gives every HTTP port of a running
 // workspace that has none a free port of pool, while there are any. They are
 // given back when the workspace stops.
 func (s *Store) AssignWorkspaceEntryPortsAcrossTenants(pool wsrow.PortRange) error {
-	// Mostly there is nothing to do, and then nothing is written.
-	if missing, err := portsWithoutEntry(s.reader(), pool); err != nil || len(missing) == 0 {
+	// Mostly nothing is missing, or the pool is used up: no transaction then.
+	if given, err := freeEntryPorts(s.reader(), pool); err != nil || len(given) == 0 {
 		return err
 	}
 	var changed []string
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		changed = nil
-		missing, err := portsWithoutEntry(tx, pool)
+		given, err := freeEntryPorts(tx, pool)
 		if err != nil {
 			return err
 		}
-		var used []int
-		if err := acrossTenants(tx).db.Model(&WorkspacePort{}).Where("entry_port > 0").Pluck("entry_port", &used).Error; err != nil {
-			return err
-		}
-		taken := map[int]bool{}
-		for _, p := range used {
-			taken[p] = true
-		}
-		next := pool.First
-		for _, row := range missing {
-			for ; next <= pool.Last && taken[next]; next++ {
-			}
-			if next > pool.Last {
-				return nil
-			}
-			err := workspaceChildren(acrossTenants(tx).db, []string{row.WorkspaceID}).Model(&WorkspacePort{}).Where("port = ?", row.Port).Update("entry_port", next).Error
+		for _, row := range given {
+			err := workspaceChildren(acrossTenants(tx).db, []string{row.WorkspaceID}).Model(&WorkspacePort{}).Where("port = ?", row.Port).Update("entry_port", row.EntryPort).Error
 			if err != nil {
 				return err
 			}
 			changed = append(changed, row.WorkspaceID)
-			next++
 		}
 		return nil
 	})
