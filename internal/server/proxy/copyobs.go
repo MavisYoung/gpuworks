@@ -143,12 +143,17 @@ func (o *copyObservation) finish(readErr error) {
 		outcome = uxrecord.OutcomeTruncated
 	case errors.Is(copyErr, errInstanceUnavailable):
 		outcome = uxrecord.OutcomeUpstreamError
-	// A client that leaves cancels the request's context, so the read of the
-	// upstream body usually fails before any write to the client does.
-	case o.upstreamFailed && o.clientGone, writeErr != nil, errors.Is(copyErr, context.Canceled):
+	// Pre-header failures classify strictly by whether the client left: a
+	// genuine upstream context.Canceled while the client is still connected is
+	// an upstream error, not client_closed.
+	case o.upstreamFailed && o.clientGone:
 		outcome = uxrecord.OutcomeClientClosed
 	case o.upstreamFailed:
 		outcome = uxrecord.OutcomeUpstreamError
+	// A client that leaves mid-body cancels the request's context, so the read
+	// of the upstream body usually fails before any write to the client does.
+	case writeErr != nil, errors.Is(copyErr, context.Canceled):
+		outcome = uxrecord.OutcomeClientClosed
 	case truncated:
 		outcome = uxrecord.OutcomeTruncated
 	}

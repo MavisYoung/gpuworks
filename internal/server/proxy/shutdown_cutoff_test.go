@@ -4,15 +4,24 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"gpuworks.ai/gpuworks/internal/proto"
+	"gpuworks.ai/gpuworks/internal/server/bus"
+	"gpuworks.ai/gpuworks/internal/server/proxy/storeplane"
+	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/server/uxrecord"
+	"gpuworks.ai/gpuworks/internal/testenv/memdb"
 )
 
 // serverShutdownRecorder wraps an http.ResponseWriter to assert that the
@@ -367,8 +376,13 @@ func TestServerShutdownCutoffPreHeaderReturns503ServerRestarting(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") != "10" || !strings.Contains(string(body), ErrorServerRestarting) {
-		t.Fatalf("got status=%d Retry-After=%q body=%s, want 503 SERVER_RESTARTING", resp.StatusCode, resp.Header.Get("Retry-After"), body)
+	if resp.StatusCode != http.StatusServiceUnavailable ||
+		resp.Header.Get("Retry-After") != "10" ||
+		resp.Header.Get(proto.RefusalHeader) != "stopping" ||
+		resp.Header.Get("Cache-Control") != "no-store" ||
+		!strings.Contains(string(body), ErrorServerRestarting) {
+		t.Fatalf("got status=%d Retry-After=%q refusal=%q cache=%q body=%s, want 503 SERVER_RESTARTING stopping refusal",
+			resp.StatusCode, resp.Header.Get("Retry-After"), resp.Header.Get(proto.RefusalHeader), resp.Header.Get("Cache-Control"), body)
 	}
 
 	var rec uxrecord.Request
@@ -387,4 +401,235 @@ func TestServerShutdownCutoffPreHeaderReturns503ServerRestarting(t *testing.T) {
 	if p.cutoff.stopping() {
 		t.Fatal("Start() did not reset cutoff stopping state")
 	}
+}
+
+type fixedErrorHub struct{ err error }
+
+func (h fixedErrorHub) OpenTunnel(context.Context, string, string) (net.Conn, error) {
+	return nil, h.err
+}
+func (fixedErrorHub) Online(string) bool       { return true }
+func (fixedErrorHub) Reconnecting(string) bool { return false }
+
+// Regression test: a genuine upstream context.Canceled or
+// context.DeadlineExceeded while the client is STILL connected must NOT be
+// misclassified as OutcomeClientClosed; it returns 502, records
+// OutcomeUpstreamError / ResultError, and increments class5xx.
+func TestPreHeaderUpstreamCancelAndDeadlineRecord502UpstreamError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"upstream context.Canceled with live client", context.Canceled},
+		{"upstream context.DeadlineExceeded with live client", context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, err := store.Open(memdb.DSN(t, "proxy_up_err_"+strings.ReplaceAll(tc.name, " ", "_")), bus.New())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			model, err := st.UpsertModel(&store.Model{Source: "huggingface", SourceID: "org/omni", Revision: "main", Name: "omni"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			node, err := st.RegisterNode("node-up-err", store.HashToken("node"), "node-up-err")
+			if err != nil {
+				t.Fatal(err)
+			}
+			dep, err := createDeployment(st, &store.Deployment{ModelID: model.ID, NodeID: node.ID, ServedName: "omni", Engine: "vllm", State: "active"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.CreateInstance(&store.Instance{
+				UUID: "up-err-inst", DeploymentID: dep.ID, NodeID: node.ID,
+				State: proto.InstRunning, APIPort: 30000, Ports: "[30000]",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			apiKey, err := st.InTenant(store.DefaultTenantID).CreateAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "proxy-up-err", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := New(storeplane.New(st), storeNetworks(st), fixedErrorHub{err: tc.err}, slog.New(slog.NewTextHandler(io.Discard, nil)), 0)
+			t.Cleanup(p.Close)
+			acct := newAccountant(nil, 4, nil)
+			p.SetAccountant(acct)
+			recCh := make(chan uxrecord.Request, 1)
+			p.SetRequestSink(func(r uxrecord.Request) { recCh <- r })
+
+			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"omni"}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+			rec := httptest.NewRecorder()
+			p.Handler()(rec, req)
+
+			if rec.Code != http.StatusBadGateway {
+				t.Fatalf("status = %d, want 502", rec.Code)
+			}
+			got := <-recCh
+			if got.Status != http.StatusBadGateway || got.Outcome != uxrecord.OutcomeUpstreamError || uxrecord.ResultOf(got) != uxrecord.ResultError {
+				t.Fatalf("record = status:%d outcome:%v result:%q, want 502/upstream_error/error", got.Status, got.Outcome, uxrecord.ResultOf(got))
+			}
+			acct.mu.Lock()
+			c := acct.counters[dep.ID]
+			c5xx := uint64(0)
+			inflight := int64(0)
+			if c != nil {
+				c5xx = c.classTotals[class5xx]
+				inflight = c.inflight
+			}
+			acct.mu.Unlock()
+			if c5xx != 1 || inflight != 0 {
+				t.Fatalf("accounting: class5xx=%d inflight=%d, want 1/0", c5xx, inflight)
+			}
+		})
+	}
+}
+
+// Regression test for usageStripper edge cases under forced shutdown:
+//  1. Mid-line cutoff (no trailing '\n' at all) still prepends an SSE boundary
+//     and delivers the SERVER_RESTARTING error event cleanly.
+//  2. Post-finish_reason held-event cutoff releases the held finish event before
+//     the SERVER_RESTARTING error event and records OutcomeTruncated.
+func TestServerShutdownCutoffUsageStripperMidLineAndHeldFinish(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		firstBody    string
+		wantContains string
+	}{
+		{
+			name:         "mid-line without trailing newline",
+			firstBody:    `data: {"choices":[{"index":0,"delta":{"content":"hi"}}`,
+			wantContains: `"content":"hi"}}`,
+		},
+		{
+			name:         "post-finish_reason held event awaiting usage",
+			firstBody:    "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+			wantContains: `"finish_reason":"stop"`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sent := make(chan struct{})
+			release := make(chan struct{})
+			upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, tc.firstBody)
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+				close(sent)
+				select {
+				case <-r.Context().Done():
+				case <-release:
+				}
+			})
+			buf := &syncBuffer{}
+			p, apiKey, closeUpstream := newObservedProxy(t, upstream, buf)
+			defer closeUpstream()
+			defer close(release)
+
+			recCh := make(chan uxrecord.Request, 1)
+			p.SetRequestSink(func(r uxrecord.Request) { recCh <- r })
+
+			front := httptest.NewServer(p.Handler())
+			defer front.Close()
+
+			// No stream_options -> vLLM usage injection + usageStripper are active.
+			req, _ := http.NewRequest(http.MethodPost, front.URL+"/v1/chat/completions",
+				strings.NewReader(`{"model":"omni","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("client request: %v", err)
+			}
+			defer resp.Body.Close()
+
+			<-sent
+			// Give the proxy time to read the chunk into usageStripper before cutoff.
+			time.Sleep(30 * time.Millisecond)
+			p.AbortInFlight(2 * time.Second)
+
+			body, readErr := io.ReadAll(resp.Body)
+			if readErr != nil {
+				t.Fatalf("reading SSE body after cutoff: %v", readErr)
+			}
+			text := string(body)
+			if !strings.Contains(text, tc.wantContains) {
+				t.Fatalf("SSE body missing prior payload %q:\n%q", tc.wantContains, text)
+			}
+			if !strings.Contains(text, "\n\nevent: error\ndata: ") || !strings.Contains(text, ErrorServerRestarting) {
+				t.Fatalf("SSE body missing boundary-aligned SERVER_RESTARTING frame:\n%q", text)
+			}
+			rec := <-recCh
+			if rec.Outcome != uxrecord.OutcomeTruncated || uxrecord.ResultOf(rec) != uxrecord.ResultInterrupted {
+				t.Fatalf("record outcome=%v result=%q, want truncated/interrupted", rec.Outcome, uxrecord.ResultOf(rec))
+			}
+		})
+	}
+}
+
+// Playground SSE wraps the response writer with playgroundSSEHeartbeatWriter;
+// Unwrap must expose the underlying writer so noteServerShutdown reaches it.
+func TestPlaygroundSSEHeartbeatWriterUnwrapsToNoteServerShutdown(t *testing.T) {
+	var called atomic.Bool
+	base := &serverShutdownRecorder{ResponseWriter: httptest.NewRecorder(), called: &called}
+	hbw := newPlaygroundSSEHeartbeatWriter(base, context.Background(), 0)
+	defer hbw.Close()
+	noteServerShutdown(hbw)
+	if !called.Load() {
+		t.Fatal("noteServerShutdown did not reach underlying writer through playgroundSSEHeartbeatWriter.Unwrap")
+	}
+}
+
+// Unit test for shutdownCutoff defensive nil handling, concurrent
+// enter/abort/resume safety under -race, and inFlight release across panics.
+func TestShutdownCutoffNilConcurrencyAndPanicRelease(t *testing.T) {
+	var nilCutoff *shutdownCutoff
+	parent := context.Background()
+	gotCtx, leave := nilCutoff.enter(parent)
+	if gotCtx != parent {
+		t.Fatal("nil shutdownCutoff.enter must return parent unchanged")
+	}
+	leave()
+
+	c := newShutdownCutoff()
+	// Panic inside a request handler must still release inFlight via defer.
+	func() {
+		defer func() { _ = recover() }()
+		_, release := c.enter(context.Background())
+		defer release()
+		panic("boom")
+	}()
+	start := time.Now()
+	c.abort(time.Second)
+	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
+		t.Fatalf("abort waited %v after panic-released inFlight, want immediate return", elapsed)
+	}
+	c.resume()
+
+	// Concurrent enter/leave/abort/resume under -race.
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				ctx, done := c.enter(context.Background())
+				if errors.Is(context.Cause(ctx), errServerStopping) {
+					done()
+					continue
+				}
+				done()
+			}
+		})
+	}
+	wg.Go(func() {
+		for range 10 {
+			c.abort(5 * time.Millisecond)
+			c.resume()
+		}
+	})
+	wg.Wait()
 }

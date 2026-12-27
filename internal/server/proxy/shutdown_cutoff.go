@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,6 +40,9 @@ func newShutdownCutoff() *shutdownCutoff {
 // enter binds parent to this cutoff generation and tracks the request as
 // in-flight until the returned release func runs.
 func (c *shutdownCutoff) enter(parent context.Context) (context.Context, func()) {
+	if c == nil {
+		return parent, func() {}
+	}
 	c.mu.Lock()
 	if c.active.Load() {
 		c.mu.Unlock()
@@ -190,8 +192,8 @@ func (p *Proxy) handleProxyError(w http.ResponseWriter, r *http.Request, err err
 			ob.serverStopped = true
 			ob.finish(err)
 		}
-		w.Header().Set("Retry-After", strconv.Itoa(int(restartRetryAfter.Seconds())))
-		writeAPIError(w, r, ErrorServerRestarting, nil)
+		writeRefusal(w, r, refuseRetryable(ErrorServerRestarting, nil, restartRetryAfter, "stopping"))
+		flushResponseWriter(w)
 		return
 	}
 	// Client disconnected before upstream headers arrived: write no synthetic

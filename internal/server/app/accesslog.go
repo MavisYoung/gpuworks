@@ -50,10 +50,6 @@ func accessLogHandlerFor(log *slog.Logger, dataDir string, next http.Handler) ht
 // management write as proxies say (auth.ProxyTrust.ClientAddr, the address
 // the login throttle uses), so the write can be traced to who sent it.
 func serverAccessLog(log *slog.Logger, dataDir string, proxies *auth.ProxyTrust, next http.Handler, forcedClosing ...func() bool) http.Handler {
-	var isForcedClose func() bool
-	if len(forcedClosing) > 0 {
-		isForcedClose = forcedClosing[0]
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
 		requestID := requestid.Next()
@@ -73,7 +69,7 @@ func serverAccessLog(log *slog.Logger, dataDir string, proxies *auth.ProxyTrust,
 				message = "http stream closed"
 			}
 			status := rw.statusCode()
-			serverStopped := rw.serverShutdown || (isForcedClose != nil && isForcedClose())
+			serverStopped := rw.serverShutdown || (len(forcedClosing) > 0 && forcedClosing[0]())
 			clientClosed := errors.Is(r.Context().Err(), context.Canceled) && !rw.readEnded && !serverStopped
 			if clientClosed && !rw.written {
 				// Nothing was answered: the client went away first. 499 is

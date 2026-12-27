@@ -253,3 +253,67 @@ func TestSamplingWeightsCloseAcrossSecondsDeploymentsAndBuckets(t *testing.T) {
 		t.Fatalf("stats closure broken: %+v (totalRows=%d)", st, totalRows)
 	}
 }
+
+// Verifies that anomaly rows keep Weight==1 (never mutated by foldTail) and
+// that a mid-second Sync followed by additional skipped normal records in the
+// same second + Close still drains pending tails with exact weight closure.
+func TestSamplingAnomaliesUntouchedAndMidSecondSyncCloseClosure(t *testing.T) {
+	c := newClock(day0)
+	opts := testOpts(c)
+	opts.RowsPerSecond = 2
+	s, path := openTest(t, opts)
+	ts := ms(day0) - 60_000
+
+	// Fill budget (2 rows) with anomalies only so lastNormal has no entry yet,
+	// then send 1 skipped normal -> mid-second Sync must emit it as its own
+	// normal row rather than folding into an anomaly.
+	a1 := okReq("anom-500", 1, ts)
+	a1.Status = 500
+	a2 := okReq("anom-closed", 1, ts+1)
+	a2.Outcome = uxrecord.OutcomeClientClosed
+	s.Observe(a1)
+	s.Observe(a2)
+	s.Observe(okReq("norm-1", 1, ts+2))
+	mustSync(t, s, false)
+
+	// Same second (clock unchanged), after Sync cleared w.rows & lastNormal:
+	// send 3 more normal records (stride=2 -> 1st held, 2nd emitted weight=2,
+	// 3rd held), then Sync again -> 3rd folds into 2nd (weight=3).
+	s.Observe(okReq("norm-2", 1, ts+3))
+	s.Observe(okReq("norm-3", 1, ts+4))
+	s.Observe(okReq("norm-4", 1, ts+5))
+	mustSync(t, s, false)
+
+	// Still same second, lastNormal is empty again: send 1 normal record
+	// (stride=2 -> held in pending) and Close() directly (no explicit Sync).
+	s.Observe(okReq("norm-5", 1, ts+6))
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	st := s.Stats()
+	if st.Observed != 7 || st.RowsWritten+st.SampledAway != st.Observed {
+		t.Fatalf("stats after Close = %+v, want Observed=7 and RowsWritten+SampledAway==Observed", st)
+	}
+
+	// Re-open the database to verify persisted rows and exact closure.
+	reopened, err := Open(path, opts)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer reopened.Close()
+	rows := allRequests(t, reopened, RequestQuery{DeploymentID: 1, Limit: MaxRequestLimit})
+	var weightSum int64
+	for _, r := range rows {
+		if (r.ID == "anom-500" || r.ID == "anom-closed") && r.Weight != 1 {
+			t.Fatalf("anomaly %s weight = %d, want 1", r.ID, r.Weight)
+		}
+		weightSum += int64(r.Weight)
+	}
+	cov, err := reopened.Coverage(context.Background(), 1, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cov.Total != 7 || weightSum != cov.Total {
+		t.Fatalf("reopened sum(weight)=%d range_total=%d, want both 7", weightSum, cov.Total)
+	}
+}

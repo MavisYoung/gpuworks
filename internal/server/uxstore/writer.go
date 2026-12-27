@@ -100,7 +100,7 @@ func (s *Store) run() {
 		select {
 		case r := <-s.queue:
 			s.handle(r)
-			if len(s.w.rows) >= maxPendingRows {
+			if len(s.w.rows)+len(s.w.sampler.pending) >= maxPendingRows {
 				_ = s.flush()
 			}
 		case <-ticker.C:
