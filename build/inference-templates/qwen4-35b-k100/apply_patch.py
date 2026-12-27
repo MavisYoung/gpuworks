@@ -142,6 +142,21 @@ def apply_sglang_patches(sgl_root: Path) -> None:
         "        _use_aiter_moe",
     )
 
+    # 2b. srt/layers/moe/moe_runner/triton_utils/fused_moe_triton_config.py
+    # Share K100_AI MoE configs across all gfx928 SKUs (e.g. K100_AI, K500SM_AI).
+    patch_once(
+        srt / "layers/moe/moe_runner/triton_utils/fused_moe_triton_config.py",
+        "# gfx928_device_name_alias",
+        '    device_name = get_device_name().replace(" ", "_")',
+        '    device_name = get_device_name().replace(" ", "_")\n'
+        "    # gfx928_device_name_alias\n"
+        "    try:\n"
+        '        if "gfx928" in getattr(torch.cuda.get_device_properties(0), "gcnArchName", ""):\n'
+        '            device_name = "K100_AI"\n'
+        "    except Exception:\n"
+        "        pass",
+    )
+
     # 3. kernels/ops/attention/linear/fused_sigmoid_gating_recurrent.py (K100 coalesced GDN)
     patch_once(
         kernels / "ops/attention/linear/fused_sigmoid_gating_recurrent.py",

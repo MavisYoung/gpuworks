@@ -49,6 +49,11 @@ def _seed_fake_sglang(root: Path) -> None:
             "    ):\n"
             "        pass\n"
         ),
+        "srt/layers/moe/moe_runner/triton_utils/fused_moe_triton_config.py": (
+            "def get_config_file_name(E, N, dtype):\n"
+            '    device_name = get_device_name().replace(" ", "_")\n'
+            "    return device_name\n"
+        ),
         "kernels/ops/attention/linear/fused_sigmoid_gating_recurrent.py": (
             "def fused_sigmoid_gating_delta_rule_update():\n"
             "    if match_cutedsl_decode and (not is_kda or lower_bound is not None):\n"
@@ -131,6 +136,11 @@ class Qwen4K100PatchTest(unittest.TestCase):
             moe = (root / "srt/layers/moe/moe_runner/triton_utils/fused_moe.py").read_text()
             self.assertIn("try_k100_route_w8a8_moe", moe)
 
+            moe_cfg_py = (
+                root / "srt/layers/moe/moe_runner/triton_utils/fused_moe_triton_config.py"
+            ).read_text()
+            self.assertIn("# gfx928_device_name_alias", moe_cfg_py)
+
             gdn = (
                 root / "kernels/ops/attention/linear/fused_sigmoid_gating_recurrent.py"
             ).read_text()
@@ -162,15 +172,16 @@ class Qwen4K100PatchTest(unittest.TestCase):
                 ).is_file()
             )
             cfg_dir = root / "srt/layers/moe/moe_runner/triton_utils/configs/triton_3_6_0"
-            up_cfg = json.loads(
-                (cfg_dir / "E=256,N=256,device_name=K100_AI,dtype=int8_w8a8,per_channel_quant=True.json").read_text()
-            )
-            down_cfg = json.loads(
-                (cfg_dir / "E=256,N=256,device_name=K100_AI,dtype=int8_w8a8,per_channel_quant=True_down.json").read_text()
-            )
-            for m in ("1", "8", "32", "64", "256", "512", "1024", "4096", "8192"):
-                self.assertIn(m, up_cfg)
-                self.assertIn(m, down_cfg)
+            for shape in ("E=256,N=256", "E=256,N=128", "E=64,N=512"):
+                up_cfg = json.loads(
+                    (cfg_dir / f"{shape},device_name=K100_AI,dtype=int8_w8a8,per_channel_quant=True.json").read_text()
+                )
+                down_cfg = json.loads(
+                    (cfg_dir / f"{shape},device_name=K100_AI,dtype=int8_w8a8,per_channel_quant=True_down.json").read_text()
+                )
+                for m in ("1", "8", "32", "64", "256", "512", "1024", "4096", "8192"):
+                    self.assertIn(m, up_cfg)
+                    self.assertIn(m, down_cfg)
 
     def test_deterministic_archive_build(self):
         b1 = build.build_bytes()
@@ -187,11 +198,12 @@ class Qwen4K100PatchTest(unittest.TestCase):
                 "files/srt/layers/quantization/compressed_tensors/schemes/hcu_k100_int8_linear.py",
                 names,
             )
-            self.assertIn(
-                "files/srt/layers/moe/moe_runner/triton_utils/configs/triton_3_6_0/"
-                "E=256,N=256,device_name=K100_AI,dtype=int8_w8a8,per_channel_quant=True.json",
-                names,
-            )
+            for shape in ("E=256,N=256", "E=256,N=128", "E=64,N=512"):
+                self.assertIn(
+                    f"files/srt/layers/moe/moe_runner/triton_utils/configs/triton_3_6_0/"
+                    f"{shape},device_name=K100_AI,dtype=int8_w8a8,per_channel_quant=True.json",
+                    names,
+                )
             for member in tf.getmembers():
                 self.assertEqual(member.mtime, 0)
                 self.assertEqual(member.uid, 0)
