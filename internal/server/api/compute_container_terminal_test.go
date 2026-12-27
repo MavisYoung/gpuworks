@@ -102,7 +102,7 @@ func TestATerminalIntoAContainer(t *testing.T) {
 	if typ, data, err := c.Read(ctx); err != nil || typ != websocket.MessageBinary || string(data) != "nvidia-smi\r" {
 		t.Fatalf("echo %v %q %v", typ, data, err)
 	}
-	if agent.refs[0] != "ws-node container "+cc.ID {
+	if agent.refs[0] != "cc-node container "+cc.ID {
 		t.Fatalf("opened %q", agent.refs)
 	}
 	if admin, _ := dialShell(t, srv, site.session, cc.ID); admin == nil {
