@@ -133,7 +133,7 @@ func (o *cardOccupancy) noteHeld(ours map[string]int, now time.Time) {
 // than the reading that first found our instances gone from the card: it
 // may still name their engines. A list that does not is the one that
 // examines the card, and the card is like any other from then on.
-func (o *cardOccupancy) listPredatesLeaving(ident string, listed time.Time) bool {
+func (o *cardOccupancy) listPredatesLeaving(ident string, listed time.Time, complete bool) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	left, ok := o.held[ident]
@@ -143,6 +143,8 @@ func (o *cardOccupancy) listPredatesLeaving(ident string, listed time.Time) bool
 	if left.IsZero() || listed.Before(left) {
 		return true
 	}
-	delete(o.held, ident)
+	if complete {
+		delete(o.held, ident)
+	}
 	return false
 }

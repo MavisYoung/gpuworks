@@ -153,6 +153,9 @@ func (o *cardOccupancy) remember(gpus []proto.GPUInfo, complete bool) (changed [
 			continue
 		}
 		delete(o.freeRounds, ident)
+		if !complete {
+			card.ForeignProcesses = mergePartialProcesses(o.last[ident], card.ForeignProcesses)
+		}
 		next[ident] = card.ForeignProcesses
 		if !sameProcesses(o.last[ident], card.ForeignProcesses) {
 			changed = append(changed, *card)
@@ -189,21 +192,23 @@ func (o *cardOccupancy) knownForeign(ident string) []proto.CardProcess {
 //
 // A guess is reconsidered on the next reading. When all outside processes
 // are gone, remember releases their last reported memory after the usual rounds.
-func (o *cardOccupancy) readSharedCard(ident string, known []proto.CardProcess, slots int, procs []gpu.ComputeProcess, card proto.GPUInfo, verified map[int]bool) []proto.CardProcess {
+// A partial list can omit processes, but an absent process does not change
+// which processes are taken for our own engines.
+func (o *cardOccupancy) readSharedCard(ident string, known []proto.CardProcess, slots int, list gpu.ProcessList, card proto.GPUInfo, verified map[int]bool) []proto.CardProcess {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	previous, guessed := o.own[ident], o.guessed[ident]
 	if verified != nil {
 		// Actual owners supersede guesses, including one kept across a restart.
 		previous, guessed, slots = nil, nil, 0
-	} else if len(previous) > slots {
+	} else if !list.Partial && len(previous) > slots {
 		// Last round proved extra workers. Without that evidence this round,
 		// only the usual number of slots can be claimed.
 		previous = nil
 	}
 	own := map[int]string{}
 	var foreign, fresh []proto.CardProcess
-	for _, proc := range procs {
+	for _, proc := range list.Processes {
 		if !proc.OnCard(card.PCIeBDF, card.Index) {
 			continue
 		}
@@ -220,7 +225,7 @@ func (o *cardOccupancy) readSharedCard(ident string, known []proto.CardProcess, 
 			continue
 		}
 		if i := slices.IndexFunc(known, func(k proto.CardProcess) bool { return k.PID > 0 && k.PID == proc.PID && k.Name == proc.Name }); i >= 0 {
-			if entry.MemoryBytes <= 0 {
+			if !list.Partial && entry.MemoryBytes <= 0 {
 				entry.MemoryBytes = known[i].MemoryBytes
 			}
 			foreign = append(foreign, entry)
@@ -229,6 +234,9 @@ func (o *cardOccupancy) readSharedCard(ident string, known []proto.CardProcess, 
 		fresh = append(fresh, entry)
 	}
 	free := max(0, slots-len(own))
+	if list.Partial {
+		free = max(0, slots-len(previous))
+	}
 	var guess map[int]string
 	if len(fresh) > free {
 		if free > 0 {
@@ -240,6 +248,9 @@ func (o *cardOccupancy) readSharedCard(ident string, known []proto.CardProcess, 
 		slices.SortStableFunc(fresh, func(a, b proto.CardProcess) int { return cmp.Compare(a.MemoryBytes, b.MemoryBytes) })
 		foreign = append(foreign, fresh[free:]...)
 		fresh = fresh[:free]
+	}
+	if list.Partial {
+		return foreign
 	}
 	for _, entry := range fresh {
 		own[entry.PID] = entry.Name
@@ -341,8 +352,9 @@ func sameProcesses(a, b []proto.CardProcess) bool {
 
 // applyForeignProcesses marks the cards somebody outside the platform is
 // using. It mutates the cards in place, like the other findings this agent
-// contributes to its own report.
-func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUInfo, probeOK bool) {
+// contributes to its own report. It reports whether the process list was
+// explicitly partial, so an absent process is not mistaken for a free card.
+func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUInfo, probeOK bool) (partial bool) {
 	defer c.applyExternalHolders(ctx, gpus)
 	lister, ok := c.deps.prober().(gpu.ComputeProcessLister)
 	if !ok || len(gpus) == 0 {
@@ -367,11 +379,11 @@ func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUI
 	if beforeKnown {
 		c.occupancy.noteHeld(before, asked)
 	}
-	listCtx, produced := gpu.WithResultTime(ctx)
-	procs, err := lister.ComputeProcesses(listCtx)
-	listed := produced.Began()
+	list, err := gpu.ReadComputeProcesses(ctx, lister)
+	procs := list.Processes
+	listed := list.Began
 	if listed.IsZero() {
-		listed = produced.Oldest()
+		listed = list.At
 	}
 	if listed.IsZero() || listed.After(asked) {
 		listed = asked
@@ -382,6 +394,7 @@ func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUI
 		c.occupancy.restate(gpus)
 		return
 	}
+	partial = list.Partial
 	ours, partitionsOnly, known := c.cardsInUse()
 	if !known {
 		// This agent has just started and has not been told what it should
@@ -394,7 +407,6 @@ func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUI
 	}
 	lookupCtx, cancel := context.WithTimeout(ctx, partitionOwnershipBudget)
 	defer cancel()
-	partial := produced.Partial()
 	sleeping := c.sleepingCardPIDs()
 	eng := c.deps.engine()
 	for i := range gpus {
@@ -403,19 +415,13 @@ func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUI
 		if !accelerator.CardUsable(card.Ownership) {
 			continue
 		}
-		// Do not forget the identity of a departing engine on a
-		// card this result did not observe. The next complete list
-		// can still release it as soon as the engine is gone.
-		if partial && !slices.ContainsFunc(procs, func(proc gpu.ComputeProcess) bool {
-			return proc.OnCard(card.PCIeBDF, card.Index)
-		}) {
-			continue
-		}
 		if c.smoke.Load().runnerOrNil().Touched(ident, smokeOccupancyGrace+asked.Sub(listed)) {
 			// The runtime check's own process is on the card, or was when
 			// the vendor tool listed it. The check only asks cards nobody
 			// uses, so the last answer stands for this round.
-			c.occupancy.restateCard(card)
+			if !partial {
+				c.occupancy.restateCard(card)
+			}
 			continue
 		}
 		// A sleeper's known PIDs take precedence. Awake partitions and cards
@@ -424,30 +430,34 @@ func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUI
 		if slots := ours[ident]; slots > 0 && !examine {
 			if known := c.occupancy.knownForeign(ident); len(known) > 0 || c.occupancy.readsShared(ident) || partitionsOnly[ident] {
 				var verified map[int]bool
-				if partitionsOnly[ident] && !listed.Before(asked) {
+				if !partial && partitionsOnly[ident] && !listed.Before(asked) {
 					verified = verifyPartitionPIDs(lookupCtx, eng, *card, procs, slots, len(known) > 0)
 				}
-				card.ForeignProcesses = c.occupancy.readSharedCard(ident, known, slots, procs, *card, verified)
-			} else {
+				card.ForeignProcesses = c.occupancy.readSharedCard(ident, known, slots, list, *card, verified)
+			} else if !partial {
 				c.occupancy.noteEngines(ident, procs, *card)
 			}
 			continue
 		}
-		if ours[ident] == 0 && (before[ident] > 0 || c.occupancy.listPredatesLeaving(ident, listed)) {
+		if ours[ident] == 0 && (before[ident] > 0 || c.occupancy.listPredatesLeaving(ident, listed, !partial)) {
 			// Ours when the list was produced and let go since: the list
 			// may still name the engine that left. A list produced after
 			// the card was seen without our instances examines it.
-			c.occupancy.restateCard(card)
+			if !partial {
+				c.occupancy.restateCard(card)
+			}
 			continue
 		}
 		var leaving map[int]string
-		if !examine {
+		if !examine && !partial {
 			// None of ours is here now. An engine of an instance that has
 			// just left may still be: it is reported while it holds the
 			// card, and the card is let go when it is gone (releaseLeft).
 			leaving = c.occupancy.leavingEngines(ident, procs, *card)
 		}
-		c.occupancy.setOwn(ident, own, procs, *card)
+		if !partial {
+			c.occupancy.setOwn(ident, own, procs, *card)
+		}
 		for _, proc := range procs {
 			if !proc.OnCard(card.PCIeBDF, card.Index) || own[proc.PID] {
 				continue
@@ -456,7 +466,7 @@ func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUI
 				PID: proc.PID, Name: proc.Name, MemoryBytes: proc.MemoryBytes,
 			})
 		}
-		if len(card.ForeignProcesses) == 0 && len(leaving) > 0 {
+		if !partial && len(card.ForeignProcesses) == 0 && len(leaving) > 0 {
 			c.occupancy.releaseLeft(ident, leaving, *card)
 		}
 	}
@@ -467,15 +477,16 @@ func (c *nodeCards) applyForeignProcesses(ctx context.Context, gpus []proto.GPUI
 		}
 		if partial {
 			args = append(args, "partial", true)
-			if began := produced.Began(); !began.IsZero() {
+			if began := list.Began; !began.IsZero() {
 				args = append(args, "query_started_at", began)
 			}
-			if finished := produced.Oldest(); !finished.IsZero() {
+			if finished := list.At; !finished.IsZero() {
 				args = append(args, "query_finished_at", finished)
 			}
 		}
 		slog.Info("card is in use outside the platform", args...)
 	}
+	return partial
 }
 
 // The usual one-worker partition needs no runtime lookup. Recheck a previous

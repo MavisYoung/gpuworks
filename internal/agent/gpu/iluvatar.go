@@ -129,8 +129,7 @@ type iluvatarProcessSample struct {
 
 // ComputeProcesses lists processes and the cards they hold. A slow or
 // shared query can confirm a process without confirming that another
-// card is free. Callers relying on absence must use WithResultTime and
-// check that the result is not Partial.
+// card is free; such an answer returns ErrPartialProcessList.
 func (p *IluvatarProber) ComputeProcesses(ctx context.Context) ([]ComputeProcess, error) {
 	asked := time.Now()
 	wait := time.NewTimer(vendorCLITimeout)
@@ -175,13 +174,15 @@ func (s *iluvatarProcessSample) result(ctx context.Context, asked time.Time) ([]
 	if s.err != nil {
 		return nil, s.err
 	}
+	RecordResultSpan(ctx, s.began, s.at)
+	processes := slices.Clone(s.processes)
+	var err error
 	// Even an in-flight query could have read the cards before
 	// this poll started. Preserve its evidence without freeing cards.
 	if s.began.Before(asked) {
-		MarkPartialResult(ctx)
+		err = ErrPartialProcessList
 	}
-	RecordResultSpan(ctx, s.began, s.at)
-	return slices.Clone(s.processes), nil
+	return processes, err
 }
 
 // Share an in-flight query. A listing completed before this poll might

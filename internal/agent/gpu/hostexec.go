@@ -262,15 +262,9 @@ func resolveDirUnderRoot(root, dir string) (string, error) {
 }
 
 // cliCommand builds the command for a vendor CLI, on the host when CLIs run
-// there. nvidia-smi is special: see nvidiaSMICommand.
+// there. nvidia-smi is special: see nvidia_host.go.
 func cliCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
-	if !cliOnHost.Load() {
-		return exec.CommandContext(ctx, name, args...)
-	}
-	if name == "nvidia-smi" {
-		return nvidiaSMICommand(ctx, args...)
-	}
-	return exec.CommandContext(ctx, "nsenter", append([]string{"-t", "1", "-m", "--", hostCLIPath(name)}, args...)...)
+	return cliCommandEnv(ctx, nil, name, args...)
 }
 
 func hostCLIPath(name string) string {
@@ -280,19 +274,30 @@ func hostCLIPath(name string) string {
 	return name
 }
 
-// Apply library paths to the tool only. When entering the host, nsenter
-// must load its own libraries before env sets the host tool's overrides.
+// cliCommandEnv builds a vendor CLI command with extra environment applied
+// only to the final target. When entering the host, nsenter must load its own
+// libraries before env sets the host tool's overrides.
 func cliCommandEnv(ctx context.Context, env []string, name string, args ...string) *exec.Cmd {
-	if len(env) == 0 {
-		return cliCommand(ctx, name, args...)
-	}
 	if !cliOnHost.Load() {
-		cmd := cliCommand(ctx, name, args...)
-		cmd.Env = append(cmd.Environ(), env...)
-		return cmd
+		return execCommandWithEnv(ctx, name, env, args...)
 	}
-	argv := make([]string, 0, len(env)+1+len(args))
-	argv = append(argv, env...)
+	if name == "nvidia-smi" {
+		return nvidiaSMICommand(ctx, env, args...)
+	}
+	argv := []string{"-t", "1", "-m", "--"}
+	if len(env) != 0 {
+		argv = append(argv, hostCLIPath("env"))
+		argv = append(argv, env...)
+	}
 	argv = append(argv, hostCLIPath(name))
-	return cliCommand(ctx, "env", append(argv, args...)...)
+	argv = append(argv, args...)
+	return exec.CommandContext(ctx, "nsenter", argv...)
+}
+
+func execCommandWithEnv(ctx context.Context, name string, env []string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	if len(env) != 0 {
+		cmd.Env = append(cmd.Environ(), env...)
+	}
+	return cmd
 }

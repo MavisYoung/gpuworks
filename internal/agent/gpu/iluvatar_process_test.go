@@ -163,8 +163,9 @@ fi
 			t.Fatalf("reused empty sample %d as a new observation", i+1)
 		}
 	}
-	if procs, err := p.ComputeProcesses(t.Context()); err != nil || len(procs) != 1 || procs[0].PID != 77 {
-		t.Fatalf("lost the new delayed reading: %v %v", procs, err)
+	got, err := ReadComputeProcesses(t.Context(), p)
+	if err != nil || !got.Partial || len(got.Processes) != 1 || got.Processes[0].PID != 77 {
+		t.Fatalf("lost the new delayed reading: %+v %v", got, err)
 	}
 	if next, err := p.ComputeProcesses(t.Context()); err != nil || len(next) != 0 {
 		t.Fatalf("reused a delayed reading: %v %v", next, err)
@@ -249,18 +250,17 @@ func TestIluvatarRepeatedDriverTimeout(t *testing.T) {
 			}
 			waitIdle(t, "ixsmi")
 			asked := time.Now()
-			ctx, span := WithResultTime(t.Context())
 			driver.slot <- struct{}{}
-			got, err := p.ComputeProcesses(ctx)
+			got, err := ReadComputeProcesses(t.Context(), p)
 			again, againErr := p.ComputeProcesses(t.Context())
 			<-driver.slot
 			waitIdle(t, "ixsmi")
 			if tc.wantBusy {
-				if err != nil || len(got) != 1 || got[0].PID != 77 || !span.Partial() || span.Oldest().IsZero() || !span.Oldest().Before(asked) {
-					t.Fatalf("lost or redated a slow reading: %v %v %v", got, err, span.Oldest())
+				if err != nil || len(got.Processes) != 1 || got.Processes[0].PID != 77 || !got.Partial || got.At.IsZero() || !got.At.Before(asked) {
+					t.Fatalf("lost or redated a slow reading: %v %v %v", got.Processes, err, got.At)
 				}
-			} else if !IsCLIUnresponsive(err) || got != nil {
-				t.Fatalf("reported a card free from a late listing: %v %v", got, err)
+			} else if !IsCLIUnresponsive(err) || got.Processes != nil {
+				t.Fatalf("reported a card free from a late listing: %v %v", got.Processes, err)
 			}
 			if !IsCLIUnresponsive(againErr) || again != nil {
 				t.Fatalf("replayed the same reading twice: %v %v", again, againErr)
@@ -286,9 +286,9 @@ func TestIluvatarProcessListingWaitsForOtherQueriesOfTheSameCLI(t *testing.T) {
 	if err != context.DeadlineExceeded {
 		t.Fatalf("process query bypassed the busy driver: %v", err)
 	}
-	procs, err := p.ComputeProcesses(t.Context())
-	if err != nil || len(procs) != 1 || procs[0].PID != 7 {
-		t.Fatalf("query after releasing the driver: %v, %v", procs, err)
+	got, err := ReadComputeProcesses(t.Context(), p)
+	if err != nil || len(got.Processes) != 1 || got.Processes[0].PID != 7 {
+		t.Fatalf("query after releasing the driver: %+v, %v", got, err)
 	}
 }
 
@@ -314,14 +314,13 @@ func TestIluvatarProcessListingAlreadyInFlight(t *testing.T) {
 		began: started,
 	}
 	p := &IluvatarProber{pendingProcesses: sample}
-	ctx, span := WithResultTime(t.Context())
-	poll := listingWaitContext{Context: ctx, release: sync.OnceFunc(func() {
+	poll := listingWaitContext{Context: t.Context(), release: sync.OnceFunc(func() {
 		sample.at = time.Now()
 		close(ready)
 	})}
-	got, err := p.ComputeProcesses(poll)
-	if err != nil || len(got) != 0 || !span.Partial() || !span.Began().Equal(started) {
-		t.Fatalf("shared listing = %v, %v, partial = %v, started = %v", got, err, span.Partial(), span.Began())
+	got, err := ReadComputeProcesses(poll, p)
+	if err != nil || len(got.Processes) != 0 || !got.Partial || !got.Began.Equal(started) {
+		t.Fatalf("shared listing = %v, %v, partial = %v, started = %v", got.Processes, err, got.Partial, got.Began)
 	}
 }
 
@@ -372,9 +371,9 @@ func TestIluvatarConcurrentPollsCanWaitOrCancel(t *testing.T) {
 	if cancelErr != context.DeadlineExceeded || !IsCLIUnresponsive(slowErr) || !slow {
 		t.Fatalf("cancel=%v queue=%v slow=%t", cancelErr, slowErr, slow)
 	}
-	procs, err := p.ComputeProcesses(t.Context())
-	if err != nil || len(procs) != 1 || procs[0].PID != 7 || VendorCLISlow("ixsmi") {
-		t.Fatalf("after release: %v %v", procs, err)
+	got, err := ReadComputeProcesses(t.Context(), p)
+	if err != nil || len(got.Processes) != 1 || got.Processes[0].PID != 7 || VendorCLISlow("ixsmi") {
+		t.Fatalf("after release: %+v %v", got, err)
 	}
 }
 
