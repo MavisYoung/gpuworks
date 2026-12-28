@@ -1,4 +1,4 @@
-import type { ComputeContainer, ComputeContainerOffer, ComputeContainerOffers, ComputeContainerVolume, SSHKey } from "../../src/computeContainerApi.ts";
+import type { ComputeContainer, ComputeContainerOffer, ComputeContainerOffers, ComputeContainerPolicy, ComputeContainerVolume, SSHKey } from "../../src/computeContainerApi.ts";
 
 /** Wire shapes of internal/server/api/dto/compute_containers.go. */
 export function volume(overrides: Partial<ComputeContainerVolume> = {}): ComputeContainerVolume {
@@ -38,4 +38,13 @@ export const offers = (overrides: Partial<ComputeContainerOffers> = {}): Compute
 
 export const sshKey = (overrides: Partial<SSHKey> = {}): SSHKey => ({
   id: 7, name: "laptop", public_key: "ssh-ed25519 AAAAC3Nza laptop", fingerprint: "SHA256:abcdefgh", created_at: "2026-12-02T08:00:00Z", ...overrides,
+});
+
+export const policy = (overrides: Partial<ComputeContainerPolicy> = {}): ComputeContainerPolicy => ({
+  open: "none", label: "", nodes: [], max_gpus: 4, max_compute_containers: 5, idle_hours: 8, idle_notice_minutes: 30, max_keep_hours: 72, wait_hours: 24,
+  reserve_percent: 10, cpu_millis_per_gpu: 8000, memory_percent_of_gpu: 100, min_memory_bytes_per_gpu: 32 * 1024 ** 3, max_size_percent: 200, cpu_only_millis: 2000, cpu_only_memory_bytes: 8 * 1024 ** 3,
+  volume_limit_bytes: 200 * 1024 ** 3, image_limit_bytes: 50 * 1024 ** 3, volume_trash_hours: 72, public_ports: true, network_mode: "open", allow_networks: [], deny_networks: [], container_network: "100.96.0.0/16", env: {},
+  entry: { ssh_listen: [], ssh_address: "", http_listen: "", http_address: "" },
+  entry_state: { from_file: false, ssh: null, http: null, suggested_ssh_listen: "0.0.0.0:2222", suggested_http_listen: "0.0.0.0:20000-20099" },
+  ...overrides,
 });

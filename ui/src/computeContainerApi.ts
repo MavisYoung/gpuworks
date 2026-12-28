@@ -194,7 +194,37 @@ export interface ComputeContainerPolicy {
   container_network: string;
   /** Set in every container whose user does not set the same name. */
   env: Record<string, string>;
+  entry: ComputeContainerEntry;
+  readonly entry_state: ComputeContainerEntryState;
 }
+
+/** The ways in from outside, as an administrator sets them. */
+export interface ComputeContainerEntry {
+  ssh_listen: string[];
+  ssh_address: string;
+  http_listen: string;
+  http_address: string;
+}
+
+/** What became of them on the server that answers. */
+export interface ComputeContainerEntryState {
+  /** The server's configuration file decides; the console cannot. */
+  from_file: boolean;
+  ssh: ComputeContainerDoorState | null;
+  http: ComputeContainerDoorState | null;
+  suggested_ssh_listen: string;
+  suggested_http_listen: string;
+}
+
+export interface ComputeContainerDoorState {
+  host: string;
+  port: string;
+  listening: boolean;
+  failures: { address: string; reason: "in_use" | "denied" | "not_local" | "failed"; message: string }[];
+}
+
+/** A change names only its fields; the rest stay as stored. */
+export type ComputeContainerPolicyChange = Partial<Omit<ComputeContainerPolicy, "entry_state">>;
 
 export interface SharedDirRequest {
   name: string;
@@ -256,7 +286,7 @@ export const computeContainerApi = {
   restoreVolume: (id: string, name?: string) => sendJSON<ComputeContainerVolume>("POST", `${one(volumes, id)}/restore`, { name }),
 
   policy: () => getJSON<ComputeContainerPolicy>("/api/v1/compute-container-policy"),
-  setPolicy: (policy: ComputeContainerPolicy) => sendJSON<ComputeContainerPolicy>("PUT", "/api/v1/compute-container-policy", policy),
+  setPolicy: (policy: ComputeContainerPolicyChange) => sendJSON<ComputeContainerPolicy>("PUT", "/api/v1/compute-container-policy", policy),
   sharedDirs: () => getJSON<List<SharedDir>>(sharedDirs),
   createSharedDir: (request: SharedDirRequest) => sendJSON<SharedDir>("POST", sharedDirs, request),
   updateSharedDir: (id: number, request: SharedDirRequest) => sendJSON<SharedDir>("PUT", one(sharedDirs, id), request),

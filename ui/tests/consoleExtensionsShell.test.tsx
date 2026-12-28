@@ -130,7 +130,7 @@ const menu = () => screen.getByRole("complementary", { name: common.header.navig
 // The frame's top bar (a page header below it is a banner too).
 const topBar = () => document.querySelector<HTMLElement>("header.app-header")!;
 const adminLinks = () => within(within(menu()).getByRole("region", { name: common.navigation.groups.admin })).getAllByRole("link");
-const builtInTabs = ["general", "access", "inference", "integrations", "pull", "sync", "updates", "data", "diagnostics"].map((key) => locale.settings.page.tabs[key]);
+const builtInTabs = ["general", "access", "inference", "compute-containers", "integrations", "pull", "sync", "updates", "data", "diagnostics"].map((key) => locale.settings.page.tabs[key]);
 // The settings page lists its categories in its own menu.
 const settingsNav = () => screen.queryByRole("navigation", { name: locale.settings.page.nav });
 const settingsCategories = () => { const nav = settingsNav(); return nav ? within(nav).getAllByRole("link").map((link) => link.textContent) : []; };

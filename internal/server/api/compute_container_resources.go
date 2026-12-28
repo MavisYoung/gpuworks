@@ -122,8 +122,13 @@ func (a *apiHandlers) writeComputeContainerPolicy(w http.ResponseWriter) {
 // one, so a client that predates a field leaves it as it is.
 func (a *apiHandlers) setComputeContainerPolicy(w http.ResponseWriter, r *http.Request) {
 	p := a.d.ComputeContainers.Policy()
+	env := p.Env
+	p.Env = nil // JSON adds to a map; the body's replaces it
 	if !decodeJSONBody(w, r, &p) {
 		return
+	}
+	if p.Env == nil {
+		p.Env = env
 	}
 	if err := a.d.ComputeContainers.SetPolicy(a.computeContainerCaller(r), p); err != nil {
 		writeComputeContainerError(w, r, err)

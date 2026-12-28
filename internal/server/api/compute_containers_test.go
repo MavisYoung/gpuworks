@@ -280,3 +280,35 @@ func TestTheListTakesTextAndStates(t *testing.T) {
 	}
 	site.want(site.do(ann, "GET", "/api/v1/compute-containers?state=gone", ""), http.StatusBadRequest, "LIST_FILTER_INVALID")
 }
+
+// A change of the policy names only its fields. The variables it names replace
+// the stored ones, and the answer says what became of the entry.
+func TestAPolicyChangeNamesOnlyItsFields(t *testing.T) {
+	site := newComputeContainerSite(t)
+	admin := site.signIn(store.DefaultTenantID, "root", "admin")
+	put := func(body string, status int) map[string]json.RawMessage {
+		t.Helper()
+		rec := site.do(admin, "PUT", "/api/v1/compute-container-policy", body)
+		out := map[string]json.RawMessage{}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); rec.Code != status || err != nil {
+			t.Fatalf("PUT %s = %d %s", body, rec.Code, rec.Body)
+		}
+		return out
+	}
+	put(`{"env":{"A":"1","B":"2"}}`, http.StatusOK)
+	got := put(`{"env":{"B":"3"}}`, http.StatusOK)
+	if string(got["env"]) != `{"B":"3"}` {
+		t.Fatalf("env = %s", got["env"])
+	}
+	got = put(`{"entry":{"ssh_listen":["0.0.0.0:2222"],"ssh_address":"","http_listen":"","http_address":""}}`, http.StatusOK)
+	if string(got["env"]) != `{"B":"3"}` || string(got["entry"]) != `{"ssh_listen":["0.0.0.0:2222"],"ssh_address":"","http_address":"","http_listen":""}` {
+		t.Fatalf("policy = env %s, entry %s", got["env"], got["entry"])
+	}
+	const state = `{"from_file":true,"ssh":null,"http":{"host":"*.apps.example.com","port":"","listening":true,"failures":[]},"suggested_ssh_listen":"0.0.0.0:2222","suggested_http_listen":"0.0.0.0:20000-20099"}`
+	if string(got["entry_state"]) != state {
+		t.Fatalf("entry_state = %s, want %s", got["entry_state"], state)
+	}
+	if got := put(`{"entry":{"ssh_listen":["nonsense"]}}`, http.StatusBadRequest); string(got["code"]) != `"COMPUTE_CONTAINER_POLICY_INVALID"` {
+		t.Fatalf("refusal = %v", got)
+	}
+}
