@@ -3,11 +3,12 @@ package docker
 import (
 	"errors"
 	"fmt"
-	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gpuworks.ai/gpuworks/internal/agent/runtime"
 )
 
 // A failed run can leave an empty --cidfile with or without a container.
