@@ -28,6 +28,7 @@ var tenantActions = [len(actionVocabulary)]bool{
 	ActionAPIKeysManage:              true,
 	ActionAPIKeysManageAll:           true,
 	ActionUsageReadKeys:              true,
+	ActionPlaygroundUse:              true,
 	ActionUsersRead:                  true,
 	ActionUsersManage:                true,
 	ActionPlatformTokensManage:       true,

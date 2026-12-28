@@ -4,7 +4,7 @@ Date: 2026-12-02 · Status: Accepted, partly implemented (see Implementation sta
 
 - 2026-12-08: the "platform by default" of extension routes in step 5 is brought forward by [ADR 0136](0136-tenant-accounts-sign-in-and-compatibility.md) decision 7 to ADR 0094 step 3, while `Scope` still comes with step 5.
 - Amended 2026-12-11: decision 5 adds default-member fallback rows, applying only to members to whom the same pusher gives no account row.
-- Amended 2026-12-12: tenant administrators remain bound by tenant hard restriction rows and their own account rows, and the role is decided at request time (decisions 5 and 6); not implemented yet.
+- Amended 2026-12-12: tenant administrators remain bound by tenant hard restriction rows and their own account rows, and the role is decided at request time (decisions 5 and 6).
 - Amended 2026-12-13: non-default tenants are created only on an installation where an extension sets a tenant capacity; while none does, no tenant can be created, and existing tenants are unaffected ([ADR 0136](0136-tenant-accounts-sign-in-and-compatibility.md) decision 11.4).
 
 ## Background
@@ -173,9 +173,9 @@ Step numbers are cited by other documents and stay unchanged.
 4. The kind, validation, persistence, snapshot and enforcement of `actions.restrictions`; overrides, `pstate clear` and the uninstall preview; the `/v1` batch routes; the effective action set in the console manifest; open to compiled modules only (implemented, 2026-12-04).
 5. Extension routes' `Scope` and `scope` in manifest schema 2, `tenant_id` in the principal, both extension chains checking after the feature gate and `authorizeDynamic` removed; the transition for compiled routes without an `Action` (partly implemented, 2026-12-10: the transition and the console navigation of tenant-scope extensions are not done).
 6. Plugin packages pushing `actions.restrictions`: when the first plugin package needs it.
-7. Default-member fallback rows (the 2026-12-11 and 2026-12-12 amendments of decisions 5 and 6): not implemented yet.
+7. Default-member fallback rows (the 2026-12-11 and 2026-12-12 amendments of decisions 5 and 6): implemented (2026-12-28).
 
-<!-- translation-source-sha256: 88f0efe98b49c1d9a2620110529c5a1eeeffadbfbb6a542dccaf59b28903c1f9 # ADR 0101: Each Core Route Declares Its Action; the Core Sets a Role Ceiling, and Extensions Can Only Tighten It per Tenant and Account -->
+<!-- translation-source-sha256: 1bbeedbc2adc093c08fdfa0108a0d5bfd8fd59ba40b7edab162a5b0734eb1045 # ADR 0101: Each Core Route Declares Its Action; the Core Sets a Role Ceiling, and Extensions Can Only Tighten It per Tenant and Account -->
 
 <!-- translation-source-sha256: b74ddf36c5bdd8c1136c7f65f9f619ca4b7ac5f4b3ef81e1eb6235ffd9a90511 ## Background -->
 
@@ -185,4 +185,4 @@ Step numbers are cited by other documents and stay unchanged.
 
 <!-- translation-source-sha256: b8c3127aecc6b30416dbd2e1c54676dcf5631a66121db8479fa1e7d8b47bdd36 ## Trade-offs -->
 
-<!-- translation-source-sha256: 47e6bf1bf259370743cb9cecd7092e28267836ef3dc36d8fb5ac5b2dd161f608 ## Implementation status -->
+<!-- translation-source-sha256: 35de1f53f29c2c6e3ebbb1303e88e64b5e8381d9760a314097eec3078f149102 ## Implementation status -->
