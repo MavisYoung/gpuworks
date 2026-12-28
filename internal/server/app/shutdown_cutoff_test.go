@@ -233,7 +233,7 @@ func TestAppStopRunForcedCutoffFlushesSSEAndPreHeader503Cleanly(t *testing.T) {
 	}()
 
 	cancelRun()
-	a.stopRun(lns, waitRequests, workers)
+	a.stopRun(lns, waitRequests, workers, true)
 	<-serveDone
 
 	// Verify SSE client received clean EOF + SERVER_RESTARTING error event.
