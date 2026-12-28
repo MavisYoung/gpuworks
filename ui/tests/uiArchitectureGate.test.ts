@@ -215,6 +215,30 @@ test("the UI and architecture gates enforce copy budgets", (t) => {
   const slack = run(JSON.stringify({ title: "短标题" }));
   assert.equal(slack.status, 0, slack.stderr);
   assert.match(slack.stderr, /WARNING: ui_copy_long_strings is below its budget \(0 < 1\)/);
+
+  // Settings pages own /settings#<tab> in location.hash, so useSearchParams is
+  // forbidden in both SettingsPage.tsx and ui/src/pages/settings/, while a
+  // comment mentioning it is allowed.
+  mkdirSync(join(root, "ui/src/pages/settings"), { recursive: true });
+  const settingsHost = join(root, "ui/src/pages/SettingsPage.tsx");
+  const settingsTab = join(root, "ui/src/pages/settings/Tab.tsx");
+  writeFileSync(settingsHost, "// Do not call useSearchParams here: it clears location.hash.\nexport const SettingsPage = () => null;\n");
+  writeFileSync(settingsTab, "export const Tab = () => null;\n");
+  const settingsCommentOk = run(JSON.stringify({ title: "短标题" }));
+  assert.equal(settingsCommentOk.status, 0, settingsCommentOk.stderr);
+  assert.match(settingsCommentOk.stdout, /settings pages preserve \/settings#<tab> hash/);
+
+  writeFileSync(settingsHost, 'import { useSearchParams } from "react-router-dom";\nexport const SettingsPage = () => { const [p] = useSearchParams(); return p; };\n');
+  const settingsHostBad = run(JSON.stringify({ title: "短标题" }));
+  assert.equal(settingsHostBad.status, 1);
+  assert.match(settingsHostBad.stderr, /SettingsPage\.tsx/);
+
+  writeFileSync(settingsHost, "export const SettingsPage = () => null;\n");
+  writeFileSync(settingsTab, 'import { useSearchParams } from "react-router-dom";\nexport const Tab = () => { const [p] = useSearchParams(); return p; };\n');
+  const settingsTabBad = run(JSON.stringify({ title: "短标题" }));
+  assert.equal(settingsTabBad.status, 1);
+  assert.match(settingsTabBad.stderr, /pages\/settings\/Tab\.tsx/);
+  rmSync(join(root, "ui/src/pages"), { recursive: true, force: true });
 });
 
 // The --base glue reads each changed locale file at the base with git show,
