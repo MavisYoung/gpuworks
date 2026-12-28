@@ -182,8 +182,7 @@ func (p *InMemoryTestPool) initSnapshot() error {
 		return err
 	}
 	p.snap = snap
-	p.pushIdle(entry)
-	return nil
+	return p.pushIdle(entry)
 }
 
 func (p *InMemoryTestPool) openFresh() (*pooledDB, error) {
