@@ -47,7 +47,8 @@ type Service struct {
 
 var (
 	// catalogClientTimeout bounds ordinary metadata exchanges, as well as
-	// response headers and idle stalls when streaming catalog/index.json.
+	// response headers and idle stalls when streaming catalog/index.json or
+	// catalog/revocations.json.
 	catalogClientTimeout = 30 * time.Second
 
 	// discoveryTimeout bounds an initial repository discovery (trust, keys,
@@ -60,9 +61,11 @@ var (
 	// and index), which transfers the same signed index on updates.
 	catalogRefreshTimeout = 2 * time.Minute
 
-	// releaseReadTimeout bounds a single-release verification (keys,
-	// revocations, manifest, and optional display metadata).
-	releaseReadTimeout = 30 * time.Second
+	// releaseReadTimeout bounds a single-release verification (up to four
+	// sequential GETs: keys, revocations, manifest, and optional display
+	// metadata), strictly exceeding catalogClientTimeout so multi-step reads
+	// and large revocation lists are not starved by a single-request budget.
+	releaseReadTimeout = 2 * time.Minute
 )
 
 // catalogClient bounds a whole exchange for small metadata documents.

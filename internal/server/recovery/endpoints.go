@@ -17,16 +17,30 @@ import (
 // account lists it once.
 const syncTTL = 30 * time.Second
 
+// syncFlightTimeout bounds a single detached provider listing flight so it can
+// never run unbounded if callers linger without a deadline.
+const syncFlightTimeout = 2 * time.Minute
+
 type cachedSync struct {
 	at        time.Time
 	instances []provider.Instance
 	err       error
 }
 
-// syncCache memoizes ProviderSyncer.Sync per provider for syncTTL.
+type syncFlight struct {
+	done      chan struct{}
+	cancel    context.CancelFunc
+	waiters   int
+	instances []provider.Instance
+	err       error
+}
+
+// syncCache memoizes ProviderSyncer.Sync per provider for syncTTL and
+// coalesces concurrent misses per provider off-lock.
 type syncCache struct {
-	mu      sync.Mutex
-	entries map[uint]cachedSync
+	mu       sync.Mutex
+	entries  map[uint]cachedSync
+	inflight map[uint]*syncFlight
 }
 
 func (r *Recoverer) syncProvider(ctx context.Context, providerID uint) ([]provider.Instance, error) {
@@ -35,19 +49,78 @@ func (r *Recoverer) syncProvider(ctx context.Context, providerID uint) ([]provid
 
 func (r *Recoverer) syncProviderOn(ctx context.Context, providers ProviderSyncer, providerID uint, bypassErrCache bool) ([]provider.Instance, error) {
 	r.syncs.mu.Lock()
-	defer r.syncs.mu.Unlock()
-	if r.syncs.entries == nil {
-		r.syncs.entries = map[uint]cachedSync{}
-	}
 	if entry, ok := r.syncs.entries[providerID]; ok && r.now().Sub(entry.at) < syncTTL && (!bypassErrCache || entry.err == nil) {
+		r.syncs.mu.Unlock()
 		return entry.instances, entry.err
 	}
-	instances, err := providers.Sync(ctx, providerID)
-	stale := r.store != nil && r.store.IsStaleSchedulingGeneration(err)
-	if !errors.Is(err, context.Canceled) && !stale {
-		r.syncs.entries[providerID] = cachedSync{at: r.now(), instances: instances, err: err}
+	if err := ctx.Err(); err != nil {
+		r.syncs.mu.Unlock()
+		return nil, err
 	}
-	return instances, err
+	flight := r.syncs.inflight[providerID]
+	if flight == nil {
+		if r.syncs.inflight == nil {
+			r.syncs.inflight = map[uint]*syncFlight{}
+		}
+		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), syncFlightTimeout)
+		flight = &syncFlight{
+			done:    make(chan struct{}),
+			cancel:  cancel,
+			waiters: 1,
+		}
+		r.syncs.inflight[providerID] = flight
+		r.syncs.mu.Unlock()
+		go r.runProviderSync(flightCtx, flight, providers, providerID)
+	} else {
+		flight.waiters++
+		r.syncs.mu.Unlock()
+	}
+
+	select {
+	case <-flight.done:
+		return flight.instances, flight.err
+	case <-ctx.Done():
+		r.syncs.mu.Lock()
+		flight.waiters--
+		if flight.waiters == 0 {
+			if r.syncs.inflight[providerID] == flight {
+				delete(r.syncs.inflight, providerID)
+			}
+			flight.cancel()
+		}
+		r.syncs.mu.Unlock()
+		return nil, ctx.Err()
+	}
+}
+
+func (r *Recoverer) runProviderSync(flightCtx context.Context, flight *syncFlight, providers ProviderSyncer, providerID uint) {
+	var (
+		instances []provider.Instance
+		err       error
+		completed bool
+	)
+	defer func() {
+		if !completed {
+			err = errors.New("recovery: provider sync panicked")
+		}
+		stale := r.store != nil && r.store.IsStaleSchedulingGeneration(err)
+		r.syncs.mu.Lock()
+		if r.syncs.inflight[providerID] == flight {
+			delete(r.syncs.inflight, providerID)
+		}
+		if completed && !errors.Is(err, context.Canceled) && !stale && flightCtx.Err() == nil {
+			if r.syncs.entries == nil {
+				r.syncs.entries = map[uint]cachedSync{}
+			}
+			r.syncs.entries[providerID] = cachedSync{at: r.now(), instances: instances, err: err}
+		}
+		flight.instances, flight.err = instances, err
+		close(flight.done)
+		r.syncs.mu.Unlock()
+		flight.cancel()
+	}()
+	instances, err = providers.Sync(flightCtx, providerID)
+	completed = true
 }
 
 // refreshProviderEndpointsOn rereads, for a node on a provider instance, what a

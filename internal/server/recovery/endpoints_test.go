@@ -3,7 +3,10 @@ package recovery
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"gpuworks.ai/gpuworks/internal/server/provider"
 	"gpuworks.ai/gpuworks/internal/server/provision"
@@ -190,5 +193,189 @@ func TestRecoveryKeepsTheSSHEndpointWithoutAnInstallableOneInTheDetail(t *testin
 				t.Fatalf("instance detail read %d times", providers.details)
 			}
 		})
+	}
+}
+
+type blockingProviderSyncer struct {
+	syncFn func(ctx context.Context, providerID uint) ([]provider.Instance, error)
+}
+
+func (b *blockingProviderSyncer) Sync(ctx context.Context, providerID uint) ([]provider.Instance, error) {
+	return b.syncFn(ctx, providerID)
+}
+
+func (b *blockingProviderSyncer) ServerDialAddress(context.Context, uint, string, string) (string, error) {
+	return "", provider.ErrUnsupported
+}
+
+func (b *blockingProviderSyncer) InstanceDetail(context.Context, uint, string) (provider.Instance, error) {
+	return provider.Instance{}, provider.ErrUnsupported
+}
+
+func TestSyncProviderOffLockSingleflightAndCancellation(t *testing.T) {
+	r := &Recoverer{
+		now: func() time.Time { return time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC) },
+	}
+	started2 := make(chan struct{})
+	release2 := make(chan struct{})
+	var closeRelease2 sync.Once
+	t.Cleanup(func() { closeRelease2.Do(func() { close(release2) }) })
+	started4 := make(chan struct{})
+	canceled4 := make(chan struct{})
+	var calls [5]atomic.Int32
+	var once2, once4 sync.Once
+
+	syncer := &blockingProviderSyncer{
+		syncFn: func(ctx context.Context, providerID uint) ([]provider.Instance, error) {
+			calls[providerID].Add(1)
+			switch providerID {
+			case 1:
+				return []provider.Instance{{ExternalID: "p1"}}, nil
+			case 2:
+				once2.Do(func() { close(started2) })
+				select {
+				case <-release2:
+					return []provider.Instance{{ExternalID: "p2"}}, nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			case 3:
+				return []provider.Instance{{ExternalID: "p3"}}, nil
+			case 4:
+				once4.Do(func() { close(started4) })
+				<-ctx.Done()
+				close(canceled4)
+				return nil, ctx.Err()
+			default:
+				return nil, nil
+			}
+		},
+	}
+
+	// Prime cache for provider 1.
+	got1, err := r.syncProviderOn(t.Context(), syncer, 1, false)
+	if err != nil || len(got1) != 1 || got1[0].ExternalID != "p1" {
+		t.Fatalf("prime provider 1: %+v, %v", got1, err)
+	}
+
+	// Start a slow sync for provider 2.
+	res2a := make(chan error, 1)
+	go func() {
+		got, err := r.syncProviderOn(t.Context(), syncer, 2, false)
+		if err == nil && (len(got) != 1 || got[0].ExternalID != "p2") {
+			err = errors.New("unexpected instances for provider 2")
+		}
+		res2a <- err
+	}()
+	select {
+	case <-started2:
+	case <-time.After(time.Second):
+		t.Fatal("provider 2 sync did not start")
+	}
+
+	// Cached read for provider 1 must NOT block behind provider 2's in-flight Sync.
+	cachedDone := make(chan error, 1)
+	go func() {
+		got, err := r.syncProviderOn(t.Context(), syncer, 1, false)
+		if err == nil && (len(got) != 1 || got[0].ExternalID != "p1") {
+			err = errors.New("unexpected cached instances")
+		}
+		cachedDone <- err
+	}()
+	select {
+	case err := <-cachedDone:
+		if err != nil {
+			t.Fatalf("cached provider 1 failed: %v", err)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("cached read for provider 1 blocked behind provider 2 Sync")
+	}
+
+	// Unrelated uncached provider 3 must NOT block behind provider 2's in-flight Sync.
+	otherDone := make(chan error, 1)
+	go func() {
+		got, err := r.syncProviderOn(t.Context(), syncer, 3, false)
+		if err == nil && (len(got) != 1 || got[0].ExternalID != "p3") {
+			err = errors.New("unexpected instances for provider 3")
+		}
+		otherDone <- err
+	}()
+	select {
+	case err := <-otherDone:
+		if err != nil {
+			t.Fatalf("unrelated provider 3 failed: %v", err)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("unrelated provider 3 blocked behind provider 2 Sync")
+	}
+
+	// A waiter on provider 2 that cancels must abort promptly without cancelling caller 1.
+	waiterCtx, cancelWaiter := context.WithCancel(t.Context())
+	waiterDone := make(chan error, 1)
+	go func() {
+		_, err := r.syncProviderOn(waiterCtx, syncer, 2, false)
+		waiterDone <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancelWaiter()
+	select {
+	case err := <-waiterDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled waiter err = %v, want context.Canceled", err)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("cancelled waiter for provider 2 did not abort promptly")
+	}
+
+	// Another waiter joins the same singleflight for provider 2.
+	res2b := make(chan error, 1)
+	go func() {
+		got, err := r.syncProviderOn(t.Context(), syncer, 2, false)
+		if err == nil && (len(got) != 1 || got[0].ExternalID != "p2") {
+			err = errors.New("unexpected coalesced instances for provider 2")
+		}
+		res2b <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	closeRelease2.Do(func() { close(release2) })
+	for i, ch := range []chan error{res2a, res2b} {
+		select {
+		case err := <-ch:
+			if err != nil {
+				t.Fatalf("provider 2 caller %d failed: %v", i, err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("provider 2 caller %d did not complete", i)
+		}
+	}
+	if got := calls[2].Load(); got != 1 {
+		t.Fatalf("provider 2 Sync calls = %d, want 1 (singleflight)", got)
+	}
+
+	// When the only waiter cancels, the underlying provider Sync context is cancelled.
+	onlyCtx, cancelOnly := context.WithCancel(t.Context())
+	onlyDone := make(chan error, 1)
+	go func() {
+		_, err := r.syncProviderOn(onlyCtx, syncer, 4, false)
+		onlyDone <- err
+	}()
+	select {
+	case <-started4:
+	case <-time.After(time.Second):
+		t.Fatal("provider 4 sync did not start")
+	}
+	cancelOnly()
+	select {
+	case err := <-onlyDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("only caller err = %v, want context.Canceled", err)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("only caller did not abort promptly")
+	}
+	select {
+	case <-canceled4:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("underlying provider 4 Sync context was not cancelled when last waiter left")
 	}
 }
