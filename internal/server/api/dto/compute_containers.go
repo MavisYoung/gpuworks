@@ -62,8 +62,8 @@ type ComputeContainerCreateRequest struct {
 	Mounts  []ComputeContainerMountRequest `json:"mounts,omitempty"`
 	Ports   []ComputeContainerPortRequest  `json:"ports,omitempty"`
 	SSHUser string                         `json:"ssh_user,omitempty"`
-	// WebPassword is the login of the template's web interface, 8 to 128
-	// bytes; it is stored hashed and never answered.
+	// WebPassword is the login of the web interface of an official image
+	// (ComputeContainerOfferImage), 8 to 128 bytes; it is stored hashed and never answered.
 	WebPassword string `json:"web_password,omitempty"`
 	Wait        bool   `json:"wait,omitempty"`
 }
@@ -272,6 +272,20 @@ type ComputeContainerOffers struct {
 	// unless the request says otherwise.
 	VolumeLimitBytes int64 `json:"volume_limit_bytes"`
 	VolumeHardLimit  bool  `json:"volume_hard_limit"`
+	// Images are the ones GPUWorks builds for compute containers.
+	Images []ComputeContainerOfferImage `json:"images"`
+}
+
+// ComputeContainerOfferImage is an image GPUWorks builds for compute
+// containers; the client words the id.
+type ComputeContainerOfferImage struct {
+	ID    string `json:"id"`
+	Image string `json:"image"`
+	// WebPort is the port of its web interface, which starts only when the
+	// request has a web_password; 0 is an image without one.
+	WebPort int `json:"web_port,omitempty"`
+	// Vendor is the only one whose cards its software uses, empty for any.
+	Vendor string `json:"vendor,omitempty"`
 }
 
 // ComputeContainerSize is the CPU and memory of a compute container.

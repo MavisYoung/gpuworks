@@ -233,6 +233,61 @@ test("a container is created from the keyboard, with the default storage", async
   });
 });
 
+test("an official image brings the port and the password of its web interface, and another image takes them back", async () => {
+  serve([]);
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); return container({ name: request.name }); };
+  const user = mount();
+  await user.click((await screen.findAllByRole("button", { name: t.action.create }))[0]);
+  const dialog = await screen.findByRole("dialog");
+  await user.type(await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "lab");
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await user.click(await screen.findByRole("option", { name: /RTX 4090/ }));
+  const image = within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) });
+  const choose = async (title: string) => {
+    await user.clear(image);
+    await user.click(image);
+    await user.click(await screen.findByRole("option", { name: title }));
+  };
+  const submit = async () => {
+    await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+    await waitFor(() => assert.ok(calls.some(([kind]) => kind === "create")));
+    return calls.find(([kind]) => kind === "create")?.[1] as { image: string; ports?: unknown; web_password?: string };
+  };
+  assert.equal(within(dialog).queryByLabelText(new RegExp(`^${t.create.webPassword}`)), null);
+
+  await choose(t.create.official.torch);
+  await user.type(within(dialog).getByLabelText(new RegExp(`^${t.create.webPassword}`)), "correct horse");
+  await choose(t.create.official.code);
+  assert.equal((within(dialog).getByLabelText(new RegExp(`^${t.create.webPassword}`)) as HTMLInputElement).value, "correct horse");
+  const sent = await submit();
+  assert.equal(sent.image, "gpuworks/cc:code");
+  assert.equal(sent.web_password, "correct horse");
+  assert.deepEqual(sent.ports, [{ port: 8080, name: t.create.official.code, protocol: "http", visibility: "public" }]);
+});
+
+test("an image without a web interface is sent without a port or a password", async () => {
+  serve([]);
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); return container({ name: request.name }); };
+  const user = mount();
+  await user.click((await screen.findAllByRole("button", { name: t.action.create }))[0]);
+  const dialog = await screen.findByRole("dialog");
+  await user.type(await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "shell");
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await user.click(await screen.findByRole("option", { name: /RTX 4090/ }));
+  const image = within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) });
+  await user.click(image);
+  await user.click(await screen.findByRole("option", { name: t.create.official.torch }));
+  await user.type(within(dialog).getByLabelText(new RegExp(`^${t.create.webPassword}`)), "correct horse");
+  await user.clear(image);
+  await user.type(image, "ubuntu:24.04");
+  assert.equal(within(dialog).queryByLabelText(new RegExp(`^${t.create.webPassword}`)), null);
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  await waitFor(() => assert.ok(calls.some(([kind]) => kind === "create")));
+  const sent = calls.find(([kind]) => kind === "create")?.[1] as Record<string, unknown>;
+  assert.equal(sent.image, "ubuntu:24.04");
+  assert.ok(!("ports" in sent) && !("web_password" in sent));
+});
+
 test("a volume that is a disk is only made larger", async () => {
   computeContainerApi.volumes = async () => ({ items: [volume({ min_limit_bytes: 100 * 1024 ** 3 })], total: 1 });
   computeContainerApi.resizeVolume = async (id, limit) => { calls.push(["resize", id, limit]); return volume({ id }); };

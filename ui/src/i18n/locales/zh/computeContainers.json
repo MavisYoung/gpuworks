@@ -145,6 +145,13 @@
     "nameRequired": "请填写名称",
     "image": "镜像",
     "imageRequired": "请填写镜像",
+    "official": {
+      "torch": "PyTorch + JupyterLab（NVIDIA）",
+      "code": "VS Code",
+      "ssh": "仅 SSH"
+    },
+    "webPassword": "网页密码",
+    "webPasswordHelp": "8 到 128 个字符；留空则不启动网页，仍可用 SSH 和网页终端",
     "model": "GPU 型号",
     "modelOption": "{{model}} · 空闲 {{free}} / {{total}}",
     "modelRequired": "请选择 GPU 型号",

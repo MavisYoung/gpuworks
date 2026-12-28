@@ -12,10 +12,10 @@ import { FormField } from "../../ui-kit/form/FormField";
 import { formSubmit } from "../../ui-kit/form/submit";
 import { Notice } from "../../ui-kit/Notice";
 import { Spinner } from "../../ui-kit/Spinner";
-import { SuggestInput } from "../../ui-kit/SuggestInput";
 import { createDefaults, createRequest, createSchema, offerKey, type CreateValues } from "./createForm";
 import ExtraFields from "./ExtraFields";
 import GpuFields from "./GpuFields";
+import ImageFields from "./ImageFields";
 import StartOptionButtons from "./StartOptionButtons";
 import { applyStartOption, startOptionsOf } from "./startOptions";
 import { useCreateOptions, type CreateOptions } from "./useCreateOptions";
@@ -65,7 +65,7 @@ function CreateForm({ image, onClose, onCreated }: Props) {
       <DialogContent nestedBackdrop closeButtonLabel={tCommon("actions.close")} closeButtonDisabled={submitting} className="flex flex-col" style={{ width: "min(680px, calc(100vw - 32px))", maxWidth: "calc(100vw - 32px)" }}>
         <DialogHeader><DialogTitle>{t("create.title")}</DialogTitle></DialogHeader>
         <form ref={formRef} noValidate className="flex min-h-0 flex-col gap-4"
-          onSubmit={formSubmit(form, () => formRef.current, (values) => send(createRequest(values, options?.offers.items ?? [])))}>
+          onSubmit={formSubmit(form, () => formRef.current, (values) => send(createRequest(values, options!.offers)))}>
           <div className="relative flex min-h-0 flex-col gap-4 overflow-auto p-1">
             {loadError && !options
               ? <Notice tone="danger" role="alert" title={t("create.loadFailed")} action={<Button type="button" variant="secondary" size="sm" onClick={retry}>{t("create.retry")}</Button>}>{loadError.message}</Notice>
@@ -76,7 +76,7 @@ function CreateForm({ image, onClose, onCreated }: Props) {
           {failure && (
             <Notice tone="danger" role="alert" title={failure.text}>
               {failure.options.length > 0 && <StartOptionButtons options={failure.options} disabled={submitting}
-                onChoose={(option) => void send(applyStartOption(createRequest(form.getValues(), options?.offers.items ?? []), option))} />}
+                onChoose={(option) => void send(applyStartOption(createRequest(form.getValues(), options!.offers), option))} />}
             </Notice>
           )}
           <DialogFooter>
@@ -91,18 +91,12 @@ function CreateForm({ image, onClose, onCreated }: Props) {
 
 function Fields({ form, options }: { form: ReturnType<typeof useForm<CreateValues>>; options: CreateOptions }) {
   const { t } = useTranslation("computeContainers");
-  // Images saved from containers come first: they are the user's own.
-  const images = [...options.images]
-    .sort((a, b) => Number(b.purpose === "compute_container") - Number(a.purpose === "compute_container"))
-    .map((image) => ({ value: image.image_ref }));
   return (
     <>
       <FormField control={form.control} name="name" label={t("create.name")} description={t("create.nameRule")} required>
         {(binding) => <Input {...binding} autoFocus />}
       </FormField>
-      <FormField control={form.control} name="image" label={t("create.image")} required>
-        {(binding) => <SuggestInput {...binding} options={images} />}
-      </FormField>
+      <ImageFields form={form} official={options.offers.images} catalog={options.images} publicPorts={options.offers.public_ports} />
       <GpuFields form={form} site={options.offers} />
       <VolumeFields form={form} site={options.offers} storages={options.storages} volumes={options.volumes} />
       <ExtraFields form={form} models={options.models} sharedDirs={options.sharedDirs} publicPorts={options.offers.public_ports} />

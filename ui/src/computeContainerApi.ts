@@ -199,6 +199,17 @@ export interface ComputeContainerOffers {
   /** What a new data volume gets unless the request says otherwise. */
   volume_limit_bytes: number;
   volume_hard_limit: boolean;
+  images: OfficialImage[];
+}
+
+/** An image GPUWorks builds for containers. */
+export interface OfficialImage {
+  id: string;
+  image: string;
+  /** Its web interface starts only when the request has a web_password. */
+  web_port?: number;
+  /** The only vendor whose cards its software uses. */
+  vendor?: string;
 }
 
 export interface ComputeContainerPolicy {

@@ -46,6 +46,16 @@
 
 ## 镜像要求
 
+可以填任意镜像地址，也可以选官方镜像：
+
+| 官方镜像 | 内容 | 网页 |
+|---|---|---|
+| SSH | Ubuntu 24.04、常用工具、Python 3 | 无 |
+| VS Code | 同上，加上浏览器里的 VS Code（code-server） | 8080 |
+| PyTorch + JupyterLab | 同 SSH，加上 PyTorch 与 JupyterLab；只支持 NVIDIA 显卡 | 8888 |
+
+官方镜像的网页用新建时设置的密码登录。没有设置密码就不启动网页，因为 HTTP 端口可能对所有人开放；SSH 和网页终端不受影响。pip、conda、Hugging Face 和 ModelScope 的缓存默认放在 `/workspace`，系统盘因此保持很小。
+
 容器运行镜像自己的启动命令，创建时也可以另外指定。启动命令结束，容器就停止。`ubuntu`、`pytorch/pytorch` 这类默认命令是 shell 或 Python 解释器的镜像，在 docker 节点上会一直运行；nerdctl 节点做不到，要指定一个不退出的命令，例如 `sleep infinity`。
 
 ## 启动与停止

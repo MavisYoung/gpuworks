@@ -38,7 +38,8 @@ export function offer(overrides: Partial<ComputeContainerOffer> = {}): ComputeCo
 }
 
 export const offers = (overrides: Partial<ComputeContainerOffers> = {}): ComputeContainerOffers => ({
-  items: [offer()], usable_nodes: 1, cpu_only: { cpu_millis: 2000, memory_bytes: 8 * 1024 ** 3 }, max_cpu_only: { cpu_millis: 4000, memory_bytes: 16 * 1024 ** 3 }, public_ports: true, max_keep_hours: 24, volume_limit_bytes: 200 * 1024 ** 3, volume_hard_limit: true, ...overrides,
+  items: [offer()], usable_nodes: 1, cpu_only: { cpu_millis: 2000, memory_bytes: 8 * 1024 ** 3 }, max_cpu_only: { cpu_millis: 4000, memory_bytes: 16 * 1024 ** 3 }, public_ports: true, max_keep_hours: 24, volume_limit_bytes: 200 * 1024 ** 3, volume_hard_limit: true,
+  images: [{ id: "torch", image: "gpuworks/cc:torch", web_port: 8888, vendor: "nvidia" }, { id: "code", image: "gpuworks/cc:code", web_port: 8080 }, { id: "ssh", image: "gpuworks/cc:ssh" }], ...overrides,
 });
 
 export const sshKey = (overrides: Partial<SSHKey> = {}): SSHKey => ({

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { TFunction } from "i18next";
-import type { ComputeContainer, ComputeContainerCreateRequest, ComputeContainerOffer, ComputeContainerStartRequest } from "../../computeContainerApi";
+import type { ComputeContainer, ComputeContainerCreateRequest, ComputeContainerOffer, ComputeContainerOffers, ComputeContainerStartRequest, OfficialImage } from "../../computeContainerApi";
 import { portRequest, type PortDraft } from "./PortFields";
 import { GIB } from "./volumeDisplay";
 import { limitRequest } from "./VolumeLimitFields";
@@ -8,6 +8,7 @@ import { limitRequest } from "./VolumeLimitFields";
 export type CreateValues = {
   name: string;
   image: string;
+  webPassword: string;
   /** offerKey of the chosen GPU model. */
   model: string;
   count: number | null;
@@ -32,8 +33,10 @@ export type CreateValues = {
 
 export const offerKey = (offer: Pick<ComputeContainerOffer, "vendor" | "model">) => `${offer.vendor}/${offer.model}`;
 
+export const officialImage = (images: OfficialImage[], image: string) => images.find((item) => item.image === image.trim());
+
 export const createDefaults = (image = ""): CreateValues => ({
-  name: "", image, model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
+  name: "", image, webPassword: "", model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
   volumeMode: "new", volumeName: "", storageId: "", limitGiB: null, hardLimit: null, volumeId: "",
   mounts: [], ports: [], env: [], sshUser: "",
 });
@@ -82,7 +85,7 @@ function sizeRequest({ cpuCores, memoryGiB }: CreateValues): ComputeContainerCre
 export const startRequest = (values: CreateValues, offers: ComputeContainerOffer[]): ComputeContainerStartRequest =>
   ({ gpu: gpuRequest(values, offers), size: sizeRequest(values) ?? {} });
 
-export function createRequest(values: CreateValues, offers: ComputeContainerOffer[]): ComputeContainerCreateRequest {
+export function createRequest(values: CreateValues, site: Pick<ComputeContainerOffers, "items" | "images">): ComputeContainerCreateRequest {
   const volume: ComputeContainerCreateRequest["volume"] = values.volumeMode === "existing"
     ? { id: values.volumeId }
     : values.volumeMode === "new"
@@ -99,7 +102,8 @@ export function createRequest(values: CreateValues, offers: ComputeContainerOffe
   return {
     name: values.name.trim(),
     image: values.image.trim(),
-    gpu: gpuRequest(values, offers),
+    ...(values.webPassword && officialImage(site.images, values.image)?.web_port ? { web_password: values.webPassword } : {}),
+    gpu: gpuRequest(values, site.items),
     ...(size ? { size } : {}),
     ...(volume ? { volume } : {}),
     ...(mounts.length ? { mounts } : {}),

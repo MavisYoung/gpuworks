@@ -1,0 +1,47 @@
+package computecontainer
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// The tags name the versions the images are built with, and a web port is the
+// one the image listens on.
+func TestOfficialImagesAreTheOnesTheRecipeBuilds(t *testing.T) {
+	raw, err := os.ReadFile("../../../build/compute-container-images/Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := string(raw)
+	version := func(pattern string) string {
+		found := regexp.MustCompile(pattern).FindStringSubmatch(recipe)
+		if found == nil {
+			t.Fatalf("the Dockerfile has no %s", pattern)
+		}
+		return strings.Join(found[1:], "")
+	}
+	built := map[string]string{
+		"ssh":   "ssh",
+		"code":  "code" + version(`CODE_SERVER_VERSION=([\d.]+)`),
+		"torch": "torch" + version(`/torch-([\d.]+)%2B`) + "-cuda" + version(`/whl/cu(\d\d)\d`) + "." + version(`/whl/cu\d\d(\d)`),
+	}
+	if len(officialImages) != len(built) {
+		t.Errorf("%d images are offered, %d are built", len(officialImages), len(built))
+	}
+	for _, image := range officialImages {
+		repository, tag, _ := strings.Cut(image.Image, ":")
+		if repository != officialRepository || !regexp.MustCompile("^"+regexp.QuoteMeta(built[image.ID])+`-r\d+$`).MatchString(tag) {
+			t.Errorf("%s is offered as %s, built as %s", image.ID, image.Image, built[image.ID])
+		}
+		stage := recipe[strings.Index(recipe, " AS "+image.ID+"\n"):]
+		if next := strings.Index(stage[1:], "\nFROM "); next >= 0 {
+			stage = stage[:next]
+		}
+		exposed := regexp.MustCompile(`EXPOSE (\d+)`).FindStringSubmatch(stage)[1]
+		if want := map[int]string{0: "22", 8080: "8080", 8888: "8888"}[image.WebPort]; exposed != want {
+			t.Errorf("%s has its web interface at %d, the image listens on %s", image.ID, image.WebPort, exposed)
+		}
+	}
+}

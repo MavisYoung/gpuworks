@@ -257,7 +257,7 @@ func TestOffersSayWhatTheSiteAllows(t *testing.T) {
 	})
 	ann := site.signIn(store.DefaultTenantID, "ann", "user")
 	rec := site.do(ann, "GET", "/api/v1/compute-containers/offers", "")
-	const want = `"usable_nodes":1,"cpu_only":{"cpu_millis":4000,"memory_bytes":17179869184},"max_cpu_only":{"cpu_millis":8000,"memory_bytes":34359738368},"public_ports":false,"max_keep_hours":12,"volume_limit_bytes":214748364800,"volume_hard_limit":true}`
+	const want = `"usable_nodes":1,"cpu_only":{"cpu_millis":4000,"memory_bytes":17179869184},"max_cpu_only":{"cpu_millis":8000,"memory_bytes":34359738368},"public_ports":false,"max_keep_hours":12,"volume_limit_bytes":214748364800,"volume_hard_limit":true,"images":[{"id":"torch","image":"gpuworks/gpuworks-compute-container:torch2.13.0-cuda12.9-r1","web_port":8888,"vendor":"nvidia"},`
 	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.HasPrefix(body, `{"items":[{"vendor":"nvidia","model":"H100"`) || !strings.Contains(body, want) {
 		t.Fatalf("offers = %d %s", rec.Code, body)
 	}

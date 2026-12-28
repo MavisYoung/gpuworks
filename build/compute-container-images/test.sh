@@ -1,8 +1,8 @@
 #!/bin/bash
-# test.sh <ssh image> <code image>: what the images promise (README.md),
+# test.sh <ssh image> <code image> <torch image>: what the images promise (README.md),
 # checked in containers of the local docker. Needs ssh and python3.
 set -euo pipefail
-ssh_image=$1 code_image=$2
+ssh_image=$1 code_image=$2 torch_image=$3
 tmp=$(mktemp -d); ids=(); run=gwcc-image-test-$$
 cleanup() { [ ${#ids[@]} -eq 0 ] || docker rm -fv "${ids[@]}" >/dev/null; docker volume rm -f "$run-access" "$run-open" >/dev/null; rm -rf "$tmp"; }
 trap cleanup EXIT
@@ -20,12 +20,12 @@ put open web_password_hash </dev/null
 # The encoded argon2id hash of "correct horse", as internal/server/auth makes it.
 printf '%s' '$argon2id$v=19$m=65536,t=1,p=4$iVuWYhQ89q7kAWtD7AQwww$tiIp5We9X0NGYhtoAqORK284KcCpURtESTszQvMk+JQ' | put access web_password_hash
 
-start() { ids+=("$(docker run -d -v "$run-$1:/etc/gpuworks/access:ro" -e 'GREETING=two words' -p 127.0.0.1::22 -p 127.0.0.1::8080 "$2")"); }
+start() { ids+=("$(docker run -d -v "$run-$1:/etc/gpuworks/access:ro" -e 'GREETING=two words' -p 127.0.0.1::22 -p 127.0.0.1::8080 -p 127.0.0.1::8888 "$2")"); }
 port() { docker port "${ids[-1]}" "$1" | head -1 | sed 's/.*://'; }
 login() { ssh -q -i "$tmp/key" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p "$(port 22)" root@127.0.0.1 "$@"; }
 until_ok() { for _ in $(seq 40); do "$@" >/dev/null 2>&1 && return; sleep 0.5; done; return 1; }
 
-for image in "$ssh_image" "$code_image"; do
+for image in "$ssh_image" "$code_image" "$torch_image"; do
 	docker run --rm --entrypoint sh "$image" -c '! ls /etc/ssh/ssh_host_* 2>/dev/null' || { echo "FAIL: $image holds host keys" >&2; exit 1; }
 done
 ok "no host keys in the images"
@@ -57,8 +57,31 @@ docker exec "${ids[-1]}" pkill -f /usr/lib/code-server; sleep 1
 login true || fail "ssh once the web interface ended"
 ok "the container outlives its web interface"
 
-start open "$code_image"
-sleep 4
-[ "$(docker inspect -f '{{.State.Running}}' "${ids[-1]}")" = true ] || fail "a container without a web password stopped"
-if curl -fsS -m 3 --noproxy '*' "http://127.0.0.1:$(port 8080)/healthz" >/dev/null 2>&1; then fail "code-server runs without a password"; fi
+start access "$torch_image"
+until_ok login true || fail "ssh to the PyTorch image"
+[ "$(login 'python -c "import torch, torchvision; print(torch.version.cuda)"')" = 12.9 ] || fail "PyTorch in an ssh session"
+ok "PyTorch in an ssh session"
+url="http://127.0.0.1:$(port 8888)"
+until_ok curl -fsS --noproxy '*' "$url/login" || fail "JupyterLab does not answer"
+status() { curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "$@"; }
+jupyter_in() {
+	rm -f "$tmp/jar"
+	status -c "$tmp/jar" "$url/login"
+	status -b "$tmp/jar" -c "$tmp/jar" --data-urlencode "password=$1" \
+		--data-urlencode "_xsrf=$(awk '$6 == "_xsrf" {print $7}' "$tmp/jar")" "$url/login"
+	status -b "$tmp/jar" "$url/api/contents"
+}
+[ "$(status "$url/api/contents")" = 403 ] || fail "JupyterLab shows files without a login"
+[ "$(jupyter_in wrong)" = 200401403 ] || fail "JupyterLab does not refuse a wrong password"
+[ "$(jupyter_in 'correct horse')" = 200302200 ] || fail "JupyterLab refuses the password"
+ok "JupyterLab behind its password"
+
+for image in "$code_image" "$torch_image"; do
+	start open "$image"
+	sleep 5
+	[ "$(docker inspect -f '{{.State.Running}}' "${ids[-1]}")" = true ] || fail "a container without a web password stopped"
+	for p in 8080 8888; do
+		if curl -sS -m 3 --noproxy '*' "http://127.0.0.1:$(port $p)/" >/dev/null 2>&1; then fail "a web interface runs without a password"; fi
+	done
+done
 ok "no web interface without a password"

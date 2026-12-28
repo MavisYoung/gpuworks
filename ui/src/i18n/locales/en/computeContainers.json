@@ -145,6 +145,13 @@
     "nameRequired": "Enter a name",
     "image": "Image",
     "imageRequired": "Enter an image",
+    "official": {
+      "torch": "PyTorch + JupyterLab (NVIDIA)",
+      "code": "VS Code",
+      "ssh": "SSH only"
+    },
+    "webPassword": "Web password",
+    "webPasswordHelp": "8 to 128 characters. Empty starts no web interface; SSH and the terminal still work.",
     "model": "GPU model",
     "modelOption": "{{model}} · {{free}} of {{total}} free",
     "modelRequired": "Choose a GPU model",

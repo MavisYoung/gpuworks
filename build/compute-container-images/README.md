@@ -6,6 +6,7 @@ The images the console offers when a compute container is created. One `Dockerfi
 | --- | --- | --- |
 | `ssh` | Ubuntu 24.04, sshd, git, tmux, vim, Python 3 with pip and venv | none |
 | `code` | `ssh` plus [code-server](https://github.com/coder/code-server) (MIT), VS Code in the browser; extensions come from Open VSX | port 8080 |
+| `torch` | `ssh` plus PyTorch 2.13 and JupyterLab in `/opt/venv`, the Python of every session; amd64 only | port 8888 |
 
 What every one of them keeps to:
 
@@ -20,13 +21,19 @@ What every one of them keeps to:
   small and changing cards stays quick.
 - No host keys and no passwords are in an image. No GPU driver either: the container runtime brings the node's.
 
+PyTorch is built for CUDA 12.9: one build that knows the Blackwell cards and still runs with the drivers of CUDA 12.
+The CUDA packages it needs are pinned and installed in several layers of less than 1 GB each.
+
 ## Build and check
 
 ```sh
 cd build/compute-container-images
 docker build --target ssh  --build-arg APT_MIRROR=mirrors.aliyun.com -t gpuworks-cc-dev:ssh .
 docker build --target code --build-arg APT_MIRROR=mirrors.aliyun.com -t gpuworks-cc-dev:code .
-./test.sh gpuworks-cc-dev:ssh gpuworks-cc-dev:code
+docker build --target torch --build-arg APT_MIRROR=mirrors.aliyun.com \
+  --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple \
+  --build-arg TORCH_WHEELS=https://mirrors.aliyun.com/pytorch-wheels/cu129 -t gpuworks-cc-dev:torch .
+./test.sh gpuworks-cc-dev:ssh gpuworks-cc-dev:code gpuworks-cc-dev:torch
 ```
 
-`APT_MIRROR` is used while building only. `test.sh` starts containers in the local docker and checks the points above.
+The mirrors are used while building only; the PyTorch wheels are checked against the digests of PyTorch's own files. `test.sh` starts containers in the local docker and checks the points above.
