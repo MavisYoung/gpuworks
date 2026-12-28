@@ -66,7 +66,7 @@ function CreateForm({ image, onClose, onCreated }: Props) {
         <DialogHeader><DialogTitle>{t("create.title")}</DialogTitle></DialogHeader>
         <form ref={formRef} noValidate className="flex min-h-0 flex-col gap-4"
           onSubmit={formSubmit(form, () => formRef.current, (values) => send(createRequest(values, options?.offers.items ?? [])))}>
-          <div className="flex min-h-0 flex-col gap-4 overflow-auto p-1">
+          <div className="relative flex min-h-0 flex-col gap-4 overflow-auto p-1">
             {loadError && !options
               ? <Notice tone="danger" role="alert" title={t("create.loadFailed")} action={<Button type="button" variant="secondary" size="sm" onClick={retry}>{t("create.retry")}</Button>}>{loadError.message}</Notice>
               : !options
