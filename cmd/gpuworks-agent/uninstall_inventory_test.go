@@ -199,17 +199,34 @@ func TestGPUProcessObservationCoverage(t *testing.T) {
 		list            processObservation
 		status, summary string
 		details         int
+		code            string
 	}{
-		{"complete empty", processObservation{}, uninstallcheck.Warn, "Vendor compute-process observation", 0},
-		{"unavailable", processObservation{nil, context.DeadlineExceeded}, uninstallcheck.Unknown, "unavailable", 0},
-		{"partial empty", processObservation{nil, gpu.ErrPartialProcessList}, uninstallcheck.Unknown, "Partial", 0},
-		{"partial with rows", processObservation{rows, fmt.Errorf("list: %w", gpu.ErrPartialProcessList)}, uninstallcheck.Warn, "Partial", 1},
+		{"complete empty", processObservation{}, uninstallcheck.Warn, "Vendor compute-process observation", 0, ""},
+		{"complete with rows", processObservation{rows, nil}, uninstallcheck.Warn, "Vendor compute-process observation", 1, ""},
+		{"unavailable", processObservation{nil, context.DeadlineExceeded}, uninstallcheck.Unknown, "unavailable", 0, ""},
+		{"partial empty", processObservation{nil, gpu.ErrPartialProcessList}, uninstallcheck.Unknown, "Partial", 0, "UNINSTALL_GPU_PROCESS_LIST_PARTIAL"},
+		{"partial with rows", processObservation{rows, fmt.Errorf("list: %w", gpu.ErrPartialProcessList)}, uninstallcheck.Warn, "Partial", 1, "UNINSTALL_GPU_PROCESS_LIST_PARTIAL"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			item := uninstallcheck.Item{Status: uninstallcheck.Unknown, Summary: "unavailable"}
+			item := uninstallcheck.Item{ID: "gpu.nvidia", Status: uninstallcheck.Unknown, Summary: "unavailable"}
 			observeGPUProcesses(context.Background(), tc.list, &item)
 			if item.Status != tc.status || !strings.HasPrefix(item.Summary, tc.summary) || len(item.Details) != tc.details {
 				t.Fatalf("check = %+v, want %s, %q and %d details", item, tc.status, tc.summary, tc.details)
+			}
+			data, err := json.Marshal(item)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire map[string]json.RawMessage
+			if err := json.Unmarshal(data, &wire); err != nil {
+				t.Fatal(err)
+			}
+			var wantCode string
+			if tc.code != "" {
+				wantCode = strconv.Quote(tc.code)
+			}
+			if item.Code != tc.code || string(wire["code"]) != wantCode {
+				t.Fatalf("checklist JSON = %s, want code %q", data, tc.code)
 			}
 			if tc.details > 0 && item.Details[0] != "PID 4242; device 0000:01:00.0; GPU memory unknown" {
 				t.Fatalf("detail = %q", item.Details[0])

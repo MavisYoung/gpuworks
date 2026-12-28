@@ -136,9 +136,10 @@ func (o *cardOccupancy) saveLocked(previous map[string]cardUsage) {
 		return
 	}
 	saved := occupancySnapshot(o.byCard)
-	if sameOccupancy(occupancySnapshot(previous), saved) {
+	if !o.savePending && sameOccupancy(occupancySnapshot(previous), saved) {
 		return
 	}
+	o.savePending = true
 	data, err := json.Marshal(saved)
 	if err != nil {
 		return
@@ -156,5 +157,7 @@ func (o *cardOccupancy) saveLocked(previous map[string]cardUsage) {
 	}
 	if err := os.Rename(tmp.Name(), o.path); err != nil {
 		_ = os.Remove(tmp.Name())
+		return
 	}
+	o.savePending = false
 }

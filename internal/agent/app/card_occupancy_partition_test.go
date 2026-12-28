@@ -23,7 +23,7 @@ import (
 )
 
 // A card that holds only partitions of ours is read by how many processes
-// their engines keep there (readSharedCard) even when nothing foreign was
+// their engines keep there even when nothing foreign was
 // known on it: a job somebody starts on it afterwards is reported, so the
 // server can note it on the instance and count its memory
 // (proto.PartitionSafetyForeignTrackedPartitioned).

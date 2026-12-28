@@ -21,6 +21,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/agent/runtime/udocker"
 	"gpuworks.ai/gpuworks/internal/agentconf"
 	"gpuworks.ai/gpuworks/internal/launchd"
+	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/uninstallcheck"
 )
 
@@ -387,6 +388,7 @@ func observeGPUProcesses(ctx context.Context, lister gpu.ComputeProcessLister, i
 	}
 	item.Summary = "Vendor compute-process observation (ownership and full-host coverage are not established)"
 	if list.Partial {
+		item.Code = proto.ErrorUninstallGPUProcessListPartial
 		item.Summary = "Partial vendor compute-process observation (ownership and full-host coverage are not established)"
 		if len(list.Processes) == 0 {
 			return
