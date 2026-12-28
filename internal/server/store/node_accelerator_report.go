@@ -366,16 +366,60 @@ func sameCardRow(old, row GPU) bool {
 	return row == old
 }
 
-// ownedCardCount is how many of the reported cards this node may use. The
-// count is capacity, so a card passed through to a virtual machine or left
-// without a driver does not add to it; the card itself is still stored, and
-// the node's detail lists it.
+// ownedCardCount is how many physical cards this node may use. The count is
+// capacity, so a card passed through to a virtual machine or left without a
+// driver does not add to it; the card itself is still stored, and the node's
+// detail lists it.
+//
+// Preconfigured SR-IOV virtual functions share one physical accelerator, so
+// usable VFs that point at the same PhysicalFunctionBDF collapse to one
+// physical card (and never double-count if their parent PF is also reported
+// usable).
 func ownedCardCount(gpus []proto.GPUInfo) int {
-	owned := 0
-	for _, g := range gpus {
-		if accelerator.CardUsable(g.Ownership) {
-			owned++
+	return countPhysicalCards(len(gpus), func(i int) (usable bool, pcieBDF, pfBDF string) {
+		g := gpus[i]
+		return accelerator.CardUsable(g.Ownership), g.PCIeBDF, g.PhysicalFunctionBDF
+	})
+}
+
+// OwnedPhysicalCardCount is how many physical cards gpus represents, collapsing
+// usable SR-IOV virtual functions that share a PhysicalFunctionBDF into one
+// physical card so fleet capacity summaries agree with Node.GPUCount.
+func OwnedPhysicalCardCount(gpus []GPU) int {
+	return countPhysicalCards(len(gpus), func(i int) (usable bool, pcieBDF, pfBDF string) {
+		g := gpus[i]
+		return accelerator.CardUsable(g.Ownership), g.PCIeBDF, g.PhysicalFunctionBDF
+	})
+}
+
+func countPhysicalCards(n int, at func(int) (usable bool, pcieBDF, pfBDF string)) int {
+	var vfPFs map[string]struct{}
+	for i := range n {
+		usable, _, pfBDF := at(i)
+		if !usable {
+			continue
 		}
+		if pf := accelerator.NormalizeBDF(pfBDF); pf != "" {
+			if vfPFs == nil {
+				vfPFs = make(map[string]struct{})
+			}
+			vfPFs[pf] = struct{}{}
+		}
+	}
+	owned := len(vfPFs)
+	for i := range n {
+		usable, pcieBDF, pfBDF := at(i)
+		if !usable || accelerator.NormalizeBDF(pfBDF) != "" {
+			continue
+		}
+		if len(vfPFs) > 0 {
+			if bdf := accelerator.NormalizeBDF(pcieBDF); bdf != "" {
+				if _, covered := vfPFs[bdf]; covered {
+					continue
+				}
+			}
+		}
+		owned++
 	}
 	return owned
 }
