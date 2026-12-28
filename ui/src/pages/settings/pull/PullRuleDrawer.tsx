@@ -218,7 +218,6 @@ export default function PullRuleDrawer({
         {site && controlPlane && <p className="text-body text-fg-muted">{t("pull.rules.managementTestScope")}</p>}
         {site && <PullRuleTest match={draft.match} endpoints={draft.endpoints} allowUpstream={draft.allow_upstream} />}
 
-        <p className="text-body text-fg-muted">{t("pull.rules.docsHint")}</p>
         {form.formState.errors.root && <Notice tone="danger" title={form.formState.errors.root.message} />}
       </form>
     </SideDrawer>

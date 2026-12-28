@@ -417,8 +417,7 @@
       "controlPlaneHint": "管理节点登记模型、获取元数据和 Logo、检查部署准入时也用此规则。",
       "managementTestScope": "只测试所选计算节点的连通性，不验证管理节点的出站权限。",
       "controlPlaneMark": "管理节点也用",
-      "test": {"title": "测试连通", "help": "所选节点按实际下载方式访问上面的地址，不保存规则。", "nodes": "测试节点", "nodesHelp": "选 1–{{max}} 台在线节点。", "nodesPlaceholder": "选择在线节点", "noOnlineNodes": "没有在线节点", "repo": "测试仓库", "repoHint": "默认用一个公开的小仓库。要测试需要授权的模型，请填它的仓库名。", "run": "测试连通", "resultLabel": "连通测试结果", "node": "节点", "address": "地址", "result": "结果", "latency": "耗时", "ok": "可用", "authRequired": "需要凭据", "authHelp": "站点回了 {{code}}：需要在「凭据」中为这个站点配置令牌，地址本身是通的。", "httpError": "HTTP {{code}}", "unreachable": "不可达", "ms": "{{ms}} ms", "empty": "没有返回任何结果", "noAnswer": "该节点没有应答", "pending": "测试中…"},
-      "docsHint": "常见网络配置示例见文档《配置镜像与模型拉取》。"
+      "test": {"title": "测试连通", "help": "所选节点按实际下载方式访问上面的地址，不保存规则。", "nodes": "测试节点", "nodesHelp": "选 1–{{max}} 台在线节点。", "nodesPlaceholder": "选择在线节点", "noOnlineNodes": "没有在线节点", "repo": "测试仓库", "repoHint": "默认用一个公开的小仓库。要测试需要授权的模型，请填它的仓库名。", "run": "测试连通", "resultLabel": "连通测试结果", "node": "节点", "address": "地址", "result": "结果", "latency": "耗时", "ok": "可用", "authRequired": "需要凭据", "authHelp": "站点回了 {{code}}：需要在「凭据」中为这个站点配置令牌，地址本身是通的。", "httpError": "HTTP {{code}}", "unreachable": "不可达", "ms": "{{ms}} ms", "empty": "没有返回任何结果", "noAnswer": "该节点没有应答", "pending": "测试中…"}
     },
     "groups": {
       "intro": "同组节点之间自动复制镜像和模型，不属于任何组的节点不复制。",

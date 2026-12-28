@@ -255,8 +255,6 @@ test("a new rule chooses its type first: image has no management option, a model
   assert.equal(checked(within(type).getByRole("radio", { name: text.kindImage })), true);
   assert.equal(within(drawer).queryByRole("checkbox", { name: text.controlPlane }), null, "image rules cannot serve the management node");
   assert.equal(within(drawer).getByLabelText(text.match).getAttribute("placeholder"), text.matchPlaceholder);
-  assert.ok(within(drawer).getByText(text.docsHint));
-  assert.equal(within(drawer).queryByRole("link"), null, "the docs hint is plain text");
 
   await user.click(within(type).getByRole("radio", { name: text.kindUrl }));
   assert.equal(within(drawer).getByLabelText(text.match).getAttribute("placeholder"), text.matchPlaceholderUrl);
