@@ -2,7 +2,9 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -210,6 +212,9 @@ func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected s
 	}
 	r.Body = io.NopCloser(bytes.NewReader(encoded))
 	r.ContentLength = int64(len(encoded))
+	reqCtx, leaveCutoff := p.cutoff.enter(r.Context())
+	defer leaveCutoff()
+	origW := w
 	rp := &httputil.ReverseProxy{
 		Director: func(out *http.Request) {
 			out.URL.Scheme = base.Scheme
@@ -225,9 +230,23 @@ func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected s
 		FlushInterval:  -1,
 		ModifyResponse: boundUpstreamError,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(context.Cause(r.Context()), errServerStopping) || p.cutoff.stopping() {
+				p.log.Warn("external playground request ended by server shutdown", "err", err)
+				noteServerShutdown(origW)
+				writeRefusal(w, r, refuseRetryable(ErrorServerRestarting, nil, restartRetryAfter, "stopping"))
+				flushResponseWriter(w)
+				return
+			}
+			if errors.Is(r.Context().Err(), context.Canceled) {
+				p.log.Debug("external playground client closed before response", "err", err)
+				return
+			}
 			p.log.Warn("external playground upstream error", "err", err)
 			writeAPIError(w, r, ErrorExternalUpstreamUnavailable, map[string]any{"detail": err.Error()})
 		},
 	}
-	rp.ServeHTTP(w, r)
+	rp.ServeHTTP(w, r.WithContext(reqCtx))
+	if errors.Is(context.Cause(reqCtx), errServerStopping) || p.cutoff.stopping() {
+		noteServerShutdown(origW)
+	}
 }

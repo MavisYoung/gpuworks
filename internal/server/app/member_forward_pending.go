@@ -282,8 +282,7 @@ func (f *memberForward) handleForwardError(member uint64, w http.ResponseWriter,
 			"path", r.URL.Path, "client_gone", clientGone, "err", err)
 	}
 	if clientGone {
-		// The client went away; that says nothing about the leader.
-		answerNotReady(w)
+		// The client went away; leave the response unwritten so access logs record 499 / client_closed.
 		return
 	}
 	f.refusePublic(w, r, refusalLeaderUnreachable)
