@@ -2125,7 +2125,7 @@ if [ -n "$modernc_driver" ]; then
 else
   echo "  ok: no modernc.org/sqlite driver import"
 fi
-broad_unique_codes=$(store_prod_files | xargs grep -nE '(Code\(\)[[:space:]]*==[[:space:]]*|(case|,)[[:space:]]*)([A-Za-z0-9_]+\.)?(19|1555|SQLITE_CONSTRAINT_PRIMARYKEY|SQLITE_CONSTRAINT)([^A-Za-z0-9_]|$)' 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
+broad_unique_codes=$(store_prod_files | xargs grep -nE '(Code\(\)[[:space:]]*==[[:space:]]*|case[[:space:]]([^:]*,[[:space:]]*)?)([A-Za-z0-9_]+\.)?(19|1555|SQLITE_CONSTRAINT_PRIMARYKEY|SQLITE_CONSTRAINT)([^A-Za-z0-9_]|$)|([^A-Za-z0-9_]|^)(SQLITE_CONSTRAINT_PRIMARYKEY|SQLITE_CONSTRAINT)([^A-Za-z0-9_]|$)' 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
 if [ -n "$broad_unique_codes" ]; then
   echo "  FAIL: do not match generic SQLite code 19 (SQLITE_CONSTRAINT) or primary-key 1555 (SQLITE_CONSTRAINT_PRIMARYKEY) in store; use isUniqueConstraint (2067)" >&2
   printf '%s\n' "$broad_unique_codes" | sed 's/^/    /' >&2
