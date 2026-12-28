@@ -487,6 +487,9 @@ func (a *apiHandlers) editedDeployment(ctx context.Context, dep *store.Deploymen
 	if sleepErr := planning.SleepDeclarable(req.Sleepable, engine.Name(), req.TargetVendor); sleepErr != nil {
 		return bad(sleepErr)
 	}
+	if err := planning.CheckSleepRunner(req.Sleepable, engine.Name(), next.Image); err != nil {
+		return bad(err)
+	}
 	next.Sleepable = req.Sleepable
 	// Sleep is judged on the host memory behind it, as a create is: refused,
 	// not saved and restarted into an engine the kernel kills.
