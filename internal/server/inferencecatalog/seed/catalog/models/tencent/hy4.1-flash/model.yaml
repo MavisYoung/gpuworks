@@ -1984,9 +1984,9 @@ specs:
           if gpu.min_memory_gib >= 15.9:
               context = 262144
           claim = 10752
-          for card_gib, mib in [(15.9, 14336), (19.9, 17920), (21.9, 19712), (23.9, 21504), (31.8, 28672), (44, 39424), (47.9, 43008), (79, 71680), (95, 86016)]:
-              if gpu.min_memory_gib >= card_gib:
-                  claim = mib
+          for tier in [(15.9, 14336), (19.9, 17920), (21.9, 19712), (23.9, 21504), (31.8, 28672), (44, 39424), (47.9, 43008), (79, 71680), (95, 86016)]:
+              if gpu.min_memory_gib >= tier[0]:
+                  claim = tier[1]
           return accept(gpu_memory_mib_per_device=claim, variables={"MAYA_CONTEXT": context})
   api:
     health_endpoint: /health
