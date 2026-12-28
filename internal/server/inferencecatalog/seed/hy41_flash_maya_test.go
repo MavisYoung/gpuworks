@@ -132,3 +132,21 @@ func TestHy41MayaSpecsTakeEveryCompiledArchitecture(t *testing.T) {
 		}
 	}
 }
+
+// With every routed expert on the card the engine stops growing: 52,730 MiB at
+// 256K context, measured on a 72 GB card. The claim covers that and leaves the
+// rest of a larger card to others.
+func TestHy41MayaClaimsWhatTheWholeModelTakes(t *testing.T) {
+	const wholeModelMiB = 52730
+	_, spec := catalogSpec(t, hy41Model, "maya-xs-nvidia")
+	for _, gib := range []float64{71.7, 79.6, 95.6, 139.8} {
+		got, err := placement.Resolve(t.Context(), spec.Placement.Resolver,
+			placement.GPU{Count: 1, NNodes: 1, Vendor: "nvidia", MinMemoryGiB: gib})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.GPUMemoryMiBPerDevice < wholeModelMiB || got.GPUMemoryMiBPerDevice > wholeModelMiB+1024 {
+			t.Errorf("a %.1f GiB card is claimed for %d MiB, want just over %d", gib, got.GPUMemoryMiBPerDevice, wholeModelMiB)
+		}
+	}
+}

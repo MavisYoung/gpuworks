@@ -1975,6 +1975,7 @@ specs:
     resolver: |
       # The engine fills the rest of the card with experts; the claim follows the
       # card and stays under the 90% the scheduler counts for a callable engine.
+      # With every expert on the card it stops at 52,730 MiB (measured, 256K).
       def resolve(gpu):
           if gpu.count != 1 or gpu.nnodes != 1:
               return reject("This recipe serves the model on one card")
@@ -1984,7 +1985,7 @@ specs:
           if gpu.min_memory_gib >= 15.9:
               context = 262144
           claim = 10752
-          for tier in [(15.9, 14336), (19.9, 17920), (21.9, 19712), (23.9, 21504), (31.8, 28672), (44, 39424), (47.9, 43008), (79, 71680), (95, 86016)]:
+          for tier in [(15.9, 14336), (19.9, 17920), (21.9, 19712), (23.9, 21504), (31.8, 28672), (44, 39424), (47.9, 43008), (60, 53248)]:
               if gpu.min_memory_gib >= tier[0]:
                   claim = tier[1]
           return accept(gpu_memory_mib_per_device=claim, variables={"MAYA_CONTEXT": context})

@@ -221,6 +221,20 @@ EPYC 7K62 (23-core container quota), NVMe disk, driver 595.91; a placeholder pro
 
 Math, thinking, tool calls, code, the shapes, text and chart in pictures, and retrieval from 3.4K, 14.6K and 31K-token documents were all correct.
 
+### Measured on RTX PRO 5000 Blackwell 72 GiB (2026-12-28)
+
+Threadripper PRO 5955WX, driver 580.178. `maya-xs-nvidia`, 256K context, one request at a time, thinking off. A card of 60 GiB or more holds every routed expert, so nothing is left to the CPU.
+
+| Item | Result |
+| --- | ---: |
+| First start, with the engine's own measurement | 62 s |
+| Peak VRAM | 52,730 MiB |
+| Decode (math / JSON / code / Chinese writing) | 187.9 / 172.0 / 166.1 / 80.5 tok/s |
+| Total output of 2 requests | 100.0 tok/s |
+| Cold prefill 3.4K / 14.6K / 31K / 84K | 1.7 s / 6.6 s / 13.7 s / 37.8 s (2,108–2,287 tok/s) |
+
+The engine chose the DFly2.1 draft model (126.59 tok/s with it, 83.39 without). All functional and retrieval cases were correct.
+
 ### Measured on RTX PRO 4000 Blackwell SFF 24 GiB (2026-12-28)
 
 Core Ultra 5 235 (14 cores), **64 GB of memory**, NVMe disk, driver 620.73, card limited to 70 W. `maya-xs-nvidia`, 256K context, one request at a time, thinking off.
