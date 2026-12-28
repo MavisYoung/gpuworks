@@ -142,6 +142,7 @@
     },
     "compute_containers": {
       "configure": "设置算力容器",
+      "connect": "进入算力容器",
       "create": "新建算力容器或数据卷",
       "delete": "删除算力容器或数据卷",
       "operate": "操作算力容器"

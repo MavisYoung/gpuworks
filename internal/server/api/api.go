@@ -563,13 +563,13 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 			// Playground stays inside management JWT auth. Its proxy may attach an
 			// encrypted external-provider key, so it must never be mounted at /v1.
 			r.Get("/playground/models", a.playgroundModels)
-			r.Get("/playground/openapi.json", func(w http.ResponseWriter, req *http.Request) {
+			r.Get("/playground/openapi.json", a.withClaims(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				if d.PlaygroundV1 == nil {
 					http.NotFound(w, req)
 					return
 				}
 				d.PlaygroundV1.ServeHTTP(w, req)
-			})
+			})).ServeHTTP)
 			if d.PlaygroundV1 != nil {
 				r.Handle("/playground/v1/*", a.withClaims(d.PlaygroundV1))
 			}

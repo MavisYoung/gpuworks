@@ -863,10 +863,10 @@ macOS 忽略 `no_systemd`。
 该操作只登记已有文件，不复制或搬迁目录。共享存储的库导入使用存储扫描/导入接口。
 
 成功返回 `200 {"status":"registered"}`。节点检查目录（agent 的 `model.inspect_dir`）并返回每条发现，是否登记由管理节点决定：
-目录可读、有非空文件且没有未完成下载，元数据识别出恰好一个完整模型入口时才登记；GGUF 等自带元数据的格式不要求 `config.json`。`registered` 表示调用方选定的模型目录已登记，
+普通登记要求目录可读、有非空文件、没有未完成下载，且能识别一个独立模型入口并核对其声明的文件。未知组件类名或仅缺少按类名推测的文件不阻止登记。索引明确列出的分片缺失时，返回 `declared_file_missing` 和缺失路径。GGUF 等自带元数据的格式不要求 `config.json`。`registered` 表示调用方选定的模型目录已登记，
 不保证引擎可以加载该模型。不能用“路径在存储范围外”判断请求无效。
 
-请求加 `"force":true` 用于识别规则或识别代码误判的目录。空目录（`empty_model_directory`）、未完成的下载（`unfinished_download`，确认是残留时删除 `.part` 文件即可）和已知属于另一模型的组件（`model_component`）仍会阻止登记。其余发现可越过，包括未识别出或识别出多个模型、未知组件、缺失的文件和无法读取的文件。
+请求加 `"force":true` 用于识别规则或识别代码误判的目录。空目录（`empty_model_directory`）、未完成的下载（`unfinished_download`，确认是残留时删除 `.part` 文件即可）和已知属于另一模型的组件（`model_component`）仍会阻止登记。其余发现可越过，包括未识别出或识别出多个模型、缺失的文件和无法读取的文件。若旧 agent 仅报告组件布局未验证、推测文件缺失，或因读取管线清单失败而未识别出入口，`findings` 会提示升级（`agent_upgrade_recommended`），仍可强制登记。
 成功响应带 `registration_findings` 列出这些发现（`status` 为 `warn`），server 日志记一条 warn（节点、路径、越过的检查）。越过发现的登记不改写模型已有的元数据；目录本身完整时，带不带 `force` 结果相同。`POST /api/v1/models/local` 与 `POST /api/v1/storages/{id}/import` 的每个导入项接受同样的 `force`，检查与判定相同；导入项的发现在 `imported[].registration_findings`，拒绝原因在 `failed[].error_detail`。
 
 空 `path` 返回 400；目标模型不存在返回 404；目录未通过检查返回 409 `MODEL_DIRECTORY_REJECTED`，`params.findings` 列出全部发现（`check`、`status`、`path`、`detail`，阻止登记的为 `fail`），`params.forceable` 为 true 表示带 `"force":true` 重试会登记（带 `force` 被拒时总是 false），已有登记不被替换。
@@ -2447,7 +2447,7 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 | Method | Path | 说明 | 鉴权 |
 |---|---|---|---|
 | GET | `/api/v1/compute-containers` | 容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（一个状态）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon` | JWT |
-| POST | `/api/v1/compute-containers` | 新建并启动：`{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`，没有节点能运行 409 `COMPUTE_CONTAINER_NO_NODE`（`params.reason`），字段无效 400 `COMPUTE_CONTAINER_REQUEST_INVALID`（`params.field`、`params.reason`） | JWT |
+| POST | `/api/v1/compute-containers` | 新建并启动：`{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`，站点关闭公开端口后一律按 `private` 处理并显示。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`，没有节点能运行 409 `COMPUTE_CONTAINER_NO_NODE`（`params.reason`），字段无效 400 `COMPUTE_CONTAINER_REQUEST_INVALID`（`params.field`、`params.reason`） | JWT |
 | GET | `/api/v1/compute-containers/offers` | 可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡 | JWT |
 | GET | `/api/v1/compute-containers/{id}` | 一个容器 | JWT |
 | DELETE | `/api/v1/compute-containers/{id}` | 删除容器和它的系统盘，数据卷保留。节点上没有容器时 204，否则 202，由节点删除后消失 | JWT |
@@ -2459,7 +2459,9 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 | POST | `/api/v1/compute-containers/{id}/ports` | 声明一个端口 `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`，不用重启 | JWT |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | 改可见性 `{"visibility":"public"}`；站点关闭公开端口时 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF` | JWT |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | 取消一个端口 | JWT |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | 从浏览器打开一个 HTTP 端口。公开端口返回 `{"url":…}`，直接打开；仅自己可见的返回 `{"url":…,"ticket":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | 登录会话（不接受平台令牌） |
 | GET | `/api/v1/compute-containers/{id}/logs` | 容器日志流（SSE），同实例日志 | JWT |
+| GET | `/api/v1/compute-containers/{id}/terminal` | 容器里的网页终端（WS upgrade），可带 `rows`、`cols`；消息格式同节点终端。每个容器最多 8 个，不占节点终端的名额；有输入或输出就不算空闲。全站关闭网页终端时 403 | 登录会话（不接受平台令牌） |
 | GET | `/api/v1/compute-container-volumes` | 数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示存储强制执行 `limit_bytes`，`compute_container_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`） | JWT |
 | POST | `/api/v1/compute-container-volumes` | 新建数据卷 `{"name":"data","storage_id":1,"limit_bytes":0}`，省略 `limit_bytes` 用站点默认 | JWT |
 | PATCH | `/api/v1/compute-container-volumes/{id}` | 改容量上限 `{"limit_bytes":107374182400}` | JWT |
@@ -3153,9 +3155,11 @@ Playground 与 `/v1` 网关的边界、外部模型命名 `external:<config-id>:
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | 租户 | 成员 |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.connect` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/restart` | `compute_containers.operate` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/start` | `compute_containers.operate` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/stop` | `compute_containers.operate` | 租户 | 成员 |
+| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.connect` | 租户 | 成员 |
 | GET | `/api/v1/dashboard/attention` | `fleet.read` | 平台 | 成员 |
 | GET | `/api/v1/dashboard/summary` | `fleet.read` | 平台 | 成员 |
 | GET | `/api/v1/data-retention` | `settings.read` | 平台 | 成员 |

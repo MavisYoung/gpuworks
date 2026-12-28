@@ -861,10 +861,10 @@ The request for `POST /api/v1/models/{id}/register-path` is
 This operation only registers existing files; it does not copy or move directories. To import a library from shared storage, use the storage scan/import endpoints.
 
 Returns `200 {"status":"registered"}` on success. The node inspects the directory (the agent's `model.inspect_dir`) and returns every finding; the management node decides whether to register it:
-the directory is registered only when it is readable, contains non-empty files, has no incomplete downloads, and its metadata identifies exactly one complete model entry. Formats with embedded metadata, such as GGUF, do not require `config.json`. `registered` means the selected model directory has been registered;
+ordinary registration requires a readable directory with non-empty files, no unfinished download, and one independent entry with its declared files present. Unknown component classes and missing files inferred only from class names do not block registration. A missing indexed shard produces `declared_file_missing` with its path. Formats with embedded metadata, such as GGUF, do not require `config.json`. `registered` means the selected model directory has been registered;
 it does not guarantee that the engine can load the model. Do not treat a request as invalid because the path is outside the storage root.
 
-`"force":true` is for a directory the recognition rules or code misjudge. An empty directory (`empty_model_directory`), an unfinished download (`unfinished_download`; delete the `.part` file when it is a leftover), or a known component of another model (`model_component`) still prevents registration. Other findings may be overridden, including no or several recognized models, an unknown component, missing files and unreadable files.
+`"force":true` is for a directory the recognition rules or code misjudge. An empty directory (`empty_model_directory`), an unfinished download (`unfinished_download`; delete the `.part` file when it is a leftover), or a known component of another model (`model_component`) still prevents registration. Other findings may be overridden, including no or several recognized models, missing files and unreadable files. When an older agent reports only unverified components or inferred missing files, or cannot identify an entry because it could not read the pipeline manifest, `findings` suggests an upgrade (`agent_upgrade_recommended`) and force remains available.
 The success response lists them in `registration_findings` (`status` is `warn`), and the server log records a warning with the node, path and checks it went past. A registration that goes past findings does not rewrite the model's existing metadata; for a complete directory, `force` changes nothing. `POST /api/v1/models/local` and each item of `POST /api/v1/storages/{id}/import` accept the same `force` with the same check and decision; an import item's findings are in `imported[].registration_findings` and a refusal is in `failed[].error_detail`.
 
 An empty `path` returns 400; a missing target model returns 404. A directory that fails the check returns 409 `MODEL_DIRECTORY_REJECTED`, with every finding in `params.findings` (`check`, `status`, `path`, `detail`; those that refused it are `fail`) and `params.forceable` true when retrying with `"force":true` would register it (always false for a refusal with `force`), and the existing registration is not replaced.
@@ -2445,7 +2445,9 @@ A compute container is one person's development container with whole cards of it
 | POST | `/api/v1/compute-containers/{id}/ports` | Declare a port `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`; no restart is needed | JWT |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | Change its visibility `{"visibility":"public"}`; 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF` when the site allows no public ports | JWT |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | Withdraw a port | JWT |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | Open an HTTP port in the browser. A public port answers `{"url":…}`, to go to; a private one `{"url":…,"ticket":…}`: post the form field `ticket` to `url` within a minute, once, and the browser is signed in to the port. A container that does not run answers 409 `COMPUTE_CONTAINER_STATE_CONFLICT`, a site without an entry 409 `COMPUTE_CONTAINER_ENTRY_OFF`, a used-up port pool 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | login session (no platform token) |
 | GET | `/api/v1/compute-containers/{id}/logs` | The container's log stream (SSE), as an instance's | JWT |
+| GET | `/api/v1/compute-containers/{id}/terminal` | A web terminal in the container (WS upgrade), with optional `rows` and `cols`; the messages are those of a node's terminal. At most 8 per container, which do not count towards the node terminals' limits; input and output both keep one open. 403 when web terminals are switched off for the site | login session (no platform token) |
 | GET | `/api/v1/compute-container-volumes` | The data volumes `items[]`, with `mine=true` the caller's own; `enforced` says the storage enforces `limit_bytes`, `compute_container_id` is the container that mounts it. `state` is `active`, `trashing` or `trashed` (in the trash, erased at `purge_at`), `restoring` or `deleting`; `actions[]` is what can be done with it now (`resize`, `delete`, `restore`, `purge`) | JWT |
 | POST | `/api/v1/compute-container-volumes` | Create a data volume `{"name":"data","storage_id":1,"limit_bytes":0}`; without `limit_bytes` it gets the site's default | JWT |
 | PATCH | `/api/v1/compute-container-volumes/{id}` | Change its size limit `{"limit_bytes":107374182400}` | JWT |
@@ -3141,9 +3143,11 @@ The routes without an action are a closed list: routes outside management authen
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | tenant | member |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.connect` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/restart` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/start` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/stop` | `compute_containers.operate` | tenant | member |
+| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.connect` | tenant | member |
 | GET | `/api/v1/dashboard/attention` | `fleet.read` | platform | member |
 | GET | `/api/v1/dashboard/summary` | `fleet.read` | platform | member |
 | GET | `/api/v1/data-retention` | `settings.read` | platform | member |
@@ -3678,7 +3682,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9f5e1e6102ccd4195cebf5013a10c0c9f3b20c56369b30e19f823c8ffd28412d ### List Filtering and Presence Summary -->
 
-<!-- translation-source-sha256: 987d5264a94446775325e4465016b1e889a71e67430fa6c98ee0a947b24d13a1 ### Register an Existing Node Path -->
+<!-- translation-source-sha256: fe197cde148125e1309c7d7b48d7a66f694f35a69e995d025aac512127755b71 ### Register an Existing Node Path -->
 
 <!-- translation-source-sha256: a3e98e9d2d6e945efb2c475f8559c4f354462b0cbae240bd3f3ee12e7c0aa3ec ## Images / Storages (Image Catalog and Storage Policies) -->
 
@@ -3780,7 +3784,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: 16bed0c7bfbab9416af5bcfc29585179502be87c0a2f16c83e5ec31694f30230 ## Compute containers -->
+<!-- translation-source-sha256: 61a8bb0db88d62ceb2e3fb09cf7bdf5a313676e25d055d3c14ebc6baa93e84b7 ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
@@ -3828,7 +3832,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: 9db07a3f43944694f364a7505d3b90e736ed9b5d671820a3117dca2d85915a4e ## Route Actions -->
+<!-- translation-source-sha256: 8cf2bce91df0cb5a1e3e1ca7f4087c7d5568618c2aa730608dbf9e4772376f32 ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

@@ -158,6 +158,12 @@ func deploymentIDOrZero(dep *plane.Deployment) uint {
 }
 
 func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected string, box *auth.Secretbox) {
+	// External AI configs are platform-configured providers and keys, visible
+	// and callable only in the default tenant.
+	if requestTenant(r.Context()) != plane.DefaultTenantID {
+		writeAPIError(w, r, ErrorExternalModelNotFound, nil)
+		return
+	}
 	tail := strings.TrimPrefix(r.URL.Path, "/api/v1/playground/v1")
 	if tail != "/chat/completions" {
 		writeAPIError(w, r, ErrorExternalRouteUnsupported, nil)
