@@ -84,6 +84,7 @@ RUN pip install --no-cache-dir --no-deps -i "$PIP_INDEX_URL" \
     nvidia-cufile-cu12==1.14.1.1 \
     nvidia-nvtx-cu12==12.9.79 \
     cuda-toolkit==12.9.1
+RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" triton==3.7.1 numpy==2.5.5 pillow==13.0.0 sympy==1.14.0 networkx==3.7
 # TORCH_WHEELS may be a mirror; the digests are those of PyTorch's own files.
 RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" \
     "torch @ $TORCH_WHEELS/torch-2.13.0%2Bcu129-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=df28741fcd89e3da7cce2d48cbe5299d6732d510ac20f5d422d0b85edf18c327" \
