@@ -67,7 +67,7 @@ func TestTheRuntimeNeverPicksTheSubnet(t *testing.T) {
 	if err := EnsureNetwork(t.Context(), run, "docker", pool); err == nil || !strings.Contains(err.Error(), "routes") || created != nil {
 		t.Fatalf("err %v, created with %v", err, created)
 	}
-	if err := EnsureCNINetwork(t.Context(), run, "nerdctl", t.TempDir(), pool); err == nil || created != nil {
+	if err := EnsureCNINetwork(t.Context(), run, "nerdctl", configIn(t.TempDir()), pool); err == nil || created != nil {
 		t.Fatalf("nerdctl: err %v, created with %v", err, created)
 	}
 }

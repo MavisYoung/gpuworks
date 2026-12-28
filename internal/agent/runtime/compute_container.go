@@ -47,10 +47,11 @@ type InitPIDer interface {
 	InitPID(ctx context.Context, id string) (int, error)
 }
 
-// CNINetworker is a NetworkCommander whose networks are CNI configurations in
-// CNIConfigDir that its CLI cannot set up fully.
+// CNINetworker is a NetworkCommander whose networks are CNI configurations its
+// CLI cannot set up fully. CNIConfigFile is the file that configures a network
+// that exists.
 type CNINetworker interface {
-	CNIConfigDir() string
+	CNIConfigFile(ctx context.Context, network string) (string, error)
 }
 
 // NetworkCommander is the command, with the options that select the runtime's

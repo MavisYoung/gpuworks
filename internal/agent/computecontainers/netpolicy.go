@@ -103,6 +103,9 @@ func (m *Manager) applyFilterLocked(ctx context.Context) {
 		}
 		problems = append(problems, err.Error())
 	}
+	if err := ccnet.IsolatePorts("/"); err != nil {
+		problems = append(problems, err.Error())
+	}
 	reason := boundMessage(strings.Join(problems, "; "))
 	m.net.mu.Lock()
 	changed := m.net.unisolated != reason
@@ -146,7 +149,7 @@ func (m *Manager) ensureNetwork(ctx context.Context, driver runtime.Driver) erro
 		}
 		ensure := func() error { return ccnet.EnsureNetwork(ctx, run, command[0], pool) }
 		if cni, ok := driver.(runtime.CNINetworker); ok {
-			ensure = func() error { return ccnet.EnsureCNINetwork(ctx, run, command[0], cni.CNIConfigDir(), pool) }
+			ensure = func() error { return ccnet.EnsureCNINetwork(ctx, run, command[0], cni.CNIConfigFile, pool) }
 		}
 		if err := ensure(); err != nil {
 			if ctx.Err() != nil {
@@ -185,8 +188,9 @@ func (m *Manager) unisolated(ctx context.Context) string {
 	return m.net.unisolated
 }
 
-// refilter applies the filter again after a container started: a CNI plugin
-// puts its chain on top of the parent chain when it sets the first one up.
+// refilter applies the filter again after a container started: its port of the
+// bridge is new, and a CNI plugin puts its chain on top of the parent chain when
+// it sets the first one up.
 func (m *Manager) refilter(ctx context.Context) {
 	m.net.op.Lock()
 	defer m.net.op.Unlock()

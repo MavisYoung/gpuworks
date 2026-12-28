@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ var (
 	_ runtime.Committer         = (*Driver)(nil)
 	_ runtime.InitPIDer         = (*Driver)(nil)
 	_ runtime.NetworkCommander  = (*Driver)(nil)
+	_ runtime.CNINetworker      = (*Driver)(nil)
 	_ runtime.ContainerSizer    = (*Driver)(nil)
 	_ runtime.ContainerStatser  = (*Driver)(nil)
 	_ runtime.ImageLayerCounter = (*Driver)(nil)
@@ -59,8 +61,22 @@ func (d *Driver) InitPID(ctx context.Context, id string) (int, error) {
 	return pid, nil
 }
 
-// CNIConfigDir is where nerdctl keeps the namespace's network configurations.
-func (d *Driver) CNIConfigDir() string { return "/etc/cni/net.d/" + d.ns }
+// CNIConfigFile is the network's configuration as nerdctl lists it. Only
+// nerdctl knows where that is: 1.x keeps every network in the CNI directory,
+// 2.x those of a namespace in a directory of their own. The list has no format
+// with the file in it, so this reads the table, whose id column can be empty.
+func (d *Driver) CNIConfigFile(ctx context.Context, network string) (string, error) {
+	out, err := d.output(ctx, 10*time.Second, "network", "ls")
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.Lines(out) {
+		if f := strings.Fields(line); len(f) >= 2 && f[len(f)-2] == network && filepath.IsAbs(f[len(f)-1]) {
+			return f[len(f)-1], nil
+		}
+	}
+	return "", fmt.Errorf("nerdctl lists no configuration file for network %s", network)
+}
 
 // NetworkCommand is the CLI that manages the runtime's networks.
 func (d *Driver) NetworkCommand() []string { return []string{"nerdctl", "-n", d.ns} }
