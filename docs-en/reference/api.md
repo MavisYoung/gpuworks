@@ -3142,11 +3142,11 @@ The routes without an action are a closed list: routes outside management authen
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | tenant | member |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
-| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.operate` | tenant | member |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.connect` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/restart` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/start` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/stop` | `compute_containers.operate` | tenant | member |
-| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.operate` | tenant | member |
+| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.connect` | tenant | member |
 | GET | `/api/v1/dashboard/attention` | `fleet.read` | platform | member |
 | GET | `/api/v1/dashboard/summary` | `fleet.read` | platform | member |
 | GET | `/api/v1/data-retention` | `settings.read` | platform | member |
@@ -3830,7 +3830,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: 4a4b11cd167b89ccec501816b7b298d327580c63479a9a140842f26772bf5541 ## Route Actions -->
+<!-- translation-source-sha256: 54afffba48fc62186a239c03254cd9a71ea9f640ce5628884662f9c73d8d3c4b ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

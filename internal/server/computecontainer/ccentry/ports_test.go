@@ -185,11 +185,11 @@ func TestAnSSHConnectionIsRecorded(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Target != store.TerminalTargetSSH || rows[0].Ref != s.container || rows[0].Username != "alice" || rows[0].ClientIP != "10.0.0.9" || rows[0].EndedAt != nil {
 		t.Fatalf("recorded %+v %v", rows, err)
 	}
-	var event struct{ ActorName, ObjectKind, ObjectID, ClientAddr, CredentialRef string }
+	var event struct{ Action, ActorName, ObjectKind, ObjectID, ClientAddr, CredentialRef string }
 	if err := s.st.DB().Table("audit_events").Where("credential_ref = ?", fingerprint).Take(&event).Error; err != nil {
 		t.Fatal(err)
 	}
-	if event.ActorName != "alice" || event.ObjectKind != "compute_container" || event.ObjectID != s.container || event.ClientAddr != "10.0.0.9" {
+	if event.Action != "compute_containers.connect" || event.ActorName != "alice" || event.ObjectKind != "compute_container" || event.ObjectID != s.container || event.ClientAddr != "10.0.0.9" {
 		t.Fatalf("event %+v", event)
 	}
 	ended(3, 4)

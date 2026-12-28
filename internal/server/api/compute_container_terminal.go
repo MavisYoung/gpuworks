@@ -55,7 +55,7 @@ func (a *apiHandlers) computeContainerTerminal(w http.ResponseWriter, r *http.Re
 
 // mayConnect reports whether claims may still connect to compute container id.
 func (a *apiHandlers) mayConnect(claims auth.Claims, id string) streamAccess {
-	if !claims.May(auth.ActionComputeContainersOperate) {
+	if !claims.May(auth.ActionComputeContainersConnect) {
 		return streamRefused
 	}
 	_, err := a.d.ComputeContainers.Allow(computecontainer.CallerOf(claims), id, computecontainer.ActionConnect)

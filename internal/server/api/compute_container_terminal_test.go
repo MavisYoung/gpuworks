@@ -80,6 +80,7 @@ func TestATerminalIntoAContainer(t *testing.T) {
 	refused("before it runs", ann, 409, "COMPUTE_CONTAINER_STATE_CONFLICT")
 	site.report(cc.ID, proto.ComputeContainerRunning)
 	refused("another account", bob, 404, "COMPUTE_CONTAINER_NOT_FOUND")
+	refused("an account of another tenant", site.signIn(site.lab(), "eve", "user"), 404, "COMPUTE_CONTAINER_NOT_FOUND")
 	refused("a platform token", site.mint(store.PlatformTokenWrite), 403, "PLATFORM_TOKEN_NOT_ALLOWED")
 	if len(agent.refs) != 0 {
 		t.Fatalf("a refused request reached the node: %v", agent.refs)

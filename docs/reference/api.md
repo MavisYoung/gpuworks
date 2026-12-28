@@ -3154,11 +3154,11 @@ Playground 与 `/v1` 网关的边界、外部模型命名 `external:<config-id>:
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | 租户 | 成员 |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |
-| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.operate` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.connect` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/restart` | `compute_containers.operate` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/start` | `compute_containers.operate` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/stop` | `compute_containers.operate` | 租户 | 成员 |
-| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.operate` | 租户 | 成员 |
+| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.connect` | 租户 | 成员 |
 | GET | `/api/v1/dashboard/attention` | `fleet.read` | 平台 | 成员 |
 | GET | `/api/v1/dashboard/summary` | `fleet.read` | 平台 | 成员 |
 | GET | `/api/v1/data-retention` | `settings.read` | 平台 | 成员 |
