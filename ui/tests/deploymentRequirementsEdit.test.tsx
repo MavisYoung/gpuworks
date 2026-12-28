@@ -93,6 +93,10 @@ test("stored requirements spread over the controls and join back, the vendor lef
   const { "gpuworks.ai/vendor": _vendor, ...rest } = reqs;
   assert.deepEqual(joinRequirements(split), rest);
   assert.deepEqual(joinRequirements({ nodes: [], system_conditions: [], label_conditions: [] }), {}, "nothing stated is any node");
+  assert.deepEqual(joinRequirements({ nodes: [], system_conditions: [], label_conditions: ["pool="] }), { pool: [""] }, "written empty-value labels follow NormalizeRequirements");
+  assert.throws(() => joinRequirements({ nodes: [], system_conditions: [], label_conditions: ["4090"] }), /4090/);
+  assert.throws(() => joinRequirements({ nodes: [], system_conditions: [], label_conditions: ["=a"] }), /=a/);
+  assert.throws(() => joinRequirements({ nodes: [], system_conditions: [], label_conditions: ["gpuworks.ai/gpu-model="] }), /gpuworks\.ai\/gpu-model=/);
 });
 
 test("the editor opens on the stored requirements, counts matches live and saves the edit", async () => {
@@ -177,4 +181,40 @@ test("Tab keeps the full highlighted label in the requirements update", async ()
   assert.equal(document.activeElement === box, true);
   await user.click(screen.getByRole("button", { name: edit.save }));
   await waitFor(() => assert.deepEqual(sent, [{ node_requirements: { pool: ["training"] }, placement_strategy: "spread" }]));
+});
+
+test("incomplete node labels stay visible, explain key=value format, and block saving deployment requirements", async () => {
+  const sent: unknown[] = [];
+  apiAny.setDeploymentRequirements = async (_id: number, body: unknown) => { sent.push(body); return deployment(); };
+  const user = userEvent.setup({ document: dom.window.document });
+  show(deployment({ node_requirements: {}, placement_strategy: "spread" }));
+  await user.click(screen.getByRole("button", { name: edit.open }));
+  const modal = (await screen.findByText(edit.title)).closest("[role=dialog]") as HTMLElement;
+  const box = within(modal).getByPlaceholderText(edit.labelsPlaceholder);
+
+  // Type "4090" and blur out of the field -> chip stays, format error shows, Save sends nothing.
+  await user.type(box, "4090");
+  await user.click(within(modal).getByRole("button", { name: edit.save, hidden: true }));
+  assert.ok(within(modal).getByText("4090"));
+  await within(modal).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "4090" }));
+  assert.equal(sent.length, 0);
+
+  // "=a" and empty system label value are also blocked.
+  await user.click(within(modal).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "4090" }) }));
+  await user.type(box, "=a{Enter}{Escape}");
+  await within(modal).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "=a" }));
+  await user.click(within(modal).getByRole("button", { name: edit.save }));
+  assert.equal(sent.length, 0);
+
+  await user.click(within(modal).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "=a" }) }));
+  await user.type(box, "gpuworks.ai/gpu-model={Enter}{Escape}");
+  await within(modal).findByText(i18n.t("labels.invalidFormat", { ns: "nodes", items: "gpuworks.ai/gpu-model=" }));
+  await user.click(within(modal).getByRole("button", { name: edit.save }));
+  assert.equal(sent.length, 0);
+
+  // Fixing to valid labels (comma-separated + written empty-value) allows saving with matching payload.
+  await user.click(within(modal).getByRole("button", { name: i18n.t("picker.remove", { ns: "common", name: "gpuworks.ai/gpu-model=" }) }));
+  await user.type(box, "pool=a,env={Enter}{Escape}");
+  await user.click(within(modal).getByRole("button", { name: edit.save }));
+  await waitFor(() => assert.deepEqual(sent, [{ node_requirements: { pool: ["a"], env: [""] }, placement_strategy: "spread" }]));
 });

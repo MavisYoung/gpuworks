@@ -153,8 +153,11 @@ test("hardware and network conditions offer the server's labels with node counts
 
 test("the payload states labels and hardware as node requirements, and the strategy for a single-node draft", () => {
   assert.deepEqual(systemConditionsToRequirements(["gpuworks.ai/gpu-model=A100", "gpuworks.ai/gpu-model=H100", "gpuworks.ai/compute-network=7", "bad", 3]), {
-    "gpuworks.ai/gpu-model": ["A100", "H100"],
-    "gpuworks.ai/compute-network": ["7"],
+    requirements: {
+      "gpuworks.ai/gpu-model": ["A100", "H100"],
+      "gpuworks.ai/compute-network": ["7"],
+    },
+    invalid: ["bad", "3"],
   });
   const { payload } = buildPayload({
     model_id: 1, node_uuid: "a", engine: "vllm", nnodes: 1, placement_strategy: "binpack",
