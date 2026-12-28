@@ -29,6 +29,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/agent/netnsdial"
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/agent/storagefiles"
+	"gpuworks.ai/gpuworks/internal/agent/volumedisk"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
@@ -51,6 +52,18 @@ type ImagePuller interface {
 // Quota puts a project quota on a directory (xfsquota.Tool).
 type Quota interface {
 	Apply(dir string, project uint32, limit int64) error
+}
+
+// Disks holds a data volume's files in a disk image (volumedisk.Tool).
+type Disks interface {
+	// Attach makes the disk in the file image available at the directory
+	// mount, making or growing it to size bytes.
+	Attach(ctx context.Context, image, mount string, size int64) error
+	Attached(mount string) (bool, error)
+	Used(mount string) (int64, error)
+	Detach(ctx context.Context, mount string) error
+	// Release lets another node attach a detached disk.
+	Release(image string) error
 }
 
 // Config wires a Manager to the node. Only Driver is required.
@@ -91,8 +104,10 @@ type Config struct {
 	// Dial connects inside a container's network namespace; nil is
 	// netnsdial.Dial.
 	Dial func(ctx context.Context, pid, port int, verify netnsdial.Verify) (net.Conn, error)
-	// Quota applies the data volume's limit; nil is the host's xfs_quota.
+	// Quota limits data volumes that are directories, Disks makes those that
+	// are disk images; nil are the host's own (xfsquota.Tool, volumedisk.Tool).
 	Quota Quota
+	Disks Disks
 
 	// Timings; zero selects the defaults below.
 	Poll         time.Duration // how often a container is looked at
@@ -167,6 +182,9 @@ func New(cfg Config) *Manager {
 	}
 	if cfg.Quota == nil {
 		cfg.Quota = hostQuota()
+	}
+	if cfg.Disks == nil {
+		cfg.Disks = volumedisk.Tool{}
 	}
 	if cfg.Privileged == nil {
 		cfg.Privileged = hostPrivileged

@@ -157,12 +157,24 @@ type ComputeContainerMount struct {
 	Rel       string `json:"rel"`
 	Target    string `json:"target"`
 	ReadOnly  bool   `json:"read_only,omitempty"`
-	// Volume marks the compute container's data volume: the agent creates the
-	// directory when missing, measures its size, and applies LimitBytes
-	// (0: none) as a project quota where the filesystem has them.
-	Volume     bool  `json:"volume,omitempty"`
-	LimitBytes int64 `json:"limit_bytes,omitempty"`
+	// Volume marks the compute container's data volume: the agent creates it
+	// when missing, measures its size, and holds it to LimitBytes (0: none)
+	// as its Format (ComputeContainerVolume*) can.
+	Volume     bool   `json:"volume,omitempty"`
+	Format     string `json:"format,omitempty"`
+	LimitBytes int64  `json:"limit_bytes,omitempty"`
 }
+
+// How a data volume keeps its files, fixed when it is made.
+const (
+	// ComputeContainerVolumeDirectory: a directory of the storage. LimitBytes
+	// holds where the file system has project quotas.
+	ComputeContainerVolumeDirectory = "directory"
+	// ComputeContainerVolumeDisk: a disk image of LimitBytes in that directory.
+	// It holds on any storage, grows and never shrinks, and one node has it
+	// at a time.
+	ComputeContainerVolumeDisk = "disk"
+)
 
 // ComputeContainerModelMount is a platform model's directory on the node.
 type ComputeContainerModelMount struct {
@@ -267,7 +279,7 @@ type ComputeContainerStatus struct {
 	MemoryBytes *int64   `json:"memory_bytes,omitempty"`
 	// SystemDiskBytes is the writable layer's size, VolumeBytes the data
 	// volume's, measured now and then (nil otherwise); VolumeQuota says the
-	// filesystem enforces the volume's limit.
+	// volume cannot grow over its limit.
 	SystemDiskBytes *int64 `json:"system_disk_bytes,omitempty"`
 	VolumeBytes     *int64 `json:"volume_bytes,omitempty"`
 	VolumeQuota     bool   `json:"volume_quota,omitempty"`

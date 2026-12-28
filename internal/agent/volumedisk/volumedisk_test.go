@@ -22,7 +22,7 @@ type host struct {
 }
 
 func (h *host) tool() Tool {
-	return Tool{Run: h.run, Mounts: func() ([]storagemount.MountEntry, error) { return h.mounts, nil }}
+	return Tool{Host: "one 1", Run: h.run, Mounts: func() ([]storagemount.MountEntry, error) { return h.mounts, nil }}
 }
 
 func (h *host) run(_ context.Context, name string, args ...string) (string, error) {
@@ -123,8 +123,52 @@ func TestRefusals(t *testing.T) {
 		t.Error("another mount was detached")
 	}
 	h.took(t)
-	unreadable := Tool{Run: h.run, Mounts: func() ([]storagemount.MountEntry, error) { return nil, errors.New("no table") }}
+	unreadable := Tool{Host: "one 1", Run: h.run, Mounts: func() ([]storagemount.MountEntry, error) { return nil, errors.New("no table") }}
 	if err := unreadable.Detach(t.Context(), mount); err == nil {
 		t.Error("an unreadable mount table passed for a detached disk")
+	}
+}
+
+func TestAnotherHostIsRefusedUntilTheDiskIsReleased(t *testing.T) {
+	dir := t.TempDir()
+	image, mount := filepath.Join(dir, "disk.img"), filepath.Join(dir, "mnt")
+	here, there := &host{}, &host{}
+	other := there.tool()
+	other.Host = "two 2"
+	if err := here.tool().Attach(t.Context(), image, mount, size); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(when string) {
+		t.Helper()
+		var held *HeldError
+		if err := other.Attach(t.Context(), image, mount, size); !errors.As(err, &held) || held.Host != "one" || !strings.Contains(err.Error(), held.File) {
+			t.Fatalf("%s: %v", when, err)
+		}
+		there.took(t)
+	}
+	refused("attached")
+	if err := other.Release(image); err != nil { // not its own
+		t.Fatal(err)
+	}
+	if err := here.tool().Detach(t.Context(), mount); err != nil {
+		t.Fatal(err)
+	}
+	refused("detached but not released")
+	busy := here.tool()
+	busy.Backing = func() ([]string, error) { return []string{image}, nil }
+	if err := busy.Release(image); err == nil {
+		t.Fatal("released while a loop device has it")
+	}
+	refused("in use")
+	for range 2 {
+		if err := here.tool().Release(image); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := other.Attach(t.Context(), image, mount, size); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := other.Attached(mount); err != nil || !on {
+		t.Fatalf("attached = %v, %v", on, err)
 	}
 }

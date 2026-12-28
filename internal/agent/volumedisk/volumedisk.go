@@ -3,8 +3,9 @@
 // through a loop device. The image takes only what is written to it, gives back
 // what is deleted, and grows while it is mounted. It never shrinks.
 //
-// One image is mounted by one node at a time: two would destroy it. The caller
-// sees to that, and detaches a disk before anyone else may attach it.
+// One image is attached by one host at a time: two would destroy it. The host
+// that has it says so in a file beside the image, and any other is refused
+// until that host detached and released it.
 package volumedisk
 
 import (
@@ -15,6 +16,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/agent/storagemount"
@@ -35,6 +37,10 @@ type Tool struct {
 	Run func(ctx context.Context, name string, args ...string) (string, error)
 	// Mounts is the host's mount table; nil reads /proc/self/mountinfo.
 	Mounts func() ([]storagemount.MountEntry, error)
+	// Backing are the files behind the host's loop devices; nil reads /sys.
+	Backing func() ([]string, error)
+	// Host names this host among those that reach the images; "" reads it.
+	Host string
 }
 
 // Attach makes the disk in the file image available at the directory mount,
@@ -43,6 +49,9 @@ type Tool struct {
 func (t Tool) Attach(ctx context.Context, image, mount string, size int64) error {
 	if size < MinBytes {
 		return ErrTooSmall
+	}
+	if err := t.claim(image); err != nil {
+		return err
 	}
 	info, err := os.Lstat(image)
 	switch {
@@ -65,8 +74,7 @@ func (t Tool) Attach(ctx context.Context, image, mount string, size int64) error
 		if err := os.MkdirAll(mount, 0o711); err != nil {
 			return err
 		}
-		// discard returns the space of deleted files to the storage.
-		if err := t.run(ctx, "mount", "-t", "ext4", "-o", "loop,discard,nodev,nosuid", image, mount); err != nil {
+		if err := t.run(ctx, "mount", "-t", "ext4", "-o", mountOptions, image, mount); err != nil {
 			return err
 		}
 		if device, err = t.device(mount); err != nil {
@@ -77,6 +85,25 @@ func (t Tool) Attach(ctx context.Context, image, mount string, size int64) error
 		}
 	}
 	return t.grow(ctx, image, device, size)
+}
+
+// mountOptions: discard returns the space of deleted files to the storage; a
+// damaged file system is not written to any further.
+const mountOptions = "loop,discard,nodev,nosuid,errors=remount-ro"
+
+// Attached reports whether a disk is attached at the directory mount.
+func (t Tool) Attached(mount string) (bool, error) {
+	device, err := t.device(mount)
+	return device != "", err
+}
+
+// Used is how many bytes of the disk attached at the directory mount are taken.
+func (t Tool) Used(mount string) (int64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(mount, &st); err != nil {
+		return 0, err
+	}
+	return int64(st.Blocks-st.Bfree) * int64(st.Bsize), nil
 }
 
 // Detach takes the disk from the directory mount, writing what is pending. It

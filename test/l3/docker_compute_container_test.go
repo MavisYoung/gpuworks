@@ -324,7 +324,7 @@ while [ ! -e /tmp/oom ]; do sleep 0.2; done; x=xxxxxxxxxxxxxxxx; while :; do x=$
 	return proto.ComputeContainer{
 		ID: id, Name: name, Desired: proto.ComputeContainerDesiredRunning, Generation: 1, Binding: 1,
 		Image: image, Entrypoint: []string{"/bin/sh"}, Command: []string{"-c", script},
-		Mounts:    []proto.ComputeContainerMount{{StorageID: 1, Rel: "volumes/" + id, Target: "/workspace", Volume: true, LimitBytes: 1 << 30}},
+		Mounts:    []proto.ComputeContainerMount{{StorageID: 1, Rel: "volumes/" + id, Target: "/workspace", Volume: true, Format: proto.ComputeContainerVolumeDirectory, LimitBytes: 1 << 30}},
 		CPUMillis: 500, MemoryBytes: 128 << 20, PidsLimit: 100, ShmBytes: 32 << 20,
 		Access: proto.ComputeContainerAccess{AuthorizedKeys: []string{"ssh-ed25519 AAAA first"}},
 	}

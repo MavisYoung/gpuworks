@@ -47,7 +47,7 @@ func (w *worker) workload(ctx context.Context, spec proto.ComputeContainer, imag
 	if err != nil {
 		return cc, nil, &failure{proto.ErrorComputeContainerMount, "write the access files: " + err.Error()}
 	}
-	w.setBound(sourcesOf(mounts))
+	w.setBound(w.m.boundOn(spec, mounts))
 	cc = runtime.WorkloadSpec{
 		Name:       ContainerName(spec.ID),
 		Image:      image,
@@ -150,7 +150,7 @@ func (w *worker) create(ctx context.Context, driver runtime.Driver, spec proto.C
 	if err := w.m.ensureNetwork(ctx, driver); err != nil {
 		return err
 	}
-	w.applyQuota(spec)
+	w.limitVolume(ctx, spec)
 	next := mk
 	next.Generation, next.Binding, next.Creating, next.Created = spec.Generation, spec.Binding, true, false
 	next.Image, next.GrantEnv = image, granted

@@ -173,6 +173,10 @@ func (w *worker) remove(ctx context.Context, driver runtime.Driver, spec proto.C
 		w.m.dropVolumes(ctx, driver, &mk)
 		w.m.dropBindingImages(ctx, driver, &mk, "")
 	}
+	if err := w.m.closeVolume(ctx, spec); err != nil {
+		w.m.log.Warn("data volume of a deleted compute container not closed yet", "compute_container", w.id, "err", err)
+		return w.m.cfg.Backoff
+	}
 	if err := w.m.removeAccess(w.id); err != nil {
 		w.m.log.Warn("compute container access files not removed", "compute_container", w.id, "err", err)
 		return w.m.cfg.Backoff

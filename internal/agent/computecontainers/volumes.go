@@ -71,7 +71,7 @@ func (m *Manager) VolumeFiles(p proto.ComputeContainerVolumeFilesParams) (proto.
 	default:
 		return out, fmt.Errorf("a data volume's files cannot be %q", p.Want)
 	}
-	if err := m.storageDo(p.StorageID, "compute_containers.volume", act); err != nil {
+	if err := m.storageDo(p.StorageID, "compute_containers.volume", mountTimeout, act); err != nil {
 		return proto.ComputeContainerVolumeFilesResult{}, fmt.Errorf("data volume %s on storage %d: %w", p.VolumeID, p.StorageID, err)
 	}
 	return out, nil
@@ -102,7 +102,7 @@ func (m *Manager) untrash(mount proto.ComputeContainerMount) error {
 	if err != nil {
 		return err
 	}
-	return m.storageDo(mount.StorageID, "compute_containers.volume", func() error {
+	return m.storageDo(mount.StorageID, "compute_containers.volume", mountTimeout, func() error {
 		return moveDir(root, proto.ComputeContainerVolumeTrashRel(id), mount.Rel)
 	})
 }
