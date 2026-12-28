@@ -58,7 +58,7 @@ func Main(args []string, opt Options) int {
 // builtinCommands are the names Run's switch dispatches itself; an extra
 // Command may not take one of them. Keep the two in step.
 var builtinCommands = []string{
-	"serve", "version", "-v", "--version", "database-migration", databaseMigrationsCommand, selfinstall.EditionCommand, selfinstall.ConsoleUpgradeProtocolCommand,
+	"serve", "version", "-v", "--version", "database-migration", databaseMigrationsCommand, snapshotSQLiteCommand, selfinstall.EditionCommand, selfinstall.ConsoleUpgradeProtocolCommand,
 	"install", "upgrade", "uninstall", "restart", "stop", "support-bundle",
 	"reset-password", "admin-session", "migrate", "plugin", "community", "expose", experiencelaunch.Command, pluginexec.Command,
 	"help", "-h", "--help",
@@ -95,6 +95,11 @@ func Run(log *slog.Logger, args []string, stderr io.Writer, opt Options) int {
 	case databaseMigrationsCommand:
 		if err := printSchemaInventory(os.Stdout, opt.Extensions); err != nil {
 			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	case snapshotSQLiteCommand:
+		if err := snapshotSQLiteCLI(cmdContext(), rest); err != nil && !errors.Is(err, flag.ErrHelp) {
+			opt.logFailure(log, "snapshot-sqlite failed", err)
 			return 1
 		}
 	case selfinstall.EditionCommand:
