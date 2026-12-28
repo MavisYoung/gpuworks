@@ -191,6 +191,9 @@ func (a *apiHandlers) nodeTerminal(w http.ResponseWriter, r *http.Request) {
 			writeWebTermDisabledOnNode(w, proto.TermTargetHost, node.UUID)
 			return
 		}
+		if !a.requireStepUp(w, r, "host_terminal") {
+			return
+		}
 	case proto.TermTargetContainer:
 		if ref == "" {
 			writeErr(w, http.StatusBadRequest, errTerminalTargetRef)
@@ -433,7 +436,7 @@ func (a *apiHandlers) terminalSettings(w http.ResponseWriter, r *http.Request) {
 		containerReason = "container web terminal is disabled on this node; run `" + containerFix + "` (or `forever`) on the node"
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"enabled":               cfg.Enabled,
 		"max_mode":              maxMode,
 		"host_allowed":          hostAllowed,
@@ -455,7 +458,9 @@ func (a *apiHandlers) terminalSettings(w http.ResponseWriter, r *http.Request) {
 		"container_reason":      containerReason,
 		"container_runtime":     containerRuntime,
 		"container_capability":  containerCapability,
-	})
+	}
+	a.applyTerminalStepUpPreflight(r, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func webTermNodeFixCommand(target string) string {
