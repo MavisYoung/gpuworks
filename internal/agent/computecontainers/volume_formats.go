@@ -84,14 +84,14 @@ func (w *worker) limitVolume(ctx context.Context, spec proto.ComputeContainer) {
 	}
 	holds, err := format.limit(ctx, *mount, w.id)
 	if err != nil {
-		if ctx.Err() == nil && err.Error() != w.limitError {
-			w.limitError = err.Error()
+		if ctx.Err() == nil && !w.limitWarned {
+			w.limitWarned = true
 			w.m.log.Warn("data volume not held to its new limit yet", "compute_container", w.id, "limit_bytes", mount.LimitBytes, "err", err)
 		}
 		return
 	}
 	applied := mount.LimitBytes
-	w.limitApplied, w.limited, w.limitError = &applied, holds, ""
+	w.limitApplied, w.limited, w.limitWarned = &applied, holds, false
 }
 
 // volumeDir is a volume's directory on its storage, made for the user owner

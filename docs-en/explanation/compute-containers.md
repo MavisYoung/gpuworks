@@ -7,12 +7,29 @@ A compute container is a long-lived development environment: choose an image and
 | Object | What it holds | When it goes away |
 |---|---|---|
 | Container | The system disk: installed software, changed files | Its owner or an administrator deletes it |
-| Data volume | The directory mounted at `/workspace`, with an optional size limit | Deleted on its own, into the trash first; refused while a container uses it |
+| Data volume | The files mounted at `/workspace`, with an optional size limit | Deleted on its own, into the trash first; refused while a container uses it |
 | Saved image | The system disk at one moment | Its owner or an administrator deletes it; refused while a container was made from it |
 
 Deleting a container deletes neither its data volume nor its saved images. The next container can use the same data volume.
 
 When a container is lost (for example, someone removed it by hand on the node), the platform says so and never puts an empty one in its place.
+
+## The Size Limit of a Data Volume
+
+How a data volume keeps to its limit is decided when it is created and cannot be changed later:
+
+| | Refuse writes past the limit (default) | Only count usage |
+|---|---|---|
+| How | The files are in a disk image of a fixed size, which the node mounts when the container starts | The files are in a directory of the storage |
+| When full | Writes fail with "no space left on device", and nobody else is affected | Writes still succeed, except on XFS with project quotas, which refuses them too |
+| Storages | Any, NFS included | Any |
+| Changing the size | Grows while the container runs, never shrinks | Up or down; 0 is no limit |
+
+An administrator can change the default, and users can choose for each volume they create. A data volume without a limit only counts its usage.
+
+A disk image does not reserve its space: it takes what is written to it and gives back what is deleted. The limits of all data volumes together can therefore exceed the storage. When the storage itself is full, writes fail in volumes below their limit too, so administrators still have to watch its free space.
+
+Mounting one disk image on two nodes at once would damage its files. A node that mounts one therefore writes `disk.img.holder` beside it and removes that file after the container is stopped or deleted; any other node that finds it refuses to mount the image. The file stays behind when a node breaks down for good. Once you are sure that machine no longer uses the volume, delete the file at the path the error names, then start the container.
 
 ## The Trash of Data Volumes
 
@@ -94,7 +111,9 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 4fa4971bcd8cbe4ea9fc76a3dfcefdfb1f679ae40be9fed5d6f97433142f0e50 # Compute Containers -->
 
-<!-- translation-source-sha256: 4946c5e4f45e119b5d1eecc7ec2cb76cbb74403fb4b7e9f2a651c69327594410 ## Three Objects -->
+<!-- translation-source-sha256: b1654fabc304ff651bb0df9c82d01741593ab3c356851dedd6f30bddf91adb92 ## Three Objects -->
+
+<!-- translation-source-sha256: a357b2f5c12603e8239a29cf5b3789060f90f7117bc90bae2305d785955ba188 ## The Size Limit of a Data Volume -->
 
 <!-- translation-source-sha256: b2d061a425da23fda6541b8d30ad97558093c9908e5785ee84d10e9f5fc92e90 ## The Trash of Data Volumes -->
 

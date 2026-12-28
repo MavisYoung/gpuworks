@@ -149,7 +149,8 @@ func (a *AuditedTenantComputeContainers) CreateComputeContainerVolume(v ccrow.Vo
 }
 
 // ResizeComputeContainerVolume sets a volume's size limit (0: none). The
-// compute container that mounts it gets a new body.
+// compute container that mounts it gets a new body. ccrow.ErrVolumeShrinks for
+// a disk that would become smaller.
 func (a *AuditedTenantComputeContainers) ResizeComputeContainerVolume(id string, limitBytes int64) error {
 	return a.t.resizeComputeContainerVolume(&a.by, id, limitBytes)
 }

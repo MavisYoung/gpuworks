@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import type { ComputeContainer, ComputeContainerCreateRequest, ComputeContainerOffer, ComputeContainerStartRequest } from "../../computeContainerApi";
 import { portRequest, type PortDraft } from "./PortFields";
 import { GIB } from "./volumeDisplay";
+import { limitRequest } from "./VolumeLimitFields";
 
 export type CreateValues = {
   name: string;
@@ -20,6 +21,8 @@ export type CreateValues = {
   volumeName: string;
   storageId: string;
   limitGiB: number | null;
+  /** null is the site's own way. */
+  hardLimit: boolean | null;
   volumeId: string;
   mounts: string[];
   ports: PortDraft[];
@@ -31,7 +34,7 @@ export const offerKey = (offer: Pick<ComputeContainerOffer, "vendor" | "model">)
 
 export const createDefaults = (image = ""): CreateValues => ({
   name: "", image, model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
-  volumeMode: "new", volumeName: "", storageId: "", limitGiB: null, volumeId: "",
+  volumeMode: "new", volumeName: "", storageId: "", limitGiB: null, hardLimit: null, volumeId: "",
   mounts: [], ports: [], env: [], sshUser: "",
 });
 
@@ -84,7 +87,7 @@ export function createRequest(values: CreateValues, offers: ComputeContainerOffe
     ? { id: values.volumeId }
     : values.volumeMode === "new"
       // An empty name lets the server take the container's.
-      ? { name: values.volumeName.trim(), storage_id: Number(values.storageId), ...(values.limitGiB === null ? {} : { limit_bytes: Math.round(values.limitGiB * GIB) }) }
+      ? { name: values.volumeName.trim(), storage_id: Number(values.storageId), ...limitRequest(values) }
       : undefined;
   const mounts = values.mounts.map((mount) => {
     const [kind, id] = mount.split(":");

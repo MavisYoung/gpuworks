@@ -6,7 +6,8 @@
     "reserved": "平台保留",
     "duplicate": "重复",
     "range": "超出允许范围",
-    "conflict": "与其他设置冲突"
+    "conflict": "与其他设置冲突",
+    "shrinks": "这个数据卷只能调大"
   },
   "quotaKind": {
     "gpus": "GPU",
@@ -176,7 +177,10 @@
     "storageRequired": "请选择存储",
     "storageDefault": "{{name}}（默认）",
     "limit": "容量上限",
-    "limitEmpty": "留空使用站点默认",
+    "limitEmpty": "留空为站点默认的 {{size}} GiB",
+    "limitNone": "留空不限",
+    "hardLimit": "写满上限后不能再写入",
+    "hardLimitHelp": "新建后不能更改；容量可以在线调大，不能调小",
     "mounts": "模型与共享目录",
     "mountsAt": "只读挂载到 /models 和 /shared",
     "mountModels": "模型",
@@ -291,6 +295,7 @@
     "resize": "调整容量",
     "resizeTitle": "调整数据卷 {{name}}",
     "limitZero": "0 表示不限",
+    "limitGrows": "只能调大，至少 {{size}} GiB",
     "save": "保存",
     "delete": "删除",
     "deleteTitle": "删除数据卷 {{name}}？",

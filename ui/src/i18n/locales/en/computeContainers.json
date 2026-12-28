@@ -6,7 +6,8 @@
     "reserved": "reserved by the platform",
     "duplicate": "given twice",
     "range": "out of the allowed range",
-    "conflict": "conflicts with another setting"
+    "conflict": "conflicts with another setting",
+    "shrinks": "this volume cannot be made smaller"
   },
   "quotaKind": {
     "gpus": "GPUs",
@@ -176,7 +177,10 @@
     "storageRequired": "Choose a storage",
     "storageDefault": "{{name}} (default)",
     "limit": "Size limit",
-    "limitEmpty": "Empty takes the site's default",
+    "limitEmpty": "Empty is the site default, {{size}} GiB",
+    "limitNone": "Empty is no limit",
+    "hardLimit": "Refuse writes past the limit",
+    "hardLimitHelp": "Fixed once created. The size can grow online but not shrink.",
     "mounts": "Models and shared directories",
     "mountsAt": "Mounted read-only under /models and /shared",
     "mountModels": "Models",
@@ -291,6 +295,7 @@
     "resize": "Change size",
     "resizeTitle": "Change size of {{name}}",
     "limitZero": "0 is no limit",
+    "limitGrows": "It can only grow: at least {{size}} GiB",
     "save": "Save",
     "delete": "Delete",
     "deleteTitle": "Delete volume {{name}}?",

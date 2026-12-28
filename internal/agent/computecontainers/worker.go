@@ -41,7 +41,7 @@ type worker struct {
 	snapshot     *proto.ComputeContainerSnapshotStatus // resent with every status
 	limitApplied *int64                                // the volume limit last put into force
 	limited      bool                                  // and whether the volume cannot grow over it
-	limitError   string                                // why the last try failed, logged once
+	limitWarned  bool                                  // a failed try was logged, the ones after it are not
 }
 
 type cardSet struct {

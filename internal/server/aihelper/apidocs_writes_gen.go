@@ -95,7 +95,7 @@ var writeRouteDocs = map[string]string{
 
 	"PATCH /api/v1/branding": "修改品牌外观，只改 body 里出现的字段，空串恢复该项默认；文字去掉首尾空白后 `product_name` 最多 32 字、`console_title` 最多 64 字、`login_description` 最多 200 字（只有它允许换行），不得含控制字符；`logo` 解码后最多 128 KiB。不合法时 400 `FIELD_INVALID`（`field`、`detail`）且不写入；读不出已存的值时不写入，与数据库的连接断开回 503、其他数据库错误回 500；返回保存后的完整值",
 
-	"PATCH /api/v1/compute-container-volumes/{}": "改容量上限 `{\"limit_bytes\":107374182400}`",
+	"PATCH /api/v1/compute-container-volumes/{}": "改容量上限 `{\"limit_bytes\":107374182400}`，容器运行中也生效。小于 `min_limit_bytes` 时 400 `COMPUTE_CONTAINER_REQUEST_INVALID`，`params.reason` 为 `shrinks`",
 
 	"PATCH /api/v1/compute-containers/{}/ports/{}": "改可见性 `{\"visibility\":\"public\"}`；站点关闭公开端口时 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF`",
 
@@ -185,7 +185,7 @@ var writeRouteDocs = map[string]string{
 
 	"POST /api/v1/compute-container-shared-dirs": "新建共享目录 `{\"name\":\"datasets\",\"storage_id\":1,\"path\":\"datasets\",\"read_only\":true}`，返回 201",
 
-	"POST /api/v1/compute-container-volumes": "新建数据卷 `{\"name\":\"data\",\"storage_id\":1,\"limit_bytes\":0}`，省略 `limit_bytes` 用站点默认",
+	"POST /api/v1/compute-container-volumes": "新建数据卷 `{\"name\":\"data\",\"storage_id\":1,\"limit_bytes\":107374182400,\"hard_limit\":true}`，省略 `limit_bytes` 或 `hard_limit` 用站点默认。`hard_limit` 为 `true` 时写满后不能再写入，上限至少 1 GiB，之后只能调大；它在新建后不能更改。新建容器时的 `volume` 同样接受这两个字段",
 
 	"POST /api/v1/compute-container-volumes/{}/restore": "从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `COMPUTE_CONTAINER_NAME_TAKEN`，可用 `{\"name\":\"data-2\"}` 换名恢复。开始清除后不能恢复，409 `COMPUTE_CONTAINER_STATE_CONFLICT`",
 
@@ -481,7 +481,7 @@ var writeRouteDocs = map[string]string{
 
 	"PUT /api/v1/apikeys/{}/scope": "修改未吊销 key 的可调用范围，`{\"all_deployments\":bool,\"deployment_ids\":[...]}`，`all_deployments` 必填，校验同创建；返回更新后的 key（同列表项）。下一次请求起生效；未知或已吊销的前缀返回 404 `API_KEY_NOT_FOUND`",
 
-	"PUT /api/v1/compute-container-policy": "修改策略，省略的字段不变。每张卡配 `cpu_millis_per_gpu` 的 CPU，内存是显存的 `memory_percent_of_gpu`（百分比）且不少于 `min_memory_bytes_per_gpu`，用户最多可申请默认的 `max_size_percent`；节点的内存留出 `reserve_percent` 后不会超额分配。`network_mode` 为 `open`（除 `deny_networks` 外都能访问）、`internet`（再禁止内网地址）或 `allowlist`（只能访问 `allow_networks`），`allow_networks`（最多 32 条）在哪种模式下都放行，节点的 DNS 服务器始终可以解析域名；这些改动在 15 秒内通知在线节点。`max_volumes` 与 `max_saved_images` 是每人最多保留的数据卷（含回收站里的）与镜像数，默认各 10，0 表示不限；超出时 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`。`env` 是每个容器的默认环境变量，用户设了同名的以用户的为准，改动只影响之后新建的容器；`entry` 改了立即生效，不用重启，没改到的入口不断开连接，集群的其他成员在 15 秒内跟上；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `COMPUTE_CONTAINER_POLICY_INVALID`",
+	"PUT /api/v1/compute-container-policy": "修改策略，省略的字段不变。每张卡配 `cpu_millis_per_gpu` 的 CPU，内存是显存的 `memory_percent_of_gpu`（百分比）且不少于 `min_memory_bytes_per_gpu`，用户最多可申请默认的 `max_size_percent`；节点的内存留出 `reserve_percent` 后不会超额分配。`network_mode` 为 `open`（除 `deny_networks` 外都能访问）、`internet`（再禁止内网地址）或 `allowlist`（只能访问 `allow_networks`），`allow_networks`（最多 32 条）在哪种模式下都放行，节点的 DNS 服务器始终可以解析域名；这些改动在 15 秒内通知在线节点。`max_volumes` 与 `max_saved_images` 是每人最多保留的数据卷（含回收站里的）与镜像数，默认各 10，0 表示不限；超出时 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`。`volume_limit_bytes` 与 `volume_hard_limit` 是新数据卷的默认上限与默认是否硬限制，不影响已有的。`env` 是每个容器的默认环境变量，用户设了同名的以用户的为准，改动只影响之后新建的容器；`entry` 改了立即生效，不用重启，没改到的入口不断开连接，集群的其他成员在 15 秒内跟上；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `COMPUTE_CONTAINER_POLICY_INVALID`",
 
 	"PUT /api/v1/compute-container-shared-dirs/{}": "修改共享目录",
 

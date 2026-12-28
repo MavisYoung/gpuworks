@@ -869,6 +869,8 @@
       "maxVolumesHelp": "Counts those in the trash; 0 means no limit",
       "maxImages": "Most saved images per person",
       "volumeLimit": "Default limit of a new volume",
+      "hardLimit": "New volumes refuse writes past their limit",
+      "hardLimitHelp": "When off, most storages only count usage and writes past the limit succeed. Users can choose per volume.",
       "imageLimit": "Most a saved image can add",
       "trash": "Keep deleted volumes for",
       "trashHelp": "0 erases them at once"

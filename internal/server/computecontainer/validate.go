@@ -43,6 +43,7 @@ const (
 	ReasonDuplicate = "duplicate"
 	ReasonRange     = "range"
 	ReasonConflict  = "conflict"
+	ReasonShrinks   = "shrinks"
 )
 
 var (

@@ -64,8 +64,10 @@ test("the most volumes and images one person may keep are saved with the retenti
   const images = keeping.getByRole("spinbutton", { name: /^Most saved images per person/ });
   await user.clear(images);
   await user.type(images, "3");
+  await user.click(keeping.getByRole("switch", { name: "New volumes refuse writes past their limit" }));
   await user.click(keeping.getByRole("button", { name: "Save" }));
   await waitFor(() => assert.equal(changes.length, 1));
+  assert.equal(changes[0].volume_hard_limit, false);
   assert.equal(changes[0].max_saved_images, 3);
   assert.equal(changes[0].max_volumes, 10);
 });

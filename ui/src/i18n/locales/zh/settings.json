@@ -869,6 +869,8 @@
       "maxVolumesHelp": "包括回收站里的；0 表示不限制",
       "maxImages": "每人最多保存的镜像",
       "volumeLimit": "新数据卷的默认上限",
+      "hardLimit": "新数据卷默认写满后不能再写入",
+      "hardLimitHelp": "关闭后，多数存储只统计用量，超过上限仍可写入；用户新建时可以自己选",
       "imageLimit": "保存镜像时最多新增",
       "trash": "数据卷在回收站保留",
       "trashHelp": "0 表示删除后立即清除"

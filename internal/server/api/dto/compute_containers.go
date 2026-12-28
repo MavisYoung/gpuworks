@@ -18,6 +18,9 @@ type ComputeContainerVolumeRequest struct {
 	Name       string `json:"name,omitempty"`
 	StorageID  uint   `json:"storage_id,omitempty"`
 	LimitBytes *int64 `json:"limit_bytes,omitempty"`
+	// HardLimit makes a new volume one that cannot grow over its limit; nil is
+	// the site's default. It cannot be changed later.
+	HardLimit *bool `json:"hard_limit,omitempty"`
 }
 
 // ComputeContainerMountRequest mounts a platform model or a shared directory
@@ -116,7 +119,8 @@ type ComputeContainerVolume struct {
 	LimitBytes         int64      `json:"limit_bytes"`
 	UsedBytes          *int64     `json:"used_bytes"`
 	MeasuredAt         *time.Time `json:"measured_at"`
-	Enforced           bool       `json:"enforced"`
+	Enforced           bool       `json:"enforced"`        // it cannot grow over LimitBytes
+	MinLimitBytes      int64      `json:"min_limit_bytes"` // the least LimitBytes can be changed to
 	ComputeContainerID string     `json:"compute_container_id"`
 	// State is active, trashing or trashed (in the trash until PurgeAt),
 	// restoring or deleting; Actions is what the caller can do with it now:
@@ -264,6 +268,10 @@ type ComputeContainerOffers struct {
 	PublicPorts bool `json:"public_ports"`
 	// MaxKeepHours is the longest an idle stop can be put off at a time.
 	MaxKeepHours int `json:"max_keep_hours"`
+	// VolumeLimitBytes and VolumeHardLimit are what a new data volume gets
+	// unless the request says otherwise.
+	VolumeLimitBytes int64 `json:"volume_limit_bytes"`
+	VolumeHardLimit  bool  `json:"volume_hard_limit"`
 }
 
 // ComputeContainerSize is the CPU and memory of a compute container.

@@ -43,6 +43,8 @@ export interface ComputeContainerVolume {
   used_bytes: number | null;
   measured_at: string | null;
   enforced: boolean;
+  /** The least limit_bytes can be changed to. */
+  min_limit_bytes: number;
   /** The container that has it mounted, if any. */
   compute_container_id: string;
   state: "active" | "trashing" | "trashed" | "restoring" | "deleting";
@@ -135,7 +137,7 @@ export interface ComputeContainerCreateRequest {
   gpu: GPURequest;
   size?: Partial<ComputeContainerSize>;
   /** An existing volume by id, or a new one by name and storage. */
-  volume?: { id: string } | { name: string; storage_id: number; limit_bytes?: number };
+  volume?: { id: string } | { name: string; storage_id: number; limit_bytes?: number; hard_limit?: boolean };
   mounts?: { kind: "model" | "shared"; id: number }[];
   ports?: PortRequest[];
   env?: Record<string, string>;
@@ -194,6 +196,9 @@ export interface ComputeContainerOffers {
   public_ports: boolean;
   /** The longest an idle stop can be put off at a time. */
   max_keep_hours: number;
+  /** What a new data volume gets unless the request says otherwise. */
+  volume_limit_bytes: number;
+  volume_hard_limit: boolean;
 }
 
 export interface ComputeContainerPolicy {
@@ -217,6 +222,8 @@ export interface ComputeContainerPolicy {
   max_volumes: number;
   max_saved_images: number;
   volume_limit_bytes: number;
+  /** New data volumes cannot grow over their limit, unless the user says otherwise. */
+  volume_hard_limit: boolean;
   image_limit_bytes: number;
   volume_trash_hours: number;
   public_ports: boolean;

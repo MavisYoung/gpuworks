@@ -3,6 +3,7 @@ package computecontainer
 import (
 	"time"
 
+	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 )
@@ -121,7 +122,24 @@ func (s *Service) newVolume(c Caller, req dto.ComputeContainerVolumeRequest, nam
 	if _, ok := storages[req.StorageID]; !ok {
 		return out, notFound("storage")
 	}
-	return out, nil
+	out.Format, err = volumeFormat(req.HardLimit, p.VolumeHardLimit, out.LimitBytes)
+	return out, err
+}
+
+// volumeFormat is how a new volume of limitBytes keeps its files: a disk where
+// a hard limit is asked for, or is the site's way and there is a limit at all.
+func volumeFormat(asked *bool, usual bool, limitBytes int64) (string, error) {
+	hard := usual && limitBytes > 0
+	if asked != nil {
+		hard = *asked
+	}
+	switch {
+	case !hard:
+		return proto.ComputeContainerVolumeDirectory, nil
+	case limitBytes < ccrow.MinDiskBytes:
+		return "", invalid("volume.limit_bytes", ReasonRange)
+	}
+	return proto.ComputeContainerVolumeDisk, nil
 }
 
 // beyond reports a size limit above most, where 0 is no limit.

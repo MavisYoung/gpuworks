@@ -81,6 +81,9 @@ type Policy struct {
 	// the most a saved image may add; 0 is no limit.
 	VolumeLimitBytes int64 `json:"volume_limit_bytes"`
 	ImageLimitBytes  int64 `json:"image_limit_bytes"`
+	// VolumeHardLimit makes new data volumes disks, which cannot grow over
+	// their limit, unless the request says otherwise.
+	VolumeHardLimit bool `json:"volume_hard_limit"`
 	// VolumeTrashHours is how long a deleted data volume can be restored; 0
 	// deletes for good at once.
 	VolumeTrashHours int `json:"volume_trash_hours"`
@@ -117,7 +120,7 @@ func DefaultPolicy() Policy {
 		CPUMillisPerCard: 8000, MemoryPercent: 100, MinMemoryBytesPerCard: 32 * gib, MaxSizePercent: 200,
 		ReservePercent: 10, CPUOnlyMillis: 2000, CPUOnlyMemoryBytes: 8 * gib,
 		MaxVolumes: 10, MaxSavedImages: 10,
-		VolumeLimitBytes: 200 * gib, ImageLimitBytes: 50 * gib, VolumeTrashHours: 72,
+		VolumeLimitBytes: 200 * gib, VolumeHardLimit: true, ImageLimitBytes: 50 * gib, VolumeTrashHours: 72,
 		PublicPorts: true, NetworkMode: NetworkOpen,
 		// Of the range for carriers (RFC 6598): sites use 10, 172.16 and
 		// 192.168, and a bridge on their addresses cuts a node off.

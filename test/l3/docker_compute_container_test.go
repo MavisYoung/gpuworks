@@ -30,6 +30,9 @@ import (
 // computeBaseImage must already be in the daemon.
 const computeBaseImage = "busybox:1.36"
 
+// computePool is where the server has nodes take the containers' subnet from.
+const computePool = "100.96.0.0/16"
+
 // The node's compute container manager against a real Docker daemon: limits,
 // the writable layer across stop, start and a rebind (also a flattened one),
 // access files, the tunnel, isolation, OOM, snapshot, adoption and delete.
@@ -40,6 +43,8 @@ const computeBaseImage = "busybox:1.36"
 //	docker run -d --privileged --name gw-l3-dind --memory 3g --cpus 3 docker:29-dind
 //	docker save busybox:1.36 | docker exec -i gw-l3-dind docker load
 //	CGO_ENABLED=0 go test -tags=docker -c -o /tmp/l3.test ./test/l3
+//	docker exec gw-l3-dind sh -c "apk add util-linux e2fsprogs e2fsprogs-extra; echo l3 > /etc/machine-id;
+//	  for i in \$(seq 0 63); do [ -e /dev/loop\$i ] || mknod /dev/loop\$i b 7 \$i; done"
 //	docker cp /tmp/l3.test gw-l3-dind:/l3.test
 //	docker exec -e GPUWORKS_L3_IN_DISPOSABLE_DAEMON=1 gw-l3-dind /l3.test -test.v \
 //	  -test.run TestDockerComputeContainersInADisposableDaemon
@@ -298,6 +303,54 @@ CMD ["true"]
 		n.until(t, "removed", func() bool { return n.last(d.ID).Removed })
 	})
 
+	t.Run("a volume that is a disk", func(t *testing.T) {
+		d := computeSpec("cc-00000000000d", "disk", dev)
+		const volume = "vol-00000000000d"
+		mount := &d.Mounts[0]
+		mount.Rel, mount.Format, mount.LimitBytes = proto.ComputeContainerVolumeRel(volume), proto.ComputeContainerVolumeDisk, 128<<20
+		name := computecontainers.ContainerName(d.ID)
+		image := filepath.Join(n.storage, mount.Rel, "disk.img")
+		const fill = "dd if=/dev/zero of=/workspace/big bs=1M count=200 2>&1 | grep -c 'No space left' || true"
+		attached := func() string { return n.sh(t, "grep -l "+image+" /sys/block/loop*/loop/backing_file || true") }
+		n.apply(d)
+		n.running(t, d)
+		if got := n.exec(t, name, "ls -A /workspace; stat -c %u /workspace; echo mine > /workspace/notes; "+fill); got != "1234\n1" {
+			t.Fatalf("over the limit = %q", got)
+		}
+		n.until(t, "the measured size", func() bool {
+			st := n.last(d.ID)
+			return st.VolumeQuota && st.VolumeBytes != nil && *st.VolumeBytes > 64<<20 && *st.VolumeBytes <= 128<<20
+		})
+		d.Mounts = slices.Clone(d.Mounts) // the manager holds the applied body
+		d.Mounts[0].LimitBytes = 512 << 20
+		n.apply(d)
+		n.until(t, "room in the running container", func() bool { return n.exec(t, name, fill) == "0" })
+		n.restart() // the agent, while the container runs
+		n.apply(d)
+		n.running(t, d)
+		n.stop(t, &d)
+		if got := attached(); got != "" {
+			t.Fatalf("attached after the stop: %s", got)
+		}
+		n.start(t, &d)
+		if got := n.exec(t, name, "cat /workspace/notes; rm /workspace/big"); got != "mine" {
+			t.Fatalf("after a stop and a start: %q", got)
+		}
+		d.Desired = proto.ComputeContainerDesiredDeleted
+		n.apply(d)
+		n.until(t, "removed", func() bool { return n.last(d.ID).Removed })
+		if got := attached(); got != "" {
+			t.Fatalf("attached after the delete: %s", got)
+		}
+		n.until(t, "the volume to be erased", func() bool {
+			out, err := n.m.VolumeFiles(proto.ComputeContainerVolumeFilesParams{StorageID: 1, VolumeID: volume, Want: proto.ComputeContainerVolumeErased})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out.Done
+		})
+	})
+
 	t.Run("delete", func(t *testing.T) {
 		volume := filepath.Join(n.storage, "volumes", a.ID)
 		a.Desired = proto.ComputeContainerDesiredDeleted
@@ -382,7 +435,7 @@ func newComputeNode(t *testing.T) *computeNode {
 		Poll:         200 * time.Millisecond, Backoff: time.Second, FilterEvery: 2 * time.Second,
 		MeasureTick: 200 * time.Millisecond, MeasureEvery: time.Second,
 	}
-	n.m = computecontainers.New(n.cfg)
+	n.connect()
 	t.Cleanup(func() { n.m.Close() })
 	return n
 }
@@ -392,7 +445,13 @@ func (n *computeNode) restart() {
 	n.mu.Lock()
 	n.seen = map[string]proto.ComputeContainerStatus{}
 	n.mu.Unlock()
+	n.connect()
+}
+
+// connect is the agent starting and hearing the network of the containers.
+func (n *computeNode) connect() {
 	n.m = computecontainers.New(n.cfg)
+	n.m.ApplyUpdate(context.Background(), nil, &proto.ComputeContainerNetwork{Pool: computePool})
 }
 
 func (n *computeNode) apply(spec proto.ComputeContainer) {

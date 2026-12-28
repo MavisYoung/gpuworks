@@ -240,6 +240,7 @@ var (
 	ErrState         = errors.New("not in a state that allows this")
 	ErrVolumeInUse   = errors.New("another compute container mounts the volume")
 	ErrVolumeMissing = errors.New("no such volume")
+	ErrVolumeShrinks = errors.New("a volume that is a disk does not shrink")
 	ErrImageMissing  = errors.New("no such saved image")
 	ErrTooManyPorts  = errors.New("it declares as many ports as it may")
 	ErrQueueFull     = errors.New("too many compute containers wait for cards")

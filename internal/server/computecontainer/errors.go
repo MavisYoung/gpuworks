@@ -64,6 +64,8 @@ func volumeRefusal(v ccrow.Volume, err error) error {
 	switch {
 	case errors.Is(err, ccrow.ErrNotFound):
 		return notFound("volume")
+	case errors.Is(err, ccrow.ErrVolumeShrinks):
+		return invalid("limit_bytes", ReasonShrinks)
 	case errors.Is(err, ccrow.ErrState):
 		return messages.WrapProductError(messages.ErrorComputeContainerState, "the data volume is "+string(v.State)+", which does not allow this",
 			map[string]any{"state": string(v.State)}, err)

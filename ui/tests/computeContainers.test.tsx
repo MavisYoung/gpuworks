@@ -233,6 +233,42 @@ test("a container is created from the keyboard, with the default storage", async
   });
 });
 
+test("a volume that is a disk is only made larger", async () => {
+  computeContainerApi.volumes = async () => ({ items: [volume({ min_limit_bytes: 100 * 1024 ** 3 })], total: 1 });
+  computeContainerApi.resizeVolume = async (id, limit) => { calls.push(["resize", id, limit]); return volume({ id }); };
+  const user = mount("/compute-containers?tab=volumes");
+  await user.click(await screen.findByRole("button", { name: t.volumes.resize }));
+  const dialog = await screen.findByRole("dialog");
+  const size = within(dialog).getByRole("spinbutton");
+  await user.clear(size);
+  await user.type(size, "50");
+  await user.click(within(dialog).getByRole("button", { name: t.volumes.save }));
+  assert.equal(calls.filter(([kind]) => kind === "resize").length, 0);
+  await user.clear(size);
+  await user.type(size, "150");
+  await user.click(within(dialog).getByRole("button", { name: t.volumes.save }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["resize", "vol-0123456789ab", 150 * 1024 ** 3]));
+});
+
+test("a new volume keeps the site's hard limit unless the user switches it off", async () => {
+  computeContainerApi.createVolume = async (request) => { calls.push(["createVolume", request]); return volume(); };
+  const user = mount("/compute-containers?tab=volumes");
+  const create = async (name: string, change?: (dialog: HTMLElement) => Promise<void>) => {
+    await user.click((await screen.findAllByRole("button", { name: t.volumes.create }))[0]);
+    const dialog = await screen.findByRole("dialog");
+    const hard = await within(dialog).findByRole("switch", { name: t.create.hardLimit });
+    assert.equal(hard.getAttribute("aria-checked"), "true");
+    await user.type(within(dialog).getByRole("textbox", { name: new RegExp(t.create.volumeName) }), name);
+    if (change) await change(hard);
+    await user.click(within(dialog).getByRole("button", { name: t.volumes.create }));
+    await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+  };
+  await create("data");
+  assert.deepEqual(calls.at(-1), ["createVolume", { name: "data", storage_id: 2 }]);
+  await create("scratch", (hard) => user.click(hard));
+  assert.deepEqual(calls.at(-1), ["createVolume", { name: "scratch", storage_id: 2, hard_limit: false }]);
+});
+
 test("data volumes offer what each one's actions list", async () => {
   computeContainerApi.volumes = async () => ({
     items: [volume(), volume({ id: "ccv-2", name: "old", state: "trashed", purge_at: "2027-01-01T00:00:00Z", actions: ["restore", "purge"] })], total: 2,

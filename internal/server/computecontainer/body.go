@@ -66,7 +66,7 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 func mounted(cc ccrow.ComputeContainer, in surroundings) (dirs []proto.ComputeContainerMount, models []proto.ComputeContainerModelMount) {
 	if v := in.Volume; v != nil {
 		dirs = append(dirs, proto.ComputeContainerMount{
-			StorageID: v.StorageID, Rel: proto.ComputeContainerVolumeRel(v.ID), Target: VolumeTarget, Volume: true, LimitBytes: v.LimitBytes,
+			StorageID: v.StorageID, Rel: proto.ComputeContainerVolumeRel(v.ID), Target: VolumeTarget, Volume: true, Format: v.Format, LimitBytes: v.LimitBytes,
 		})
 	}
 	for _, m := range cc.Mounts {
