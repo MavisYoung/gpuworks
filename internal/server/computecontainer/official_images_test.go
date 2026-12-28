@@ -35,11 +35,16 @@ func TestOfficialImagesAreTheOnesTheRecipeBuilds(t *testing.T) {
 		if repository != officialRepository || !regexp.MustCompile("^"+regexp.QuoteMeta(built[image.ID])+`-r\d+$`).MatchString(tag) {
 			t.Errorf("%s is offered as %s, built as %s", image.ID, image.Image, built[image.ID])
 		}
-		stage := recipe[strings.Index(recipe, " AS "+image.ID+"\n"):]
-		if next := strings.Index(stage[1:], "\nFROM "); next >= 0 {
-			stage = stage[:next]
+		exposed := ""
+		for _, name := range []string{"base", image.ID} { // a stage's own port comes on top of the base's
+			stage := recipe[strings.Index(recipe, " AS "+name+"\n"):]
+			if next := strings.Index(stage[1:], "\nFROM "); next >= 0 {
+				stage = stage[:next]
+			}
+			if found := regexp.MustCompile(`EXPOSE (\d+)`).FindStringSubmatch(stage); found != nil {
+				exposed = found[1]
+			}
 		}
-		exposed := regexp.MustCompile(`EXPOSE (\d+)`).FindStringSubmatch(stage)[1]
 		if want := map[int]string{0: "22", 8080: "8080", 8888: "8888"}[image.WebPort]; exposed != want {
 			t.Errorf("%s has its web interface at %d, the image listens on %s", image.ID, image.WebPort, exposed)
 		}

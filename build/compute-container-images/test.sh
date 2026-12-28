@@ -27,8 +27,9 @@ until_ok() { for _ in $(seq 40); do "$@" >/dev/null 2>&1 && return; sleep 0.5; d
 
 for image in "$ssh_image" "$code_image" "$torch_image"; do
 	docker run --rm --entrypoint sh "$image" -c '! ls /etc/ssh/ssh_host_* 2>/dev/null' || { echo "FAIL: $image holds host keys" >&2; exit 1; }
+	docker run --rm --entrypoint sh "$image" -c 'cd /usr/share/doc/gpuworks-container && test -s LICENSE && test -s NOTICE' || { echo "FAIL: $image has no licences" >&2; exit 1; }
 done
-ok "no host keys in the images"
+ok "no host keys in the images, and their licences"
 
 start access "$ssh_image"
 until_ok login true || fail "ssh with the key"

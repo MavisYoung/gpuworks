@@ -1,0 +1,35 @@
+GPUWorks' images for compute containers
+=======================================
+
+Our own files in these images are part of GPUWorks and licensed under the
+Apache License 2.0 (LICENSE in this directory):
+
+  /usr/local/bin/gpuworks-container         every image
+  /etc/ssh/sshd_config.d/gpuworks.conf      every image
+  /usr/local/bin/gpuworks-code-server       VS Code image
+  /usr/local/bin/gpuworks-jupyterlab        PyTorch image
+  /etc/jupyter/jupyter_server_config.py     PyTorch image
+
+Everything else is third-party software, installed unmodified from Ubuntu's
+archive, PyPI, PyTorch's index or the vendor's release, under its own licence.
+
+Every image
+  Ubuntu 24.04 and packages of its archive, among them OpenSSH, git, tmux,
+  vim, curl, wget, rsync, tini and Python. Each package's copyright and
+  licence are in /usr/share/doc/<package>/copyright; the sources are in
+  Ubuntu's archive at the installed versions (apt-get source <package>). The
+  GPL programs among them are separate programs that our scripts only run.
+
+VS Code image
+  code-server (https://github.com/coder/code-server), MIT License,
+  /usr/lib/code-server/LICENSE. It contains Code - OSS (MIT) and the
+  components listed in /usr/lib/code-server/ThirdPartyNotices.txt.
+
+PyTorch image
+  PyTorch and torchvision (BSD-3-Clause), JupyterLab (BSD-3-Clause) and their
+  dependencies, and the NVIDIA CUDA runtime libraries (NVIDIA Software License
+  Agreement and CUDA Toolkit EULA, redistributable components). Each Python
+  package keeps its licence files in its *.dist-info directory below
+  /opt/venv/lib/python3.12/site-packages.
+
+No GPU driver is installed: the container runtime brings the node's.

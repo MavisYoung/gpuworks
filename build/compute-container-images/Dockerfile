@@ -6,7 +6,12 @@
 # installed: the container runtime brings the node's.
 ARG BASE_IMAGE=ubuntu:24.04
 
-FROM ${BASE_IMAGE} AS ssh
+# This repository's LICENSE: --build-context licence=<directory that has it>.
+FROM scratch AS licence
+
+# What the three have in common. The licences go in last, so that a word
+# changed in them does not build PyTorch's layers again.
+FROM ${BASE_IMAGE} AS base
 ARG APT_MIRROR=
 ENV LANG=C.UTF-8 \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility \
@@ -33,7 +38,11 @@ WORKDIR /workspace
 EXPOSE 22
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/usr/local/bin/gpuworks-container"]
 
-FROM ssh AS code
+FROM base AS ssh
+COPY --from=licence LICENSE /usr/share/doc/gpuworks-container/
+COPY NOTICE /usr/share/doc/gpuworks-container/
+
+FROM base AS code
 ARG TARGETARCH
 ARG CODE_SERVER_VERSION=4.146.0
 ARG CODE_SERVER_SHA256_AMD64=e4825ae7afb441dfa63a4f579c121569de7c7958d2f35c3d18d803c8a3c7018f
@@ -50,10 +59,13 @@ RUN set -eux; \
     dpkg -i /tmp/code-server.deb; \
     rm /tmp/code-server.deb
 COPY --chmod=0755 gpuworks-code-server /usr/local/bin/gpuworks-code-server
+COPY --from=licence LICENSE /usr/share/doc/gpuworks-container/
+COPY NOTICE /usr/share/doc/gpuworks-container/
 EXPOSE 8080
 CMD ["/usr/local/bin/gpuworks-code-server"]
 
-FROM ssh AS torch
+FROM base AS torch
+ARG APT_MIRROR=
 ARG PIP_INDEX_URL=https://pypi.org/simple
 ARG TORCH_WHEELS=https://download.pytorch.org/whl/cu129
 # pip reads these; a stalled download of a large wheel is common.
@@ -90,7 +102,20 @@ RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" \
     "torch @ $TORCH_WHEELS/torch-2.13.0%2Bcu129-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=df28741fcd89e3da7cce2d48cbe5299d6732d510ac20f5d422d0b85edf18c327" \
     "torchvision @ $TORCH_WHEELS/torchvision-0.28.0%2Bcu129-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=909365f448f66daece26fcb827bbeec1c6f9b4934a2de232d1e95244baa5335b"
 RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" jupyterlab==4.7.0 ipywidgets && pip check
+# torch.compile and packages without a wheel build C and C++ code.
+RUN set -eux; \
+    src=/etc/apt/sources.list.d/ubuntu.sources; \
+    cp "$src" /tmp/sources; \
+    if [ -n "$APT_MIRROR" ]; then \
+        sed -i -E "s#http://(archive|security|ports)\.ubuntu\.com#http://$APT_MIRROR#g" "$src"; \
+    fi; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc g++ make libc6-dev python3-dev; \
+    rm -rf /var/lib/apt/lists/*; \
+    mv /tmp/sources "$src"
 COPY jupyter_server_config.py /etc/jupyter/jupyter_server_config.py
 COPY --chmod=0755 gpuworks-jupyterlab /usr/local/bin/gpuworks-jupyterlab
+COPY --from=licence LICENSE /usr/share/doc/gpuworks-container/
+COPY NOTICE /usr/share/doc/gpuworks-container/
 EXPOSE 8888
 CMD ["/usr/local/bin/gpuworks-jupyterlab"]

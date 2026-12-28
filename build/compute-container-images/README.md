@@ -28,9 +28,9 @@ The CUDA packages it needs are pinned and installed in several layers of less th
 
 ```sh
 cd build/compute-container-images
-docker build --target ssh  --build-arg APT_MIRROR=mirrors.aliyun.com -t gpuworks-cc-dev:ssh .
-docker build --target code --build-arg APT_MIRROR=mirrors.aliyun.com -t gpuworks-cc-dev:code .
-docker build --target torch --build-arg APT_MIRROR=mirrors.aliyun.com \
+docker build --build-context licence=../.. --target ssh  --build-arg APT_MIRROR=mirrors.aliyun.com -t gpuworks-cc-dev:ssh .
+docker build --build-context licence=../.. --target code --build-arg APT_MIRROR=mirrors.aliyun.com -t gpuworks-cc-dev:code .
+docker build --build-context licence=../.. --target torch --build-arg APT_MIRROR=mirrors.aliyun.com \
   --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple \
   --build-arg TORCH_WHEELS=https://mirrors.aliyun.com/pytorch-wheels/cu129 -t gpuworks-cc-dev:torch .
 ./test.sh gpuworks-cc-dev:ssh gpuworks-cc-dev:code gpuworks-cc-dev:torch
