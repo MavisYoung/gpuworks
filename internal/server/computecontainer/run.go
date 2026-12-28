@@ -18,7 +18,7 @@ import (
 
 const (
 	eventBuffer = 256
-	passEvery   = 15 * time.Second // the queue, pushes that failed, volumes' files
+	passEvery   = 15 * time.Second // the queue, pushes that failed, volumes' and images' files
 	// claimEvery bounds how often changes make the queue be gone through: a
 	// fleet's reports come by the hundred.
 	claimEvery = time.Second
@@ -42,9 +42,10 @@ var topics = []string{ccrow.Topic, ccrow.TopicDesired, sshkeys.Topic}
 func (s *Service) Run(ctx context.Context, b *bus.Bus) {
 	sub := b.Subscribe(eventBuffer, topics...)
 	defer sub.Close()
-	var volumes sync.WaitGroup
-	defer volumes.Wait()
-	volumes.Go(func() { s.keepVolumeFiles(ctx, b) })
+	var files sync.WaitGroup
+	defer files.Wait()
+	files.Go(func() { s.keepFiles(ctx, b, "move the files of data volumes", s.settleVolumes) })
+	files.Go(func() { s.keepFiles(ctx, b, "remove deleted saved images", s.removeImages) })
 	pass, idle := time.NewTicker(passEvery), time.NewTicker(idleEvery)
 	defer pass.Stop()
 	defer idle.Stop()

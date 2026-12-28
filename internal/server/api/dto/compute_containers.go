@@ -192,6 +192,25 @@ type ComputeContainerImageRequest struct {
 	Name string `json:"name"`
 }
 
+// ComputeContainerSavedImage is an image saved from a compute container. Image
+// is the reference a new compute container names to start from it, on the node
+// that holds it.
+type ComputeContainerSavedImage struct {
+	ID                 uint      `json:"id"`
+	Name               string    `json:"name"`
+	Image              string    `json:"image"`
+	OwnerID            uint      `json:"owner_id"`
+	Owner              string    `json:"owner"`
+	ComputeContainerID string    `json:"compute_container_id"` // it was saved from; may be gone
+	NodeUUID           string    `json:"node_uuid"`            // empty when no node holds it any more
+	Node               string    `json:"node"`
+	SizeBytes          int64     `json:"size_bytes"`
+	InUse              bool      `json:"in_use"`   // a compute container was made from it
+	Deleting           bool      `json:"deleting"` // its files are still to go
+	Actions            []string  `json:"actions"`  // delete
+	CreatedAt          time.Time `json:"created_at"`
+}
+
 // ComputeContainerKeepRequest puts the idle stop off.
 type ComputeContainerKeepRequest struct {
 	Hours int `json:"hours"`

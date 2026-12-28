@@ -55,6 +55,7 @@ read GET /api/v1/benchmarks/{id}/report
 read GET /api/v1/community/copies
 read GET /api/v1/community/plans
 read GET /api/v1/community/plans/{plan_id}
+read GET /api/v1/compute-container-images
 read GET /api/v1/compute-container-policy
 read GET /api/v1/compute-container-shared-dirs
 read GET /api/v1/compute-container-volumes

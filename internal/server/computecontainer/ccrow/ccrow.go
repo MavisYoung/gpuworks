@@ -19,9 +19,10 @@ const (
 	TopicDesired = "compute_container.desired"
 )
 
-// TopicVolumeFiles says that a data volume's files are to be moved or erased;
-// the key is the volume's ID.
-const TopicVolumeFiles = "compute_container_volume.files"
+// TopicFiles says that files on a node are to follow what became of their data
+// volume or saved image; the key is its ID. The service hears of it, nobody else
+// needs to.
+const TopicFiles = "compute_container.files"
 
 // Change reasons on Topic.
 const (
@@ -170,6 +171,9 @@ type Snapshot struct {
 type Quota struct {
 	MaxCards             int
 	MaxComputeContainers int
+	// MaxVolumes and MaxSavedImages are the site's for everybody.
+	MaxVolumes     int
+	MaxSavedImages int
 }
 
 // Candidate is a node a claim may take cards on, in the order to try. The
@@ -236,6 +240,7 @@ var (
 	ErrState         = errors.New("not in a state that allows this")
 	ErrVolumeInUse   = errors.New("another compute container mounts the volume")
 	ErrVolumeMissing = errors.New("no such volume")
+	ErrImageMissing  = errors.New("no such saved image")
 	ErrQueueFull     = errors.New("too many compute containers wait for cards")
 )
 
@@ -262,6 +267,8 @@ func (e *BusyError) Error() string {
 const (
 	QuotaCards             = "gpus"
 	QuotaComputeContainers = "compute_containers"
+	QuotaVolumes           = "volumes"
+	QuotaSavedImages       = "saved_images"
 )
 
 // QuotaError: the owner would pass the quota.
@@ -295,7 +302,14 @@ type PortRange struct{ First, Last int }
 
 // SavedImage is an image a user saved from a compute container.
 type SavedImage struct {
-	ImageID uint // of the image catalog
-	UserID  uint
-	Ref     string
+	ID                 uint // of the image catalog
+	TenantID           uint
+	UserID             uint
+	ComputeContainerID string // it was saved from; may be gone
+	Name               string
+	Ref                string
+	SizeBytes          int64
+	NodeID             uint // that holds it, 0 when none does any more
+	Deleting           bool // no container may start from it; its files are still to go
+	CreatedAt          time.Time
 }

@@ -136,10 +136,12 @@ func (s *Service) List(c Caller, q ListQuery) ([]dto.ComputeContainer, int64, er
 // quota is an account's own quota, or the site's.
 func (s *Service) quota(tenantID, userID uint, p ccrow.Policy) (ccrow.Quota, error) {
 	q, own, err := s.InTenant(tenantID).ComputeContainerQuota(userID)
-	if err != nil || own {
-		return q, err
+	site := p.Quota()
+	if err != nil || !own {
+		return site, err
 	}
-	return p.Quota(), nil
+	q.MaxVolumes, q.MaxSavedImages = site.MaxVolumes, site.MaxSavedImages
+	return q, nil
 }
 
 // warn logs a background failure; the pass that met it is repeated.

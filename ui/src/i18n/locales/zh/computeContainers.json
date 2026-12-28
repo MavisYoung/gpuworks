@@ -10,7 +10,9 @@
   },
   "quotaKind": {
     "gpus": "GPU",
-    "compute_containers": "容器数"
+    "compute_containers": "容器数",
+    "volumes": "数据卷",
+    "saved_images": "保存的镜像"
   },
   "nodeReason": {
     "closed": "管理员没有向算力容器开放合适的节点",

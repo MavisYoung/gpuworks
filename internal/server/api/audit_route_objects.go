@@ -81,6 +81,7 @@ var auditRouteObjects = map[string]string{
 	"/api/v1/users/{id}":                         "user",
 	"/api/v1/ssh-keys/{id}":                      "ssh_key",
 	"/api/v1/compute-containers/{id}":            "compute_container",
+	"/api/v1/compute-container-images/{id}":      "compute_container_image",
 	"/api/v1/compute-container-volumes/{id}":     "compute_container_volume",
 	"/api/v1/compute-container-shared-dirs/{id}": "compute_container_shared_dir",
 }

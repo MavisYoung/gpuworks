@@ -36,8 +36,12 @@ type TenantStore interface {
 
 	SSHKeys(userID uint) ([]sshkeys.Key, error)
 
-	// SavedImages are the images saved from the tenant's compute containers.
-	SavedImages() ([]ccrow.SavedImage, error)
+	// SavedImages are the images account userID saved from its compute
+	// containers, those of all the tenant's accounts for 0.
+	SavedImages(userID uint) ([]ccrow.SavedImage, error)
+	// RemoveSavedImage forgets a saved image being deleted, once its files
+	// are gone.
+	RemoveSavedImage(id uint) error
 }
 
 // TenantWrites are a request's writes of one tenant's rows, each recorded in
@@ -48,7 +52,9 @@ type TenantWrites interface {
 	RestartComputeContainer(id string) (ccrow.ComputeContainer, error)
 	StopComputeContainer(id, code, message string) (ccrow.ComputeContainer, error)
 	DeleteComputeContainer(id string) (gone bool, err error)
-	RequestComputeContainerSnapshot(id, name string) (ccrow.ComputeContainer, error)
+	// RequestComputeContainerSnapshot refuses the owner more than most saved
+	// images (0: no limit); CreateComputeContainerVolume likewise volumes.
+	RequestComputeContainerSnapshot(id, name string, most int) (ccrow.ComputeContainer, error)
 	KeepComputeContainerUntil(id string, until *time.Time) (ccrow.ComputeContainer, error)
 
 	AddComputeContainerPort(id string, p ccrow.Port) (ccrow.ComputeContainer, error)
@@ -57,7 +63,7 @@ type TenantWrites interface {
 
 	SetComputeContainerQuota(userID uint, quota *ccrow.Quota) error
 
-	CreateComputeContainerVolume(v ccrow.Volume) (ccrow.Volume, error)
+	CreateComputeContainerVolume(v ccrow.Volume, most int) (ccrow.Volume, error)
 	ResizeComputeContainerVolume(id string, limitBytes int64) error
 	// TrashComputeContainerVolume puts a volume into the trash until purgeAt,
 	// PurgeComputeContainerVolume deletes one for good,
@@ -66,6 +72,9 @@ type TenantWrites interface {
 	TrashComputeContainerVolume(id string, purgeAt time.Time) error
 	PurgeComputeContainerVolume(id string) error
 	RestoreComputeContainerVolume(id, name string) error
+
+	// DeleteSavedImage marks a saved image nothing refers to as being deleted.
+	DeleteSavedImage(id uint) error
 
 	AddSSHKey(k sshkeys.Key) (sshkeys.Key, error)
 	RemoveSSHKey(userID, id uint) error
@@ -101,6 +110,11 @@ type Store interface {
 	// AssignComputeContainerEntryPortsAcrossTenants gives the HTTP ports of running
 	// compute containers that have none one of pool.
 	AssignComputeContainerEntryPortsAcrossTenants(pool ccrow.PortRange, unserved []int) error
+	SavedImagesAcrossTenants() ([]ccrow.SavedImage, error)
+	// DeletingSavedImagesAcrossTenants are those whose files are to be removed.
+	DeletingSavedImagesAcrossTenants() ([]ccrow.SavedImage, error)
+	// ImageReferenceCounts counts what refers to each image, by reference.
+	ImageReferenceCounts(refs []string) (map[string]int, error)
 	GetComputeContainerVolumeAcrossTenants(id string) (ccrow.Volume, error)
 	ListComputeContainerVolumesAcrossTenants() ([]ccrow.Volume, error)
 	// PurgeDueComputeContainerVolumesAcrossTenants marks what is in the trash past

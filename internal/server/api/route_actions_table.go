@@ -56,6 +56,8 @@ var coreRouteActions = map[string]auth.Action{
 	"GET /api/v1/compute-containers/{id}/logs":               auth.ActionComputeContainersRead,
 	"GET /api/v1/compute-containers/{id}/terminal":           auth.ActionComputeContainersConnect,
 	"POST /api/v1/compute-containers/{id}/ports/{port}/open": auth.ActionComputeContainersConnect,
+	"GET /api/v1/compute-container-images":                   auth.ActionComputeContainersRead,
+	"DELETE /api/v1/compute-container-images/{id}":           auth.ActionComputeContainersDelete,
 	"GET /api/v1/compute-container-volumes":                  auth.ActionComputeContainersRead,
 	"POST /api/v1/compute-container-volumes":                 auth.ActionComputeContainersCreate,
 	"PATCH /api/v1/compute-container-volumes/{id}":           auth.ActionComputeContainersOperate,

@@ -192,7 +192,8 @@
     "user": "用户",
     "compute_container": "算力容器",
     "compute_container_shared_dir": "共享目录",
-    "compute_container_volume": "数据卷"
+    "compute_container_volume": "数据卷",
+    "compute_container_image": "保存的镜像"
   },
   "result": {
     "ok": "成功",

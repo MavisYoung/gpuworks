@@ -155,6 +155,7 @@ var readRoutes = map[string]bool{
 	"GET /api/v1/users/{id}/compute-container-quota":          true,
 	"GET /api/v1/compute-container-policy":                    true,
 	"GET /api/v1/compute-container-shared-dirs":               true,
+	"GET /api/v1/compute-container-images":                    true,
 	"GET /api/v1/compute-container-volumes":                   true,
 	"GET /api/v1/compute-containers":                          true,
 	"GET /api/v1/compute-containers/offers":                   true,

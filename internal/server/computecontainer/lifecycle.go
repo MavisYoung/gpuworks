@@ -37,8 +37,9 @@ func (s *Service) Save(c Caller, id, name string) (ccrow.ComputeContainer, error
 	if err := checkName("name", name); err != nil {
 		return ccrow.ComputeContainer{}, err
 	}
+	most := s.Store.ComputeContainerPolicy().MaxSavedImages
 	return s.change(c, id, ActionSave, func(t TenantWrites, _ ccrow.ComputeContainer) (ccrow.ComputeContainer, error) {
-		return t.RequestComputeContainerSnapshot(id, name)
+		return t.RequestComputeContainerSnapshot(id, name, most)
 	})
 }
 

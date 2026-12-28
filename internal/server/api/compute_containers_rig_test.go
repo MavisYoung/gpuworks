@@ -84,3 +84,23 @@ func reportComputeContainer(t *testing.T, st *store.Store, cc ccrow.ComputeConta
 		t.Fatal(err)
 	}
 }
+
+// seedSavedImage saves cc, on its node, as an image named saved.
+func seedSavedImage(t *testing.T, st *store.Store, cc ccrow.ComputeContainer) ccrow.SavedImage {
+	t.Helper()
+	reportComputeContainer(t, st, cc, proto.ComputeContainerRunning)
+	asked, err := st.AuditedComputeContainers(fixtureAudit()).InTenant(store.TenantID(cc.TenantID)).RequestComputeContainerSnapshot(cc.ID, "saved", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ApplyComputeContainerReportAcrossTenants(ccrow.Report{NodeID: asked.NodeID, ID: asked.ID, State: proto.ComputeContainerRunning,
+		Generation: asked.Generation, Binding: asked.Binding, Start: asked.Start, Container: true,
+		Snapshot: &ccrow.SnapshotReport{Seq: asked.Snapshot.Seq, State: proto.ComputeContainerSnapshotSucceeded, ImageID: "sha256:a", SizeBytes: 5}}); err != nil {
+		t.Fatal(err)
+	}
+	images, err := st.InTenant(store.TenantID(cc.TenantID)).SavedImages(cc.UserID)
+	if err != nil || len(images) == 0 {
+		t.Fatalf("the saved images are %v, %v", images, err)
+	}
+	return images[0]
+}

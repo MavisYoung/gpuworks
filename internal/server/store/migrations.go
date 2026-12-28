@@ -1485,7 +1485,7 @@ var migrations = []migration{
 		}
 		return db.Migrator().AddColumn(&GPU{}, "PhysicalFunctionBDF")
 	}},
-	{Version: 344, Name: "compute_container_size", Apply: addComputeContainerSize},
+	{Version: 344, Name: "compute_container_size_and_image_deletion", Apply: addComputeContainerSizeAndImageDeletion},
 }
 
 // modelFileNetworkColumns are the columns migrations 76 and 77 added to

@@ -2453,8 +2453,10 @@ A compute container is one person's development container with whole cards of it
 | PATCH | `/api/v1/compute-container-volumes/{id}` | Change its size limit `{"limit_bytes":107374182400}` | JWT |
 | DELETE | `/api/v1/compute-container-volumes/{id}` | Put a data volume into the trash, answers 202; the policy's `volume_trash_hours` says how long it is kept, and with 0 it is deleted for good. `?permanent=true` deletes it for good at once, also out of the trash. 409 `COMPUTE_CONTAINER_VOLUME_IN_USE` while a container mounts it, 409 `COMPUTE_CONTAINER_STATE_CONFLICT` when it is in the trash already | JWT |
 | POST | `/api/v1/compute-container-volumes/{id}/restore` | Take it out of the trash with the body `{}`, answers 202; 409 `COMPUTE_CONTAINER_NAME_TAKEN` when its name was taken meanwhile, `{"name":"data-2"}` restores it under another. Once it is being erased it cannot be restored: 409 `COMPUTE_CONTAINER_STATE_CONFLICT` | JWT |
+| GET | `/api/v1/compute-container-images` | The images saved from containers `items[]`, with `mine=true` the caller's own; `image` is the reference a new container names, which starts on `node` only, empty when that node is gone; `in_use` says that a container was made from it, and then it cannot be deleted; `deleting` says that it was deleted and the node has not removed all files yet | JWT |
+| DELETE | `/api/v1/compute-container-images/{id}` | Delete a saved image, answers 202: no container can be made from it any more, and the node removes the files, once it is back when it is away. 409 `IMAGE_IN_USE` while it is used | JWT |
 | GET | `/api/v1/compute-container-policy` | The site's policy: which nodes are open, quotas, the idle stop, how long the trash is kept, whether public ports are allowed, the CPU and memory each card brings along, which networks containers reach, the network of their own, the default environment variables and the ways in from outside. `entry` has the settings of the latter (`ssh_listen`, `ssh_address`, `http_listen`, `http_address`, as in the [configuration file](configuration.md#算力容器的-ssh-网关)); `entry_state` is what became of them on the server that answers: `from_file` says that the configuration file decides, and `ssh` and `http` each have the `host` and `port` users connect to, whether it is `listening`, and the addresses that could not be bound in `failures[]` (`reason` is `in_use`, `denied`, `not_local` or `failed`), or are `null` while there is no such entry; `http_on_console_host` says that HTTP ports have the host name the console was asked under | JWT(admin) |
-| PUT | `/api/v1/compute-container-policy` | Change the policy; a field left out stays as it is. Each card brings `cpu_millis_per_gpu` of CPU, and `memory_percent_of_gpu` percent of its own memory but at least `min_memory_bytes_per_gpu`; users may ask for up to `max_size_percent` of that. A node keeps `reserve_percent` for itself and never gives out more memory than the rest. `network_mode` is `open` (everything but `deny_networks`), `internet` (no internal address either) or `allowlist` (only `allow_networks`); `allow_networks` (at most 32) are open in every mode, and the node's DNS servers always resolve names. Connected nodes are told of a change within 15 seconds. `env` is set in every container whose user does not set the same name, and a change reaches containers created afterwards. A change of `entry` takes effect at once, without a restart, and leaves the connections of the entry it does not touch open; other members of a cluster follow within 15 seconds. `container_network` (`100.96.0.0/16` by default) is the IPv4 range nodes take the subnet of the containers' bridge from; it matters only to a node that has not made that network yet. 400 `COMPUTE_CONTAINER_POLICY_INVALID` for a value out of range | JWT(admin) |
+| PUT | `/api/v1/compute-container-policy` | Change the policy; a field left out stays as it is. Each card brings `cpu_millis_per_gpu` of CPU, and `memory_percent_of_gpu` percent of its own memory but at least `min_memory_bytes_per_gpu`; users may ask for up to `max_size_percent` of that. A node keeps `reserve_percent` for itself and never gives out more memory than the rest. `network_mode` is `open` (everything but `deny_networks`), `internet` (no internal address either) or `allowlist` (only `allow_networks`); `allow_networks` (at most 32) are open in every mode, and the node's DNS servers always resolve names. Connected nodes are told of a change within 15 seconds. `max_volumes` and `max_saved_images` are how many data volumes (those in the trash too) and saved images one person may keep, 10 each by default and 0 for no limit; one more is 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`. `env` is set in every container whose user does not set the same name, and a change reaches containers created afterwards. A change of `entry` takes effect at once, without a restart, and leaves the connections of the entry it does not touch open; other members of a cluster follow within 15 seconds. `container_network` (`100.96.0.0/16` by default) is the IPv4 range nodes take the subnet of the containers' bridge from; it matters only to a node that has not made that network yet. 400 `COMPUTE_CONTAINER_POLICY_INVALID` for a value out of range | JWT(admin) |
 | GET | `/api/v1/compute-container-shared-dirs` | The shared directories containers can mount, `items[]` | JWT |
 | POST | `/api/v1/compute-container-shared-dirs` | Create a shared directory `{"name":"datasets","storage_id":1,"path":"datasets","read_only":true}`, answers 201 | JWT(admin) |
 | PUT | `/api/v1/compute-container-shared-dirs/{id}` | Change a shared directory | JWT(admin) |
@@ -3121,6 +3123,8 @@ The routes without an action are a closed list: routes outside management authen
 | GET | `/api/v1/community/plans` | `templates.read` | catalog | member |
 | GET | `/api/v1/community/plans/{plan_id}` | `templates.read` | catalog | member |
 | DELETE | `/api/v1/community/stages/{id}` | `templates.manage` | platform | administrator |
+| GET | `/api/v1/compute-container-images` | `compute_containers.read` | tenant | member |
+| DELETE | `/api/v1/compute-container-images/{id}` | `compute_containers.delete` | tenant | member |
 | GET | `/api/v1/compute-container-policy` | `compute_containers.configure` | platform | administrator |
 | PUT | `/api/v1/compute-container-policy` | `compute_containers.configure` | platform | administrator |
 | GET | `/api/v1/compute-container-shared-dirs` | `compute_containers.read` | tenant | member |
@@ -3784,7 +3788,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: 23df4879b9a2f41b1107bdc99a72a5e766f6a66ef865c98b4cf553a6e660708c ## Compute containers -->
+<!-- translation-source-sha256: 489f3ce874d75123122c859499e80e60d1d3deb8ea3ea4bfa9ac26e18ab63d13 ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
@@ -3832,7 +3836,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: 8cf2bce91df0cb5a1e3e1ca7f4087c7d5568618c2aa730608dbf9e4772376f32 ## Route Actions -->
+<!-- translation-source-sha256: 4bf07e7a8e15b253fbab9a68e6a7391555d37ec5c2769540416e252d48ba8998 ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

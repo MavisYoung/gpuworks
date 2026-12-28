@@ -67,7 +67,7 @@ func init() {
 	}
 
 	volume := func(t *testing.T, rig *tokenRig) (string, auditCaseObject) {
-		v, err := rig.st.AuditedComputeContainers(fixtureAudit()).InTenant(store.DefaultTenantID).CreateComputeContainerVolume(ccrow.Volume{UserID: 1, Name: "data", StorageID: computeContainerStorage(t, rig.st)})
+		v, err := rig.st.AuditedComputeContainers(fixtureAudit()).InTenant(store.DefaultTenantID).CreateComputeContainerVolume(ccrow.Volume{UserID: 1, Name: "data", StorageID: computeContainerStorage(t, rig.st)}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,6 +93,19 @@ func init() {
 		err := rig.st.AuditedComputeContainers(fixtureAudit()).InTenant(store.DefaultTenantID).TrashComputeContainerVolume(obj.id, time.Now().Add(time.Hour))
 		return path + "/restore", prepared(t, `{}`, err), obj
 	}}}
+
+	for _, second := range []bool{false, true} {
+		const route = "DELETE /api/v1/compute-container-images/{id}"
+		auditCases[route] = append(auditCases[route], auditCase{
+			storage: map[bool]string{false: "default tenant", true: "second tenant"}[second],
+			request: func(t *testing.T, rig *tokenRig) (string, string, auditCaseObject) {
+				tenant, owner := auditTenantActor(t, rig, second)
+				image := seedSavedImage(t, rig.st, seedComputeContainer(t, rig.st, tenant, owner, openComputeContainerNode(t, rig.st), "train"))
+				id := fmt.Sprint(image.ID)
+				return "/api/v1/compute-container-images/" + id, "", auditCaseObject{kind: "compute_container_image", id: id, name: "saved", tenant: tenant}
+			},
+		})
+	}
 
 	auditCases["PUT /api/v1/compute-container-policy"] = []auditCase{{request: func(*testing.T, *tokenRig) (string, string, auditCaseObject) {
 		return "/api/v1/compute-container-policy", `{"open":"all"}`, auditCaseObject{kind: "setting", id: string(store.SettingComputeContainers), name: string(store.SettingComputeContainers)}

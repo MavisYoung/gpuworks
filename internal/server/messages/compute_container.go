@@ -13,7 +13,8 @@ const (
 	ErrorComputeContainerNameTaken = "COMPUTE_CONTAINER_NAME_TAKEN"
 	// ErrorComputeContainerState: its state does not allow the action (params state).
 	ErrorComputeContainerState = "COMPUTE_CONTAINER_STATE_CONFLICT"
-	// ErrorComputeContainerQuota: params kind (gpus, compute containers), used,
+	// ErrorComputeContainerQuota: params kind (gpus, compute_containers, volumes,
+	// saved_images), used,
 	// want, limit.
 	ErrorComputeContainerQuota = "COMPUTE_CONTAINER_QUOTA_EXCEEDED"
 	// ErrorComputeContainerNoCards: no node has the cards now (params count, model,

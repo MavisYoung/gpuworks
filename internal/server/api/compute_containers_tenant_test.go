@@ -100,6 +100,50 @@ func TestDataVolumesStayInTheirTenant(t *testing.T) {
 	}
 }
 
+func TestSavedImagesStayWithTheirOwner(t *testing.T) {
+	site := newComputeContainerSite(t)
+	lab := site.lab()
+	ann, bob, labBoss := site.signIn(lab, "ann", "user"), site.signIn(lab, "bob", "user"), site.signIn(lab, "boss", auth.RoleAdmin)
+	eve := site.signIn(store.DefaultTenantID, "eve", "user")
+	var owner store.User
+	if err := site.st.DB().Where("username = ?", "ann").First(&owner).Error; err != nil {
+		t.Fatal(err)
+	}
+	image := seedSavedImage(t, site.st, seedComputeContainer(t, site.st, lab, owner.ID, site.node, "train"))
+	path := fmt.Sprintf("/api/v1/compute-container-images/%d", image.ID)
+	for name, seen := range map[string]struct {
+		session string
+		want    bool
+	}{"the owner": {ann, true}, "a colleague": {bob, false}, "the tenant's administrator": {labBoss, true}, "the site's administrator": {site.session, true}, "another tenant's account": {eve, false}} {
+		rec := site.do(seen.session, "GET", "/api/v1/compute-container-images", "")
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), image.Ref) != seen.want {
+			t.Errorf("%s: the image is listed = %v, want %v: %s", name, !seen.want, seen.want, rec.Body)
+		}
+		if !seen.want {
+			site.want(site.do(seen.session, "DELETE", path, ""), http.StatusNotFound, "COMPUTE_CONTAINER_NOT_FOUND")
+		}
+	}
+	if rec := site.do(labBoss, "GET", "/api/v1/compute-container-images?mine=true", ""); strings.Contains(rec.Body.String(), image.Ref) {
+		t.Errorf("the administrator has it among their own: %s", rec.Body)
+	}
+	from := fmt.Sprintf(`{"name":"again","image":%q,"gpu":{"count":0}}`, image.Ref)
+	used := site.decode(site.do(ann, "POST", "/api/v1/compute-containers", from), http.StatusCreated)
+	if rec := site.do(ann, "GET", "/api/v1/compute-container-images", ""); !strings.Contains(rec.Body.String(), `"in_use":true`) {
+		t.Errorf("a used image does not say so: %s", rec.Body)
+	}
+	site.want(site.do(ann, "DELETE", path, ""), http.StatusConflict, "IMAGE_IN_USE")
+	if err := site.st.DB().Table("compute_containers").Where("id = ?", used.ID).Update("image", "ubuntu:24.04").Error; err != nil {
+		t.Fatal(err)
+	}
+	if rec := site.do(ann, "DELETE", path, ""); rec.Code != http.StatusAccepted {
+		t.Errorf("the owner's deletion: %d %s", rec.Code, rec.Body)
+	}
+	if rec := site.do(ann, "GET", "/api/v1/compute-container-images", ""); !strings.Contains(rec.Body.String(), `"deleting":true,"actions":[]`) {
+		t.Errorf("after the deletion: %s", rec.Body)
+	}
+	site.want(site.do(ann, "POST", "/api/v1/compute-containers", strings.Replace(from, "again", "late", 1)), http.StatusNotFound, "COMPUTE_CONTAINER_NOT_FOUND")
+}
+
 func TestQuotasAreSetWithinTheTenant(t *testing.T) {
 	site := newComputeContainerSite(t)
 	lab := site.lab()

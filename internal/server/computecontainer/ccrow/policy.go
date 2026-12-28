@@ -73,6 +73,10 @@ type Policy struct {
 	CPUOnlyMillis      int64 `json:"cpu_only_millis"`
 	CPUOnlyMemoryBytes int64 `json:"cpu_only_memory_bytes"`
 
+	// MaxVolumes (those in the trash too) and MaxSavedImages are how many of
+	// each one person may keep; 0 is no limit.
+	MaxVolumes     int `json:"max_volumes"`
+	MaxSavedImages int `json:"max_saved_images"`
 	// VolumeLimitBytes is a new data volume's size limit, ImageLimitBytes
 	// the most a saved image may add; 0 is no limit.
 	VolumeLimitBytes int64 `json:"volume_limit_bytes"`
@@ -112,6 +116,7 @@ func DefaultPolicy() Policy {
 		IdleHours: 8, IdleNoticeMinutes: 30, MaxKeepHours: 72, WaitHours: 24,
 		CPUMillisPerCard: 8000, MemoryPercent: 100, MinMemoryBytesPerCard: 32 * gib, MaxSizePercent: 200,
 		ReservePercent: 10, CPUOnlyMillis: 2000, CPUOnlyMemoryBytes: 8 * gib,
+		MaxVolumes: 10, MaxSavedImages: 10,
 		VolumeLimitBytes: 200 * gib, ImageLimitBytes: 50 * gib, VolumeTrashHours: 72,
 		PublicPorts: true, NetworkMode: NetworkOpen,
 		// Of the range for carriers (RFC 6598): sites use 10, 172.16 and
@@ -154,6 +159,8 @@ func (p Policy) Check() error {
 		{"max_size_percent", int64(p.MaxSizePercent), 100, 10000},
 		{"cpu_only_millis", p.CPUOnlyMillis, 100, 1024 * 1000},
 		{"cpu_only_memory_bytes", p.CPUOnlyMemoryBytes, gib / 2, 1024 * gib},
+		{"max_volumes", int64(p.MaxVolumes), 0, 10000},
+		{"max_saved_images", int64(p.MaxSavedImages), 0, 10000},
 		{"volume_limit_bytes", p.VolumeLimitBytes, 0, 1 << 60},
 		{"image_limit_bytes", p.ImageLimitBytes, 0, 1 << 60},
 		{"volume_trash_hours", int64(p.VolumeTrashHours), 0, 24 * 365},
@@ -261,7 +268,7 @@ func (p Policy) Notice() time.Duration { return time.Duration(p.IdleNoticeMinute
 
 // Quota is the site's quota of one person.
 func (p Policy) Quota() Quota {
-	return Quota{MaxCards: p.MaxCards, MaxComputeContainers: p.MaxComputeContainers}
+	return Quota{MaxCards: p.MaxCards, MaxComputeContainers: p.MaxComputeContainers, MaxVolumes: p.MaxVolumes, MaxSavedImages: p.MaxSavedImages}
 }
 
 // Public reports whether p is open to everybody: declared so, on a site that

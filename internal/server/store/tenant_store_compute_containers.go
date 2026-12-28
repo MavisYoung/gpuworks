@@ -26,6 +26,10 @@ func (t *TenantStore) computeContainerVolumes(db *gorm.DB) *gorm.DB {
 	return db.Model(&ComputeContainerVolume{}).Where("tenant_id = ?", t.id)
 }
 
+func (t *TenantStore) savedImages(db *gorm.DB) *gorm.DB {
+	return db.Model(&ComputeContainerImage{}).Where("tenant_id = ?", t.id)
+}
+
 func (t *TenantStore) sshKeys(db *gorm.DB) *gorm.DB {
 	return db.Model(&UserSSHKey{}).Where("tenant_id = ?", t.id)
 }

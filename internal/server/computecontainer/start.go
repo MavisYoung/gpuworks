@@ -126,12 +126,12 @@ func (s *Service) requestedImage(c Caller, asked string) (string, error) {
 	if err != nil || !proto.IsComputeContainerImage(ref) {
 		return ref, err
 	}
-	saved, err := s.InTenant(c.TenantID).SavedImages()
+	saved, err := s.InTenant(c.TenantID).SavedImages(0)
 	if err != nil {
 		return "", err
 	}
 	for _, i := range saved {
-		if i.Ref == ref && (i.UserID == c.UserID || c.administers(c.TenantID)) {
+		if i.Ref == ref && !i.Deleting && (i.UserID == c.UserID || c.administers(c.TenantID)) {
 			return ref, nil
 		}
 	}

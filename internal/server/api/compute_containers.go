@@ -34,6 +34,8 @@ type ComputeContainers interface {
 	Restart(c computecontainer.Caller, id string) (computecontainer.Row, error)
 	Delete(c computecontainer.Caller, id string) (gone bool, err error)
 	Save(c computecontainer.Caller, id, name string) (computecontainer.Row, error)
+	Images(c computecontainer.Caller, mine bool) ([]dto.ComputeContainerSavedImage, error)
+	DeleteImage(c computecontainer.Caller, id uint) error
 	Keep(c computecontainer.Caller, id string, hours int) (computecontainer.Row, error)
 	AddPort(c computecontainer.Caller, id string, req dto.ComputeContainerPortRequest) (computecontainer.Row, error)
 	SetPortVisibility(c computecontainer.Caller, id string, port int, visibility string) (computecontainer.Row, error)
@@ -100,6 +102,9 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 	r.Patch("/compute-container-volumes/{id}", a.resizeComputeContainerVolume)
 	r.Delete("/compute-container-volumes/{id}", a.deleteComputeContainerVolume)
 	r.Post("/compute-container-volumes/{id}/restore", a.restoreComputeContainerVolume)
+
+	r.Get("/compute-container-images", a.listComputeContainerImages)
+	r.Delete("/compute-container-images/{id}", a.deleteComputeContainerImage)
 
 	r.Get("/compute-container-policy", a.computeContainerPolicy)
 	r.Put("/compute-container-policy", a.setComputeContainerPolicy)

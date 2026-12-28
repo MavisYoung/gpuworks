@@ -223,6 +223,7 @@ var routeEffects = map[string]aihelper.Effect{
 	"DELETE /api/v1/access-address":                              effectIrreversible,
 	"DELETE /api/v1/users/{id}/compute-container-quota":          effectIrreversible,
 	"DELETE /api/v1/compute-container-shared-dirs/{id}":          effectIrreversible,
+	"DELETE /api/v1/compute-container-images/{id}":               effectIrreversible,
 	"DELETE /api/v1/compute-container-volumes/{id}":              effectIrreversible,
 	"DELETE /api/v1/compute-containers/{id}":                     effectIrreversible,
 	"DELETE /api/v1/compute-containers/{id}/ports/{port}":        effectRecoverable,

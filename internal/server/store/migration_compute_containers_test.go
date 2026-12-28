@@ -82,7 +82,7 @@ func TestMigration341(t *testing.T) {
 		t.Fatalf("data from 340: %q, %v", name, err)
 	}
 	// The columns a later migration adds are its own.
-	if err := addComputeContainerSize(db); err != nil {
+	if err := addComputeContainerSizeAndImageDeletion(db); err != nil {
 		t.Fatal(err)
 	}
 	for _, model := range []any{&ComputeContainer{}, &ComputeContainerArg{}, &ComputeContainerEnv{}, &ComputeContainerMount{}, &ComputeContainerPort{}, &ComputeContainerBoundCard{},

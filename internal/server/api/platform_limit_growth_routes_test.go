@@ -59,6 +59,7 @@ served DELETE /api/v1/apikeys/{prefix}
 served DELETE /api/v1/benchmarks/{id}
 served DELETE /api/v1/community/copies/{id}
 served DELETE /api/v1/community/stages/{id}
+served DELETE /api/v1/compute-container-images/{id}
 served DELETE /api/v1/compute-container-shared-dirs/{id}
 served DELETE /api/v1/compute-container-volumes/{id}
 served DELETE /api/v1/compute-containers/{id}

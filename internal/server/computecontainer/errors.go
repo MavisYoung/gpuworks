@@ -43,6 +43,8 @@ func refusal(cc ccrow.ComputeContainer, err error) error {
 		return notFound("compute_container")
 	case errors.Is(err, ccrow.ErrVolumeMissing):
 		return notFound("volume")
+	case errors.Is(err, ccrow.ErrImageMissing):
+		return notFound("image")
 	case errors.Is(err, ccrow.ErrNameTaken):
 		return messages.WrapProductError(messages.ErrorComputeContainerNameTaken, "you already have one named "+cc.Name, map[string]any{"name": cc.Name}, err)
 	case errors.Is(err, ccrow.ErrVolumeInUse):

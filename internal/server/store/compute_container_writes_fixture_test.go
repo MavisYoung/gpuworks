@@ -38,7 +38,7 @@ func (t testTenant) DeleteComputeContainer(id string) (bool, error) {
 }
 
 func (t testTenant) RequestComputeContainerSnapshot(id, name string) (ccrow.ComputeContainer, error) {
-	return t.writes().RequestComputeContainerSnapshot(id, name)
+	return t.writes().RequestComputeContainerSnapshot(id, name, 0)
 }
 
 func (t testTenant) KeepComputeContainerUntil(id string, until *time.Time) (ccrow.ComputeContainer, error) {
@@ -62,7 +62,7 @@ func (t testTenant) SetComputeContainerQuota(userID uint, quota *ccrow.Quota) er
 }
 
 func (t testTenant) CreateComputeContainerVolume(v ccrow.Volume) (ccrow.Volume, error) {
-	return t.writes().CreateComputeContainerVolume(v)
+	return t.writes().CreateComputeContainerVolume(v, 0)
 }
 
 func (t testTenant) ResizeComputeContainerVolume(id string, limitBytes int64) error {

@@ -140,4 +140,7 @@ type ComputeContainerImage struct {
 	// be gone.
 	ComputeContainerID string    `gorm:"size:16;not null"`
 	CreatedAt          time.Time `gorm:"not null"`
+	// Deleting: its owner deleted it, and its node is still to remove the
+	// files. No compute container is made from it any more.
+	Deleting bool `gorm:"not null;default:false"`
 }

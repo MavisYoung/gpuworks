@@ -99,9 +99,17 @@ func (a *AuditedTenantComputeContainers) DeleteComputeContainer(id string) (bool
 
 // RequestComputeContainerSnapshot asks for the container of a running or stopped
 // compute container to be saved as the image name. ccrow.ErrState when it has none or
-// one is being saved.
-func (a *AuditedTenantComputeContainers) RequestComputeContainerSnapshot(id, name string) (ccrow.ComputeContainer, error) {
-	return a.t.requestComputeContainerSnapshot(&a.by, id, name)
+// one is being saved, *ccrow.QuotaError when its owner would keep more than
+// most saved images (0: no limit).
+func (a *AuditedTenantComputeContainers) RequestComputeContainerSnapshot(id, name string, most int) (ccrow.ComputeContainer, error) {
+	return a.t.requestComputeContainerSnapshot(&a.by, id, name, most)
+}
+
+// DeleteSavedImage marks a saved image as being deleted, which its node then
+// carries out; one already marked is left as it is. Errors: ccrow.ErrNotFound,
+// *InUseError.
+func (a *AuditedTenantComputeContainers) DeleteSavedImage(id uint) error {
+	return a.t.deleteSavedImage(&a.by, id)
 }
 
 // KeepComputeContainerUntil puts the idle stop of a compute container off until
@@ -133,9 +141,11 @@ func (a *AuditedTenantComputeContainers) SetComputeContainerQuota(userID uint, q
 }
 
 // CreateComputeContainerVolume stores a volume of account v.UserID. Errors:
-// ccrow.ErrNotFound (no such account or storage), ErrNameTaken.
-func (a *AuditedTenantComputeContainers) CreateComputeContainerVolume(v ccrow.Volume) (ccrow.Volume, error) {
-	return a.t.createComputeContainerVolume(&a.by, v)
+// ccrow.ErrNotFound (no such account or storage), ErrNameTaken,
+// *ccrow.QuotaError when the account would keep more than most volumes (0: no
+// limit).
+func (a *AuditedTenantComputeContainers) CreateComputeContainerVolume(v ccrow.Volume, most int) (ccrow.Volume, error) {
+	return a.t.createComputeContainerVolume(&a.by, v, most)
 }
 
 // ResizeComputeContainerVolume sets a volume's size limit (0: none). The

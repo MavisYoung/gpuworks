@@ -43,7 +43,10 @@ func (t *TenantStore) createComputeContainer(by *Audit, w ccrow.ComputeContainer
 		if err := t.admitComputeContainer(tx, w, claim.Quota); err != nil {
 			return err
 		}
-		volumeID, err := t.attachVolume(tx, w, newVolume)
+		if err := t.requireSavedImage(tx, w.Image); err != nil {
+			return err
+		}
+		volumeID, err := t.attachVolume(tx, w, newVolume, claim.Quota.MaxVolumes)
 		if err != nil {
 			return err
 		}
@@ -98,7 +101,7 @@ func (t *TenantStore) refusedBeforeCreate(w ccrow.ComputeContainer, newVolume *c
 	row := ComputeContainer{ID: w.ID, TenantID: t.id, UserID: w.UserID}
 	if newVolume == nil {
 		var err error
-		if row.VolumeID, err = t.attachVolume(db, w, nil); err != nil {
+		if row.VolumeID, err = t.attachVolume(db, w, nil, 0); err != nil {
 			return nil //nolint:nilerr // The transaction refuses it, with the reason.
 		}
 	}
@@ -121,15 +124,18 @@ func (t *TenantStore) admitComputeContainer(tx *gorm.DB, w ccrow.ComputeContaine
 	if slices.Contains(names, w.Name) {
 		return ccrow.ErrNameTaken
 	}
-	if quota.MaxComputeContainers <= 0 {
-		return nil
-	}
 	var kept int64
 	if err := t.computeContainers(t.mark(tx)).Where("user_id = ? AND desired <> ?", w.UserID, proto.ComputeContainerDesiredDeleted).Count(&kept).Error; err != nil {
 		return err
 	}
-	if int(kept) >= quota.MaxComputeContainers {
-		return &ccrow.QuotaError{Kind: ccrow.QuotaComputeContainers, Used: int(kept), Want: 1, Limit: quota.MaxComputeContainers}
+	return oneMore(ccrow.QuotaComputeContainers, int(kept), quota.MaxComputeContainers)
+}
+
+// oneMore refuses one more of kind to who has used of at most limit; 0 is no
+// limit.
+func oneMore(kind string, used, limit int) error {
+	if limit > 0 && used >= limit {
+		return &ccrow.QuotaError{Kind: kind, Used: used, Want: 1, Limit: limit}
 	}
 	return nil
 }

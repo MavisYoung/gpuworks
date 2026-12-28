@@ -416,10 +416,12 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Create":                 memberRead, // what the nodes reported, and whether one is connected
 	"ComputeContainers.CreateVolume":           memberNone,
 	"ComputeContainers.Delete":                 memberNone,
+	"ComputeContainers.DeleteImage":            memberNone,
 	"ComputeContainers.DeleteSharedDir":        memberNone,
 	"ComputeContainers.DeleteVolume":           memberNone,
 	"ComputeContainers.RestoreVolume":          memberNone,
 	"ComputeContainers.Find":                   memberNone,
+	"ComputeContainers.Images":                 memberNone,
 	"ComputeContainers.Keep":                   memberNone,
 	"ComputeContainers.Keys":                   memberNone,
 	"ComputeContainers.List":                   memberRead, // what the nodes reported, and whether one is connected

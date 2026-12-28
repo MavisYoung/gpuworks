@@ -10,7 +10,9 @@
   },
   "quotaKind": {
     "gpus": "GPUs",
-    "compute_containers": "containers"
+    "compute_containers": "containers",
+    "volumes": "data volumes",
+    "saved_images": "saved images"
   },
   "nodeReason": {
     "closed": "the administrator has not opened a suitable node to compute containers",

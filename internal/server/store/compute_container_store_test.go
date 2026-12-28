@@ -532,7 +532,7 @@ func TestSavedImageIsInTheCatalogAndInUse(t *testing.T) {
 	if err := f.s.DB().Where("image_ref = ?", ref).First(&image).Error; err != nil {
 		t.Fatal(err)
 	}
-	user := f.create(t, f.bob, "from-saved", ccrow.Claim{Candidates: []ccrow.Candidate{{NodeID: f.nodes[0].ID}}})
+	user := f.create(t, f.bob, "from-saved", f.claim(0, f.nodes[0]))
 	if err := f.s.DB().Table("compute_containers").Where("id = ?", user.ID).Update("image", ref).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -549,6 +549,126 @@ func TestSavedImageIsInTheCatalogAndInUse(t *testing.T) {
 	var owners int64
 	if err := f.s.DB().Table("compute_container_images").Count(&owners).Error; err != nil || owners != 0 {
 		t.Fatalf("owner rows left = %d, %v", owners, err)
+	}
+}
+
+func TestSavedImagesAreListedLimitedAndDeletedByTheirOwner(t *testing.T) {
+	f := newWSFixture(t, 1)
+	ten := f.tenant(DefaultTenantID)
+	w := f.create(t, f.alice, "dev", f.claim(1, f.nodes[0]))
+	f.apply(t, reportOf(w, proto.ComputeContainerRunning))
+	asked, err := ten.writes().RequestComputeContainerSnapshot(w.ID, "mine", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := f.create(t, f.alice, "more", f.claim(0, f.nodes[0]))
+	f.apply(t, reportOf(second, proto.ComputeContainerRunning))
+	full := func(when string) {
+		t.Helper()
+		var quota *ccrow.QuotaError
+		if _, err := ten.writes().RequestComputeContainerSnapshot(second.ID, "more", 1); !errors.As(err, &quota) || *quota != (ccrow.QuotaError{Kind: ccrow.QuotaSavedImages, Used: 1, Want: 1, Limit: 1}) {
+			t.Fatalf("one more saved image %s = %v", when, err)
+		}
+	}
+	full("while the first is being saved")
+	done := reportOf(asked, proto.ComputeContainerRunning)
+	done.Snapshot = &ccrow.SnapshotReport{Seq: asked.Snapshot.Seq, State: proto.ComputeContainerSnapshotSucceeded, ImageID: "sha256:a", SizeBytes: 5}
+	f.apply(t, done)
+	full("once it is saved")
+
+	images, err := ten.SavedImages(f.alice)
+	if err != nil || len(images) != 1 {
+		t.Fatalf("images = %+v, %v", images, err)
+	}
+	image := images[0]
+	if image.CreatedAt.IsZero() {
+		t.Error("the image has no time")
+	}
+	image.CreatedAt = time.Time{}
+	if want := (ccrow.SavedImage{ID: image.ID, TenantID: uint(DefaultTenantID), UserID: f.alice, ComputeContainerID: w.ID, Name: "mine",
+		Ref: proto.ComputeContainerSnapshotRef(w.ID, 1), SizeBytes: 5, NodeID: f.nodes[0].ID}); image != want {
+		t.Fatalf("image = %+v, want %+v", image, want)
+	}
+	if others, err := ten.SavedImages(f.bob); err != nil || len(others) != 0 {
+		t.Fatalf("bob's images = %+v, %v", others, err)
+	}
+	if all, err := f.s.SavedImagesAcrossTenants(); err != nil || len(all) != 1 {
+		t.Fatalf("all images = %+v, %v", all, err)
+	}
+
+	if err := f.tenant(2).writes().DeleteSavedImage(image.ID); !errors.Is(err, ccrow.ErrNotFound) {
+		t.Fatalf("delete by another tenant = %v", err)
+	}
+	if err := f.s.DB().Table("compute_containers").Where("id = ?", second.ID).Update("image", image.Ref).Error; err != nil {
+		t.Fatal(err)
+	}
+	var inUse *InUseError
+	if err := ten.writes().DeleteSavedImage(image.ID); !errors.As(err, &inUse) {
+		t.Fatalf("delete of a used image = %v", err)
+	}
+	if err := f.s.DB().Table("compute_containers").Where("id = ?", second.ID).Update("image", "x").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := ten.RemoveSavedImage(image.ID); !errors.Is(err, ccrow.ErrState) {
+		t.Fatalf("forgetting an image nobody deleted = %v", err)
+	}
+	for range 2 { // again changes nothing
+		if err := ten.writes().DeleteSavedImage(image.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if deleting, err := f.s.DeletingSavedImagesAcrossTenants(); err != nil || len(deleting) != 1 || !deleting[0].Deleting || deleting[0].ID != image.ID {
+		t.Fatalf("being deleted = %+v, %v", deleting, err)
+	}
+	if _, err := ten.CreateComputeContainer(ccrow.ComputeContainer{UserID: f.alice, Name: "late", Image: image.Ref}, nil, f.claim(0, f.nodes[0])); !errors.Is(err, ccrow.ErrImageMissing) {
+		t.Fatalf("a compute container from an image being deleted = %v", err)
+	}
+	if err := ten.RemoveSavedImage(image.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"compute_container_images", "image_versions", "image_nodes"} {
+		var left int64
+		column := map[string]string{"compute_container_images": "image_id", "image_versions": "id", "image_nodes": "image_version_id"}[table]
+		if err := f.s.DB().Table(table).Where(column+" = ?", image.ID).Count(&left).Error; err != nil || left != 0 {
+			t.Errorf("%d rows left in %s, %v", left, table, err)
+		}
+	}
+	if _, err := ten.writes().RequestComputeContainerSnapshot(second.ID, "more", 1); err != nil {
+		t.Fatalf("saving after the deletion = %v", err)
+	}
+}
+
+func TestDataVolumesAreLimitedPerAccount(t *testing.T) {
+	f := newWSFixture(t, 1)
+	ten := f.tenant(DefaultTenantID)
+	first, err := ten.writes().CreateComputeContainerVolume(ccrow.Volume{UserID: f.alice, Name: "a", StorageID: f.storage}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := func(when string, err error) {
+		t.Helper()
+		var quota *ccrow.QuotaError
+		if !errors.As(err, &quota) || quota.Kind != ccrow.QuotaVolumes || quota.Used != 1 {
+			t.Fatalf("one more volume %s = %v", when, err)
+		}
+	}
+	another := ccrow.Volume{UserID: f.alice, Name: "b", StorageID: f.storage}
+	_, err = ten.writes().CreateComputeContainerVolume(another, 1)
+	full("by itself", err)
+	claim := f.claim(0, f.nodes[0])
+	claim.Quota.MaxVolumes = 1
+	_, err = ten.CreateComputeContainer(ccrow.ComputeContainer{UserID: f.alice, Name: "dev", Image: "x"}, &another, claim)
+	full("with a compute container", err)
+	if err := ten.TrashComputeContainerVolume(first.ID, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = ten.writes().CreateComputeContainerVolume(another, 1)
+	full("with the first in the trash", err)
+	if err := ten.PurgeComputeContainerVolume(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ten.writes().CreateComputeContainerVolume(another, 1); err != nil {
+		t.Fatalf("after the first was deleted for good = %v", err)
 	}
 }
 
