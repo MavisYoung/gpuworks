@@ -31,8 +31,7 @@ type Summary struct {
 
 type inode struct{ dev, ino uint64 }
 
-// Write archives what is below dir, not dir itself, leaving out the top-level
-// names in skip. Sockets are left out: they mean nothing without the process
+// Write archives dir, itself as "./", leaving out the top-level names in skip. Sockets are left out: they mean nothing without the process
 // that listens.
 func Write(ctx context.Context, w io.Writer, dir string, skip ...string) (Summary, error) {
 	var sum Summary
@@ -50,7 +49,7 @@ func Write(ctx context.Context, w io.Writer, dir string, skip ...string) (Summar
 			return err
 		}
 		rel, err := filepath.Rel(dir, path)
-		if err != nil || rel == "." {
+		if err != nil {
 			return err
 		}
 		if left[rel] {
@@ -98,7 +97,7 @@ func writeEntry(ctx context.Context, tw *tar.Writer, path, rel string, info fs.F
 	h.AccessTime = h.ModTime
 	h.ChangeTime = h.ModTime
 	if info.IsDir() {
-		h.Name += "/"
+		h.Name += "/" // "./" for dir itself
 	}
 	if st, ok := info.Sys().(*syscall.Stat_t); ok && info.Mode().IsRegular() && st.Nlink > 1 {
 		id := inode{uint64(st.Dev), st.Ino}

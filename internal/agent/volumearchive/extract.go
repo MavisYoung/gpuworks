@@ -16,7 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Extract lays an archive of Write out below dir, which must be there. No
+// Extract lays an archive of Write out as dir, which must be there, empty. No
 // entry reaches outside dir: every name is resolved below it (os.Root). An
 // error leaves what was laid out so far for the caller to remove.
 func Extract(ctx context.Context, r io.Reader, dir string) (Summary, error) {
@@ -68,6 +68,9 @@ func lay(root *os.Root, r io.Reader, h *tar.Header, name string) error {
 		}
 		return root.Lchown(name, h.Uid, h.Gid)
 	case tar.TypeDir:
+		if name == "." {
+			return nil // dir itself, settled with the others
+		}
 		return root.Mkdir(name, 0o700)
 	case tar.TypeReg:
 		// Settled through the open file, which nothing can swap for another.
@@ -126,7 +129,7 @@ func mkfifo(root *os.Root, name string) error {
 		return err
 	}
 	defer parent.Close()
-	return unix.Mkfifoat(int(parent.Fd()), path.Base(name), 0o600)
+	return mkfifoIn(parent, path.Base(name))
 }
 
 // hole is the smallest run of zeros left unwritten.

@@ -146,7 +146,8 @@ type Manager struct {
 	net     netKeeper
 	access  sync.Mutex // one writer of the access directories at a time
 	measure measurer
-	volumes volumeEraser
+	volumes volumeHolds
+	copies  volumeCopies
 }
 
 // New returns a Manager; Close stops it.

@@ -53,6 +53,9 @@ func (m *Manager) openVolume(ctx context.Context, mount proto.ComputeContainerMo
 	if err != nil {
 		return "", err
 	}
+	if id, err := volumeID(mount); err == nil && m.volumes.held(id) {
+		return "", fmt.Errorf("data volume %s is being copied or erased", id)
+	}
 	return format.open(ctx, mount, owner)
 }
 
@@ -65,6 +68,9 @@ func (m *Manager) closeVolume(ctx context.Context, spec proto.ComputeContainer) 
 	format, err := m.volumeFormat(*mount)
 	if err != nil {
 		return nil // never opened
+	}
+	if id, err := volumeID(*mount); err == nil && m.volumes.held(id) {
+		return nil // by a copy, which closes it when it ends
 	}
 	return format.close(ctx, *mount)
 }

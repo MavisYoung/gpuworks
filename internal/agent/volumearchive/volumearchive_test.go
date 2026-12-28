@@ -94,7 +94,10 @@ func tree(t *testing.T) string {
 
 func TestACopyIsTheSame(t *testing.T) {
 	from, to := tree(t), t.TempDir()
+	must(t, os.Chmod(from, 0o775|fs.ModeSetgid))
 	if os.Getuid() == 0 {
+		must(t, os.Chown(from, 1000, 1000))
+		must(t, os.Chmod(from, 0o775|fs.ModeSetgid))
 		// What only root can make: files of others, and a file's capabilities.
 		must(t, os.Lchown(filepath.Join(from, "env/bin/tool"), 1234, 5678))
 		must(t, os.Lchown(filepath.Join(from, "env/link"), 1111, 2222))
@@ -107,8 +110,16 @@ func TestACopyIsTheSame(t *testing.T) {
 	var archive bytes.Buffer
 	wrote, err := Write(context.Background(), &archive, from)
 	must(t, err)
+	must(t, os.Chmod(to, 0o700))
 	laid, err := Extract(context.Background(), &archive, to)
 	must(t, err)
+	a, err := os.Stat(from)
+	must(t, err)
+	b, err := os.Stat(to)
+	must(t, err)
+	if a.Mode() != b.Mode() || !a.ModTime().Equal(b.ModTime()) || b.Sys().(*syscall.Stat_t).Uid != a.Sys().(*syscall.Stat_t).Uid {
+		t.Errorf("the volume's own directory is %v %v, was %v %v", b.Mode(), b.ModTime(), a.Mode(), a.ModTime())
+	}
 	if wrote != laid || wrote.Entries == 0 {
 		t.Errorf("wrote %+v, laid out %+v", wrote, laid)
 	}

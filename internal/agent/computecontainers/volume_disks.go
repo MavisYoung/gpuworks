@@ -105,6 +105,20 @@ func (f diskVolumes) used(_ context.Context, mount proto.ComputeContainerMount) 
 	return &used, err
 }
 
+// abandon detaches the disk of a volume to be erased, should one be left
+// attached: by a copy that ended with its agent.
+func (f diskVolumes) abandon(storageID uint, id string) error {
+	mount := proto.ComputeContainerMount{StorageID: storageID, Rel: proto.ComputeContainerVolumeRel(id)}
+	at, err := f.at(mount)
+	if err != nil || f.m.volumes.held(id) {
+		return nil // no disk was ever attached, or its holder detaches it
+	}
+	if on, err := f.m.cfg.Disks.Attached(at); err != nil || !on {
+		return err
+	}
+	return f.close(f.m.ctx, mount)
+}
+
 // close detaches the disk. A storage that is away then only keeps the disk held
 // by this node, which can attach it again.
 func (f diskVolumes) close(ctx context.Context, mount proto.ComputeContainerMount) error {
