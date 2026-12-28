@@ -108,6 +108,19 @@ type nodeCapacity struct {
 	vramGiB        float64
 }
 
+// unusablePhysicalCardCount collapses SR-IOV virtual functions to their parent
+// physical card so UnusableGPUs stays in the same physical-card unit as GPUs
+// and can never exceed it on split nodes.
+func unusablePhysicalCardCount(n *store.Node, owned []store.GPU) int {
+	workable := make([]store.GPU, 0, len(owned))
+	for _, g := range owned {
+		if n.CardTakesWork(g) {
+			workable = append(workable, g)
+		}
+	}
+	return max(0, store.OwnedPhysicalCardCount(owned)-store.OwnedPhysicalCardCount(workable))
+}
+
 // capacityOf sums what the fleet can actually run on. Cards owned
 // elsewhere (passed through, or with no driver) are part of the node's
 // hardware and are shown in its detail, but they are nobody's capacity and
@@ -115,12 +128,12 @@ type nodeCapacity struct {
 // there.
 func capacityOf(n *store.Node) nodeCapacity {
 	owned := n.OwnedGPUs()
-	c := nodeCapacity{gpus: n.GPUCount}
+	c := nodeCapacity{
+		gpus:     n.GPUCount,
+		unusable: unusablePhysicalCardCount(n, owned),
+	}
 	for i := range owned {
 		c.vramGiB += float64(owned[i].MemoryTotal) / bytesPerGiB
-		if !n.CardTakesWork(owned[i]) {
-			c.unusable++
-		}
 	}
 	return c
 }
@@ -168,13 +181,12 @@ func summarizeNodes(nodes []store.Node, wantKey string) dto.DashboardSummary {
 				vendorCards[vendor] = append(vendorCards[vendor], gpu)
 				card := vendorCapacity[vendor]
 				card.vramGiB += float64(gpu.MemoryTotal) / bytesPerGiB
-				if !n.CardTakesWork(gpu) {
-					card.unusable++
-				}
 				vendorCapacity[vendor] = card
 			}
 			for vendor, card := range vendorCapacity {
-				card.gpus = store.OwnedPhysicalCardCount(vendorCards[vendor])
+				cards := vendorCards[vendor]
+				card.gpus = store.OwnedPhysicalCardCount(cards)
+				card.unusable = unusablePhysicalCardCount(n, cards)
 				byVendor.add(dto.CapacityGroup{Key: vendor}, card)
 			}
 		}

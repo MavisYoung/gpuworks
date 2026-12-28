@@ -387,3 +387,69 @@ func TestWaitIdleDuringTimeoutSettlePreservesStuckInvariant(t *testing.T) {
 		t.Fatalf("unrelated card c outcome = %+v, want OK", r.Outcomes()["c"])
 	}
 }
+
+// If Unavailable becomes true while card 0 is running (for example, host-level
+// VF pool maintenance begins), neither RunOnce nor CheckNow may start card 1.
+func TestUnavailableDuringMultiCardLoopStopsRemainingCards(t *testing.T) {
+	t.Run("RunOnce", func(t *testing.T) {
+		now, _ := clock(t)
+		var unavailable atomic.Bool
+		var attempted []string
+		r := New(Config{
+			Cards: func(context.Context) []Card { return cards("a", "b", "c") },
+			Try: func(_ context.Context, card Card) error {
+				attempted = append(attempted, card.Ident)
+				if card.Ident == "a" {
+					unavailable.Store(true)
+				}
+				return nil
+			},
+			Unavailable: func() string {
+				if unavailable.Load() {
+					return "VF pool maintenance in progress"
+				}
+				return ""
+			},
+			Now: now,
+		})
+		r.RunOnce(t.Context())
+		if len(attempted) != 1 || attempted[0] != "a" {
+			t.Fatalf("attempted = %v, want only [a]", attempted)
+		}
+		if got := r.Skipped(); got != "VF pool maintenance in progress" {
+			t.Fatalf("Skipped() = %q, want maintenance reason", got)
+		}
+		skips := r.Skips()
+		if skips["b"].Reason != SkipUnavailable || skips["c"].Reason != SkipUnavailable {
+			t.Fatalf("remaining cards skips = %+v, want SkipUnavailable", skips)
+		}
+	})
+
+	t.Run("CheckNow", func(t *testing.T) {
+		now, _ := clock(t)
+		var unavailable atomic.Bool
+		var attempted []string
+		r := New(Config{
+			Cards: func(context.Context) []Card { return cards("a", "b") },
+			Try: func(_ context.Context, card Card) error {
+				attempted = append(attempted, card.Ident)
+				if card.Ident == "a" {
+					unavailable.Store(true)
+				}
+				return nil
+			},
+			Unavailable: func() string {
+				if unavailable.Load() {
+					return "VF pool maintenance in progress"
+				}
+				return ""
+			},
+			Interval: time.Hour,
+			Now:      now,
+		})
+		r.CheckNow(t.Context(), map[string]bool{"a": true, "b": true})
+		if len(attempted) != 1 || attempted[0] != "a" {
+			t.Fatalf("CheckNow attempted = %v, want only [a]", attempted)
+		}
+	})
+}
