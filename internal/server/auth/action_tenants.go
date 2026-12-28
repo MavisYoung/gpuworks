@@ -40,6 +40,7 @@ var tenantActions = [len(actionVocabulary)]bool{
 	ActionComputeContainersRead:      true,
 	ActionComputeContainersCreate:    true,
 	ActionComputeContainersOperate:   true,
+	ActionComputeContainersConnect:   true,
 	ActionComputeContainersDelete:    true,
 	ActionComputeContainersManageAll: true,
 	ActionSSHKeysManage:              true,

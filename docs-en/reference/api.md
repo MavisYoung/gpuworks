@@ -2444,7 +2444,9 @@ A compute container is one person's development container with whole cards of it
 | POST | `/api/v1/compute-containers/{id}/ports` | Declare a port `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`; no restart is needed | JWT |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | Change its visibility `{"visibility":"public"}`; 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF` when the site allows no public ports | JWT |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | Withdraw a port | JWT |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | Open an HTTP port in the browser. A public port answers `{"url":…}`, to go to; a private one `{"url":…,"ticket":…}`: post the form field `ticket` to `url` within a minute, once, and the browser is signed in to the port. A container that does not run answers 409 `COMPUTE_CONTAINER_STATE_CONFLICT`, a site without an entry 409 `COMPUTE_CONTAINER_ENTRY_OFF`, a used-up port pool 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | login session (no platform token) |
 | GET | `/api/v1/compute-containers/{id}/logs` | The container's log stream (SSE), as an instance's | JWT |
+| GET | `/api/v1/compute-containers/{id}/terminal` | A web terminal in the container (WS upgrade), with optional `rows` and `cols`; the messages are those of a node's terminal. At most 8 per container, which do not count towards the node terminals' limits; input and output both keep one open. 403 when web terminals are switched off for the site | login session (no platform token) |
 | GET | `/api/v1/compute-container-volumes` | The data volumes `items[]`, with `mine=true` the caller's own; `enforced` says the storage enforces `limit_bytes`, `compute_container_id` is the container that mounts it. `state` is `active`, `trashing` or `trashed` (in the trash, erased at `purge_at`), `restoring` or `deleting`; `actions[]` is what can be done with it now (`resize`, `delete`, `restore`, `purge`) | JWT |
 | POST | `/api/v1/compute-container-volumes` | Create a data volume `{"name":"data","storage_id":1,"limit_bytes":0}`; without `limit_bytes` it gets the site's default | JWT |
 | PATCH | `/api/v1/compute-container-volumes/{id}` | Change its size limit `{"limit_bytes":107374182400}` | JWT |
@@ -3140,9 +3142,11 @@ The routes without an action are a closed list: routes outside management authen
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | tenant | member |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.connect` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/restart` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/start` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/stop` | `compute_containers.operate` | tenant | member |
+| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.connect` | tenant | member |
 | GET | `/api/v1/dashboard/attention` | `fleet.read` | platform | member |
 | GET | `/api/v1/dashboard/summary` | `fleet.read` | platform | member |
 | GET | `/api/v1/data-retention` | `settings.read` | platform | member |
@@ -3778,7 +3782,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: 16bed0c7bfbab9416af5bcfc29585179502be87c0a2f16c83e5ec31694f30230 ## Compute containers -->
+<!-- translation-source-sha256: 61a8bb0db88d62ceb2e3fb09cf7bdf5a313676e25d055d3c14ebc6baa93e84b7 ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
@@ -3826,7 +3830,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: 086916efc7d9321380d6ccbeb1a9fdc6488911950fa188b3c24fd9711d5b044d ## Route Actions -->
+<!-- translation-source-sha256: 54afffba48fc62186a239c03254cd9a71ea9f640ce5628884662f9c73d8d3c4b ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

@@ -160,6 +160,7 @@ served POST /api/v1/compute-container-volumes/{id}/restore
 served POST /api/v1/compute-containers/{id}/images
 served POST /api/v1/compute-containers/{id}/keep
 served POST /api/v1/compute-containers/{id}/ports
+served POST /api/v1/compute-containers/{id}/ports/{port}/open
 served POST /api/v1/compute-containers/{id}/restart
 served POST /api/v1/compute-containers/{id}/stop
 served POST /api/v1/deployments/preflight
