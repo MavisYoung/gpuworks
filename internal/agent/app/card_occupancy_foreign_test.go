@@ -429,3 +429,53 @@ func TestOccupancyPersistsAdmissionChangesWithoutSampleChurn(t *testing.T) {
 		t.Fatal("a change in memory coverage would not reach disk")
 	}
 }
+
+func TestOccupancyRetriesFailedSnapshotReplacement(t *testing.T) {
+	_, job := sharedCardProcesses()
+	for _, tc := range []struct {
+		name   string
+		pid    int
+		memory int64
+	}{
+		{"unknown memory", job.PID, 0},
+		{"new holder", job.PID + 1, job.MemoryBytes},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := sharedCardProber(job)
+			n := startOccupancyAgent(dir, p, false)
+			checkCharge(t, n, proto.CardProcess{PID: job.PID, Name: job.Name, MemoryBytes: job.MemoryBytes})
+
+			// A directory at the destination lets creation and writing of
+			// the temporary file succeed, but prevents the final rename.
+			path := filepath.Join(dir, cardOccupancyFile)
+			if err := os.Rename(path, path+".old"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			p.procs[0].PID, p.procs[0].MemoryBytes = tc.pid, tc.memory
+			want := proto.CardProcess{PID: tc.pid, Name: job.Name, MemoryBytes: tc.memory}
+			checkCharge(t, n, want)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(path+".old", path); err != nil {
+				t.Fatal(err)
+			}
+
+			checkCharge(t, n, want)
+			saved, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkCharge(t, n, want)
+			if again, err := os.Stat(path); err != nil || !os.SameFile(saved, again) {
+				t.Fatalf("stable charge rewrote recovered snapshot: %v", err)
+			}
+			p.err = context.DeadlineExceeded
+			checkCharge(t, startOccupancyAgent(dir, p, false), want)
+		})
+	}
+}

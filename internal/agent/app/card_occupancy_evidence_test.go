@@ -22,6 +22,10 @@ func sharedCardProcesses() (gpu.ComputeProcess, gpu.ComputeProcess) {
 		gpu.ComputeProcess{PID: 4242, Name: "python3", PCIeBDF: bdf, MemoryBytes: 10 << 30}
 }
 
+func sharedCardProber(procs ...gpu.ComputeProcess) *occupiedProber {
+	return &occupiedProber{FixedProber: gpu.FixedProber{VendorName: "nvidia", GPUs: twoOwnedCards()}, procs: procs}
+}
+
 func startOccupancyAgent(dir string, p *occupiedProber, partition bool) *NodeRuntime {
 	n := newNodeRuntime(slog.New(slog.DiscardHandler), nil, filepath.Join(dir, "models"), "none", p, nil)
 	n.cards.heldCards = func() engine.HeldCards {
@@ -164,5 +168,114 @@ func TestPartialListReservesWorkerConfirmedDuringRelease(t *testing.T) {
 		newJob := gpu.ComputeProcess{PID: 1234, Name: "new job", PCIeBDF: worker.PCIeBDF, MemoryBytes: 5 << 30}
 		p.partial, p.procs = true, []gpu.ComputeProcess{newJob}
 		checkCharge(t, n, charge, proto.CardProcess{PID: newJob.PID, Name: newJob.Name, MemoryBytes: newJob.MemoryBytes})
+	}
+}
+
+func TestPartialListUpdatesGuessedCharge(t *testing.T) {
+	worker, job := sharedCardProcesses()
+	for _, tc := range []struct {
+		name         string
+		memory, want int64
+	}{
+		{"grew", 18 << 30, 18 << 30},
+		{"unknown", 0, 0},
+		{"smaller", 4 << 30, 10 << 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := sharedCardProber(worker, job)
+			n := startOccupancyAgent(t.TempDir(), p, true)
+			charge := proto.CardProcess{PID: job.PID, Name: job.Name, MemoryBytes: job.MemoryBytes}
+			checkCharge(t, n, charge)
+			// Only the provisionally charged process is visible. The missing
+			// worker is no evidence that the charge now belongs to us.
+			p.partial, p.procs = true, []gpu.ComputeProcess{job}
+			p.procs[0].MemoryBytes = tc.memory
+			charge.MemoryBytes = tc.want
+			checkCharge(t, n, charge)
+			p.partial, p.procs = false, []gpu.ComputeProcess{worker, job}
+			charge.MemoryBytes = job.MemoryBytes
+			checkCharge(t, n, charge)
+		})
+	}
+}
+
+func TestSharedCardRanksUnknownMemoryAsTheGreaterRisk(t *testing.T) {
+	worker, job := sharedCardProcesses()
+	unknown := job
+	unknown.MemoryBytes = 0
+	for _, tc := range []struct {
+		name    string
+		first   []gpu.ComputeProcess
+		partial bool
+	}{
+		{"complete", nil, false},
+		{"partial", nil, true},
+		{"partial after estimate", []gpu.ComputeProcess{worker, job}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := sharedCardProber()
+			n := startOccupancyAgent(t.TempDir(), p, true)
+			if tc.first != nil {
+				p.procs = tc.first
+				checkCharge(t, n, proto.CardProcess{PID: job.PID, Name: job.Name, MemoryBytes: job.MemoryBytes})
+			}
+			p.partial, p.procs = tc.partial, []gpu.ComputeProcess{unknown, worker}
+			checkCharge(t, n, proto.CardProcess{PID: job.PID, Name: job.Name})
+		})
+	}
+}
+
+// Once the worker is known, both new rows are external. Keep the existing
+// order so that a different risk ranking cannot look like a holder change.
+func TestSharedCardKeepsForeignOrderWhenAllSlotsAreTaken(t *testing.T) {
+	worker, job := sharedCardProcesses()
+	p := sharedCardProber(worker)
+	n := startOccupancyAgent(t.TempDir(), p, true)
+	checkCharge(t, n)
+	other := job
+	other.PID++
+	other.MemoryBytes = 0
+	p.procs = []gpu.ComputeProcess{worker, job, other}
+	checkCharge(t, n,
+		proto.CardProcess{PID: other.PID, Name: other.Name},
+		proto.CardProcess{PID: job.PID, Name: job.Name, MemoryBytes: job.MemoryBytes})
+}
+
+func TestPartialGuessesStayBoundedAcrossRestarts(t *testing.T) {
+	worker, job := sharedCardProcesses()
+	other := job
+	other.PID++
+	other.MemoryBytes = 6 << 30
+	for _, tc := range []struct {
+		name string
+		jobs []gpu.ComputeProcess
+	}{
+		{"one job", []gpu.ComputeProcess{job}},
+		{"two jobs with the same name", []gpu.ComputeProcess{other, job}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := sharedCardProber(worker)
+			p.procs = append(p.procs, tc.jobs...)
+			p.partial = true
+			var live []proto.CardProcess
+			for _, proc := range tc.jobs {
+				live = append(live, proto.CardProcess{PID: proc.PID, Name: proc.Name, MemoryBytes: proc.MemoryBytes})
+			}
+			checkCharge(t, startOccupancyAgent(dir, p, true), live...)
+			saved := slices.Clone(live)
+			for i := range saved {
+				saved[i].PID = 0
+			}
+			for range 3 {
+				n := startOccupancyAgent(dir, p, true)
+				p.err = context.DeadlineExceeded
+				checkCharge(t, n, saved...)
+				p.err = nil
+				checkCharge(t, n, saved...)
+			}
+			p.partial = false
+			checkCharge(t, startOccupancyAgent(dir, p, true), live...)
+		})
 	}
 }

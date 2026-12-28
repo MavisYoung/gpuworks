@@ -27,6 +27,8 @@ type cardOccupancy struct {
 	computeContainerCards atomic.Pointer[computeContainerCardsReader]
 	path                  string
 	bootTime              func() time.Time
+	// Retry a failed snapshot even if subsequent reports are identical.
+	savePending bool
 }
 
 // cardUsage is a single card's last decision. Maps and slices are immutable
@@ -34,6 +36,7 @@ type cardOccupancy struct {
 type cardUsage struct {
 	foreign      []proto.CardProcess
 	freeRounds   int
+	lastFreeAt   time.Time
 	own, guessed processSet
 	shared       bool
 	// Workers that can be recognized after their instance leaves.
@@ -117,13 +120,17 @@ func (round occupancyRound) decide(i int, prev cardUsage) (cardUsage, string) {
 	if r.skipped || (r.slots == 0 && prev.listPredatesLeaving(round.listed)) {
 		return prev, proto.CardCheckSkipUnavailable
 	}
-	return nextCardUsage(prev, r, round.list.Partial), round.skipCode
+	at := round.list.At
+	if at.IsZero() {
+		at = round.list.Began
+	}
+	return nextCardUsage(prev, r, round.list.Partial, at), round.skipCode
 }
 
 // nextCardUsage evaluates one reading without touching the old state.
 // A partial observation can add evidence, but cannot prove a departure,
 // advance release rounds, or establish new ownership by exclusion.
-func nextCardUsage(prev cardUsage, r cardReading, partial bool) cardUsage {
+func nextCardUsage(prev cardUsage, r cardReading, partial bool, at time.Time) cardUsage {
 	next := prev
 	var outside []proto.CardProcess
 	switch {
@@ -169,7 +176,12 @@ func nextCardUsage(prev cardUsage, r cardReading, partial bool) cardUsage {
 			next.foreign = mergePartialProcesses(prev.foreign, outside)
 		}
 	case !partial && len(prev.foreign) > 0:
-		next.freeRounds++
+		// A cached empty result is one observation, however often it is
+		// served. Untimed listers still provide one reading per call.
+		if at.IsZero() || at.After(prev.lastFreeAt) {
+			next.freeRounds++
+			next.lastFreeAt = at
+		}
 		if next.freeRounds >= occupancyReleaseRounds {
 			next.foreign, next.freeRounds = nil, 0
 		} else {
