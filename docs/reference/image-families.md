@@ -102,11 +102,17 @@ series:
 | vLLM · HGGC | PPU / hggc | `vllm` | `gpuworks/gpuworks-runner:hggc13.0-vllm0.23.0-r2` | amd64 |
 | SGLang · HGGC | PPU / hggc | `sglang` | `gpuworks/gpuworks-runner:hggc13.0-sglang0.5.13-r3` | amd64 |
 | vLLM · Metal | Apple / metal | `vllm` | `gpuworks/gpuworks-runner:metal15.0-vllm0.31.0-r2` | arm64（darwin 环境包） |
+| vLLM · Metal | Apple / metal | `vllm` | `gpuworks/gpuworks-runner:metal15.0-vllm0.35.0-r1` | arm64（darwin 环境包） |
 | MLX-VLM · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal15.0-mlx-vlm0.7.8-r2` | arm64（darwin 环境包） |
+| MLX-VLM · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal15.0-mlx-vlm0.8.6-r1` | arm64（darwin 环境包） |
 | MLX-VLM · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal15.0-mlx-vlm0.8.1.dev20261121-r1` | arm64（darwin 环境包） |
 | MLX Audio · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal15.0-mlx-audio0.5.9-r1` | arm64（darwin 环境包） |
+| MLX Audio · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal15.0-mlx-audio0.6.13-r2` | arm64（darwin 环境包） |
 | llama.cpp · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal15.0-llama.cpp-b11617-r1` | arm64（darwin 环境包） |
 | llama.cpp · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal15.0-llama.cpp-b12631-r1` | arm64（darwin 环境包） |
+| llama.cpp · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal15.0-llama.cpp-b13584-r1` | arm64（darwin 环境包） |
+| Splash · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal26.4-splash1.9.1-r1` | arm64（darwin 环境包） |
+| Splash · Metal | Apple / metal | `callable` | `gpuworks/gpuworks-runner:metal26.4-splash1.9.2-r1` | arm64（darwin 环境包） |
 
 tag 文法是 `<framework><framework 版本>[-<型号>]-<引擎><引擎版本>-<revision>`；llama.cpp 按上游写作 `llama.cpp-b<构建号>`。引擎、引擎版本、framework 与
 framework 版本都从 tag 解析；昇腾型号段（`910b`、`a3`、`310p`、`950`）只在 tag 与版本备注里，不是独立字段；
@@ -151,6 +157,7 @@ image catalog synced catalog_version=2026-10-09.f085e40b created=0 updated=25 de
   由 schema 10 生成的兼容目录版本形如 `schema9.<SHA-256 前 8 位>`（schema 3 至 7 用完整的 SHA-256，因为 v26.12 与 v26.13 靠它识别这些目录），只随相应旧读者可见的内容变化。新服务也识别旧目录使用的日期后缀格式。上传到新版服务时返回 400 `IMAGE_MANIFEST_LEGACY_PROJECTION`，当前目录和更新来源保持原值。按响应中的 `params.path` 在签名索引中找到新版目录，再下载并上传。
 
 两条路径都把本次的 `catalog_version` 记为当前目录版本，设置页「版本与更新」据此显示是否有更新。
+渠道签名索引中每份镜像目录的 `catalog_date` 取自完整目录版本的日期。同一渠道再次发布相同文件时，沿用上次记录的日期。设置页优先显示日期和八位摘要（如 `2026-12-24.b9868792`），没有日期的兼容目录显示 `schema8.b9868792` 这样的短编号。若两个编号缩短后相同，页面会保留更多字符以便区分。手动上传的目录保留原始版本号。
 上传的目录与渠道目录不同时不算「有更新」，该行显示「已上传」。这时「检查更新」和「改用渠道目录」都先弹确认，确认后渠道目录才按下面的规则替换它，只在上传目录里的版本随之删除或转为旧版本；接口不带 `replace_uploaded=true` 时返回 409 `IMAGE_CATALOG_UPLOADED`。
 升级到带这项记录的版本之前上传的目录没有「已上传」的记录，需要重新上传一次；server 升级后应用内嵌目录时仍会替换上传的目录。
 

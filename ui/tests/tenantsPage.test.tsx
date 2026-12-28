@@ -50,9 +50,13 @@ const acme = tenant(2, "acme", "Acme");
 const listOf = (items: Tenant[], extra: Partial<TenantPage> = {}): TenantPage =>
   ({ items, page: 1, page_size: 20, total: items.length, actions: { can_create: true }, create_refusal: null, ...extra });
 
-/** allow serves the manifest with actions; the server offers the page (tenants_available) with tenants.manage unless offered is false. */
-function allow(actions: string[], offered = actions.includes("tenants.manage")) {
-  manifestModule.consoleManifestApi.manifest = async () => ({ edition: "community", features: [], nav: [], banners: [], actions, ...(offered ? { tenants_available: true } : {}) });
+/** allow serves the manifest with actions; the server offers tenants/accounts with their required actions unless overridden. */
+function allow(actions: string[], offered = actions.includes("tenants.manage"), accountsOffered = offered && actions.includes("users.read")) {
+  manifestModule.consoleManifestApi.manifest = async () => ({
+    edition: "community", features: [], nav: [], banners: [], actions,
+    ...(offered ? { tenants_available: true } : {}),
+    ...(accountsOffered ? { accounts_available: true } : {}),
+  });
 }
 
 /** Serves the list from answers in turn (the last one repeats) and records each page asked for. */
@@ -92,6 +96,24 @@ test("the page lists the tenants the server answers, with their sign-in pages, a
   assert.ok(screen.queryByRole("alert") === null, "no refusal while a tenant can be created");
 });
 
+test("the per-tenant accounts link shows only when the manifest grants users.read and accounts_available", async () => {
+  allow(["tenants.manage", "users.read"], true, false);
+  serveList(listOf([defaultTenant, acme]));
+  mount();
+  const table = await screen.findByRole("table");
+  assert.ok(await within(table).findByText("Acme"));
+  assert.equal(within(table).queryByRole("link", { name: tenantsText.accountsOf.replace("{{name}}", "Acme") }), null);
+  cleanup();
+
+  resetConsoleManifestForTest();
+  allow(["tenants.manage", "users.read"], true, true);
+  serveList(listOf([defaultTenant, acme]));
+  mount();
+  const offeredTable = await screen.findByRole("table");
+  const link = await within(offeredTable).findByRole("link", { name: tenantsText.accountsOf.replace("{{name}}", "Acme") });
+  assert.equal(link.getAttribute("href"), "/accounts?tenant_id=2");
+});
+
 test("until the manifest answers the page waits and reads nothing", async () => {
   let answer: () => void = () => {};
   manifestModule.consoleManifestApi.manifest = () => new Promise((resolve) => {
@@ -117,6 +139,28 @@ test("the list is paged by the server: another page asks for that page", async (
   assert.ok(await screen.findByText("Tenant 21"));
   assert.ok(screen.queryByText("Tenant 20") === null, "the first page is gone");
   assert.deepEqual(asked, ["1/20", "2/20"]);
+});
+
+test("the search asks the server from page one, says when nothing matches, and is cleared from there", async () => {
+  allow(["tenants.manage"]);
+  const asked: string[] = [];
+  api.tenantPage = async (page: number, _size: number, search = "") => {
+    asked.push(`${page}/${search}`);
+    if (search) return listOf([defaultTenant, acme].filter((one) => one.name.includes(search)));
+    return listOf([page === 1 ? defaultTenant : acme], { page, total: 25 });
+  };
+  const user = mount();
+  await screen.findByText("Default");
+  await user.click(screen.getByRole("button", { name: common.resourceTable.nextPage }));
+  await screen.findByText("Acme");
+  const box = screen.getByRole("searchbox", { name: tenantsText.search });
+  await user.type(box, "Def");
+  assert.ok(await screen.findByText("Default"));
+  await user.type(box, "x{Enter}");
+  assert.ok(await screen.findByText(tenantsText.noMatch));
+  await user.click(within(screen.getByRole("table")).getByRole("button", { name: common.picker.clear }));
+  assert.ok(await screen.findByText("Default"));
+  assert.deepEqual(asked, ["1/", "2/", "1/Def", "1/Defx", "1/"]);
 });
 
 test("without tenants.manage in the manifest the page is not found and nothing is read", async () => {

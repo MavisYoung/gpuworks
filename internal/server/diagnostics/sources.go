@@ -25,6 +25,7 @@ type SnapshotStore interface {
 	// the nodes a deployment without an instance is prepared on.
 	DeploymentStartup(id uint) (StartupRecords, error)
 	EventInstances(id uint, from, to time.Time, limit int) ([]StartupInstance, error)
+	SuggestScope(ctx context.Context, since time.Time, maxInstances, maxNodes int) (SuggestedScope, error)
 	SnapshotRecords(ctx context.Context, scope SnapshotScope) (docs map[string]any, depIDs []uint, err error)
 }
 
@@ -35,6 +36,10 @@ type ServerSources struct {
 	// PreparationNodes are the nodes a deployment's image and models are
 	// prepared on; nil knows none (a server that is not running).
 	PreparationNodes func(deploymentID uint) []string
+	// DeploymentStates computes the effective user-facing state (matching the
+	// deployments API) for each deployment ID. Nil falls back to deriving from
+	// the snapshot records during summary rendering.
+	DeploymentStates func(ids []uint) (map[uint]string, error)
 	Logs             logstore.Store
 	UX               *uxstore.Store
 	LogFile          string
@@ -126,6 +131,13 @@ func (s ServerSources) EventInstances(id uint, from, to time.Time, limit int) ([
 	return s.Store.EventInstances(id, from, to, limit)
 }
 
+func (s ServerSources) SuggestScope(ctx context.Context, since time.Time, maxInstances, maxNodes int) (SuggestedScope, error) {
+	if s.Store == nil {
+		return SuggestedScope{}, errors.New("diagnostics store is not configured")
+	}
+	return s.Store.SuggestScope(ctx, since, maxInstances, maxNodes)
+}
+
 // Snapshot is the records a supporter would otherwise ask for one by one:
 // every node (hardware, runtime, versions, state), the chosen deployments and
 // instances with their events in the window, the image and model file rows of
@@ -141,6 +153,15 @@ func (s ServerSources) Snapshot(ctx context.Context, scope SnapshotScope) (map[s
 	}
 	if docs == nil {
 		docs = map[string]any{}
+	}
+	if s.DeploymentStates != nil && len(depIDs) > 0 {
+		if states, err := s.DeploymentStates(depIDs); err == nil && len(states) > 0 {
+			byID := make(map[string]string, len(states))
+			for id, st := range states {
+				byID[strconv.FormatUint(uint64(id), 10)] = st
+			}
+			docs["deployment_states"] = byID
+		}
 	}
 	docs["server"] = map[string]any{
 		"version":     version.String(),

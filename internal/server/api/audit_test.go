@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/server/auditlog"
@@ -12,11 +14,27 @@ import (
 	"gpuworks.ai/gpuworks/internal/testenv/memdb"
 )
 
+// fixtureAction is the action of what a test prepares through the store's
+// audited methods, which its assertions are not about.
+const fixtureAction = "tests.prepare"
+
+// withoutFixtures is a storage that does not take the events of fixtureAction,
+// so that a test's Memory begins empty.
+type withoutFixtures struct{ auditlog.Storage }
+
+func (s withoutFixtures) Append(ctx context.Context, events []auditlog.Event) error {
+	events = slices.DeleteFunc(slices.Clone(events), func(e auditlog.Event) bool { return e.Action == fixtureAction })
+	if len(events) == 0 {
+		return nil
+	}
+	return s.Storage.Append(ctx, events)
+}
+
 // auditedStore is a store whose audit events are in the returned Memory.
 func auditedStore(t *testing.T) (*store.Store, *auditlogtest.Memory) {
 	t.Helper()
 	memory := &auditlogtest.Memory{}
-	st, err := store.OpenWith(memdb.DSN(t, ""), bus.New(), store.OpenOptions{Audit: true, AuditStorage: memory})
+	st, err := store.OpenWith(memdb.DSN(t, ""), bus.New(), store.OpenOptions{Audit: true, AuditStorage: withoutFixtures{memory}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,8 +43,8 @@ func auditedStore(t *testing.T) (*store.Store, *auditlogtest.Memory) {
 }
 
 // Each priority class route leaves one event that says who asked, by which
-// kind of credential, for which action and in which request. A refused request
-// leaves none.
+// kind of credential, for which action and in which request. That of a refused
+// request says so and comes later (TestRefusedWritesAreRecorded).
 func TestPriorityClassRoutesRecordWhoAsked(t *testing.T) {
 	st, memory := auditedStore(t)
 	rig := newTokenRigOn(t, st)
@@ -34,15 +52,23 @@ func TestPriorityClassRoutesRecordWhoAsked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := rig.st.InTenant(store.DefaultTenantID).CreatePlatformToken(claims.UserID, "ci", store.PlatformTokenWrite, nil)
+	token, _, err := rig.st.InTenant(store.DefaultTenantID).CreatePlatformToken(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), claims.UserID, "ci", store.PlatformTokenWrite, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	written := func() (ok []auditlog.Event) {
+		for _, e := range memory.Events() {
+			if e.Result == auditlog.ResultOK {
+				ok = append(ok, e)
+			}
+		}
+		return ok
 	}
 	requests := map[string]bool{"": true}
 	for _, c := range []struct {
 		bearer, method, path, body string
 		status                     int
-		kind, object               string // "" for a request without an event
+		kind, object               string // "" for a refused request
 	}{
 		{rig.session, http.MethodPost, "", `{"name":"gold","value":30}`, http.StatusCreated, store.AuditActorSession, "gold"},
 		{rig.session, http.MethodPost, "", `{"name":"gold","value":30}`, http.StatusConflict, "", ""},
@@ -51,11 +77,11 @@ func TestPriorityClassRoutesRecordWhoAsked(t *testing.T) {
 		{token, http.MethodDelete, "/gold", "", http.StatusNoContent, store.AuditActorPlatformToken, "gold"},
 		{rig.session, http.MethodDelete, "/gold", "", http.StatusNotFound, "", ""},
 	} {
-		had := len(memory.Events())
+		had := len(written())
 		if rec := rig.do(c.bearer, c.method, "/api/v1/priority-classes"+c.path, c.body); rec.Code != c.status {
 			t.Fatalf("%s %s = %d %s, want %d", c.method, c.path, rec.Code, rec.Body, c.status)
 		}
-		left := memory.Events()[had:]
+		left := written()[had:]
 		if c.kind == "" {
 			if len(left) != 0 {
 				t.Errorf("%s %s was refused, but left %+v", c.method, c.path, left)

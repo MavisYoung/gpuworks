@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -45,6 +46,9 @@ const (
 	// ActionRetentionSet is the only action whose event carries the
 	// retention days.
 	ActionRetentionSet = "audit.retention_set"
+	// ActionRestore records that a backup restored the database to an earlier
+	// chain head (ADR 0104 decision 9).
+	ActionRestore = "audit.restore"
 )
 
 // The length limits of the text fields, in bytes.
@@ -75,6 +79,14 @@ var (
 	objectKindPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`)
 	codePattern       = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
+
+// ValidAction reports whether action has the form of an event's action.
+func ValidAction(action string) bool {
+	return len(action) <= MaxAction && actionPattern.MatchString(action)
+}
+
+// ValidCode reports whether an event may carry code.
+func ValidCode(code string) bool { return len(code) <= MaxCode && codePattern.MatchString(code) }
 
 // Event is one recorded action. It has no id and no hash: those belong to the
 // implementation that has them. An empty string, a zero ActorUserID and a nil
@@ -142,7 +154,7 @@ func (e *Event) check() error {
 		return fmt.Errorf("unknown actor kind %q", e.ActorKind)
 	case e.ActorUserID != 0 && !actorHasUser(e.ActorKind):
 		return fmt.Errorf("an actor of kind %s has no user id", e.ActorKind)
-	case len(e.Action) > MaxAction || !actionPattern.MatchString(e.Action):
+	case !ValidAction(e.Action):
 		return fmt.Errorf("action %q is not <resource>.<verb> of at most %d bytes", e.Action, MaxAction)
 	case e.ObjectKind != "" && (len(e.ObjectKind) > MaxObjectKind || !objectKindPattern.MatchString(e.ObjectKind)):
 		return fmt.Errorf("object kind %q is not a lower_snake name of at most %d bytes", e.ObjectKind, MaxObjectKind)
@@ -150,7 +162,7 @@ func (e *Event) check() error {
 		return fmt.Errorf("unknown result %q", e.Result)
 	case e.Result == ResultOK && e.Code != "":
 		return fmt.Errorf("the result ok carries the code %q", e.Code)
-	case e.Result != ResultOK && (len(e.Code) > MaxCode || !codePattern.MatchString(e.Code)):
+	case e.Result != ResultOK && !ValidCode(e.Code):
 		return fmt.Errorf("the result %s needs an UPPER_SNAKE code of at most %d bytes, not %q", e.Result, MaxCode, e.Code)
 	case (e.RetentionDaysBefore != nil || e.RetentionDaysAfter != nil) &&
 		(e.Action != ActionRetentionSet || e.Result != ResultOK):
@@ -181,21 +193,21 @@ func NormalizeBatch(events []Event) ([]Event, error) {
 	return batch, nil
 }
 
-func knownActorKind(kind string) bool {
-	switch kind {
-	case ActorSession, ActorPlatformToken, ActorAPIKey, ActorSystem, ActorExtension, ActorEnrollmentToken, ActorClusterMember:
-		return true
-	}
-	return false
+// ActorKinds lists the kinds of actor.
+func ActorKinds() []string {
+	return []string{ActorSession, ActorPlatformToken, ActorAPIKey, ActorSystem, ActorExtension, ActorEnrollmentToken, ActorClusterMember}
 }
+
+// Results lists the results.
+func Results() []string { return []string{ResultOK, ResultRefused, ResultFailed} }
+
+func knownActorKind(kind string) bool { return slices.Contains(ActorKinds(), kind) }
 
 func actorHasUser(kind string) bool {
 	return kind == ActorSession || kind == ActorPlatformToken || kind == ActorAPIKey
 }
 
-func knownResult(result string) bool {
-	return result == ResultOK || result == ResultRefused || result == ResultFailed
-}
+func knownResult(result string) bool { return slices.Contains(Results(), result) }
 
 // cleanText replaces invalid UTF-8 and control characters, then cuts the text
 // to at most limit bytes without splitting a character.
