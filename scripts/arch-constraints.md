@@ -1033,6 +1033,7 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `yield_policy.go` `SetDeploymentYieldPolicy`（c）：按 id 改部署的让出策略；调用方按 id 读出了部署。
 - `yield_policy.go` `SharingDeployments`（c）：规划与共卡读所有让出策略不是 never 的部署；卡由所有租户共用。设出让策略的回答（`deployment/yield_policy.go` 的 `idleNeighbours`）只点名其中与该部署同租户的。
 - `card_claims.go` `heldClaims`（c）：卡账本：部署放置、舰队视图与认领读所有租户整卡持有的卡，卡是平台共用的。
+- `card_claims.go` `crashedLately`（c）：刚失败的实例的卡先留给它的部署，卡由所有租户共用，要看各租户的部署是否仍要运行。
 - `card_claims.go` `takenCards`（c）：认领时读节点上所有租户实例占着的卡。
 - `card_claims_realign.go` `realignComputeContainerCards`（c）：节点探测到卡换了序号时，改写该节点上所有租户计算容器的卡号。
 - `cross_tenant_compute_containers.go` `ApplyComputeContainerReportAcrossTenants`（a）：节点上报按 id 找到计算容器的租户，之后经该租户的句柄写。

@@ -43,7 +43,7 @@ There is one queue per vendor and model, first come first served. When GPUs come
 
 By default an account holds at most 4 GPUs and has at most 5 containers. Administrators can change the default and give an account a quota of its own.
 
-A GPU has one holder at a time: no inference instance is placed on a GPU a compute container holds, and no compute container gets a GPU an inference instance uses.
+A GPU has one holder at a time: no inference instance is placed on a GPU a compute container holds, and no compute container gets a GPU an inference instance uses. Inference goes first: the GPUs of a replica that crashed are kept 5 minutes for its deployment to launch it again before a waiting container gets them, unless the deployment is stopped.
 
 ## CPU and Memory
 
@@ -98,7 +98,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 
-<!-- translation-source-sha256: 744fdc4f40cd2c791ab72805412a550ea8a8cd6ce57c41566b8f11f1437f98e7 ## Queue and Quota -->
+<!-- translation-source-sha256: 6d792150c57c14a8c7daf851854c7662d0230f502b569739d606cd4103524d0e ## Queue and Quota -->
 
 <!-- translation-source-sha256: 2f71c06e012c19c7ca76789427f642b5de500d6b4c4114ddf5e64df15aa1d1d8 ## CPU and Memory -->
 

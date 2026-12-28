@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -82,20 +83,30 @@ type cardAt struct {
 	index int
 }
 
-// takenCards are the cards an instance claims, awake or asleep, or a compute
-// container other than self holds, on the nodes scope keeps. One read of each.
+// crashHold is how long the cards of an instance that failed stay with its
+// deployment, which launches it again after a backoff: without it, a compute
+// container that waits would take them at every crash.
+const crashHold = 5 * time.Minute
+
+// takenCards are the cards an instance claims, awake or asleep, or claimed
+// until it failed a moment ago (crashHold), and those a compute container other
+// than self holds, on the nodes scope keeps. One read of each.
 func takenCards(db *gorm.DB, scope func(*gorm.DB) *gorm.DB, self string) (map[cardAt]bool, error) {
 	var insts []Instance
-	if err := acrossTenants(db).db.Select("NodeID", "State", "Phase", "GPUIndexes").Scopes(scope).Find(&insts).Error; err != nil {
+	if err := acrossTenants(db).db.Select("NodeID", "DeploymentID", "State", "Phase", "GPUIndexes", "FailedAt").Scopes(scope).Find(&insts).Error; err != nil {
 		return nil, err
 	}
 	var held []CardClaim
 	if err := heldClaims(db).Scopes(scope).Find(&held).Error; err != nil {
 		return nil, err
 	}
+	crashed, err := crashedLately(db, insts, time.Now())
+	if err != nil {
+		return nil, err
+	}
 	out := map[cardAt]bool{}
 	for _, in := range insts {
-		if proto.InstanceClaimsCards(in.State, in.Phase) {
+		if proto.InstanceClaimsCards(in.State, in.Phase) || crashed(in) {
 			for _, index := range storedIndexes(in.GPUIndexes) {
 				out[cardAt{in.NodeID, index}] = true
 			}
@@ -107,6 +118,31 @@ func takenCards(db *gorm.DB, scope func(*gorm.DB) *gorm.DB, self string) (map[ca
 		}
 	}
 	return out, nil
+}
+
+// crashedLately tells which of insts failed less than crashHold before now while
+// their deployment is still to run. Only deployments with such a failure are read.
+func crashedLately(db *gorm.DB, insts []Instance, now time.Time) (func(Instance) bool, error) {
+	lately := func(in Instance) bool {
+		return in.State == proto.InstFailed && in.FailedAt != nil && now.Sub(*in.FailedAt) < crashHold
+	}
+	var ids []uint
+	for _, in := range insts {
+		if lately(in) {
+			ids = append(ids, in.DeploymentID)
+		}
+	}
+	slices.Sort(ids)
+	active := map[uint]bool{}
+	err := inChunks(slices.Compact(ids), func(chunk []uint) error {
+		var found []uint
+		err := acrossTenants(db).db.Model(&Deployment{}).Where("id IN ? AND desired_state = ?", chunk, DeployActive).Pluck("id", &found).Error
+		for _, id := range found {
+			active[id] = true
+		}
+		return err
+	})
+	return func(in Instance) bool { return lately(in) && active[in.DeploymentID] }, err
 }
 
 // cardFree reports whether a claim may take card g of node: the card can take
