@@ -75,16 +75,26 @@ func (a *apiHandlers) downloadModel(w http.ResponseWriter, r *http.Request) {
 		writeProductError(w, http.StatusBadRequest, ErrorLocalModelPublicDownload, "local models cannot be downloaded from a public repository", nil)
 		return
 	}
-	uuids := req.NodeUUIDs
-	if strings.TrimSpace(req.NodeUUID) != "" {
-		uuids = append([]string{strings.TrimSpace(req.NodeUUID)}, uuids...)
+	uuids := make([]string, 0, len(req.NodeUUIDs)+1)
+	if single := strings.TrimSpace(req.NodeUUID); single != "" {
+		uuids = append(uuids, single)
+	}
+	for _, raw := range req.NodeUUIDs {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, "node_uuids cannot contain empty entries", map[string]any{"field": "node_uuids", "detail": "node_uuids cannot contain empty entries"})
+			return
+		}
+		uuids = append(uuids, trimmed)
 	}
 	var storage *store.Storage
+	var resolvedSingle *store.Node
 	if req.StorageID == 0 && len(uuids) == 1 {
 		node, ok := a.requireNode(w, uuids[0])
 		if !ok {
 			return
 		}
+		resolvedSingle = node
 		storage, err = a.localStorageForNode(m.ID, node, 0)
 		if err != nil {
 			writeStoreErr(w, r, err)
@@ -105,13 +115,11 @@ func (a *apiHandlers) downloadModel(w http.ResponseWriter, r *http.Request) {
 		}
 		writerUUID := ""
 		if len(uuids) == 1 {
-			writerUUID = strings.TrimSpace(uuids[0])
-			if writerUUID == "" {
-				writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, "writer node cannot be empty", map[string]any{"field": "node_uuids", "detail": "writer node cannot be empty"})
-				return
-			}
-			if _, ok := a.requireNode(w, writerUUID); !ok {
-				return
+			writerUUID = uuids[0]
+			if resolvedSingle == nil {
+				if _, ok := a.requireNode(w, writerUUID); !ok {
+					return
+				}
 			}
 		}
 		a.downloadIntoShared(w, r, m, storage, writerUUID)
@@ -127,9 +135,13 @@ func (a *apiHandlers) downloadModel(w http.ResponseWriter, r *http.Request) {
 	items := make([]store.LocalDownloadItem, 0, len(uuids))
 	syncNodes := make([]string, 0, len(uuids))
 	for _, uuid := range uuids {
-		node, ok := a.requireNode(w, uuid)
-		if !ok {
-			return
+		node := resolvedSingle
+		if node == nil || node.UUID != uuid {
+			var ok bool
+			node, ok = a.requireNode(w, uuid)
+			if !ok {
+				return
+			}
 		}
 		if _, applies, err := a.d.Store.EffectiveStorageForNode(storage, node); err != nil || !applies {
 			writeProductError(w, http.StatusConflict, ErrorStorageUnavailableOnNode, "storage "+storage.Name+" does not apply to node "+nodeDisplayName(node), map[string]any{"node": node.UUID, "storage": storage.Name})

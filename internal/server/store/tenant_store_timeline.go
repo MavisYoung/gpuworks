@@ -114,10 +114,11 @@ func (t *TenantStore) InstanceTimelineLookup(uuid string, before uint, limit int
 		return nil, false, err
 	}
 	if len(ids) == 0 {
-		if _, err := t.InstanceByUUID(uuid); err != nil {
-			if errors.Is(err, ErrNotFound) {
-				return nil, false, nil
-			}
+		_, err := t.InstanceByUUID(uuid)
+		if errors.Is(err, ErrNotFound) {
+			return nil, false, nil
+		}
+		if err != nil {
 			return nil, false, err
 		}
 		return nil, true, nil

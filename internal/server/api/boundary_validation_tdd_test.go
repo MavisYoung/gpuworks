@@ -427,6 +427,34 @@ func TestModelDownloadAndCopyReturn404ForMissingModelOrNode(t *testing.T) {
 	}
 }
 
+func TestDownloadModelValidatesAndTrimsNodeUUIDs(t *testing.T) {
+	r := newSaveToRig(t)
+	localID := r.st.DefaultLocalStorageID()
+	for _, body := range []string{
+		`{"node_uuids":[""]}`,
+		fmt.Sprintf(`{"storage_id":%d,"node_uuids":["  "]}`, localID),
+		fmt.Sprintf(`{"storage_id":%d,"node_uuids":[%q,""]}`, localID, r.node.UUID),
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		req = req.WithContext(chiRouteContext(req.Context(), map[string]string{"id": fmt.Sprint(r.model.ID)}))
+		rec := httptest.NewRecorder()
+		r.h.downloadModel(rec, req)
+		code, _, params := decodeAPIErrorBody(t, rec)
+		if rec.Code != http.StatusBadRequest || code != messages.ErrorFieldInvalid || params["field"] != "node_uuids" {
+			t.Fatalf("downloadModel %s = %d %s, want 400 FIELD_INVALID field=node_uuids", body, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Whitespace around a valid node UUID is trimmed cleanly.
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(fmt.Sprintf(`{"node_uuids":[" %s "]}`, r.node.UUID)))
+	req = req.WithContext(chiRouteContext(req.Context(), map[string]string{"id": fmt.Sprint(r.model.ID)}))
+	rec := httptest.NewRecorder()
+	r.h.downloadModel(rec, req)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("downloadModel trimmed node_uuids = %d %s, want 202", rec.Code, rec.Body.String())
+	}
+}
+
 // M8: GET /instances/{uuid}/events returns 404 for unknown UUID even when
 // before > 0, while preserving 200 empty page past the end of a deleted
 // instance's real timeline.

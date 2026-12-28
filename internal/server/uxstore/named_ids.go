@@ -23,17 +23,17 @@ func dayIDColumns(day string) []sqliteutil.IDColumn {
 	}
 }
 
-// NamedIDs is the highest deployment, API key and account id the file's
-// rows name (ADR 0136, 后果): the server raises the main database's id
-// sequences to at least them before it serves. It reads in one read
-// transaction, so a day retention drops meanwhile is either read whole or
-// not listed.
 // beginReadTx opens a read-only snapshot transaction on the local reader pool
 // so multi-table reads for a day observe one WAL state.
 func (s *Store) beginReadTx(ctx context.Context) (*sql.Tx, error) {
 	return s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 }
 
+// NamedIDs is the highest deployment, API key and account id the file's
+// rows name (ADR 0136, 后果): the server raises the main database's id
+// sequences to at least them before it serves. It reads in one read
+// transaction, so a day retention drops meanwhile is either read whole or
+// not listed.
 func (s *Store) NamedIDs(ctx context.Context) (out sqliteutil.NamedIDs, err error) {
 	tx, err := s.beginReadTx(ctx)
 	if err != nil {

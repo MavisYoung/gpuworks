@@ -118,22 +118,25 @@ func (s *Store) exportDay(ctx context.Context, day string, cur SyncDayCursor, re
 			// (cur.BucketMS - bucketMS): resync the day's buckets once.
 			startBucket = 0
 		}
-		if dayBatch.Cnt, err = exportDayCnt(ctx, tx, day, startBucket); err != nil {
-			if isNoSuchTable(err) {
-				return SyncDayBatch{}, false, false, nil
-			}
+		dayBatch.Cnt, err = exportDayCnt(ctx, tx, day, startBucket)
+		if isNoSuchTable(err) {
+			return SyncDayBatch{}, false, false, nil
+		}
+		if err != nil {
 			return SyncDayBatch{}, false, false, err
 		}
-		if dayBatch.Lat, err = exportDayLat(ctx, tx, day, startBucket); err != nil {
-			if isNoSuchTable(err) {
-				return SyncDayBatch{}, false, false, nil
-			}
+		dayBatch.Lat, err = exportDayLat(ctx, tx, day, startBucket)
+		if isNoSuchTable(err) {
+			return SyncDayBatch{}, false, false, nil
+		}
+		if err != nil {
 			return SyncDayBatch{}, false, false, err
 		}
-		if dayBatch.Grid, err = exportDayGrid(ctx, tx, day, startBucket); err != nil {
-			if isNoSuchTable(err) {
-				return SyncDayBatch{}, false, false, nil
-			}
+		dayBatch.Grid, err = exportDayGrid(ctx, tx, day, startBucket)
+		if isNoSuchTable(err) {
+			return SyncDayBatch{}, false, false, nil
+		}
+		if err != nil {
 			return SyncDayBatch{}, false, false, err
 		}
 	}
@@ -287,11 +290,12 @@ func (s *Store) daySyncCursor(ctx context.Context, day string) (SyncDayCursor, b
 	defer func() { _ = tx.Rollback() }()
 
 	var reqSeq int64
-	if err := tx.QueryRowContext(ctx, fmt.Sprintf(
-		`SELECT COALESCE(MAX(seq), 0) FROM %s%s`, reqPrefix, day)).Scan(&reqSeq); err != nil {
-		if isNoSuchTable(err) {
-			return SyncDayCursor{}, false, nil
-		}
+	err = tx.QueryRowContext(ctx, fmt.Sprintf(
+		`SELECT COALESCE(MAX(seq), 0) FROM %s%s`, reqPrefix, day)).Scan(&reqSeq)
+	if isNoSuchTable(err) {
+		return SyncDayCursor{}, false, nil
+	}
+	if err != nil {
 		return SyncDayCursor{}, false, err
 	}
 	maxBucket, sumTotal, err := dayBucketSummary(ctx, tx, day)
@@ -349,17 +353,19 @@ func (s *Store) dayWatermarkMS(day string) (int64, bool, error) {
 	defer func() { _ = tx.Rollback() }()
 
 	var maxTS sql.NullInt64
-	if err := tx.QueryRow(fmt.Sprintf(`SELECT MAX(ts) FROM %s%s`, reqPrefix, day)).Scan(&maxTS); err != nil {
-		if isNoSuchTable(err) {
-			return 0, false, nil
-		}
+	err = tx.QueryRow(fmt.Sprintf(`SELECT MAX(ts) FROM %s%s`, reqPrefix, day)).Scan(&maxTS)
+	if isNoSuchTable(err) {
+		return 0, false, nil
+	}
+	if err != nil {
 		return 0, false, err
 	}
 	var maxBucket sql.NullInt64
-	if err := tx.QueryRow(fmt.Sprintf(`SELECT MAX(bucket_ms) FROM %s%s`, cntPrefix, day)).Scan(&maxBucket); err != nil {
-		if isNoSuchTable(err) {
-			return 0, false, nil
-		}
+	err = tx.QueryRow(fmt.Sprintf(`SELECT MAX(bucket_ms) FROM %s%s`, cntPrefix, day)).Scan(&maxBucket)
+	if isNoSuchTable(err) {
+		return 0, false, nil
+	}
+	if err != nil {
 		return 0, false, err
 	}
 	best := int64(0)
