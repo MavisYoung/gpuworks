@@ -28,8 +28,14 @@ func dayIDColumns(day string) []sqliteutil.IDColumn {
 // sequences to at least them before it serves. It reads in one read
 // transaction, so a day retention drops meanwhile is either read whole or
 // not listed.
+// beginReadTx opens a read-only snapshot transaction on the local reader pool
+// so multi-table reads for a day observe one WAL state.
+func (s *Store) beginReadTx(ctx context.Context) (*sql.Tx, error) {
+	return s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+}
+
 func (s *Store) NamedIDs(ctx context.Context) (out sqliteutil.NamedIDs, err error) {
-	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := s.beginReadTx(ctx)
 	if err != nil {
 		return out, fmt.Errorf("read the ids the requests name: %w", err)
 	}
