@@ -32,12 +32,12 @@ func TestTheSubnetIsOneTheNodeDoesNotRoute(t *testing.T) {
 		{"10.4.0.0/16", ""},
 		{"fd00::/64", ""},
 	} {
-		got, err := freeSubnet(netip.MustParsePrefix(c.pool), used)
+		got, err := freeSubnet(netip.MustParsePrefix(c.pool), subnetBits, used)
 		if (err != nil) != (c.want == "") || (err == nil && got.String() != c.want) {
 			t.Errorf("%s: %s %v, want %q", c.pool, got, err, c.want)
 		}
 	}
-	if _, err := freeSubnet(netip.Prefix{}, nil); err == nil {
+	if _, err := freeSubnet(netip.Prefix{}, subnetBits, nil); err == nil {
 		t.Error("a subnet out of no network")
 	}
 }

@@ -859,6 +859,11 @@
         "summary": "This host has RDMA NICs, but the peer-memory module {{module}} is not loaded, so the NICs cannot register the cards' memory.",
         "impact": "Instances still run, but PD modes that move KV over RDMA cannot be placed on this node. Run the fix command in the evidence on the node (it also loads the module at boot), then diagnose again."
       },
+      "DOCKER_SUBNETS_OVERLAP": {
+        "label": "Docker may take addresses of your network",
+        "summary": "Docker gives new networks addresses from {{pools}}, which overlap addresses this node uses: {{used}}.",
+        "impact": "A new Docker network (docker compose creates them) can take these addresses and cut the node off from the machines there. Merge daemon_json from the evidence into /etc/docker/daemon.json and restart Docker; existing networks keep their addresses until they are recreated. Without live-restore the restart stops all containers. The platform does not change this setting."
+      },
       "MOUNT_TABLE_UNREADABLE": {
         "label": "Mounts not checked",
         "summary": "The mount table could not be read, so no path was checked for noexec, read-only or container-layer mounts."

@@ -115,6 +115,9 @@ func buildDoctorReportWith(ctx context.Context, p gpu.Prober, disks []proto.Path
 		doctorPeerMemory(&r, p.Vendor())
 		doctorUCXNetlinkHang(ctx, &r)
 	}
+	if !doctorOnMac && !gpu.IsSynthetic(p) {
+		doctorDockerSubnets(ctx, &r)
+	}
 	if doctorOnMac {
 		doctorMacChecks(ctx, &r, gpus)
 	}
