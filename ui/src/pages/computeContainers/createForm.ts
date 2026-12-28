@@ -29,8 +29,8 @@ export type CreateValues = {
 
 export const offerKey = (offer: Pick<ComputeContainerOffer, "vendor" | "model">) => `${offer.vendor}/${offer.model}`;
 
-export const createDefaults = (): CreateValues => ({
-  name: "", image: "", model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
+export const createDefaults = (image = ""): CreateValues => ({
+  name: "", image, model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
   volumeMode: "new", volumeName: "", storageId: "", limitGiB: null, volumeId: "",
   mounts: [], ports: [], env: [], sshUser: "",
 });

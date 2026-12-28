@@ -4,7 +4,7 @@ import React from "react";
 import { I18nextProvider } from "react-i18next";
 import { createI18n, dom } from "./helpers/dom.ts";
 import { trackMessageChannels } from "./helpers/trackedMessageChannels.ts";
-import { container, offers, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
+import { container, offers, savedImage, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
 
 // The compute containers page: the list's states, the controls the server's
 // actions allow, a start refused for lack of cards, creating a container by
@@ -197,6 +197,50 @@ test("data volumes offer what each one's actions list", async () => {
   const dialog = await screen.findByRole("dialog");
   await user.click(within(dialog).getByRole("button", { name: t.volumes.restore }));
   await waitFor(() => assert.deepEqual(calls.at(-1), ["restore", "ccv-2", undefined]));
+});
+
+test("a saved image is deleted only when the server lists it, and one being deleted offers nothing", async () => {
+  computeContainerApi.savedImages = async () => ({
+    items: [savedImage(), savedImage({ id: 42, name: "busy", in_use: true, actions: [] }), savedImage({ id: 43, name: "leaving", deleting: true, actions: [] })], total: 3,
+  });
+  computeContainerApi.removeSavedImage = async (id) => { calls.push(["remove image", id]); };
+  const user = mount("/compute-containers?tab=images");
+  await screen.findByText("torch-ready");
+  assert.ok(screen.getByText(t.images.state.inUse));
+  assert.ok(screen.getByText(t.images.state.deleting));
+  assert.equal(screen.getAllByRole("button", { name: t.images.createFrom }).length, 2);
+  await user.click(screen.getByRole("button", { name: t.images.delete }));
+  const confirm = await screen.findByRole("dialog");
+  await user.click(within(confirm).getByRole("button", { name: t.images.delete }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["remove image", 41]));
+});
+
+test("creating from a saved image opens the dialog with it filled in, and the next one is empty again", async () => {
+  serve([container()]);
+  const image = savedImage();
+  computeContainerApi.savedImages = async () => ({ items: [image], total: 1 });
+  const user = mount("/compute-containers?tab=images");
+  await user.click(await screen.findByRole("button", { name: t.images.createFrom }));
+  let dialog = await screen.findByRole("dialog");
+  const field = async () => (await within(dialog).findByRole("combobox", { name: new RegExp(`^${t.create.image}`) }) as HTMLInputElement).value;
+  assert.equal(await field(), image.image);
+  await user.click(within(dialog).getByRole("button", { name: t.create.cancel }));
+  await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+  await user.click(screen.getByRole("button", { name: t.action.create }));
+  dialog = await screen.findByRole("dialog");
+  assert.equal(await field(), "");
+});
+
+test("no saved images, and a failed read, are told apart", async () => {
+  computeContainerApi.savedImages = async () => ({ items: [], total: 0 });
+  mount("/compute-containers?tab=images");
+  await screen.findByText(t.images.empty);
+  assert.equal(screen.queryByRole("button", { name: t.action.create }), null);
+  cleanup();
+  computeContainerApi.savedImages = async () => { throw new Error("connection reset"); };
+  mount("/compute-containers?tab=images");
+  await screen.findByText(t.loadFailed);
+  assert.ok(screen.getByText("connection reset"));
 });
 
 test("an SSH key is added from a pasted public key", async () => {

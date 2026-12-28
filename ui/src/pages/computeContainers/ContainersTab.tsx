@@ -20,8 +20,10 @@ import { useContainerActions } from "./useContainerActions";
 const TABLE_ID = "compute-containers";
 export const CONTAINER_POLL_MS = 5000;
 
-export default function ContainersTab({ createOpen, onCreateOpen, pollMs = CONTAINER_POLL_MS }: {
+export default function ContainersTab({ createOpen, createImage, onCreateOpen, pollMs = CONTAINER_POLL_MS }: {
   createOpen: boolean;
+  /** The image the create dialog starts with. */
+  createImage: string;
   onCreateOpen: (open: boolean) => void;
   pollMs?: number;
 }) {
@@ -76,7 +78,7 @@ export default function ContainersTab({ createOpen, onCreateOpen, pollMs = CONTA
       />
       <ContainerDrawer id={detail.id} actions={actions} pollMs={pollMs} onClose={() => detail.open(null)} onChanged={refresh} />
       <StartRefusedDialog actions={actions} />
-      {canCreate && <CreateDialog open={createOpen} onClose={() => onCreateOpen(false)} onCreated={created} />}
+      {canCreate && <CreateDialog open={createOpen} image={createImage} onClose={() => onCreateOpen(false)} onCreated={created} />}
     </>
   );
 }

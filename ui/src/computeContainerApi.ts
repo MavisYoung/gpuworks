@@ -51,6 +51,26 @@ export interface ComputeContainerVolume {
   created_at: string;
 }
 
+/** An image saved from a container; only the node that saved it holds it. */
+export interface ComputeContainerSavedImage {
+  id: number;
+  name: string;
+  /** What a create request names it by. */
+  image: string;
+  owner_id: number;
+  owner: string;
+  /** The container it was saved from, which may be gone. */
+  compute_container_id: string;
+  node_uuid: string;
+  node: string;
+  size_bytes: number;
+  in_use: boolean;
+  /** Deleted, while its node still has files to remove. */
+  deleting: boolean;
+  actions: "delete"[];
+  created_at: string;
+}
+
 export interface ComputeContainer {
   id: string;
   name: string;
@@ -184,6 +204,9 @@ export interface ComputeContainerPolicy {
   max_size_percent: number;
   cpu_only_millis: number;
   cpu_only_memory_bytes: number;
+  /** The most one person may keep; 0 is no limit. */
+  max_volumes: number;
+  max_saved_images: number;
   volume_limit_bytes: number;
   image_limit_bytes: number;
   volume_trash_hours: number;
@@ -259,6 +282,7 @@ export interface SSHKey {
 
 const containers = "/api/v1/compute-containers";
 const volumes = "/api/v1/compute-container-volumes";
+const savedImages = "/api/v1/compute-container-images";
 const sharedDirs = "/api/v1/compute-container-shared-dirs";
 const one = (base: string, id: string | number) => `${base}/${encodeURIComponent(id)}`;
 const quotaOf = (userID: number) => `/api/v1/users/${userID}/compute-container-quota`;
@@ -286,6 +310,9 @@ export const computeContainerApi = {
   /** Moves the volume to the trash; permanent erases its files at once. */
   removeVolume: (id: string, permanent = false) => sendJSON<ComputeContainerVolume>("DELETE", `${one(volumes, id)}${permanent ? "?permanent=true" : ""}`),
   restoreVolume: (id: string, name?: string) => sendJSON<ComputeContainerVolume>("POST", `${one(volumes, id)}/restore`, { name }),
+
+  savedImages: (mine = false) => getJSON<List<ComputeContainerSavedImage>>(`${savedImages}${mine ? "?mine=true" : ""}`),
+  removeSavedImage: (id: number) => sendJSON<void>("DELETE", one(savedImages, id)),
 
   policy: () => getJSON<ComputeContainerPolicy>("/api/v1/compute-container-policy"),
   setPolicy: (policy: ComputeContainerPolicyChange) => sendJSON<ComputeContainerPolicy>("PUT", "/api/v1/compute-container-policy", policy),

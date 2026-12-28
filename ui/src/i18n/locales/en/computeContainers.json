@@ -42,6 +42,7 @@
   "tabs": {
     "containers": "Containers",
     "volumes": "Data volumes",
+    "images": "Images",
     "sshKeys": "SSH keys"
   },
   "state": {
@@ -68,7 +69,10 @@
     "storage": "Storage",
     "mountedBy": "Mounted by",
     "purgeAt": "Erased at",
-    "fingerprint": "Fingerprint"
+    "fingerprint": "Fingerprint",
+    "size": "Size",
+    "node": "Node",
+    "savedFrom": "Saved from"
   },
   "cards": {
     "cpuOnly": "CPU only",
@@ -291,6 +295,20 @@
     "restoreTitle": "Restore {{name}}",
     "restoreName": "Name after restoring",
     "restoreEmpty": "Empty keeps the old name"
+  },
+  "images": {
+    "search": "Search name, owner, node or source container",
+    "empty": "No saved images yet. “Save as image” in a container's details keeps its current environment.",
+    "noMatch": "No image matches.",
+    "state": {
+      "unused": "Unused",
+      "inUse": "In use",
+      "deleting": "Deleting"
+    },
+    "createFrom": "Create a container from it",
+    "delete": "Delete",
+    "deleteTitle": "Delete image {{name}}?",
+    "deleteBody": "It cannot be restored, and no container can be created from it any more."
   },
   "keys": {
     "add": "Add a key",

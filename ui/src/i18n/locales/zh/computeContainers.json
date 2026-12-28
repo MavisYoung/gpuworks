@@ -42,6 +42,7 @@
   "tabs": {
     "containers": "容器",
     "volumes": "数据卷",
+    "images": "镜像",
     "sshKeys": "SSH 密钥"
   },
   "state": {
@@ -68,7 +69,10 @@
     "storage": "存储",
     "mountedBy": "挂载容器",
     "purgeAt": "清除时间",
-    "fingerprint": "指纹"
+    "fingerprint": "指纹",
+    "size": "大小",
+    "node": "节点",
+    "savedFrom": "来源容器"
   },
   "cards": {
     "cpuOnly": "仅 CPU",
@@ -291,6 +295,20 @@
     "restoreTitle": "恢复数据卷 {{name}}",
     "restoreName": "恢复后的名称",
     "restoreEmpty": "留空沿用原名称"
+  },
+  "images": {
+    "search": "搜索名称、所有者、节点或来源容器",
+    "empty": "还没有保存的镜像。在容器详情里选择“保存为镜像”即可保存当前环境。",
+    "noMatch": "没有符合条件的镜像。",
+    "state": {
+      "unused": "未使用",
+      "inUse": "使用中",
+      "deleting": "删除中"
+    },
+    "createFrom": "用它新建容器",
+    "delete": "删除",
+    "deleteTitle": "删除镜像 {{name}}？",
+    "deleteBody": "删除后无法恢复，也不能再用它新建容器。"
   },
   "keys": {
     "add": "添加密钥",

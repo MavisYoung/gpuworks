@@ -58,6 +58,18 @@ test("opening the first nodes offers to open the entries, at the addresses the s
   assert.deepEqual(changes[1], { entry: { ssh_listen: ["0.0.0.0:2222"], ssh_address: "", http_listen: "", http_address: "" } });
 });
 
+test("the most volumes and images one person may keep are saved with the retention settings", async () => {
+  const user = await show();
+  const keeping = card("Idle time and retention");
+  const images = keeping.getByRole("spinbutton", { name: /^Most saved images per person/ });
+  await user.clear(images);
+  await user.type(images, "3");
+  await user.click(keeping.getByRole("button", { name: "Save" }));
+  await waitFor(() => assert.equal(changes.length, 1));
+  assert.equal(changes[0].max_saved_images, 3);
+  assert.equal(changes[0].max_volumes, 10);
+});
+
 test("a site with an entry is not asked again when it opens its first nodes", async () => {
   stored = policy({ entry_state: { ...policy().entry_state, ssh: listening } });
   const user = await show();

@@ -21,18 +21,18 @@ import { applyStartOption, startOptionsOf } from "./startOptions";
 import { useCreateOptions, type CreateOptions } from "./useCreateOptions";
 import VolumeFields from "./VolumeFields";
 
-type Props = { onClose: () => void; onCreated: (container: ComputeContainer) => void };
+type Props = { image: string; onClose: () => void; onCreated: (container: ComputeContainer) => void };
 
 export default function CreateDialog({ open, ...props }: Props & { open: boolean }) {
   return open ? <CreateForm {...props} /> : null;
 }
 
-function CreateForm({ onClose, onCreated }: Props) {
+function CreateForm({ image, onClose, onCreated }: Props) {
   const { t } = useTranslation("computeContainers");
   const { t: tCommon } = useTranslation("common");
   const { options, error: loadError, retry } = useCreateOptions();
   const formRef = useRef<HTMLFormElement>(null);
-  const form = useForm<CreateValues>({ resolver: zodResolver(createSchema(t)), shouldFocusError: false, defaultValues: createDefaults() });
+  const form = useForm<CreateValues>({ resolver: zodResolver(createSchema(t)), shouldFocusError: false, defaultValues: createDefaults(image) });
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<{ text: string; options: StartOption[] } | null>(null);
 
