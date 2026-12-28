@@ -16,7 +16,10 @@ import (
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
-var errPoolOccupied = errors.New("physical card or virtual function is in use")
+var (
+	errPoolOccupied = errors.New("physical card or virtual function is in use")
+	errPoolRejected = errors.New("VF pool transition rejected before write")
+)
 
 // Alternate host roots support observation only. Never let a container
 // inspecting a mounted host write the local namespace's sysfs.
@@ -49,6 +52,7 @@ func (p *KunlunProber) ChangeVFPool(ctx context.Context, req proto.VFPoolChange,
 	if !p.vfPoolHostAllowed() {
 		return proto.VFPoolResult{}, &proto.RPCError{Code: proto.ErrorVFPoolUnsupported, Message: "VF pool requires direct host access"}
 	}
+	req.BDF = accelerator.NormalizeBDF(req.BDF)
 	if !req.Valid() || !kunlunBDF.MatchString(req.BDF) || busy == nil {
 		return proto.VFPoolResult{}, &proto.RPCError{Code: proto.ErrorVFPoolInvalid, Message: "invalid VF transition or missing occupancy check"}
 	}
@@ -60,6 +64,9 @@ func (p *KunlunProber) ChangeVFPool(ctx context.Context, req proto.VFPoolChange,
 	if errors.Is(err, errPoolOccupied) {
 		return proto.VFPoolResult{}, &proto.RPCError{Code: proto.ErrorVFPoolBusy, Message: err.Error()}
 	}
+	if errors.Is(err, errPoolRejected) {
+		return proto.VFPoolResult{}, &proto.RPCError{Code: proto.ErrorVFPoolInvalid, Message: err.Error()}
+	}
 	p.refreshSeenAfterVFPool(ctx)
 	slog.Warn("VF pool change not verified", "pf", req.BDF, "from", *req.From, "to", *req.To, "error", err)
 	return proto.VFPoolResult{}, &proto.RPCError{Code: proto.ErrorVFPoolUnverified, Message: "driver did not confirm the VF layout"}
@@ -68,10 +75,11 @@ func (p *KunlunProber) ChangeVFPool(ctx context.Context, req proto.VFPoolChange,
 func (p *KunlunProber) refreshSeenAfterVFPool(ctx context.Context) {
 	refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	_, _ = p.Probe(refreshCtx)
+	_, _ = p.probeFresh(refreshCtx)
 }
 
 func (p *KunlunProber) writeVFCount(bdf string, count int) error {
+	bdf = accelerator.NormalizeBDF(bdf)
 	if !p.vfPoolHostAllowed() || !kunlunBDF.MatchString(bdf) {
 		return &proto.RPCError{Code: proto.ErrorVFPoolUnsupported, Message: "refusing non-host VF write"}
 	}
@@ -84,14 +92,18 @@ func (p *KunlunProber) writeVFCount(bdf string, count int) error {
 }
 
 func (p *KunlunProber) changePool(ctx context.Context, req proto.VFPoolChange, busy func(string) bool, write func(string, int) error) error {
+	req.BDF = accelerator.NormalizeBDF(req.BDF)
 	if !req.Valid() || !kunlunBDF.MatchString(req.BDF) {
-		return errors.New("invalid VF transition")
+		return fmt.Errorf("%w: invalid VF transition", errPoolRejected)
 	}
 	if err := p.checkPool(ctx, req, *req.From, busy); err != nil {
-		return err
+		if errors.Is(err, errPoolOccupied) {
+			return err
+		}
+		return fmt.Errorf("%w: %w", errPoolRejected, err)
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errPoolRejected, err)
 	}
 	if err := write(req.BDF, *req.To); err != nil {
 		return err

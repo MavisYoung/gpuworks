@@ -248,9 +248,9 @@ test("VF tiles follow their physical GPU and preserve actual manual device index
 });
 
 test("automatic VF selection stays visible and read-only even without the parent inventory row", () => {
-  render(<I18nextProvider i18n={i18n}><Form initialValues={{ node_selection_mode: "auto" }}>
+  render(<I18nextProvider i18n={i18n}><DeploymentForm form={createDeployForm({ node_selection_mode: "auto" })}>
     <GPUGrid node={{ ...node, gpus: [child, gpus[1]] }} automatic={[8]} />
-  </Form></I18nextProvider>);
+  </DeploymentForm></I18nextProvider>);
   const group = screen.getByRole("group", { name: /00000000:0A:00.0/ });
   const tile = screen.getByRole("button", { name: "VF 8 24 GiB" }) as HTMLButtonElement;
   assert.equal(group.contains(tile), true);
@@ -281,4 +281,32 @@ test("named templates block incompatible devices in both pickers but allow clear
   assert.equal(options[1].disabled, false);
   assert.equal(options[2].disabled, true);
   assert.match(options[2].label, /does not match the selected template/);
+});
+
+test("expert resource step clears vram_limit_gib when a native VF slice is selected", async () => {
+  installFleet(api, [{ ...node, gpus: [gpus[0], child] }]);
+  const stepForm = createDeployForm({
+    node_selection_mode: "manual",
+    node_uuid: node.uuid,
+    gpu_indexes: [0],
+    vram_limit_gib: 16,
+  });
+  const capability = { backend: "nvidia-logical", status: "ready" as const };
+  render(
+    <I18nextProvider i18n={i18n}>
+      <DeploymentForm form={stepForm}>
+        <ResourceStep
+          selectedNode={{ ...node, gpus: [gpus[0], child] }}
+          capability={capability}
+          result={null}
+        />
+      </DeploymentForm>
+    </I18nextProvider>,
+  );
+  assert.equal(stepForm.getFieldValue("vram_limit_gib"), 16);
+  stepForm.setFieldValue("gpu_indexes", [8]);
+  await waitFor(() => {
+    assert.equal(stepForm.getFieldValue("vram_limit_gib"), undefined);
+  });
+  assert.ok(screen.getByText(/SR-IOV · 24 GiB fixed/));
 });

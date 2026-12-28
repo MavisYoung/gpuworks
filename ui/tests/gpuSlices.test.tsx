@@ -444,7 +444,8 @@ test("P800 pool actions confirm the exact PF and refuse an occupied sibling", as
     assert.equal(restoreBtn.hasAttribute("disabled"), false);
     fireEvent.click(restoreBtn);
     const restoreDialog = await screen.findByRole("dialog");
-    assert.match(restoreDialog.textContent ?? "", /restore one 64 GiB GPU/);
+    within(restoreDialog).getByRole("button", { name: common.helpTip.label }).focus();
+    assert.ok(await screen.findByText(/restore one 64 GiB GPU/));
   } finally {
     globalThis.fetch = saved;
   }
@@ -476,6 +477,9 @@ test("P800 pool management opens the physical GPU row from the dGPU tab", async 
     renderPage();
     await screen.findByText("Whole GPU · 96 GiB");
     assert.equal(screen.queryByRole("button", { name: gpus.vf.split }) === null, true);
+    fireEvent.click(screen.getByRole("tab", { name: gpus.tab.dgpu }));
+    await screen.findByText(gpus.dgpu.note);
+    assert.equal(screen.queryByRole("button", { name: gpus.vf.manage }) === null, true);
   } finally {
     globalThis.fetch = saved;
   }

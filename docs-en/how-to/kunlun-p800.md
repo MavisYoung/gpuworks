@@ -22,7 +22,7 @@ The single-card profiles use one 96 GiB `P800 PCIe`. For multi-card deployments,
 
 The P800 OAM SR-IOV trial requires Docker on Linux amd64. An administrator prepares the pool during a maintenance window. Each instance uses one exclusive VF on one node. To share a physical card between two instances, select two free VFs with the same parent PCI address. The scheduler excludes the partitioned parent from whole-card placement. Releasing an instance frees its VF for reuse. The driver enforces the memory limit.
 
-[Import the Qwen3-0.6B VF24 trial and VF48 diagnostic profiles separately](../../build/inference-templates/kunlun-oam-docker-vf/README.md). All VFs on one card have the same size. Dual-instance validation of the 48 GiB profile is pending.
+[Import the Qwen3-0.6B VF24 trial and VF48 diagnostic profiles separately](../../build/inference-templates/kunlun-oam-docker-vf/README.md). All VFs on one card have the same size; both profiles have completed same-card dual-instance hardware validation.
 
 On the physical GPU list, an administrator can select **Split into dGPUs** on an idle 96 GiB OAM card and choose 4 × 24 GiB or 2 × 48 GiB. Check for workloads outside the platform first. To change sizes, release every VF and choose **Restore whole GPU**. If the result is uncertain, check the driver and the latest inventory before retrying.
 
@@ -118,7 +118,7 @@ Both Hugging Face and ModelScope sources pin original, unquantized weights to a 
 
 <!-- translation-source-sha256: 7c94217e7c58d84cddbba35cd1d81faa3b0d15f6a20b5e528329a94d0b48f731 ## Current Capabilities -->
 
-<!-- translation-source-sha256: adb0f06b1c9a721dda77e4d84c6242c7e6f53938aac29f9f6f6e442fa68bbbd8 ## Images and Model Profiles -->
+<!-- translation-source-sha256: f0c96451a0934484e4e133633f7a57acc6d0d8abe779d2046b055f850a5d0017 ## Images and Model Profiles -->
 
 <!-- translation-source-sha256: a241e31c521891471db7a989f7852f23a75fe0b0da56263727aa66459467d28c ## Single-Node PP and DP -->
 

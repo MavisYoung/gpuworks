@@ -339,3 +339,174 @@ func TestKunlunP800OAMCapturedVFFixtures(t *testing.T) {
 		})
 	}
 }
+
+func TestKunlunVFPoolNormalizesBDFAndClassifiesPreVsPostWriteErrors(t *testing.T) {
+	p, raw := kunlunFixture(t)
+	const pf = "0000:a5:00.0"
+	files := map[string]string{
+		pf + "/sriov_numvfs":    "0",
+		pf + "/sriov_totalvfs":  "4",
+		pf + "/vendor":          "0x1d22",
+		pf + "/device":          "0x3688",
+		pf + "/kunlun/xpu0/dev": "195:0",
+	}
+	wholeXML := func(ecc string) string {
+		return fmt.Sprintf(`<xpu_smi_log><attached_xpus>1</attached_xpus><xpu><product_name>P800 OAM</product_name><product_brand>KUNLUNXIN</product_brand><product_architecture>KL3</product_architecture><uuid>GPU-0</uuid><minor_number>0</minor_number><pci><pci_bus_id>%s</pci_bus_id></pci><fb_memory_usage><total>98304 MiB</total><used>0 MiB</used></fb_memory_usage><ecc_errors><volatile><dram_uncorrectable>%s</dram_uncorrectable></volatile></ecc_errors></xpu></xpu_smi_log>`, pf, ecc)
+	}
+	*raw = wholeXML("0")
+	p.readFile = func(path string) ([]byte, error) {
+		v, found := files[strings.TrimPrefix(path, "/sys/bus/pci/devices/")]
+		if !found {
+			return nil, os.ErrNotExist
+		}
+		return []byte(v), nil
+	}
+	p.stat = func(path string) (os.FileInfo, error) {
+		i, err := strconv.Atoi(strings.TrimPrefix(path, "/dev/xpu"))
+		return kunlunDeviceInfo{minor: i, major: 195, mode: os.ModeDevice | os.ModeCharDevice}, err
+	}
+
+	// Uppercase 8-digit domain BDF must normalize before lookup and write.
+	zero, four, badCount := 0, 4, 3
+	writes := 0
+	var wroteBDF string
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req := proto.VFPoolChange{UUID: "GPU-0", BDF: "00000000:A5:00.0", From: &zero, To: &four}
+	err := p.changePool(ctx, req, func(string) bool { return false }, func(b string, n int) error {
+		writes++
+		wroteBDF = b
+		cancel() // simulate post-write unverified state
+		return nil
+	})
+	if writes != 1 || wroteBDF != pf {
+		t.Fatalf("wrote (%q, count=%d), want normalized %q once (err=%v)", wroteBDF, writes, pf, err)
+	}
+	if err == nil || errors.Is(err, errPoolRejected) || errors.Is(err, errPoolOccupied) {
+		t.Fatalf("post-write timeout must not be classified as pre-write rejection or busy: %v", err)
+	}
+
+	// Pre-write rejections must map to VF_POOL_INVALID via ChangeVFPool without touching sysfs.
+	p.hostRoot = ""
+	p.platform = func() accelerator.HostRuntime { return accelerator.HostRuntime{OS: "linux", Arch: "amd64"} }
+	cases := []struct {
+		name  string
+		setup func() proto.VFPoolChange
+	}{
+		{
+			name: "unsupported split count",
+			setup: func() proto.VFPoolChange {
+				*raw = wholeXML("0")
+				files[pf+"/sriov_numvfs"] = "0"
+				files[pf+"/sriov_totalvfs"] = "4"
+				return proto.VFPoolChange{UUID: "GPU-0", BDF: "00000000:A5:00.0", From: &zero, To: &badCount}
+			},
+		},
+		{
+			name: "stale from_count",
+			setup: func() proto.VFPoolChange {
+				*raw = wholeXML("0")
+				files[pf+"/sriov_numvfs"] = "2"
+				files[pf+"/sriov_totalvfs"] = "4"
+				return proto.VFPoolChange{UUID: "GPU-0", BDF: pf, From: &zero, To: &four}
+			},
+		},
+		{
+			name: "unhealthy PF",
+			setup: func() proto.VFPoolChange {
+				*raw = wholeXML("1")
+				files[pf+"/sriov_numvfs"] = "0"
+				files[pf+"/sriov_totalvfs"] = "4"
+				return proto.VFPoolChange{UUID: "GPU-0", BDF: pf, From: &zero, To: &four}
+			},
+		},
+		{
+			name: "insufficient sriov_totalvfs",
+			setup: func() proto.VFPoolChange {
+				*raw = wholeXML("0")
+				files[pf+"/sriov_numvfs"] = "0"
+				files[pf+"/sriov_totalvfs"] = "2"
+				return proto.VFPoolChange{UUID: "GPU-0", BDF: pf, From: &zero, To: &four}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := tc.setup()
+			_, err := p.ChangeVFPool(t.Context(), r, func(string) bool { return false })
+			var rpcErr *proto.RPCError
+			if !errors.As(err, &rpcErr) || rpcErr.Code != proto.ErrorVFPoolInvalid {
+				t.Fatalf("got err=%v, want %s", err, proto.ErrorVFPoolInvalid)
+			}
+		})
+	}
+}
+
+func TestKunlunVFPoolRefreshBypassesCachedCLI(t *testing.T) {
+	dir := t.TempDir()
+	const pf = "0000:03:00.0"
+	stateFile := filepath.Join(dir, "xpu.xml")
+	fakeBin := filepath.Join(dir, "xpu-smi")
+	if err := os.WriteFile(fakeBin, []byte("#!/bin/sh\ncat \""+stateFile+"\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	wholeXML := `<xpu_smi_log><attached_xpus>1</attached_xpus><xpu><product_name>P800 OAM</product_name><product_brand>KUNLUNXIN</product_brand><product_architecture>KL3</product_architecture><uuid>GPU-0</uuid><minor_number>0</minor_number><pci><pci_bus_id>0000:03:00.0</pci_bus_id></pci><fb_memory_usage><total>98304 MiB</total><used>0 MiB</used></fb_memory_usage><ecc_errors><volatile><dram_uncorrectable>0</dram_uncorrectable></volatile></ecc_errors></xpu></xpu_smi_log>`
+	splitXML := `<xpu_smi_log><attached_xpus>3</attached_xpus>` +
+		`<xpu><product_name>P800 OAM</product_name><product_brand>KUNLUNXIN</product_brand><product_architecture>KL3</product_architecture><uuid>GPU-0</uuid><minor_number>0</minor_number><pci><pci_bus_id>0000:03:00.0</pci_bus_id></pci><fb_memory_usage><total>98304 MiB</total><used>0 MiB</used></fb_memory_usage><ecc_errors><volatile><dram_uncorrectable>0</dram_uncorrectable></volatile></ecc_errors></xpu>` +
+		`<xpu><product_name>P800 VF</product_name><product_brand>KUNLUNXIN</product_brand><product_architecture>KL3</product_architecture><uuid>GPU-1</uuid><minor_number>1</minor_number><pci><pci_bus_id>0000:03:00.1</pci_bus_id></pci><fb_memory_usage><total>49152 MiB</total><used>0 MiB</used></fb_memory_usage><ecc_errors><volatile><dram_uncorrectable>N/A</dram_uncorrectable></volatile></ecc_errors></xpu>` +
+		`<xpu><product_name>P800 VF</product_name><product_brand>KUNLUNXIN</product_brand><product_architecture>KL3</product_architecture><uuid>GPU-2</uuid><minor_number>2</minor_number><pci><pci_bus_id>0000:03:00.2</pci_bus_id></pci><fb_memory_usage><total>49152 MiB</total><used>0 MiB</used></fb_memory_usage><ecc_errors><volatile><dram_uncorrectable>N/A</dram_uncorrectable></volatile></ecc_errors></xpu></xpu_smi_log>`
+
+	if err := os.WriteFile(stateFile, []byte(wholeXML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		pf + "/sriov_numvfs":    "0",
+		pf + "/vendor":          "0x1d22",
+		pf + "/device":          "0x3688",
+		pf + "/kunlun/xpu0/dev": "195:0",
+	}
+	p := &KunlunProber{
+		readFile: func(path string) ([]byte, error) {
+			v, found := files[strings.TrimPrefix(path, "/sys/bus/pci/devices/")]
+			if !found {
+				return nil, os.ErrNotExist
+			}
+			return []byte(v), nil
+		},
+		stat: func(path string) (os.FileInfo, error) {
+			i, err := strconv.Atoi(strings.TrimPrefix(path, "/dev/xpu"))
+			return kunlunDeviceInfo{minor: i, major: 195, mode: os.ModeDevice | os.ModeCharDevice}, err
+		},
+	}
+
+	// Prime the cached CLI query with the pre-split whole-card XML.
+	initial, err := p.Probe(t.Context())
+	if err != nil || len(initial) != 1 {
+		t.Fatalf("initial probe = %+v err=%v", initial, err)
+	}
+
+	// Mutate backing XML and sysfs to the split layout while the cache still holds wholeXML.
+	if err := os.WriteFile(stateFile, []byte(splitXML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files[pf+"/sriov_numvfs"] = "2"
+	for i := 1; i <= 2; i++ {
+		slot := fmt.Sprintf("0000:03:00.%d", i)
+		files[pf+"/virtfn"+strconv.Itoa(i-1)+"/uevent"] = "PCI_SLOT_NAME=" + slot
+		files[slot+"/physfn/uevent"] = "PCI_SLOT_NAME=" + pf
+		files[slot+"/physfn/vendor"] = "0x1d22"
+		files[slot+"/physfn/device"] = "0x3688"
+		files[slot+"/vendor"] = "0x1d22"
+		files[slot+"/device"] = "0x3690"
+		files[fmt.Sprintf("%s/kunlun/xpu%d/dev", slot, i)] = fmt.Sprintf("195:%d", i)
+	}
+
+	// refreshSeenAfterVFPool must bypass the CLI cache and publish the 3 post-split cards.
+	p.refreshSeenAfterVFPool(t.Context())
+	seen := p.seen.all()
+	if len(seen) != 3 || seen[0].Ownership != accelerator.CardHeldElsewhere || seen[1].PhysicalFunctionBDF != pf || seen[2].PhysicalFunctionBDF != pf {
+		t.Fatalf("refreshSeenAfterVFPool returned stale cached inventory: %+v", seen)
+	}
+}

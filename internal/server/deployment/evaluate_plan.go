@@ -88,7 +88,7 @@ func (s *Service) evaluatePlan(env evaluatePlanEnv) (evaluatePlanResult, bool) {
 			// The resource snapshot includes alternatives outside the current
 			// pin. Only a named spec stays fixed when the user changes cards.
 			incompatible := make(map[int]bool)
-			if validate := previewPlan.Input.ValidateGPU; req.TemplateSpecName != "" && validate != nil {
+			if validate := previewPlan.Input.ValidateGPU; env.selection.Match == "spec-name" && validate != nil {
 				for _, gpu := range node.OwnedGPUs() {
 					gpu.Vendor = node.VendorOf(gpu)
 					incompatible[gpu.Index] = validate(gpu) != nil

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,25 +73,26 @@ func (p *KunlunProber) kunlunVFParent(c kunlunCard, inv kunlunInventory) (string
 		return "", fmt.Errorf("cannot verify parent of %s: %w", c.BDF, err)
 	}
 	for _, pf := range inv.Cards {
-		if pf.BDF != parent || pf.invalid != "" || !strings.EqualFold(pf.Name, "P800 OAM") ||
-			!strings.EqualFold(pf.Arch, "KL3") || kunlunMemoryBytes(pf.Total) != 96<<30 {
+		pfMemory := kunlunMemoryBytes(pf.Total)
+		counts := accelerator.NativeVFCounts(p.Vendor(), pf.Name, pf.Arch, pfMemory)
+		if pf.BDF != parent || pf.invalid != "" || len(counts) == 0 {
 			continue
 		}
 		if !accelerator.HealthSchedulable(accelerator.HealthLevel(pf.healthCode())) {
 			return "", fmt.Errorf("parent %s is not healthy", parent)
 		}
 		count, err := p.kunlunVFCount(parent)
-		if err != nil || (count != 2 && count != 4) {
+		if err != nil || !slices.Contains(counts, count) {
 			return "", fmt.Errorf("cannot verify supported VF count on %s (count %d, error %v)", parent, count, err)
 		}
-		return p.kunlunVFPoolMember(c, parent, count, inv)
+		return p.kunlunVFPoolMember(c, parent, count, pfMemory, inv)
 	}
-	return "", fmt.Errorf("cannot verify 96 GiB P800 OAM/KL3 parent %s for VF %s", parent, c.BDF)
+	return "", fmt.Errorf("cannot verify supported VF parent %s for VF %s", parent, c.BDF)
 }
 
 // Check the requested function and any other provisioned sibling visible in
 // the inventory. A missing link is never used to identify a member by index.
-func (p *KunlunProber) kunlunVFPoolMember(c kunlunCard, parent string, count int, inv kunlunInventory) (string, error) {
+func (p *KunlunProber) kunlunVFPoolMember(c kunlunCard, parent string, count int, pfMemory int64, inv kunlunInventory) (string, error) {
 	var requests []int64
 	found := false
 	for i := range count {
@@ -103,7 +105,7 @@ func (p *KunlunProber) kunlunVFPoolMember(c kunlunCard, parent string, count int
 				continue
 			}
 			capacity := kunlunMemoryBytes(row.Total)
-			if row.invalid != "" || !strings.EqualFold(row.Name, "P800 VF") || capacity != (96<<30)/int64(count) {
+			if row.invalid != "" || !strings.EqualFold(row.Name, "P800 VF") || capacity != pfMemory/int64(count) {
 				return "", fmt.Errorf("invalid VF identity or capacity at %s on %s", slot, parent)
 			}
 			requests = append(requests, capacity>>20)

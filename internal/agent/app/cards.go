@@ -127,7 +127,7 @@ func (c *nodeCards) rpcCardRecheck(ctx context.Context, params json.RawMessage) 
 }
 
 func (c *nodeCards) rpcVFPool(ctx context.Context, params json.RawMessage) (any, error) {
-	return c.occupancy.changeVFPool(ctx, params, c.deps.prober(), c.deps.driverName(), c.deps.doctorRunning(), func() (map[string]bool, bool) {
+	return c.occupancy.changeVFPool(ctx, params, c.deps.prober(), c.deps.driverName(), c.deps.doctorRunning(), c.smoke.Load().runnerOrNil(), func() (map[string]bool, bool) {
 		return cardSet(c.cardsInUse())
 	})
 }

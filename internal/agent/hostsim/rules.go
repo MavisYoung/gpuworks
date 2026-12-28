@@ -152,4 +152,5 @@ var refusedCaps = map[string]bool{
 	proto.CapBenchInteractivity:      true,
 	proto.CapBenchEvidence:           true,
 	proto.CapBenchRequestTimeout:     true,
+	proto.CapVFPool:                  true,
 }

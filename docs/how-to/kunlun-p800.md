@@ -22,7 +22,7 @@ GPUWorks 单机设备接入只核对并注入所选 XPU 和控制设备，不要
 
 P800 OAM 的原生 SR-IOV 试用范围是 Linux amd64 上的 Docker。管理员先在维护窗口准备 VF 池。每个实例独占一个 VF，只能在单节点上使用一张子卡。要让两个实例共享一张物理卡，分别选择父 PCI 地址相同的两个空闲 VF。已切分的父卡不参与整卡调度。释放实例后 VF 可复用，显存上限由驱动执行。
 
-Qwen3-0.6B 的 VF24 试用档与 VF48 诊断档需[分别导入](../../build/inference-templates/kunlun-oam-docker-vf/README.md)。同一张卡使用等额分区。48 GiB 档还需双实例实测。
+Qwen3-0.6B 的 VF24 试用档与 VF48 诊断档需[分别导入](../../build/inference-templates/kunlun-oam-docker-vf/README.md)。同一张卡使用等额分区；两档均已完成同卡双实例实测。
 
 管理员在物理 GPU 列表找到空闲的 96 GiB OAM 整卡，选择“创建 dGPU”，可分为 4 × 24 GiB 或 2 × 48 GiB。请先排除平台外的占用。更换规格前，释放全部子卡并选择“恢复整卡”。若结果未确认，请先核对驱动和最新设备清单，避免重复操作。
 

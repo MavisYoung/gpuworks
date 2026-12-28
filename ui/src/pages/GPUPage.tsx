@@ -42,6 +42,7 @@ const GPU_FILTER_KEYS = ["node", "model", "vendor", "allocation_state"];
 
 export default function GPUPage() {
   const { t } = useTranslation("gpus");
+  const admin = useIsAdmin();
   const [search, setSearch] = useState("");
   // The column filters live in the address, named as the list API's parameters
   // (?allocation_state=unusable), so a link such as the overview's count of
@@ -132,7 +133,7 @@ export default function GPUPage() {
           />
         </TabPanel>
         <TabPanel value="dgpu" keepMounted={visitedDGPU}>
-          {(physical.data?.items.some((gpu) => gpu.vf_pool) || dgpu.data?.items.some((row) => row.physical_function_bdf)) &&
+          {admin && (physical.data?.items.some((gpu) => gpu.vf_pool) || dgpu.data?.items.some((row) => row.physical_function_bdf)) &&
             <PoolButton variant="link" onClick={() => setActiveTab("physical")}>{t("vf.manage")}</PoolButton>}
           <DGPUView
             rows={dgpu.data?.items ?? []}
@@ -569,14 +570,18 @@ export function VFPoolAction({ gpu, onRefresh }: { gpu: PhysicalGPU; onRefresh: 
       {busy && <div className="text-fg-muted">{t("vf.busy", { cards: pool.busy?.join(", ") })}</div>}
       <Dialog open={target !== null} onOpenChange={(open) => { if (!open && !saving) setTarget(null); }}>
         {target !== null && <DialogContent closeButtonLabel={common("actions.close")} closeButtonDisabled={saving} className="flex flex-col gap-4">
-          <DialogHeader><DialogTitle>{action}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle className="inline-flex items-center gap-1.5">
+              {action}
+              <HelpTip content={restore ? t("vf.restoreHelp", { gib: totalGiB }) : t("vf.splitHelp")} />
+            </DialogTitle>
+          </DialogHeader>
           <strong>{gpu.node_name} · GPU {gpu.index} · PF {gpu.pcie_bdf}</strong>
           {restore ? <div>{layout(pool.count)} → {layout(0)}</div> :
             <RadioGroup aria-label={action} value={String(target)} disabled={saving}
               onValueChange={(value) => setTarget(pool.counts.find((n) => String(n) === value) ?? null)}>
               {pool.counts.map((n, index) => <RadioItem key={n} index={index} value={String(n)} label={layout(n)} />)}
             </RadioGroup>}
-          <div>{restore ? t("vf.restoreHelp", { gib: totalGiB }) : t("vf.splitHelp")}</div>
           <Notice tone="warning" title={busy ? t("vf.busy", { cards: pool.busy?.join(", ") }) : t("vf.exclusive")} />
           <DialogFooter>
             <PoolButton variant="secondary" disabled={saving} onClick={() => setTarget(null)}>{common("actions.cancel")}</PoolButton>

@@ -48,10 +48,10 @@ func (n *NodeRuntime) OnStateSync(ctx context.Context, ds proto.DesiredState) {
 	if n.engine != nil {
 		n.cardWork().occupancy.applyDesired(func() {
 			n.engine.SetDesiredFull(ctx, ds.Instances)
+			// After the desired set is known, so a group an instance still
+			// mounts is kept (ADR 0077).
+			n.engine.ReleaseManagedDirGroups(ds.ReleasedDirGroups)
 		})
-		// After the desired set is known, so a group an instance still
-		// mounts is kept (ADR 0077).
-		n.engine.ReleaseManagedDirGroups(ds.ReleasedDirGroups)
 		// The orphan sweep is opt-in (server orphan_cleanup setting). Its
 		// name-prefix ownership is not cluster-scoped: with the sweep on by
 		// default, any second gpuworks agent sharing this container runtime —
@@ -106,9 +106,9 @@ func (n *NodeRuntime) OnStateUpdate(ctx context.Context, su proto.StateUpdate) b
 	if n.engine != nil {
 		n.cardWork().occupancy.applyDesired(func() {
 			n.engine.ApplyUpdate(ctx, su.Instances, su.RemovedInstances)
+			n.engine.UpdateObservations(su.Observations)
+			n.engine.ReleaseManagedDirDeployments(su.ReleasedDirDeployments)
 		})
-		n.engine.UpdateObservations(su.Observations)
-		n.engine.ReleaseManagedDirDeployments(su.ReleasedDirDeployments)
 	} else {
 		n.runtimeWork().choice.answerWithoutRuntime(n.log, su.Instances, su.RemovedInstances, func(st proto.InstanceStatus) {
 			n.link.reportInstance(n.log, n.logWork(), n.cardWork().recheckCardsAfterStartFailure, st)

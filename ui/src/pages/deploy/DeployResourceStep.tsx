@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { DisabledScope } from "../../ui-kit/DisabledScope";
 import { Segmented } from "../../ui-kit/Segmented";
 import { Input } from "../../components/ui/input";
@@ -63,8 +64,14 @@ export default function DeployResourceStep({
   // A multi-node group is placed by the platform unless the deployer names
   // its nodes (the quick form's switch, here as a form control).
   const groupAuto = useDeployWatch("units_placement", watchOptions) !== "manual";
-  const vramLimit = Number(useDeployWatch("vram_limit_gib", watchOptions) || 0);
+  const vramRaw = useDeployWatch<number | undefined>("vram_limit_gib", watchOptions);
+  const vramLimit = Number(vramRaw || 0);
   const nativeSlice = nodeMode === "manual" ? nativeSliceLabel(selectedNode?.gpus, selectedGPUs, t) : undefined;
+  useEffect(() => {
+    if (nativeSlice && vramRaw !== undefined) {
+      form.setFieldValue("vram_limit_gib", undefined);
+    }
+  }, [form, nativeSlice, vramRaw]);
   const supportsPartition = !nativeSlice && capability?.status === "ready";
   // What an edit of the deployment cannot change (see DeployEditContext).
   const modeLocked = useControlLocked("placement_mode");
