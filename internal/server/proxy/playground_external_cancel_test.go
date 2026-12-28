@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -187,5 +188,124 @@ func TestServeExternalForcedShutdownAnswers503AndNotesShutdown(t *testing.T) {
 	}
 	if payload.Error.Code != ErrorServerRestarting {
 		t.Fatalf("error code = %q, want %q", payload.Error.Code, ErrorServerRestarting)
+	}
+}
+
+// Mid-body forced shutdown over a real net/http.Server causes ReverseProxy to
+// panic with http.ErrAbortHandler after closing resp.Body, unwinding past any
+// code after rp.ServeHTTP. NoteServerShutdown must therefore fire inside the
+// response body read wrapper before the panic unwinds.
+func TestServeExternalMidBodyForcedShutdownNotesShutdownOverRealHTTPServer(t *testing.T) {
+	release := make(chan struct{})
+	p, box, cfg := setupExternalPlaygroundTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "data: first\n\n")
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(func() { close(release) })
+
+	var shutdownNoted atomic.Bool
+	handlerDone := make(chan struct{}, 1)
+	frontend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			select {
+			case handlerDone <- struct{}{}:
+			default:
+			}
+		}()
+		rec := &serverShutdownRecorder{ResponseWriter: w, called: &shutdownNoted}
+		p.PlaygroundHandler(box)(rec, r)
+	}))
+	t.Cleanup(func() {
+		frontend.CloseClientConnections()
+		frontend.Close()
+	})
+
+	body := fmt.Sprintf(`{"model":"external:%d:gpt-test","messages":[{"role":"user","content":"hi"}],"stream":true}`, cfg.ID)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, frontend.URL+"/api/v1/playground/v1/chat/completions", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := frontend.Client().Do(req)
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	line, err := bufio.NewReader(resp.Body).ReadString('\n')
+	if err != nil || line != "data: first\n" {
+		t.Fatalf("first line = %q, %v", line, err)
+	}
+
+	p.AbortInFlight(2 * time.Second)
+	_, _ = io.ReadAll(resp.Body)
+
+	select {
+	case <-handlerDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("frontend handler did not finish after AbortInFlight")
+	}
+	if !shutdownNoted.Load() {
+		t.Fatal("mid-body forced shutdown over real http.Server did not call NoteServerShutdown")
+	}
+}
+
+type abortAfterWriteRecorder struct {
+	*externalCancelRecorder
+	onWrite func()
+}
+
+func (w *abortAfterWriteRecorder) Write(p []byte) (int, error) {
+	n, err := w.externalCancelRecorder.Write(p)
+	if w.onWrite != nil {
+		w.onWrite()
+	}
+	return n, err
+}
+
+func (w *abortAfterWriteRecorder) Unwrap() http.ResponseWriter { return w.externalCancelRecorder }
+
+// If an external response finishes streaming 200 OK cleanly and AbortInFlight
+// flips p.cutoff.stopping() afterward before serveExternal returns, it must
+// NOT falsely call NoteServerShutdown.
+func TestServeExternalCleanCompletionBeforeAbortDoesNotNoteShutdown(t *testing.T) {
+	p, box, cfg := setupExternalPlaygroundTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+
+	body := fmt.Sprintf(`{"model":"external:%d:gpt-test","messages":[{"role":"user","content":"hi"}]}`, cfg.ID)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/playground/v1/chat/completions", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	inner := &externalCancelRecorder{ResponseRecorder: httptest.NewRecorder()}
+	var fired atomic.Bool
+	rec := &abortAfterWriteRecorder{
+		externalCancelRecorder: inner,
+		onWrite: func() {
+			if fired.CompareAndSwap(false, true) {
+				// Simulate AbortInFlight firing right after the clean response
+				// bytes are written, before serveExternal returns.
+				p.cutoff.abort(0)
+			}
+		},
+	}
+
+	p.PlaygroundHandler(box)(rec, req)
+	if inner.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%q, want 200", inner.Code, inner.Body.String())
+	}
+	if inner.shutdown.Load() {
+		t.Fatal("clean completion followed by AbortInFlight falsely called NoteServerShutdown")
 	}
 }

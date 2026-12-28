@@ -76,7 +76,11 @@ func (t *TenantStore) computeContainerCreateError(tx *gorm.DB, row ComputeContai
 		return err
 	}
 	if row.VolumeID != "" {
-		if mounts, mErr := volumeMounts(tx, []string{row.VolumeID}); mErr == nil && mounts[row.VolumeID] != "" {
+		mounts, mErr := volumeMounts(tx, []string{row.VolumeID})
+		if mErr != nil {
+			return err
+		}
+		if mounts[row.VolumeID] != "" {
 			return ccrow.ErrVolumeInUse
 		}
 	}

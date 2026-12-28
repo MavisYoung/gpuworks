@@ -227,8 +227,22 @@ func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected s
 			out.Header.Set("Authorization", "Bearer "+key)
 			out.Header.Set("Content-Type", "application/json")
 		},
-		FlushInterval:  -1,
-		ModifyResponse: boundUpstreamError,
+		FlushInterval: -1,
+		ModifyResponse: func(resp *http.Response) error {
+			if err := boundUpstreamError(resp); err != nil {
+				return err
+			}
+			if resp.Body != nil {
+				resp.Body = &externalShutdownBody{
+					ReadCloser: resp.Body,
+					isStopping: func() bool {
+						return errors.Is(context.Cause(reqCtx), errServerStopping) || p.cutoff.stopping()
+					},
+					onShutdown: func() { noteServerShutdown(origW) },
+				}
+			}
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if errors.Is(context.Cause(r.Context()), errServerStopping) || p.cutoff.stopping() {
 				p.log.Warn("external playground request ended by server shutdown", "err", err)
@@ -246,7 +260,20 @@ func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected s
 		},
 	}
 	rp.ServeHTTP(w, r.WithContext(reqCtx))
-	if errors.Is(context.Cause(reqCtx), errServerStopping) || p.cutoff.stopping() {
-		noteServerShutdown(origW)
+}
+
+type externalShutdownBody struct {
+	io.ReadCloser
+	isStopping func() bool
+	onShutdown func()
+	noted      bool
+}
+
+func (b *externalShutdownBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) && !b.noted && b.isStopping() {
+		b.noted = true
+		b.onShutdown()
 	}
+	return n, err
 }

@@ -242,14 +242,6 @@ func TestRemainingUniqueIndexWritesMapSQLiteUniqueConstraint(t *testing.T) {
 		}
 
 		// Volume conflict race must map to ccrow.ErrVolumeInUse, not ErrNameTaken.
-		storage, err := st.CreateStorage(&Storage{Name: "cc-vol-st", Type: proto.StorageLocal, Path: "/tmp/cc-vol-st", Enabled: true}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		vol, err := ts.CreateComputeContainerVolume(ccrow.Volume{UserID: u.ID, Name: "shared-v", StorageID: storage.ID, LimitBytes: 1024})
-		if err != nil {
-			t.Fatal(err)
-		}
 		st2 := newTestStore(t)
 		u2, err := st2.InTenant(DefaultTenantID).CreateLocalUser(audit, "cc-user-2", "CC2", "")
 		if err != nil {
@@ -264,7 +256,6 @@ func TestRemainingUniqueIndexWritesMapSQLiteUniqueConstraint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = vol
 		injectBeforeWrite(t, st2.DB(), false, "compute_containers", func(tx *gorm.DB) error {
 			return tx.Exec(insertCC, "cc-000000000002", u2.ID, "other-cc", vol2.ID, now, now).Error
 		})

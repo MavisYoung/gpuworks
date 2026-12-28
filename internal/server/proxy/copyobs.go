@@ -130,7 +130,7 @@ func (o *copyObservation) finish(readErr error) {
 	if serverStopped && o.onServerShutdown != nil {
 		o.onServerShutdown()
 	}
-	clientGone := o.clientGone || (!serverStopped && o.clientCtx != nil && o.clientCtx.Err() != nil)
+	clientGone := o.clientGone || ((truncated || o.upstreamFailed) && !serverStopped && isClientCanceled(o.clientCtx))
 	if clientGone {
 		o.clientGone = true
 	}
@@ -320,6 +320,19 @@ func (b *countingBody) recordTail(data []byte) {
 	b.tailLen += len(data)
 }
 
+// isClientCanceled reports whether ctx ended due to client cancellation rather
+// than a deadline expiry or server forced shutdown.
+func isClientCanceled(ctx context.Context) bool {
+	return ctx != nil && errors.Is(ctx.Err(), context.Canceled) && !errors.Is(context.Cause(ctx), errServerStopping)
+}
+
+func (b *countingBody) clientContext() context.Context {
+	if b.obs != nil && b.obs.clientCtx != nil {
+		return b.obs.clientCtx
+	}
+	return b.ctx
+}
+
 func (b *countingBody) Read(p []byte) (int, error) {
 	if b.emittedErrFrame {
 		if b.errFramePos >= len(b.errFrame) {
@@ -350,7 +363,7 @@ func (b *countingBody) Read(p []byte) (int, error) {
 			}
 			return n, errServerStopping
 		}
-		if b.ctx != nil && b.ctx.Err() != nil {
+		if isClientCanceled(b.clientContext()) {
 			b.obs.clientGone = true
 		}
 		b.readErr = err
@@ -360,7 +373,7 @@ func (b *countingBody) Read(p []byte) (int, error) {
 
 func (b *countingBody) Close() error {
 	err := b.inner.Close()
-	if !b.obs.serverStopped && !b.isServerCutoff() && b.ctx != nil && b.ctx.Err() != nil {
+	if b.readErr != nil && !b.obs.serverStopped && !b.isServerCutoff() && isClientCanceled(b.clientContext()) {
 		b.obs.clientGone = true
 	}
 	b.obs.finish(b.readErr)
