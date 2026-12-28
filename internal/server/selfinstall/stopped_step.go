@@ -143,6 +143,12 @@ func (i *Installer) stopForStoppedSteps(ctx context.Context, previous installati
 	if err := i.checkSnapshotSpace("pre-install"); err != nil {
 		return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("%w; %s", err, i.unchanged())
 	}
+	// Hash this binary before stopping the running service so the stop window
+	// does not pay for reading ~100 MiB of the new executable.
+	self, err := i.selfSum()
+	if err != nil {
+		return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("read this binary: %w; %s", err, i.unchanged())
+	}
 	var stopObs StopObservation
 	if svc != nil {
 		wasActive = svc.Active(ctx)
@@ -162,11 +168,6 @@ func (i *Installer) stopForStoppedSteps(ctx context.Context, previous installati
 			restart()
 			return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("create the cold backup: %w; %s", err, i.unchanged())
 		}
-	}
-	self, err := i.selfSum()
-	if err != nil {
-		restart()
-		return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("read this binary: %w; %s", err, i.unchanged())
 	}
 	record, way, unreadable := i.pendingWayBack()
 	if way == wayUnreadable {
