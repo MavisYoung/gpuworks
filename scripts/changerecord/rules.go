@@ -37,10 +37,31 @@ func parseRules(text string) ([]rule, error) {
 }
 
 func matchGlob(glob, name string) bool {
+	glob = path.Clean(glob)
 	name = path.Clean(name)
 	if strings.HasSuffix(glob, "/**") {
 		prefix := strings.TrimSuffix(glob, "/**")
 		return name == prefix || strings.HasPrefix(name, prefix+"/")
+	}
+	if before, after, ok := strings.Cut(glob, "/**/"); ok {
+		if before != "" && !strings.HasPrefix(name, before+"/") {
+			return false
+		}
+		rest := strings.TrimPrefix(name, before+"/")
+		if before == "" {
+			rest = name
+		}
+		// /**/ matches zero or more path segments.
+		for {
+			if matchGlob(after, rest) {
+				return true
+			}
+			idx := strings.IndexByte(rest, '/')
+			if idx < 0 {
+				return false
+			}
+			rest = rest[idx+1:]
+		}
 	}
 	ok, err := path.Match(glob, name)
 	return err == nil && ok

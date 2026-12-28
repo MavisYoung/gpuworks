@@ -31,6 +31,7 @@
   3. 再在模板里使用。
 - `assets/` 只放随包分发的小文件。镜像、权重、框架库和 venv 不进 assets（规范 `assets[]` 一节），大小上限由导入校验强制。
 - 内置模板的镜像必须能从公网直接拉取，runner 镜像要符合 tag 文法，见根目录规约。换掉内置模板正在用的镜像前，要先在真机上做一次部署和对话。
+- **必须配套 `gpuworks-artifacts` 记录**：新增或修改 `internal/server/inferencecatalog/seed/catalog/models/**/model.yaml` 已纳入 `scripts/change-record-rules.txt` 的 `decision` 门禁（GitLab MR 与本地 `make test` 自动拦截）；GitHub PR 如未在 `gpuworks-artifacts` 补齐 `plan.md`（含 `decision`/`rejected` 与真机验证记录），评审阶段直接拒绝合并并要求先补充 artifacts。
 
 ## 评测与压测
 
