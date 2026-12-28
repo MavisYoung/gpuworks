@@ -1052,11 +1052,11 @@ A database's schema is the set of migration markers (version and name): a databa
 
 ## ADR 0135
 
-Accounts have an optional display name `users.display_name`: not unique and never part of any judgement of identity; administrators, identity connectors (`accounts.Profile.DisplayName`, written on creation and by `Upsert`, administrators protected) and an account linked to no external identity itself can write it, and `dto.User` and `/auth/me` carry it; a connector can complete a sign-in only for a linked identity with `Accounts().OutcomeWithoutProvisioning` and `Host.FinishSignIn`, which refuses an unlinked one with `IDENTITY_NOT_PROVISIONED` and creates no account, for use while its availability is read-only
+Accounts have an optional display name `users.display_name`: not unique and never part of any judgement of identity; administrators and identity connectors (`accounts.Profile.DisplayName`, written on creation and by `Upsert`, administrators protected) can write it, with no self-service header editing entry (amended 2026-12-27, GWKS-1272), and `dto.User` and `/auth/me` carry it; a connector can complete a sign-in only for a linked identity with `Accounts().OutcomeWithoutProvisioning` and `Host.FinishSignIn`, which refuses an unlinked one with `IDENTITY_NOT_PROVISIONED` and creates no account, for use while its availability is read-only
 
 [Decision record](0135-account-display-name-and-sign-in-without-provisioning.md) · 2026-12-07
 
-**Status** Proposed
+**Status** Accepted (amended 2026-12-27, GWKS-1272)
 
 ## ADR 0136
 
@@ -1462,7 +1462,7 @@ Note: 0012–0014 originally collided with 0004, 0004, and 0006, respectively, a
 
 <!-- translation-source-sha256: de52b1747f83d17bc8ed9775fcc8681f1ecded1b59edd21bf22c9257d898fcab ## ADR 0134 -->
 
-<!-- translation-source-sha256: dd2c26f2e2dd2173da89c34e13a2ba83ae8266114a35ac519a5f3dfd00ace3ee ## ADR 0135 -->
+<!-- translation-source-sha256: 98148dc480b6d50581fc12b2e4487153d65da780e1e34a0e21f5cfe5754ba93d ## ADR 0135 -->
 
 <!-- translation-source-sha256: 626f863e5d33f7f710dcd73de8fcba1d0f09432faa6f11b025fe1dc5c0112e25 ## ADR 0136 -->
 

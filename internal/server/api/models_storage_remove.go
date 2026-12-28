@@ -36,7 +36,12 @@ func (a *apiHandlers) evictModelNode(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	storage, err := a.localStorageForNode(modelID, node, storageRefFromQuery(r))
+	storageID, ok := storageRefFromQuery(r)
+	if !ok {
+		writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, "storage_id must be a positive integer", map[string]any{"field": "storage_id", "detail": "storage_id must be a positive integer"})
+		return
+	}
+	storage, err := a.localStorageForNode(modelID, node, storageID)
 	if err != nil {
 		writeStoreErr(w, r, err)
 		return
