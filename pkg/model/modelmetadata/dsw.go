@@ -1,8 +1,10 @@
 package modelmetadata
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"path"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 // DSW v1 and v2 share a 4096-byte header. Only read through the model
 // and source fields. See engine/weights/dsw.h at MiaAI-Lab/DeepSeek-V4.1-Flash-1214-4x-DGX-Sparks@2f87081.
 const (
+	dswMagic      = "DSGB10W1"
 	dswHeaderSize = 4096
 	dswPrefixSize = 392
 )
@@ -33,14 +36,18 @@ func dswShards(ctx context.Context, files FileView, dir string, entries []FileIn
 		if err != nil {
 			return nil, metadataError(name, err)
 		}
-		if info.Size < dswPrefixSize {
+		if info.IsDir || info.Size < int64(len(dswMagic)) {
 			continue
 		}
-		h, err := files.ReadRange(ctx, name, 0, dswPrefixSize)
+		h, err := files.ReadRange(ctx, name, 0, min(info.Size, dswPrefixSize))
 		if err != nil {
 			return nil, metadataError(name, err)
 		}
-		if len(h) != dswPrefixSize || string(h[:8]) != "DSGB10W1" {
+		if len(h) < len(dswMagic) || string(h[:len(dswMagic)]) != dswMagic {
+			continue
+		}
+		if len(h) < dswPrefixSize {
+			shards = append(shards, dswShard{name: name})
 			continue
 		}
 		le := binary.LittleEndian
@@ -70,7 +77,7 @@ func discoverDSW(ctx context.Context, dir string, files FileView) ([]dswShard, e
 	// A complete child is a separate model. Only assemble split files from
 	// peers one level down, with one shard per directory.
 	for _, item := range items {
-		if !item.IsDir {
+		if !item.IsDir || strings.HasPrefix(item.Name, ".") {
 			continue
 		}
 		child := path.Join(dir, item.Name)
@@ -85,7 +92,7 @@ func discoverDSW(ctx context.Context, dir string, files FileView) ([]dswShard, e
 		if err != nil {
 			return nil, err
 		}
-		if len(group) == 1 && group[0].world > 1 {
+		if len(group) == 1 && (group[0].world > 1 || !group[0].valid) {
 			shards = append(shards, group[0])
 		}
 	}
@@ -97,14 +104,29 @@ func parseDSW(ctx context.Context, in Input, files FileView) (RuleResult, error)
 	if err != nil || len(shards) == 0 {
 		return RuleResult{}, err
 	}
-	first := shards[0]
-	r := RuleResult{Repository: true}
+	var first dswShard
+	var r RuleResult
 	e := Entry{Path: in.Path, Format: "dsw", Incomplete: true}
 	found := make(map[uint32]bool, len(shards))
+	var peers []dswShard
 	var configs []string
 	for _, s := range shards {
+		if !s.valid || first.valid && s.world != first.world {
+			r.Issues = append(r.Issues, Issue{Path: s.name, Code: "invalid_metadata", Detail: "invalid or conflicting DSW headers"})
+			continue
+		}
+		if !first.valid {
+			first = s
+		}
 		if s.model != first.model || s.source != first.source {
 			return unrecognized(in.Path, "DSW files name different models or sources"), nil
+		}
+		if found[s.rank] {
+			r.Issues = append(r.Issues, Issue{Path: s.name, Code: "invalid_metadata", Detail: "duplicate DSW rank"})
+		} else {
+			found[s.rank] = true
+			peers = append(peers, s)
+			e.Files = append(e.Files, s.name)
 		}
 		dir := path.Dir(s.name)
 		if dir != in.Path {
@@ -114,12 +136,19 @@ func parseDSW(ctx context.Context, in Input, files FileView) (RuleResult, error)
 				configs = append(configs, path.Join(rel, "config.json"))
 			}
 		}
-		if !s.valid || s.world != first.world || found[s.rank] {
-			r.Issues = append(r.Issues, Issue{Path: s.name, Code: "invalid_metadata", Detail: "invalid or conflicting DSW headers"})
-			continue
-		}
-		found[s.rank] = true
-		e.Files = append(e.Files, s.name)
+	}
+	// A lone partial download (or copies of one rank) cannot establish that
+	// its parent owns the group. Leave the child available for registration.
+	split := path.Dir(shards[0].name) != in.Path
+	if split && len(peers) < 2 {
+		return RuleResult{}, nil
+	}
+	if !first.valid {
+		return r, nil
+	}
+	r.Repository = true
+	if !split && len(peers) == 1 && first.world > 1 {
+		r.Components = dswRankComponents(ctx, files, in.Path)
 	}
 	if len(configs) == 1 {
 		e.FallbackConfig = configs[0]
@@ -130,11 +159,10 @@ func parseDSW(ctx context.Context, in Input, files FileView) (RuleResult, error)
 		for found[missing] {
 			missing++
 		}
-		if hint := dswNameHint(in.Path, shards, missing); hint != "" {
+		if hint := dswNameHint(in.Path, peers, missing); hint != "" {
 			e.Missing = []string{hint}
-			dir := path.Dir(hint)
-			if dir != in.Path && dswHasCompanion(ctx, files, dir, missing, shards) {
-				r.Components = append(r.Components, Reference{Path: dir, Role: "component", Source: first.name})
+			if path.Dir(hint) != in.Path {
+				r.Components = append(r.Components, dswCompanions(ctx, files, in.Path, peers, found)...)
 			}
 		} else {
 			r.Issues = append(r.Issues, Issue{Path: in.Path, Code: CheckDeclaredFileMissing, Detail: fmt.Sprintf("missing DSW rank %d of %d", missing, first.world)})
@@ -145,6 +173,61 @@ func parseDSW(ctx context.Context, in Input, files FileView) (RuleResult, error)
 	e.DeclaredFilesPresent = uint32(len(found)) == first.world && len(r.Issues) == 0
 	r.Entries = []Entry{e}
 	return r, nil
+}
+
+// A standalone rank may carry a tower whose directory repeats the rank's
+// configuration. Require both the named sub-config and an identical copy.
+func dswRankComponents(ctx context.Context, files FileView, dir string) []Reference {
+	source := path.Join(dir, "config.json")
+	raw, err := readDocument(ctx, files, source)
+	var config map[string]json.RawMessage
+	if err != nil || len(raw) == 0 || json.Unmarshal(raw, &config) != nil {
+		return nil
+	}
+	items, _ := files.ReadDir(ctx, dir)
+	var refs []Reference
+	for _, item := range items {
+		sub := config[item.Name+"_config"]
+		if !item.IsDir || len(sub) == 0 || sub[0] != '{' {
+			continue
+		}
+		child := path.Join(dir, item.Name)
+		if other, err := readDocument(ctx, files, path.Join(child, "config.json")); err == nil && bytes.Equal(raw, other) {
+			refs = append(refs, Reference{Path: child, Role: "component", Source: source})
+		}
+	}
+	return refs
+}
+
+// Check every surviving companion directory, even when several ranks are
+// missing. Bound the work by the directory listing, never the header's world.
+func dswCompanions(ctx context.Context, files FileView, base string, peers []dswShard, found map[uint32]bool) []Reference {
+	first := peers[0]
+	prefix, suffix, ok := strings.Cut(path.Base(path.Dir(first.name)), strconv.FormatUint(uint64(first.rank), 10))
+	if !ok {
+		return nil
+	}
+	items, _ := files.ReadDir(ctx, base)
+	var refs []Reference
+	for _, item := range items {
+		if !item.IsDir || strings.HasPrefix(item.Name, ".") {
+			continue
+		}
+		number, ok := strings.CutPrefix(item.Name, prefix)
+		if !ok || !strings.HasSuffix(number, suffix) {
+			continue
+		}
+		n, err := strconv.ParseUint(strings.TrimSuffix(number, suffix), 10, 32)
+		rank := uint32(n)
+		if err != nil || rank >= first.world || found[rank] {
+			continue
+		}
+		dir := path.Join(base, item.Name)
+		if path.Dir(dswNameHint(base, peers, rank)) == dir && dswHasCompanion(ctx, files, dir, rank, peers) {
+			refs = append(refs, Reference{Path: dir, Role: "component", Source: first.name})
+		}
+	}
+	return refs
 }
 
 // Only suggest a missing name if the observed paths agree on a convention.

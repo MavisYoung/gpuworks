@@ -131,10 +131,14 @@ func missingDeclarationCheck(in modelmetadata.DirInspection) bool {
 // MODEL_DIRECTORY_REJECTED error whose params list every finding, those that
 // refused it with status fail, and say whether forcing would admit it.
 func admitModelDir(in modelmetadata.DirInspection, mode admissionMode) ([]dto.ModelDirFinding, error) {
-	// An explicit force past findings retains the warnings and preserves
-	// existing metadata, even if the directory now qualifies for ordinary use.
-	if in.HasDeclaredFiles() && (mode == admitStrict || in.Report.Recognized() || len(in.Findings) == 0) {
-		return nil, nil
+	if in.HasDeclaredFiles() {
+		// Unknown task alone is advisory. Only an actual override should
+		// keep old metadata and show registration warnings.
+		if mode == admitStrict || in.Report.Recognized() || !slices.ContainsFunc(in.Findings, func(f modelmetadata.Finding) bool {
+			return f.Check != "unknown_task"
+		}) {
+			return nil, nil
+		}
 	}
 	forced := modelDirFindings(in.Findings, func(f modelmetadata.Finding) string {
 		if forceRefuses[f.Check] {

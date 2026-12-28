@@ -132,28 +132,39 @@ func componentIndexes(dir string, items []FileInfo, names []string) ([]string, b
 			return []string{path.Join(dir, name+".index.json")}, true
 		}
 	}
-	var candidates []FileInfo
+	var candidates, variants []FileInfo
 	hasOwnExport := false
 	for _, item := range items {
-		if !item.IsDir && componentWeightName(item.Name, names) {
+		if item.IsDir {
+			continue
+		}
+		if componentWeightName(item.Name, names) {
 			hasOwnExport = true
 		}
 		weight, ok := strings.CutSuffix(item.Name, ".index.json")
 		if !ok {
 			continue
 		}
-		switch strings.TrimSuffix(weight, path.Ext(weight)) {
+		base, _, _ := strings.Cut(weight, ".")
+		switch base {
 		case "optimizer", "adapter_model":
 			continue
 		}
+		if componentWeightName(weight, names) {
+			variants = append(variants, item)
+		}
 		candidates = append(candidates, item)
 	}
-	// The other library's default index is unrelated when this export is
+	// Choose the library before applying the generic checkpoint preferences.
+	if len(variants) > 0 {
+		return checkpointIndexes(dir, variants), false
+	}
+	// The other library's index is unrelated when this export is
 	// present. With no such evidence, a new layout may use that very index.
 	if hasOwnExport {
 		candidates = slices.DeleteFunc(candidates, func(item FileInfo) bool {
 			weight := strings.TrimSuffix(item.Name, ".index.json")
-			return slices.Contains(transformersWeights, weight) || slices.Contains(diffusersWeights, weight)
+			return componentWeightName(weight, transformersWeights) || componentWeightName(weight, diffusersWeights)
 		})
 	}
 	return checkpointIndexes(dir, candidates), false
@@ -163,6 +174,13 @@ func checkComponentWeights(ctx context.Context, files FileView, dir string, cont
 	items, err := files.ReadDir(ctx, dir)
 	if err != nil {
 		return componentReadError(dir, err, entry, result)
+	}
+	// A declared component needs content, even when its layout is unknown.
+	// Stateless modules have already returned in validateComponent.
+	if !slices.ContainsFunc(items, func(f FileInfo) bool { return f.IsDir || f.Size > 0 }) {
+		entry.Incomplete = true
+		entry.Missing = append(entry.Missing, dir)
+		return nil
 	}
 	indexes, standard := componentIndexes(dir, items, contract.weightNames)
 	if len(indexes) == 0 && !contract.requireWeights {

@@ -179,3 +179,36 @@ func TestInspectDirHalogenRequiresDownloadedTokenizer(t *testing.T) {
 		t.Fatalf("text-only directory after tokenizer download: %+v", got.Findings)
 	}
 }
+
+// The manifest itself supplies bytes even when its declared components have none.
+func TestManifestEmptyComponent(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, manifest string
+		allowed              bool
+	}{
+		{"known", "model_index.json", `{"_class_name":"Pipeline","part":["diffusers","UNet2DModel"]}`, false},
+		{"unfamiliar", "modular_model_index.json", `{"_class_name":"Pipeline","part":["transformers","FutureProcessor"]}`, false},
+		{"dense", "modules.json", `[{"path":"part","type":"sentence_transformers.models.Dense"}]`, false},
+		{"stateless", "modules.json", `[{"path":"part","type":"sentence_transformers.models.Normalize"}]`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := writeModelFiles(t, map[string]string{"repo/" + tc.file: tc.manifest})
+			if err := os.Mkdir(p(root, "repo/part"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			in, err := InspectDir(t.Context(), root, p(root, "repo"))
+			if err != nil || in.HasDeclaredFiles() != tc.allowed || in.Complete() != tc.allowed {
+				t.Fatalf("inspection: %+v, %v", in, err)
+			}
+			if !tc.allowed && !slices.ContainsFunc(in.Findings, func(f modelmetadata.Finding) bool {
+				return f.Check == modelmetadata.CheckDeclaredFileMissing && f.Path == "part"
+			}) {
+				t.Errorf("missing component path: %+v", in.Findings)
+			}
+			scan, err := Scan(t.Context(), root, Options{})
+			if err != nil || len(scan.Candidates) != 1 || scan.Candidates[0].Incomplete == tc.allowed {
+				t.Fatalf("scan: %+v, %v", scan, err)
+			}
+		})
+	}
+}

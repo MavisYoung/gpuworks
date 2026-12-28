@@ -54,6 +54,7 @@ func TestAdmissionByMode(t *testing.T) {
 	}{
 		{"complete", recognizedReport, nil, true, true},
 		{"complete with an advisory", modelmetadata.Report{Entries: recognizedReport.Entries, Issues: []modelmetadata.Issue{{Code: "unknown_task"}}}, nil, true, true},
+		{"declared files with only an advisory", modelmetadata.Report{Entries: checkedReport.Entries, Issues: []modelmetadata.Issue{{Code: "unknown_task"}}}, nil, true, true},
 		{"checked declarations", checkedReport, nil, true, true},
 		{"checked but unfinished", checkedReport, []modelmetadata.Finding{unfinished}, false, false},
 		{"checked but empty", checkedReport, []modelmetadata.Finding{empty}, false, false},
@@ -335,6 +336,19 @@ func testForcedMetadata(t *testing.T, report modelmetadata.Report) {
 }
 
 func TestForcedRegistrationOfCompleteDirectoryRefreshesExistingMetadata(t *testing.T) {
+	testForcedMetadataRefresh(t, recognizedReport, "Qwen3ForCausalLM")
+}
+
+func TestForcedRegistrationWithOnlyUnknownTaskRefreshesExistingMetadata(t *testing.T) {
+	testForcedMetadataRefresh(t, modelmetadata.Report{
+		Entries:   []modelmetadata.Entry{{Path: ".", Format: "dsw", Incomplete: true, DeclaredFilesPresent: true}},
+		Issues:    []modelmetadata.Issue{{Path: ".", Code: "unknown_task"}},
+		ConfigRaw: `{"architectures":["CustomNetwork"]}`,
+	}, "CustomNetwork")
+}
+
+func testForcedMetadataRefresh(t *testing.T, report modelmetadata.Report, wantArch string) {
+	t.Helper()
 	for _, entrance := range []string{"local", "storage"} {
 		t.Run(entrance, func(t *testing.T) {
 			r := newSaveToRig(t)
@@ -346,7 +360,7 @@ func TestForcedRegistrationOfCompleteDirectoryRefreshesExistingMetadata(t *testi
 				if method != proto.RPCModelInspectDir {
 					t.Fatalf("unexpected RPC %s", method)
 				}
-				return inspectionAnswer(t, params.(map[string]any)["path"].(string), 4096, recognizedReport), nil
+				return inspectionAnswer(t, params.(map[string]any)["path"].(string), 4096, report), nil
 			}
 			w := httptest.NewRecorder()
 			if entrance == "storage" {
@@ -368,7 +382,7 @@ func TestForcedRegistrationOfCompleteDirectoryRefreshesExistingMetadata(t *testi
 				}
 			}
 			got, err := r.st.GetModel(old.ID)
-			if err != nil || got.Meta != recognizedReport.ConfigRaw || got.Arch != "Qwen3ForCausalLM" || got.WeightBytes != 4096 {
+			if err != nil || got.Meta != report.ConfigRaw || got.Arch != wantArch || got.WeightBytes != 4096 {
 				t.Fatalf("refreshed model = %+v, err = %v", got, err)
 			}
 		})

@@ -4,12 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"path"
-	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -53,7 +49,12 @@ func parseTransformers(ctx context.Context, in Input, files FileView) (RuleResul
 func componentWeightName(filename string, names []string) bool {
 	for _, name := range names {
 		ext := path.Ext(name)
-		if filename == name || (strings.HasPrefix(filename, strings.TrimSuffix(name, ext)+"-") && strings.HasSuffix(filename, ext)) {
+		stem, ok := strings.CutSuffix(filename, ext)
+		if !ok {
+			continue
+		}
+		suffix, ok := strings.CutPrefix(stem, strings.TrimSuffix(name, ext))
+		if ok && (suffix == "" || strings.HasPrefix(suffix, "-") || strings.HasPrefix(suffix, ".")) {
 			return true
 		}
 	}
@@ -62,36 +63,34 @@ func componentWeightName(filename string, names []string) bool {
 
 // A loose weight file is only evidence when the component has no index.
 func looseComponentCheckpoint(ctx context.Context, dir string, files FileView, names []string, items []FileInfo) (Entry, []Issue, error) {
-	var e Entry
+	var standard, variants []string
 	for _, f := range items {
-		if !f.IsDir && componentWeightName(f.Name, names) {
-			e.Files = append(e.Files, path.Join(dir, f.Name))
-		}
-	}
-	// Some manually copied checkpoints have lost their index; the standard
-	// shard names still provide explicit evidence of missing parts.
-	for _, name := range slices.Clone(e.Files) {
-		match := checkpointShard.FindStringSubmatch(path.Base(name))
-		if match == nil {
+		if f.IsDir || !componentWeightName(f.Name, names) {
 			continue
 		}
-		count, _ := strconv.Atoi(match[2])
-		if count > 10000 {
-			return e, nil, ErrReadLimit
+		name := path.Join(dir, f.Name)
+		if strings.Contains(strings.TrimSuffix(f.Name, path.Ext(f.Name)), ".") {
+			variants = append(variants, name)
+		} else {
+			standard = append(standard, name)
 		}
-		for part := 1; part <= count; part++ {
-			want := path.Join(dir, fmt.Sprintf("%s-%05d-of-%05d.%s", match[1], part, count, match[3]))
-			if !slices.Contains(e.Files, want) {
-				e.Files = append(e.Files, want)
-			}
-		}
-		break
+	}
+	var e Entry
+	var err error
+	selected := standard
+	if len(selected) == 0 {
+		selected = variants
+	}
+	e.Files, err = unindexedCheckpointFiles(selected)
+	if err != nil {
+		return e, nil, err
 	}
 	issues, err := checkRequired(ctx, &e, files)
+	if len(standard) == 0 && len(variants) > 0 {
+		issues = append(issues, Issue{Path: dir, Code: CheckUnverifiedComponent, Detail: "non-standard component weights"})
+	}
 	return e, issues, err
 }
-
-var checkpointShard = regexp.MustCompile(`^(model|pytorch_model|diffusion_pytorch_model)-\d{5}-of-(\d{5})\.(safetensors|bin)$`)
 
 func checkRequired(ctx context.Context, e *Entry, files FileView) ([]Issue, error) {
 	var issues []Issue

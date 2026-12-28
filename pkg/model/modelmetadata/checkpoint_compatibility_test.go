@@ -138,3 +138,63 @@ func TestComponentOnlyIndexIsNotLostToAClassHint(t *testing.T) {
 		})
 	}
 }
+
+func TestComponentVariantFollowsLibrary(t *testing.T) {
+	for _, tc := range []struct {
+		library, class, own, other string
+	}{
+		{"diffusers", "UNet2DModel", "diffusion_pytorch_model.fp16.safetensors", "model.safetensors"},
+		{"transformers", "BertModel", "model.fp16.safetensors", "diffusion_pytorch_model.safetensors"},
+		{"diffusers", "FutureEncoder", "diffusion_pytorch_model.fp16.bin", "pytorch_model.fp16.bin"},
+	} {
+		t.Run(tc.class, func(t *testing.T) {
+			files := map[string]string{
+				"model_index.json":                 `{"_class_name":"Pipeline","part":["` + tc.library + `","` + tc.class + `"]}`,
+				"part/config.json":                 "{}",
+				"part/" + tc.own + ".index.json":   `{"weight_map":{"x":"own"}}`,
+				"part/" + tc.other + ".index.json": `{"weight_map":{"x":"other"}}`,
+				"part/other":                       "weights",
+			}
+			report, findings := parsedFindings(t, files)
+			missing, ok := findingOf(findings, CheckDeclaredFileMissing)
+			if !ok || missing.Path != "part/own" || (DirInspection{Report: report, Findings: findings}).HasDeclaredFiles() {
+				t.Fatalf("missing variant shard hidden: %+v", findings)
+			}
+			delete(files, "part/other")
+			files["part/own"] = "weights"
+			report, findings = parsedFindings(t, files)
+			in := DirInspection{Report: report, Findings: findings}
+			if !in.HasDeclaredFiles() || in.Complete() || !slices.Equal(report.Entries[0].Files, []string{"part/own"}) {
+				t.Fatalf("wrong variant: %+v", in)
+			}
+		})
+	}
+}
+
+func TestComponentLooseVariantDoesNotUseForeignIndex(t *testing.T) {
+	const prefix = "part/diffusion_pytorch_model.fp16"
+	for _, name := range []string{prefix + ".safetensors", prefix + "-00001-of-00002.safetensors"} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{
+				"model_index.json":                  `{"_class_name":"Pipeline","part":["diffusers","UNet2DModel"]}`,
+				"part/config.json":                  "{}",
+				"part/model.safetensors.index.json": `{"weight_map":{"x":"other"}}`,
+				name:                                "weights",
+			}
+			if name != prefix+".safetensors" {
+				const second = prefix + "-00002-of-00002.safetensors"
+				report, findings := parsedFindings(t, files)
+				missing, ok := findingOf(findings, CheckDeclaredFileMissing)
+				if !ok || missing.Path != second || (DirInspection{Report: report, Findings: findings}).HasDeclaredFiles() {
+					t.Fatalf("wrong missing shard: %+v", findings)
+				}
+				files[second] = "weights"
+			}
+			report, findings := parsedFindings(t, files)
+			in := DirInspection{Report: report, Findings: findings}
+			if !in.HasDeclaredFiles() || in.Complete() || !slices.Contains(report.Entries[0].Files, name) {
+				t.Fatalf("variant alone must allow registration and keep deletion strict: %+v", in)
+			}
+		})
+	}
+}

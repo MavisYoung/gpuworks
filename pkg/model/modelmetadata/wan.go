@@ -66,6 +66,17 @@ func parseWan(ctx context.Context, in Input, files FileView) (RuleResult, error)
 		if err := validateComponent(ctx, files, dir, "WanModel", contract, true, &entry, &result); err != nil {
 			return RuleResult{}, err
 		}
+		// Native experts must contain data beyond their identifying config.
+		// A different export may store it under another name or subdirectory.
+		if matches[name] {
+			items, err := files.ReadDir(ctx, dir)
+			if err != nil {
+				return RuleResult{}, err
+			}
+			if !slices.ContainsFunc(items, func(f FileInfo) bool { return f.IsDir || f.Name != contract.config && f.Size > 0 }) {
+				entry.Incomplete = true
+			}
+		}
 		if !matches[name] && exists(ctx, files, config) {
 			entry.Incomplete = true
 			result.Issues = append(result.Issues, Issue{Path: config, Code: "invalid_metadata", Detail: "expected a WanModel text-to-video expert"})
