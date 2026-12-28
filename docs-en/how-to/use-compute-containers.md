@@ -59,9 +59,27 @@ Add port `8888` in the container's details, then choose **Open**. Who can open i
 
 ## Save and Reuse an Environment
 
-After installing software choose **Save as image**: the system disk becomes an image. It does not include the data volume, and only the node that saved it holds it.
+After installing software choose **Save as image**: the system disk becomes an image. It does not include the data volume, and only the node that saved it holds it, so a container made from it runs there only.
 
 The **Images** tab lists the images you saved. Create a container from one there, or delete those you no longer need. An image that a container was made from cannot be deleted.
+
+## Move to Another Machine
+
+A stopped container stays on its node. When that machine never has free GPUs, or you need another model, move the container:
+
+1. Stop it and choose **Move to another node** in its details.
+2. Choose the GPU model, the count and the node. When the platform chooses the node, it prefers one with free GPUs.
+3. Choose **Start the move**. The platform makes a container on that node, copies the files and then starts it; without free GPUs it waits in the queue.
+
+The old container and its files are kept. Delete the old container and data volume yourself once the new one works.
+
+Until the copy is done, both machines have to be online, and the old container can be neither started nor deleted. A copy that fails loses no files: choose **Start** on the new container to try again, or delete it to give up the move.
+
+After a move these are different:
+
+- The container ID and the SSH command are new, so update `~/.ssh/config`.
+- The addresses of the HTTP ports are new.
+- There is one more saved image, which the new container was made from. It counts towards the limit on saved images.
 
 ## Let an Image Accept SSH
 
@@ -128,7 +146,9 @@ Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The rest
 
 <!-- translation-source-sha256: ec1d8fd75352753013e38de058a6de25640ba4152cc7291f5cd8833d2932bfda ## Open a Service in the Browser -->
 
-<!-- translation-source-sha256: a79b547d1d5c62c454e9561b851488927c8e75e691805f1739147978a2ae9556 ## Save and Reuse an Environment -->
+<!-- translation-source-sha256: cf5c9b9f5a80f75205e2e1168f2b205d602c168d55a7cd7188b43813b4306624 ## Save and Reuse an Environment -->
+
+<!-- translation-source-sha256: 9b58dd8fab7ca7a49ec37539446a8a5e5ff4a29d30a04fe7f2371a365047a114 ## Move to Another Machine -->
 
 <!-- translation-source-sha256: 4af381a0b4e736b4ce06d2ec86cbd0f1e127ac068e4a57b4a5555c78f641b3d3 ## Let an Image Accept SSH -->
 

@@ -17,10 +17,12 @@ type Node struct {
 // Why a node cannot take a compute container.
 const (
 	NodeClosed      = "closed"      // the site did not open it
+	NodeSame        = "same"        // it is there already
 	NodeOffline     = "offline"     // not connected
 	NodeAgent       = "agent"       // its agent or runtime runs no compute containers
 	NodeBatch       = "batch"       // a batch system hands out its cards
 	NodeCordoned    = "cordoned"    // an operator keeps new work off it
+	NodeImage       = "image"       // it does not hold the saved image
 	NodeStorage     = "storage"     // a storage or model is not there
 	NodeCards       = "cards"       // it has too few such cards, free or not
 	NodeUnmeasured  = "unmeasured"  // its CPU or memory is unknown
@@ -31,7 +33,7 @@ const (
 )
 
 // nodeReasons orders them from the farthest to the closest to a yes.
-var nodeReasons = []string{NodeNotSelected, NodeClosed, NodeOffline, NodeAgent, NodeBatch, NodeCordoned, NodeStorage, NodeCards, NodeCardsNamed, NodeUnmeasured, NodeSizeLimit, NodeMemory}
+var nodeReasons = []string{NodeNotSelected, NodeClosed, NodeSame, NodeImage, NodeOffline, NodeAgent, NodeBatch, NodeCordoned, NodeStorage, NodeCards, NodeCardsNamed, NodeUnmeasured, NodeSizeLimit, NodeMemory}
 
 // refuse says why node can never take want as it is set up now, "" when it
 // can, at once or after a wait. mounts reports whether the storages and

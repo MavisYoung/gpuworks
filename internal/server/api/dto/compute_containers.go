@@ -76,6 +76,36 @@ type ComputeContainerStartRequest struct {
 	Wait bool                        `json:"wait,omitempty"`
 }
 
+// ComputeContainerMoveRequest makes a compute container like a stopped one on
+// another node: the one gpu names, or one the server picks. Name is "" for the
+// old one's with a number.
+type ComputeContainerMoveRequest struct {
+	Name string                      `json:"name,omitempty"`
+	GPU  *ComputeContainerGPURequest `json:"gpu,omitempty"`
+	Size *ComputeContainerSize       `json:"size,omitempty"`
+}
+
+// Steps of a move, in their order.
+const (
+	ComputeContainerMoveSaving     = "saving" // the system disk is made an image
+	ComputeContainerMoveSystemDisk = "system_disk"
+	ComputeContainerMoveVolume     = "volume"
+)
+
+// ComputeContainerMoveProgress is how far a move is; Step is empty while it
+// waits for a node or for its turn.
+type ComputeContainerMoveProgress struct {
+	Step       string `json:"step"`
+	BytesDone  int64  `json:"bytes_done"`
+	BytesTotal *int64 `json:"bytes_total"` // about; null when unknown
+}
+
+// ComputeContainerMove is a move to the compute container it is shown with.
+type ComputeContainerMove struct {
+	From string `json:"from"` // the ID of the one it takes the files of
+	ComputeContainerMoveProgress
+}
+
 // ComputeContainerGPU is what a compute container asked for and the cards it holds.
 type ComputeContainerGPU struct {
 	Vendor  string `json:"vendor"`
@@ -162,6 +192,11 @@ type ComputeContainer struct {
 	Mounts   []ComputeContainerMount   `json:"mounts"`
 	Ports    []ComputeContainerPort    `json:"ports"`
 	Snapshot *ComputeContainerSnapshot `json:"snapshot"`
+
+	// Move is there while the files of another one are copied to this one, or
+	// that failed; MovingTo is the one that this one's files are copied to.
+	Move     *ComputeContainerMove `json:"move"`
+	MovingTo string                `json:"moving_to,omitempty"`
 
 	// SSHCommand and SSHConfig are empty while the site has no SSH gateway.
 	SSHCommand string `json:"ssh_command"`

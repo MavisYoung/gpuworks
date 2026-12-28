@@ -34,7 +34,7 @@ type surroundings struct {
 
 // placed reports whether a node holds cc, or is to create it.
 func placed(cc ccrow.ComputeContainer) bool {
-	return cc.NodeID != 0 && (cc.Created || cc.State != proto.ComputeContainerWaiting)
+	return cc.NodeID != 0 && cc.MovesFrom == "" && (cc.Created || cc.State != proto.ComputeContainerWaiting)
 }
 
 // nodeBody is cc as its node is told to run it; cc must be placed.
@@ -65,9 +65,7 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 // that is gone from the site is left out: the container still starts.
 func mounted(cc ccrow.ComputeContainer, in surroundings) (dirs []proto.ComputeContainerMount, models []proto.ComputeContainerModelMount) {
 	if v := in.Volume; v != nil {
-		dirs = append(dirs, proto.ComputeContainerMount{
-			StorageID: v.StorageID, Rel: proto.ComputeContainerVolumeRel(v.ID), Target: VolumeTarget, Volume: true, Format: v.Format, LimitBytes: v.LimitBytes,
-		})
+		dirs = append(dirs, volumeMount(*v))
 	}
 	for _, m := range cc.Mounts {
 		if m.Kind == ccrow.MountModel {
@@ -79,6 +77,11 @@ func mounted(cc ccrow.ComputeContainer, in surroundings) (dirs []proto.ComputeCo
 		}
 	}
 	return dirs, models
+}
+
+func volumeMount(v ccrow.Volume) proto.ComputeContainerMount {
+	return proto.ComputeContainerMount{StorageID: v.StorageID, Rel: proto.ComputeContainerVolumeRel(v.ID), Target: VolumeTarget,
+		Volume: true, Format: v.Format, LimitBytes: v.LimitBytes}
 }
 
 // containerEnv is the site's environment under the user's own; the agent adds the platform's own

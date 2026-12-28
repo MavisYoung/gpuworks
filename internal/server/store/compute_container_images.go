@@ -79,7 +79,7 @@ func loadSavedImages(db *gorm.DB, rows []ComputeContainerImage) ([]ccrow.SavedIm
 	for i, row := range rows {
 		ids[i] = row.ImageID
 	}
-	images, nodes := map[uint]Image{}, map[uint]uint{}
+	images, nodes := map[uint]Image{}, map[uint][]uint{}
 	err := inChunks(ids, func(chunk []uint) error {
 		var listed []Image
 		if err := db.Select("id", "name", "image_ref", "size_bytes").Where("id IN ?", chunk).Find(&listed).Error; err != nil {
@@ -89,11 +89,11 @@ func loadSavedImages(db *gorm.DB, rows []ComputeContainerImage) ([]ccrow.SavedIm
 			images[image.ID] = image
 		}
 		var held []ImageNode
-		if err := db.Select("image_version_id", "node_id").Where("image_version_id IN ? AND state = ?", chunk, ImageStatePresent).Find(&held).Error; err != nil {
+		if err := db.Select("image_version_id", "node_id").Where("image_version_id IN ? AND state = ?", chunk, ImageStatePresent).Order("id").Find(&held).Error; err != nil {
 			return err
 		}
 		for _, row := range held {
-			nodes[row.ImageVersionID] = row.NodeID
+			nodes[row.ImageVersionID] = append(nodes[row.ImageVersionID], row.NodeID)
 		}
 		return nil
 	})
@@ -107,7 +107,7 @@ func loadSavedImages(db *gorm.DB, rows []ComputeContainerImage) ([]ccrow.SavedIm
 			continue
 		}
 		out = append(out, ccrow.SavedImage{ID: row.ImageID, TenantID: uint(row.TenantID), UserID: row.UserID, ComputeContainerID: row.ComputeContainerID,
-			Name: image.Name, Ref: image.ImageRef, SizeBytes: image.SizeBytes, NodeID: nodes[row.ImageID], Deleting: row.Deleting, CreatedAt: row.CreatedAt})
+			Name: image.Name, Ref: image.ImageRef, SizeBytes: image.SizeBytes, NodeIDs: nodes[row.ImageID], Deleting: row.Deleting, CreatedAt: row.CreatedAt})
 	}
 	return out, nil
 }

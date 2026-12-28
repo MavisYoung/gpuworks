@@ -43,8 +43,8 @@ func TestActionsFollowTheState(t *testing.T) {
 		change  func(*ccrow.ComputeContainer)
 		has, no []Action
 	}{
-		{"running", func(w *ccrow.ComputeContainer) { w.State = proto.ComputeContainerRunning }, []Action{ActionStop, ActionConnect, ActionRestart, ActionSave}, []Action{ActionStart, ActionKeep}},
-		{"stopped", func(w *ccrow.ComputeContainer) { w.State = proto.ComputeContainerStopped }, []Action{ActionStart, ActionSave, ActionDelete}, []Action{ActionStop, ActionConnect}},
+		{"running", func(w *ccrow.ComputeContainer) { w.State = proto.ComputeContainerRunning }, []Action{ActionStop, ActionConnect, ActionRestart, ActionSave}, []Action{ActionStart, ActionKeep, ActionMove}},
+		{"stopped", func(w *ccrow.ComputeContainer) { w.State = proto.ComputeContainerStopped }, []Action{ActionStart, ActionSave, ActionMove, ActionDelete}, []Action{ActionStop, ActionConnect}},
 		{"waiting", func(w *ccrow.ComputeContainer) { w.State = proto.ComputeContainerWaiting }, []Action{ActionStop}, []Action{ActionStart, ActionConnect}},
 		{"saving", func(w *ccrow.ComputeContainer) {
 			w.State, w.Snapshot.State = proto.ComputeContainerRunning, proto.ComputeContainerSnapshotRunning
@@ -52,6 +52,15 @@ func TestActionsFollowTheState(t *testing.T) {
 		{"lost", func(w *ccrow.ComputeContainer) {
 			w.State, w.Code = proto.ComputeContainerFailed, proto.ErrorComputeContainerLost
 		}, []Action{ActionDelete}, []Action{ActionStart, ActionSave, ActionLogs}},
+		{"being copied", func(w *ccrow.ComputeContainer) {
+			w.State, w.MovingTo = proto.ComputeContainerStopped, "cc-0"
+		}, nil, []Action{ActionStart, ActionSave, ActionMove, ActionDelete}},
+		{"taking files", func(w *ccrow.ComputeContainer) {
+			w.State, w.MovesFrom, w.Created = proto.ComputeContainerMoving, "cc-0", false
+		}, []Action{ActionDelete}, []Action{ActionStart, ActionStop, ActionSave, ActionMove}},
+		{"a move that failed", func(w *ccrow.ComputeContainer) {
+			w.State, w.MovesFrom, w.Created, w.Code = proto.ComputeContainerFailed, "cc-0", false, proto.ErrorComputeContainerMove
+		}, []Action{ActionStart, ActionDelete}, []Action{ActionSave, ActionMove}},
 		{"deleting", func(w *ccrow.ComputeContainer) { w.Desired = proto.ComputeContainerDesiredDeleted }, nil, []Action{ActionDelete, ActionStart}},
 	} {
 		cc := base

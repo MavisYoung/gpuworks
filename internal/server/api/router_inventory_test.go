@@ -413,6 +413,7 @@ POST /api/v1/compute-container-volumes/{id}/restore [action=compute_containers.o
 POST /api/v1/compute-containers [action=compute_containers.create]
 POST /api/v1/compute-containers/{id}/images [action=compute_containers.operate]
 POST /api/v1/compute-containers/{id}/keep [action=compute_containers.operate]
+POST /api/v1/compute-containers/{id}/move [action=compute_containers.operate]
 POST /api/v1/compute-containers/{id}/ports [action=compute_containers.operate]
 POST /api/v1/compute-containers/{id}/ports/{port}/open [action=compute_containers.connect]
 POST /api/v1/compute-containers/{id}/restart [action=compute_containers.operate]

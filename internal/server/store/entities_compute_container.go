@@ -64,6 +64,9 @@ type ComputeContainer struct {
 	SnapshotCode      string `gorm:"size:64;not null"`
 	SnapshotMessage   string `gorm:"size:512;not null"`
 	SnapshotSizeBytes int64  `gorm:"not null"`
+	// MovesFrom is the compute container this one takes the files of, "" once
+	// it has them.
+	MovesFrom string `gorm:"size:16;not null;default:''"`
 }
 
 // The lists of ComputeContainerArg.List.

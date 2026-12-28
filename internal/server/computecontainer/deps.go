@@ -21,6 +21,10 @@ type TenantStore interface {
 	ComputeContainers(f ccrow.Filter) ([]ccrow.ComputeContainer, int64, error)
 	ClaimWaitingComputeContainer(id string, claim ccrow.Claim) (ccrow.ComputeContainer, error)
 	StopComputeContainer(id, code, message string) (ccrow.ComputeContainer, error)
+	// ArriveComputeContainer ends a move: the files are there. A nil claim
+	// leaves it stopped.
+	ArriveComputeContainer(id string, claim *ccrow.Claim) error
+	FailComputeContainerMove(id, message string) error
 
 	ComputeContainerQuota(userID uint) (ccrow.Quota, bool, error)
 	ComputeContainerUsage(userID uint) (cards, computeContainers int, err error)
@@ -49,6 +53,10 @@ type TenantStore interface {
 type TenantWrites interface {
 	CreateComputeContainer(w ccrow.ComputeContainer, newVolume *ccrow.Volume, claim ccrow.Claim) (ccrow.ComputeContainer, error)
 	StartComputeContainer(id string, claim ccrow.Claim) (ccrow.ComputeContainer, error)
+	MoveComputeContainer(id string, m ccrow.Move) (ccrow.ComputeContainer, error)
+	// RetryComputeContainerMove may have the system disk saved again, within
+	// most saved images.
+	RetryComputeContainerMove(id string, most int) (ccrow.ComputeContainer, error)
 	RestartComputeContainer(id string) (ccrow.ComputeContainer, error)
 	StopComputeContainer(id, code, message string) (ccrow.ComputeContainer, error)
 	DeleteComputeContainer(id string) (gone bool, err error)
@@ -99,6 +107,8 @@ type Store interface {
 	// containers claims is keyed by whose claim would do something now.
 	ClaimableComputeContainersAcrossTenants(claims map[string]ccrow.Claim) (map[string]bool, error)
 	RunningComputeContainersAcrossTenants() ([]ccrow.ComputeContainer, error)
+	// MovingComputeContainersAcrossTenants are those that take another's files.
+	MovingComputeContainersAcrossTenants() ([]ccrow.ComputeContainer, error)
 	NodeComputeContainersAcrossTenants(nodeID uint) (ccrow.NodeSet, error)
 	ApplyComputeContainerReportAcrossTenants(r ccrow.Report) error
 	// AdministratorSSHKeysAcrossTenants are the keys of the enabled
@@ -160,6 +170,14 @@ type Nodes interface {
 	OpenComputeContainerTunnel(ctx context.Context, nodeUUID, id string, port int) (net.Conn, error)
 	// ImagePullPlan is where a node pulls an image from, in order.
 	ImagePullPlan(nodeID uint, image string) ([]proto.ImagePullCandidate, error)
+}
+
+// Transfers copy between two connected nodes, directly or, where the site
+// allows it, through the server. Each returns when the target has it all, and
+// tells progress the bytes so far.
+type Transfers interface {
+	CopyImage(ctx context.Context, imageID uint, source, target string, progress func(bytes int64)) error
+	CopyVolume(ctx context.Context, source, target string, from, to proto.ComputeContainerMount, progress func(bytes int64)) error
 }
 
 // Metrics measures cards.

@@ -29,6 +29,7 @@ func init() {
 		"POST /api/v1/compute-containers/{id}/stop":              {proto.ComputeContainerRunning, "/stop", ""},
 		"POST /api/v1/compute-containers/{id}/restart":           {proto.ComputeContainerRunning, "/restart", ""},
 		"POST /api/v1/compute-containers/{id}/images":            {proto.ComputeContainerRunning, "/images", `{"name":"saved"}`},
+		"POST /api/v1/compute-containers/{id}/move":              {proto.ComputeContainerStopped, "/move", `{}`},
 		"POST /api/v1/compute-containers/{id}/keep":              {proto.ComputeContainerRunning, "/keep", `{"hours":12}`},
 		"POST /api/v1/compute-containers/{id}/ports":             {proto.ComputeContainerRunning, "/ports", `{"port":7860}`},
 		"PATCH /api/v1/compute-containers/{id}/ports/{port}":     {proto.ComputeContainerRunning, "/ports/8888", `{"visibility":"public"}`},
@@ -59,6 +60,9 @@ func init() {
 							t.Fatal(err)
 						}
 						reportComputeContainer(t, rig.st, stopped, proto.ComputeContainerStopped)
+					}
+					if c.suffix == "/move" {
+						seedAuditNode(t, rig.st, "cc-node-2")
 					}
 					return "/api/v1/compute-containers/" + cc.ID + c.suffix, c.body, auditCaseObject{kind: "compute_container", id: cc.ID, name: "train", tenant: tenant}
 				},

@@ -29,7 +29,7 @@ func (s *Service) Images(c Caller, mine bool) ([]dto.ComputeContainerSavedImage,
 	var users, nodes []uint
 	var refs []string
 	for _, i := range list {
-		users, nodes, refs = append(users, i.UserID), append(nodes, i.NodeID), append(refs, i.Ref)
+		users, nodes, refs = append(users, i.UserID), append(nodes, i.NodeIDs...), append(refs, i.Ref)
 	}
 	if err := s.readNames(&n, users, nodes, nil); err != nil {
 		return nil, fmt.Errorf("name what the saved images refer to: %w", err)
@@ -44,9 +44,13 @@ func (s *Service) Images(c Caller, mine bool) ([]dto.ComputeContainerSavedImage,
 		if !inUse && !i.Deleting {
 			actions = append(actions, "delete")
 		}
+		var on ccrow.NodeName // the one it was saved on, for one that was copied too
+		if len(i.NodeIDs) > 0 {
+			on = n.nodes[i.NodeIDs[0]]
+		}
 		out = append(out, dto.ComputeContainerSavedImage{
 			ID: i.ID, Name: i.Name, Image: i.Ref, OwnerID: i.UserID, Owner: n.users[i.UserID],
-			ComputeContainerID: i.ComputeContainerID, NodeUUID: n.nodes[i.NodeID].UUID, Node: n.nodes[i.NodeID].Name,
+			ComputeContainerID: i.ComputeContainerID, NodeUUID: on.UUID, Node: on.Name,
 			SizeBytes: i.SizeBytes, InUse: inUse, Deleting: i.Deleting, Actions: actions, CreatedAt: i.CreatedAt,
 		})
 	}
@@ -85,29 +89,35 @@ func (s *Service) removeImages(ctx context.Context) error {
 	}
 	var ids []uint
 	for _, i := range images {
-		ids = append(ids, i.NodeID)
+		ids = append(ids, i.NodeIDs...)
 	}
 	nodes, err := s.Store.ComputeContainerNodeNames(ids)
 	if err != nil {
 		return err
 	}
-	byNode := map[string][]ccrow.SavedImage{}
+	// One item an image: its nodes are asked one after another.
+	due := map[string][]ccrow.SavedImage{}
 	for _, i := range images {
-		// Under "" those no node holds, or whose node was deleted.
-		if uuid := nodes[i.NodeID].UUID; uuid == "" || s.Nodes.HasCap(uuid, proto.CapComputeContainers) {
-			byNode[uuid] = append(byNode[uuid], i)
-		}
+		due[i.Ref] = []ccrow.SavedImage{i}
 	}
-	eachNode(ctx, byNode, func(node string, i ccrow.SavedImage) {
-		s.warn(ctx, "remove a deleted saved image", s.removeImage(ctx, node, i), "image", i.Ref)
+	eachNode(ctx, due, func(_ string, i ccrow.SavedImage) {
+		s.warn(ctx, "remove a deleted saved image", s.removeImage(ctx, nodes, i), "image", i.Ref)
 	})
 	return nil
 }
 
-// removeImage has node remove the files of image, then forgets it.
-func (s *Service) removeImage(ctx context.Context, node string, image ccrow.SavedImage) error {
-	if node != "" {
-		if err := s.removeImageFiles(ctx, node, image.Ref); err != nil {
+// removeImage has the nodes that hold image remove its files, then forgets it.
+// While one of them is away it stays to be removed.
+func (s *Service) removeImage(ctx context.Context, nodes map[uint]ccrow.NodeName, image ccrow.SavedImage) error {
+	for _, id := range image.NodeIDs {
+		uuid := nodes[id].UUID
+		if uuid == "" {
+			continue // the node was deleted
+		}
+		if !s.Nodes.HasCap(uuid, proto.CapComputeContainers) {
+			return nil
+		}
+		if err := s.removeImageFiles(ctx, uuid, image.Ref); err != nil {
 			return err
 		}
 	}

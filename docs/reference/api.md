@@ -2442,7 +2442,7 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 
 ## 算力容器
 
-算力容器是一个人独占整卡的开发容器（[ADR 0173](../adr/0173-native-compute-containers.md)）。成员只看到自己的容器与数据卷，别人的回 404 `COMPUTE_CONTAINER_NOT_FOUND`；租户管理员对本租户的、平台管理员对所有租户的容器与数据卷有主人的全部权限。每个容器的 `actions[]` 是调用方此刻能做的动作（`start`、`stop`、`restart`、`delete`、`save_image`、`edit_ports`、`keep`、`connect`、`logs`）。
+算力容器是一个人独占整卡的开发容器（[ADR 0173](../adr/0173-native-compute-containers.md)）。成员只看到自己的容器与数据卷，别人的回 404 `COMPUTE_CONTAINER_NOT_FOUND`；租户管理员对本租户的、平台管理员对所有租户的容器与数据卷有主人的全部权限。每个容器的 `actions[]` 是调用方此刻能做的动作（`start`、`stop`、`restart`、`delete`、`save_image`、`move`、`edit_ports`、`keep`、`connect`、`logs`、`open_port`）。
 
 | Method | Path | 说明 | 鉴权 |
 |---|---|---|---|
@@ -2455,6 +2455,7 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 | POST | `/api/v1/compute-containers/{id}/stop` | 停止并交还卡，系统盘与数据卷保留；排队中的容器退出排队 | JWT |
 | POST | `/api/v1/compute-containers/{id}/restart` | 原地重启，卡不变 | JWT |
 | POST | `/api/v1/compute-containers/{id}/images` | 把容器保存为镜像 `{"name":"…"}`，进度见容器的 `snapshot` | JWT |
+| POST | `/api/v1/compute-containers/{id}/move` | 把已停止的容器搬到另一个节点：`{"name":"train-b","gpu":{"vendor":"nvidia","model":"H200","count":2,"node_uuid":"…"}}`，都可省略：名称默认在原名后编号，`gpu` 默认同原来的型号与张数、节点由平台选，`size` 同启动。不能指定 `gpu_indexes`。返回 201 和新容器，它的 `state` 为 `moving`，`move` 是进度：`from` 是来源容器，`step` 为 `saving`、`system_disk`、`volume`，等待节点或轮到自己时为空，`bytes_done` 与 `bytes_total` 是这一步的字节数，总数是估计值，未知时为 `null`。文件到齐后自动启动或排队；不能启动时停在 `stopped`。失败时 `state` 为 `failed`、`code` 为 `COMPUTE_CONTAINER_MOVE_FAILED`，`start` 重试，删除则放弃。复制期间来源容器带 `moving_to`，不能启动或删除。没有别的节点可用时 409 `COMPUTE_CONTAINER_NO_NODE` | JWT |
 | POST | `/api/v1/compute-containers/{id}/keep` | 推迟闲置停止 `{"hours":12}`，上限见策略的 `max_keep_hours` | JWT |
 | POST | `/api/v1/compute-containers/{id}/ports` | 声明一个端口 `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`，不用重启 | JWT |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | 改可见性 `{"visibility":"public"}`；站点关闭公开端口时 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF` | JWT |
@@ -2467,7 +2468,7 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 | PATCH | `/api/v1/compute-container-volumes/{id}` | 改容量上限 `{"limit_bytes":107374182400}`，容器运行中也生效。小于 `min_limit_bytes` 时 400 `COMPUTE_CONTAINER_REQUEST_INVALID`，`params.reason` 为 `shrinks` | JWT |
 | DELETE | `/api/v1/compute-container-volumes/{id}` | 把数据卷放进回收站，返回 202；保留时间见策略的 `volume_trash_hours`，为 0 时直接永久删除。`?permanent=true` 立即永久删除，回收站里的也可以。被容器挂着时 409 `COMPUTE_CONTAINER_VOLUME_IN_USE`，已在回收站时 409 `COMPUTE_CONTAINER_STATE_CONFLICT` | JWT |
 | POST | `/api/v1/compute-container-volumes/{id}/restore` | 从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `COMPUTE_CONTAINER_NAME_TAKEN`，可用 `{"name":"data-2"}` 换名恢复。开始清除后不能恢复，409 `COMPUTE_CONTAINER_STATE_CONFLICT` | JWT |
-| GET | `/api/v1/compute-container-images` | 从容器保存的镜像 `items[]`，可带 `mine=true`；`image` 是新建容器时填的镜像地址，只能在 `node` 上启动，节点已不在时为空；`in_use` 表示有容器由它创建，此时不能删除；`deleting` 表示已删除、节点还没清理完文件 | JWT |
+| GET | `/api/v1/compute-container-images` | 从容器保存的镜像 `items[]`，可带 `mine=true`；`image` 是新建容器时填的镜像地址，只能在有它的节点上启动，`node` 是保存它的节点，节点已不在时为空；`in_use` 表示有容器由它创建，此时不能删除；`deleting` 表示已删除、节点还没清理完文件 | JWT |
 | DELETE | `/api/v1/compute-container-images/{id}` | 删除保存的镜像，返回 202：之后不能再用它新建容器，节点随后删除文件，节点离线时等它上线。被使用时 409 `IMAGE_IN_USE` | JWT |
 | GET | `/api/v1/compute-container-policy` | 站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、每张卡配多少 CPU 与内存、容器能访问哪些网络、容器自己的网段、默认环境变量、从外部进入容器的入口。`entry` 是入口的设置（`ssh_listen`、`ssh_address`、`http_listen`、`http_address`，含义同[配置文件](configuration.md#算力容器的-ssh-网关)）；`entry_state` 是应答的这台 server 上的实际情况：`from_file` 表示以配置文件为准，`ssh` 与 `http` 各有用户使用的 `host`、`port`、是否已监听 `listening` 与没能监听的地址 `failures[]`（`reason` 为 `in_use`、`denied`、`not_local` 或 `failed`），没有该入口时为 `null`；`http_on_console_host` 表示 HTTP 端口与访问控制台用的是同一个主机名 | JWT(admin) |
 | PUT | `/api/v1/compute-container-policy` | 修改策略，省略的字段不变。每张卡配 `cpu_millis_per_gpu` 的 CPU，内存是显存的 `memory_percent_of_gpu`（百分比）且不少于 `min_memory_bytes_per_gpu`，用户最多可申请默认的 `max_size_percent`；节点的内存留出 `reserve_percent` 后不会超额分配。`network_mode` 为 `open`（除 `deny_networks` 外都能访问）、`internet`（再禁止内网地址）或 `allowlist`（只能访问 `allow_networks`），`allow_networks`（最多 32 条）在哪种模式下都放行，节点的 DNS 服务器始终可以解析域名；这些改动在 15 秒内通知在线节点。`max_volumes` 与 `max_saved_images` 是每人最多保留的数据卷（含回收站里的）与镜像数，默认各 10，0 表示不限；超出时 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`。`volume_limit_bytes` 与 `volume_hard_limit` 是新数据卷的默认上限与默认是否硬限制，不影响已有的。`env` 是每个容器的默认环境变量，用户设了同名的以用户的为准，改动只影响之后新建的容器；`entry` 改了立即生效，不用重启，没改到的入口不断开连接，集群的其他成员在 15 秒内跟上；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `COMPUTE_CONTAINER_POLICY_INVALID` | JWT(admin) |
@@ -3156,6 +3157,7 @@ Playground 与 `/v1` 网关的边界、外部模型命名 `external:<config-id>:
 | POST | `/api/v1/compute-containers/{id}/images` | `compute_containers.operate` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/keep` | `compute_containers.operate` | 租户 | 成员 |
 | GET | `/api/v1/compute-containers/{id}/logs` | `compute_containers.read` | 租户 | 成员 |
+| POST | `/api/v1/compute-containers/{id}/move` | `compute_containers.operate` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | 租户 | 成员 |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |

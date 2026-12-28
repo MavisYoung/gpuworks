@@ -60,6 +60,7 @@ func TestReducingWritesAreTheDecidedOnes(t *testing.T) {
 		"POST /api/v1/nodes/{uuid}/evict",
 		"POST /api/v1/compute-containers",
 		"POST /api/v1/compute-containers/{id}/start",
+		"POST /api/v1/compute-containers/{id}/move",
 		"POST /api/v1/compute-containers/{id}/restart",
 		"POST /api/v1/compute-containers/{id}/images",
 		"DELETE /api/v1/compute-container-images/{id}",

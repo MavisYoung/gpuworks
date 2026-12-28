@@ -26,6 +26,7 @@ growth GET /install.sh
 growth GET /kube/manifest.yaml
 growth GET /slurm/setup.sh
 growth POST /api/v1/compute-containers
+growth POST /api/v1/compute-containers/{id}/move
 growth POST /api/v1/compute-containers/{id}/start
 growth POST /api/v1/deployments
 growth POST /api/v1/deployments/{id}/clone

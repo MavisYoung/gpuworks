@@ -109,8 +109,8 @@ type ComputeContainer struct {
 	// UserID owns it: a name is unique among an owner's compute containers.
 	UserID uint
 	Name   string
-	// NodeID is 0 until it was first placed. With a local volume it never
-	// changes afterwards.
+	// NodeID is 0 until it was first placed. Once its container was created it
+	// never changes: to be elsewhere it is moved (Move), which makes another.
 	NodeID   uint
 	Template string
 	Desired  string // proto.ComputeContainerDesired*
@@ -155,6 +155,22 @@ type ComputeContainer struct {
 	StoppedAt *time.Time
 
 	Snapshot Snapshot
+
+	// MovesFrom is the compute container this one takes the files of, "" once
+	// it has them; MovingTo is the one that takes this one's now.
+	MovesFrom string
+	MovingTo  string
+}
+
+// MaxName is how long the name of a compute container or a volume may be.
+const MaxName = 63
+
+// Move asks for a compute container like another on the node Want names, with
+// copies of its files.
+type Move struct {
+	Name  string // "" for the other's with a number
+	Want  Want
+	Quota Quota
 }
 
 // Snapshot is the last "save as image" of a compute container (Seq 0: none).
@@ -314,7 +330,7 @@ type SavedImage struct {
 	Name               string
 	Ref                string
 	SizeBytes          int64
-	NodeID             uint // that holds it, 0 when none does any more
-	Deleting           bool // no container may start from it; its files are still to go
+	NodeIDs            []uint // that hold it
+	Deleting           bool   // no container may start from it; its files are still to go
 	CreatedAt          time.Time
 }

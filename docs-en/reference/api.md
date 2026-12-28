@@ -2428,7 +2428,7 @@ Installation failures return 424 `{error}`, with reasons requiring action, such 
 
 ## Compute containers
 
-A compute container is one person's development container with whole cards of its own ([ADR 0173](../adr/0173-native-compute-containers.md)). A member sees only their own containers and data volumes; somebody else's answers 404 `COMPUTE_CONTAINER_NOT_FOUND`. A tenant administrator has every right of the owner over those of the tenant, a platform administrator over those of every tenant. The `actions[]` of a container are what the caller can do with it now (`start`, `stop`, `restart`, `delete`, `save_image`, `edit_ports`, `keep`, `connect`, `logs`).
+A compute container is one person's development container with whole cards of its own ([ADR 0173](../adr/0173-native-compute-containers.md)). A member sees only their own containers and data volumes; somebody else's answers 404 `COMPUTE_CONTAINER_NOT_FOUND`. A tenant administrator has every right of the owner over those of the tenant, a platform administrator over those of every tenant. The `actions[]` of a container are what the caller can do with it now (`start`, `stop`, `restart`, `delete`, `save_image`, `move`, `edit_ports`, `keep`, `connect`, `logs`, `open_port`).
 
 | Method | Path | Description | Authentication |
 |---|---|---|---|
@@ -2441,6 +2441,7 @@ A compute container is one person's development container with whole cards of it
 | POST | `/api/v1/compute-containers/{id}/stop` | Stop it and give its cards back; the system disk and data volume stay. A waiting container leaves the queue | JWT |
 | POST | `/api/v1/compute-containers/{id}/restart` | Restart it in place with the same cards | JWT |
 | POST | `/api/v1/compute-containers/{id}/images` | Save the container as an image `{"name":"…"}`; the container's `snapshot` shows the progress | JWT |
+| POST | `/api/v1/compute-containers/{id}/move` | Move a stopped container to another node: `{"name":"train-b","gpu":{"vendor":"nvidia","model":"H200","count":2,"node_uuid":"…"}}`, all of it optional: the name defaults to the old one with a number, `gpu` to the same model and count on a node the platform chooses, and `size` works as in a start. `gpu_indexes` cannot be named. Answers 201 with the new container, whose `state` is `moving` and whose `move` is the progress: `from` is the source container, `step` is `saving`, `system_disk` or `volume`, empty while it waits for a node or its turn, and `bytes_done` and `bytes_total` count the bytes of that step; the total is an estimate, `null` when unknown. When all files are there it starts or waits in the queue; one that may not start is left `stopped`. A failure gives `state` `failed` and `code` `COMPUTE_CONTAINER_MOVE_FAILED`: `start` tries again, deleting gives up. During the copy the source container has `moving_to` and can be neither started nor deleted. 409 `COMPUTE_CONTAINER_NO_NODE` when no other node can take it | JWT |
 | POST | `/api/v1/compute-containers/{id}/keep` | Put the idle stop off `{"hours":12}`, at most the policy's `max_keep_hours` | JWT |
 | POST | `/api/v1/compute-containers/{id}/ports` | Declare a port `{"port":8888,"name":"Jupyter","protocol":"http","visibility":"private"}`; no restart is needed | JWT |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | Change its visibility `{"visibility":"public"}`; 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF` when the site allows no public ports | JWT |
@@ -2453,7 +2454,7 @@ A compute container is one person's development container with whole cards of it
 | PATCH | `/api/v1/compute-container-volumes/{id}` | Change its size limit `{"limit_bytes":107374182400}`, also while the container runs. 400 `COMPUTE_CONTAINER_REQUEST_INVALID` with `params.reason` `shrinks` below `min_limit_bytes` | JWT |
 | DELETE | `/api/v1/compute-container-volumes/{id}` | Put a data volume into the trash, answers 202; the policy's `volume_trash_hours` says how long it is kept, and with 0 it is deleted for good. `?permanent=true` deletes it for good at once, also out of the trash. 409 `COMPUTE_CONTAINER_VOLUME_IN_USE` while a container mounts it, 409 `COMPUTE_CONTAINER_STATE_CONFLICT` when it is in the trash already | JWT |
 | POST | `/api/v1/compute-container-volumes/{id}/restore` | Take it out of the trash with the body `{}`, answers 202; 409 `COMPUTE_CONTAINER_NAME_TAKEN` when its name was taken meanwhile, `{"name":"data-2"}` restores it under another. Once it is being erased it cannot be restored: 409 `COMPUTE_CONTAINER_STATE_CONFLICT` | JWT |
-| GET | `/api/v1/compute-container-images` | The images saved from containers `items[]`, with `mine=true` the caller's own; `image` is the reference a new container names, which starts on `node` only, empty when that node is gone; `in_use` says that a container was made from it, and then it cannot be deleted; `deleting` says that it was deleted and the node has not removed all files yet | JWT |
+| GET | `/api/v1/compute-container-images` | The images saved from containers `items[]`, with `mine=true` the caller's own; `image` is the reference a new container names, which starts only on a node that holds it; `node` is the one that saved it, empty when that node is gone; `in_use` says that a container was made from it, and then it cannot be deleted; `deleting` says that it was deleted and the node has not removed all files yet | JWT |
 | DELETE | `/api/v1/compute-container-images/{id}` | Delete a saved image, answers 202: no container can be made from it any more, and the node removes the files, once it is back when it is away. 409 `IMAGE_IN_USE` while it is used | JWT |
 | GET | `/api/v1/compute-container-policy` | The site's policy: which nodes are open, quotas, the idle stop, how long the trash is kept, whether public ports are allowed, the CPU and memory each card brings along, which networks containers reach, the network of their own, the default environment variables and the ways in from outside. `entry` has the settings of the latter (`ssh_listen`, `ssh_address`, `http_listen`, `http_address`, as in the [configuration file](configuration.md#算力容器的-ssh-网关)); `entry_state` is what became of them on the server that answers: `from_file` says that the configuration file decides, and `ssh` and `http` each have the `host` and `port` users connect to, whether it is `listening`, and the addresses that could not be bound in `failures[]` (`reason` is `in_use`, `denied`, `not_local` or `failed`), or are `null` while there is no such entry; `http_on_console_host` says that HTTP ports have the host name the console was asked under | JWT(admin) |
 | PUT | `/api/v1/compute-container-policy` | Change the policy; a field left out stays as it is. Each card brings `cpu_millis_per_gpu` of CPU, and `memory_percent_of_gpu` percent of its own memory but at least `min_memory_bytes_per_gpu`; users may ask for up to `max_size_percent` of that. A node keeps `reserve_percent` for itself and never gives out more memory than the rest. `network_mode` is `open` (everything but `deny_networks`), `internet` (no internal address either) or `allowlist` (only `allow_networks`); `allow_networks` (at most 32) are open in every mode, and the node's DNS servers always resolve names. Connected nodes are told of a change within 15 seconds. `max_volumes` and `max_saved_images` are how many data volumes (those in the trash too) and saved images one person may keep, 10 each by default and 0 for no limit; one more is 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`. `volume_limit_bytes` and `volume_hard_limit` are the limit new data volumes get by default and whether it is a hard one; those that exist are not affected. `env` is set in every container whose user does not set the same name, and a change reaches containers created afterwards. A change of `entry` takes effect at once, without a restart, and leaves the connections of the entry it does not touch open; other members of a cluster follow within 15 seconds. `container_network` (`100.96.0.0/16` by default) is the IPv4 range nodes take the subnet of the containers' bridge from; it matters only to a node that has not made that network yet. 400 `COMPUTE_CONTAINER_POLICY_INVALID` for a value out of range | JWT(admin) |
@@ -3144,6 +3145,7 @@ The routes without an action are a closed list: routes outside management authen
 | POST | `/api/v1/compute-containers/{id}/images` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/keep` | `compute_containers.operate` | tenant | member |
 | GET | `/api/v1/compute-containers/{id}/logs` | `compute_containers.read` | tenant | member |
+| POST | `/api/v1/compute-containers/{id}/move` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | tenant | member |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
@@ -3789,7 +3791,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: 8ce4a22d4a79f87cf7b32477637a26a9645e11b2c21831af31244fe6a68b292c ## Compute containers -->
+<!-- translation-source-sha256: c698cceeb9a25a2aa3b19f69fe03f10b4e67f88acff2c75ef5bcd471a4088b78 ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
@@ -3837,7 +3839,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: 4bf07e7a8e15b253fbab9a68e6a7391555d37ec5c2769540416e252d48ba8998 ## Route Actions -->
+<!-- translation-source-sha256: 140eaeee6406982917b06eabbc6b52816196d3df2e472ef8170ea04db1f7021f ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

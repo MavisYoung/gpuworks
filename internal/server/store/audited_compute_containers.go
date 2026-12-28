@@ -78,6 +78,21 @@ func (a *AuditedTenantComputeContainers) StartComputeContainer(id string, claim 
 	return a.t.startComputeContainer(&a.by, id, claim)
 }
 
+// MoveComputeContainer makes a compute container like id, which is stopped, on
+// the node m.Want names and has the files of id copied to it; the platform then
+// starts it (ArriveComputeContainer). Errors: ccrow.ErrState, ErrNameTaken,
+// *QuotaError, and ErrTenantDisabled.
+func (a *AuditedTenantComputeContainers) MoveComputeContainer(id string, m ccrow.Move) (ccrow.ComputeContainer, error) {
+	return a.t.moveComputeContainer(&a.by, id, m)
+}
+
+// RetryComputeContainerMove has a compute container whose move failed take the
+// files again, saving the system disk again when it was not or may have changed
+// (most as RequestComputeContainerSnapshot). Errors: ccrow.ErrState, *QuotaError.
+func (a *AuditedTenantComputeContainers) RetryComputeContainerMove(id string, most int) (ccrow.ComputeContainer, error) {
+	return a.t.retryComputeContainerMove(&a.by, id, most)
+}
+
 // RestartComputeContainer starts the container of a compute container that is
 // to run again, with the cards it holds.
 func (a *AuditedTenantComputeContainers) RestartComputeContainer(id string) (ccrow.ComputeContainer, error) {

@@ -68,6 +68,18 @@ A stop always releases the GPUs; the files stay on the node. On the next start:
 
 The container runtime keeps the directories an image declares with `VOLUME` in volumes of their own. When the cards change, the platform mounts those volumes in the new container; deleting the container deletes them. A saved image does not include them.
 
+## Moving to Another Machine
+
+Once created, a container starts only on its node. A move makes a container like it on another machine and copies the files there:
+
+1. The system disk is saved as an image, which is sent to the target node.
+2. A data volume on local storage is copied as a whole into a new one. The copy counts only when both sides have the same number of files and bytes. A data volume on shared storage is not copied; it goes over to the new container.
+3. When all files are there, the new container claims its GPUs and starts, or waits in the queue.
+
+The nodes send to each other directly. Where they cannot connect, the server relays, as far as the site allows it. After a node was away or the server restarted, the platform goes on by itself, copying a data volume from the beginning. The old container and its local data volume stay until their owner deletes them, so a failure loses no files; until then they take the space twice.
+
+The directories an image declares with `VOLUME` are not on the system disk and do not move.
+
 ## Queue and Quota
 
 There is one queue per vendor and model, first come first served. When GPUs come free, the earliest request gets them; a request for several GPUs gathers them on one node only and does not hold back the free GPUs of the whole cluster. A wait longer than the limit (24 hours by default) ends.
@@ -132,6 +144,8 @@ Containers share the node's kernel. This isolation suits people of one organizat
 <!-- translation-source-sha256: 5b60f7d67ee27295e935883827926f6f00bd4f6d724f25c5705098f1a25bdc3c ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
+
+<!-- translation-source-sha256: a8f780e63bc084e81e9a27e01087ba375867a57271aff8630d0133e563a61b26 ## Moving to Another Machine -->
 
 <!-- translation-source-sha256: a23b088cacbad7bbb90df88bb258165f4c8f9d66c378d577964eb6abddba3947 ## Queue and Quota -->
 

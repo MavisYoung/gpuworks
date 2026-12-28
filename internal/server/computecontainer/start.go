@@ -3,6 +3,7 @@ package computecontainer
 import (
 	"context"
 	"errors"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -52,19 +53,13 @@ func (s *Service) Start(ctx context.Context, c Caller, id string, req dto.Comput
 	if err != nil {
 		return cc, err
 	}
-	asked := cc.Want
-	if req.GPU != nil {
-		if asked, err = s.requestedCards(ctx, *req.GPU); err != nil {
-			return cc, err
-		}
-		if asked.Count == cc.Want.Count && asked.Matches(cc.Want.Vendor, cc.Want.Model) {
-			asked.Size = cc.Want.Size // for other cards, the site's size again
-		}
+	if cc.MovesFrom != "" {
+		out, err := c.Writes(cc.TenantID).RetryComputeContainerMove(id, s.Store.ComputeContainerPolicy().MaxSavedImages)
+		return out, refusal(cc, err)
 	}
-	if req.Size != nil {
-		if asked.Size, err = requestedSize(req.Size); err != nil {
-			return cc, err
-		}
+	asked, err := s.askedAnew(ctx, cc, req.GPU, req.Size)
+	if err != nil {
+		return cc, err
 	}
 	volume, err := s.volumeOf(cc)
 	if err != nil {
@@ -80,6 +75,25 @@ func (s *Service) Start(ctx context.Context, c Caller, id string, req dto.Comput
 	}
 	out, err := c.Writes(cc.TenantID).StartComputeContainer(id, claim)
 	return out, s.startRefusal(cc, p, err)
+}
+
+// askedAnew is what cc asked for, with other cards or another size where a
+// request names them.
+func (s *Service) askedAnew(ctx context.Context, cc ccrow.ComputeContainer, gpu *dto.ComputeContainerGPURequest, size *dto.ComputeContainerSize) (ccrow.Want, error) {
+	asked := cc.Want
+	var err error
+	if gpu != nil {
+		if asked, err = s.requestedCards(ctx, *gpu); err != nil {
+			return asked, err
+		}
+		if asked.Count == cc.Want.Count && asked.Matches(cc.Want.Vendor, cc.Want.Model) {
+			asked.Size = cc.Want.Size // for other cards, the site's size again
+		}
+	}
+	if size != nil {
+		asked.Size, err = requestedSize(size)
+	}
+	return asked, err
 }
 
 // requested is the compute container a create request describes, and its cards.
@@ -252,16 +266,32 @@ type plan struct {
 
 // plan reads the fleet for cc and ranks the nodes its start can use. An error
 // is the server's own; a start no node can take is a plan without candidates.
-func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.ComputeContainer, volume *ccrow.Volume, asked ccrow.Want) (plan, error) {
+// not are nodes it is to get away from.
+func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.ComputeContainer, volume *ccrow.Volume, asked ccrow.Want, not ...uint) (plan, error) {
 	p := plan{cc: cc, policy: policy}
 	nodes, err := s.fleet.read(ctx)
 	if err != nil {
 		return p, err
 	}
+	images, err := s.Store.NodesWithImage(cc.Image)
+	if err != nil {
+		return p, err
+	}
 	bound := boundNode(cc, volume)
+	var able []Node
+	away := map[uint]string{}
 	for _, n := range nodes {
-		if bound == 0 || n.ID == bound {
-			p.nodes = append(p.nodes, n)
+		if bound != 0 && n.ID != bound {
+			continue
+		}
+		p.nodes = append(p.nodes, n)
+		switch {
+		case slices.Contains(not, n.ID):
+			away[n.ID] = NodeSame
+		case !cc.Created && proto.IsComputeContainerImage(cc.Image) && !images[n.ID]:
+			away[n.ID] = NodeImage // no registry has it
+		default:
+			able = append(able, n)
 		}
 	}
 	if p.want, err = canonical(asked, nodes); err != nil {
@@ -279,11 +309,8 @@ func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.Comput
 	if err != nil {
 		return p, err
 	}
-	images, err := s.Store.NodesWithImage(cc.Image)
-	if err != nil {
-		return p, err
-	}
-	p.candidates, p.refused, p.free = Candidates(policy, p.nodes, p.want, reach.on, images)
+	p.candidates, p.refused, p.free = Candidates(policy, able, p.want, reach.on, images)
+	maps.Copy(p.refused, away)
 	return p, nil
 }
 

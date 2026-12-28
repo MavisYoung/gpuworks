@@ -18,20 +18,20 @@ type imageFleet struct {
 	Store
 	TenantStore
 	Nodes
-	node    uint // that holds it
-	away    bool
+	nodes   []uint // that hold it
+	away    string // the node that is not connected
 	exists  string // the node's answer to image.exists
 	failing string // the method that fails
 	steps   []string
 }
 
 func (f *imageFleet) DeletingSavedImagesAcrossTenants() ([]ccrow.SavedImage, error) {
-	return []ccrow.SavedImage{{ID: 7, TenantID: 1, UserID: 1, Name: "mine", Ref: "ref", NodeID: f.node, Deleting: true}}, nil
+	return []ccrow.SavedImage{{ID: 7, TenantID: 1, UserID: 1, Name: "mine", Ref: "ref", NodeIDs: f.nodes, Deleting: true}}, nil
 }
 func (f *imageFleet) ComputeContainerNodeNames([]uint) (map[uint]ccrow.NodeName, error) {
-	return map[uint]ccrow.NodeName{1: {UUID: "a", Name: "node-a"}}, nil
+	return map[uint]ccrow.NodeName{1: {UUID: "a", Name: "node-a"}, 3: {UUID: "c", Name: "node-c"}}, nil
 }
-func (f *imageFleet) HasCap(string, string) bool { return !f.away }
+func (f *imageFleet) HasCap(node, _ string) bool { return node != f.away }
 func (f *imageFleet) CallNode(_ context.Context, node, method string, _ any) (json.RawMessage, error) {
 	f.steps = append(f.steps, node+" "+method)
 	if method == f.failing {
@@ -51,14 +51,16 @@ func TestADeletedImageIsForgottenOnceItsFilesAreGone(t *testing.T) {
 		fleet imageFleet
 		steps []string
 	}{
-		"the node removes it first":   {imageFleet{node: 1, exists: there}, []string{asked, removed, "forget it"}},
-		"removed on the node by hand": {imageFleet{node: 1, exists: gone}, []string{asked, "forget it"}},
+		"the node removes it first":   {imageFleet{nodes: []uint{1}, exists: there}, []string{asked, removed, "forget it"}},
+		"removed on the node by hand": {imageFleet{nodes: []uint{1}, exists: gone}, []string{asked, "forget it"}},
 		"no node holds it":            {imageFleet{}, []string{"forget it"}},
-		"the node was deleted":        {imageFleet{node: 2}, []string{"forget it"}},
-		"the node is away":            {imageFleet{node: 1, away: true}, nil},
-		"the node cannot tell":        {imageFleet{node: 1, failing: proto.RPCImageExists}, []string{asked}},
-		"the node answers nonsense":   {imageFleet{node: 1, exists: "?"}, []string{asked}},
-		"the node fails to remove it": {imageFleet{node: 1, exists: there, failing: proto.RPCImageRemove}, []string{asked, removed}},
+		"the node was deleted":        {imageFleet{nodes: []uint{2}}, []string{"forget it"}},
+		"the node is away":            {imageFleet{nodes: []uint{1}, away: "a"}, nil},
+		"the node cannot tell":        {imageFleet{nodes: []uint{1}, failing: proto.RPCImageExists}, []string{asked}},
+		"the node answers nonsense":   {imageFleet{nodes: []uint{1}, exists: "?"}, []string{asked}},
+		"the node fails to remove it": {imageFleet{nodes: []uint{1}, exists: there, failing: proto.RPCImageRemove}, []string{asked, removed}},
+		"two nodes hold it":           {imageFleet{nodes: []uint{1, 3}, exists: gone}, []string{asked, "c " + proto.RPCImageExists, "forget it"}},
+		"one of the two is away":      {imageFleet{nodes: []uint{1, 3}, exists: gone, away: "c"}, []string{asked}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &c.fleet

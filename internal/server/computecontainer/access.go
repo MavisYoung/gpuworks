@@ -39,6 +39,7 @@ type Action string
 // The actions.
 const (
 	ActionStart    Action = "start"
+	ActionMove     Action = "move"
 	ActionStop     Action = "stop"
 	ActionRestart  Action = "restart"
 	ActionDelete   Action = "delete"
@@ -62,6 +63,9 @@ func allowed(cc ccrow.ComputeContainer) []Action {
 	if cc.Created && !lost {
 		out = append(out, ActionLogs)
 	}
+	if cc.MovingTo != "" {
+		return out[1:] // it stays as it is, stopped, until its files are copied
+	}
 	switch cc.State {
 	case proto.ComputeContainerStopped, proto.ComputeContainerFailed:
 		if !lost && !saving {
@@ -80,6 +84,9 @@ func allowed(cc ccrow.ComputeContainer) []Action {
 	}
 	if cc.Created && !lost && !saving && (cc.State == proto.ComputeContainerRunning || cc.State == proto.ComputeContainerStopped) {
 		out = append(out, ActionSave)
+		if cc.State == proto.ComputeContainerStopped {
+			out = append(out, ActionMove)
+		}
 	}
 	return out
 }

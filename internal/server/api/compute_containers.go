@@ -34,6 +34,7 @@ type ComputeContainers interface {
 	Restart(c computecontainer.Caller, id string) (computecontainer.Row, error)
 	Delete(c computecontainer.Caller, id string) (gone bool, err error)
 	Save(c computecontainer.Caller, id, name string) (computecontainer.Row, error)
+	Move(ctx context.Context, c computecontainer.Caller, id string, req dto.ComputeContainerMoveRequest) (computecontainer.Row, error)
 	Images(c computecontainer.Caller, mine bool) ([]dto.ComputeContainerSavedImage, error)
 	DeleteImage(c computecontainer.Caller, id uint) error
 	Keep(c computecontainer.Caller, id string, hours int) (computecontainer.Row, error)
@@ -91,6 +92,7 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 	r.Post("/compute-containers/{id}/stop", a.stopComputeContainer)
 	r.Post("/compute-containers/{id}/restart", a.restartComputeContainer)
 	r.Post("/compute-containers/{id}/images", a.saveComputeContainerImage)
+	r.Post("/compute-containers/{id}/move", a.moveComputeContainer)
 	r.Post("/compute-containers/{id}/keep", a.keepComputeContainer)
 	r.Post("/compute-containers/{id}/ports", a.addComputeContainerPort)
 	r.Patch("/compute-containers/{id}/ports/{port}", a.updateComputeContainerPort)
@@ -257,6 +259,21 @@ func (a *apiHandlers) saveComputeContainerImage(w http.ResponseWriter, r *http.R
 	a.changeComputeContainer(w, r, func(c computecontainer.Caller, id string) (computecontainer.Row, error) {
 		return a.d.ComputeContainers.Save(c, id, req.Name)
 	})
+}
+
+// moveComputeContainer answers the new compute container, on the other node.
+func (a *apiHandlers) moveComputeContainer(w http.ResponseWriter, r *http.Request) {
+	var req dto.ComputeContainerMoveRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	c := a.computeContainerCaller(r)
+	cc, err := a.d.ComputeContainers.Move(r.Context(), c, chi.URLParam(r, "id"), req)
+	if err != nil {
+		writeComputeContainerError(w, r, err)
+		return
+	}
+	a.answerComputeContainer(w, r, c, http.StatusCreated, cc)
 }
 
 func (a *apiHandlers) keepComputeContainer(w http.ResponseWriter, r *http.Request) {

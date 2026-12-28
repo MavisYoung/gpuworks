@@ -49,6 +49,7 @@ var coreRouteActions = map[string]auth.Action{
 	"POST /api/v1/compute-containers/{id}/stop":              auth.ActionComputeContainersOperate,
 	"POST /api/v1/compute-containers/{id}/restart":           auth.ActionComputeContainersOperate,
 	"POST /api/v1/compute-containers/{id}/images":            auth.ActionComputeContainersOperate,
+	"POST /api/v1/compute-containers/{id}/move":              auth.ActionComputeContainersOperate,
 	"POST /api/v1/compute-containers/{id}/keep":              auth.ActionComputeContainersOperate,
 	"POST /api/v1/compute-containers/{id}/ports":             auth.ActionComputeContainersOperate,
 	"PATCH /api/v1/compute-containers/{id}/ports/{port}":     auth.ActionComputeContainersOperate,

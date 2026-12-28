@@ -1060,6 +1060,7 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `tenant_store_compute_container_claim.go` `memoryGiven`（c）：节点的内存由所有租户的计算容器共用，认领前按节点汇总已分出的内存。
 - `tenant_store_compute_container_claim.go` `queueClaim`（c）：等待队列是全平台共用的，按总长限流。
 - `tenant_store_compute_container_claim.go` `readQueue`（c）：认领时读所有租户排在前面的请求。
+- `tenant_store_compute_container_move.go` `movesFrom`（c）：读计算容器时查谁正在取它的文件，调用方已确认能读这些容器，来源与去向总是同一租户。
 - `compute_container_delete.go` `deleteComputeContainersTx`（c）：删除集函数：节点删除跨租户删计算容器。
 - `compute_container_images.go` `DeletingSavedImagesAcrossTenants`（a）：清理任务读所有租户待删除文件的保存镜像。
 - `compute_container_images.go` `SavedImagesAcrossTenants`（a）：管理员的保存镜像列表。

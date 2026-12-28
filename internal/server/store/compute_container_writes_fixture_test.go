@@ -88,3 +88,11 @@ func (t testTenant) AddSSHKey(k sshkeys.Key) (sshkeys.Key, error) {
 func (t testTenant) RemoveSSHKey(userID, id uint) error {
 	return t.writes().RemoveSSHKey(userID, id)
 }
+
+func (t testTenant) MoveComputeContainer(id string, m ccrow.Move) (ccrow.ComputeContainer, error) {
+	return t.writes().MoveComputeContainer(id, m)
+}
+
+func (t testTenant) RetryComputeContainerMove(id string) (ccrow.ComputeContainer, error) {
+	return t.writes().RetryComputeContainerMove(id, 0)
+}

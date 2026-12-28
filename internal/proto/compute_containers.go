@@ -60,9 +60,11 @@ const (
 )
 
 // ComputeContainer states (ComputeContainerStatus.State, and the ones the
-// server sets: ComputeContainerWaiting before the cards are claimed,
+// server sets: ComputeContainerMoving while the files come from the compute
+// container it replaces, ComputeContainerWaiting before the cards are claimed,
 // ComputeContainerDeleting while the node removes it).
 const (
+	ComputeContainerMoving       = "moving"
 	ComputeContainerWaiting      = "waiting"
 	ComputeContainerPending      = "pending"
 	ComputeContainerPulling      = "pulling"
@@ -77,7 +79,7 @@ const (
 
 // ComputeContainerStates are all of them.
 func ComputeContainerStates() []string {
-	return []string{ComputeContainerWaiting, ComputeContainerPending, ComputeContainerPulling, ComputeContainerStarting, ComputeContainerRunning,
+	return []string{ComputeContainerMoving, ComputeContainerWaiting, ComputeContainerPending, ComputeContainerPulling, ComputeContainerStarting, ComputeContainerRunning,
 		ComputeContainerStopping, ComputeContainerStopped, ComputeContainerFailed, ComputeContainerSnapshotting, ComputeContainerDeleting}
 }
 
@@ -323,6 +325,9 @@ const (
 	// to run (the message names its exit code); its files are kept, start
 	// it again.
 	ErrorComputeContainerExited = "COMPUTE_CONTAINER_EXITED"
+	// ErrorComputeContainerMove: the files of the compute container it moves
+	// from did not arrive; those are kept, start it to try again.
+	ErrorComputeContainerMove = "COMPUTE_CONTAINER_MOVE_FAILED"
 	// ErrorComputeContainerRebind: committing the stopped container to change its
 	// cards failed; the container is kept as it was.
 	ErrorComputeContainerRebind = "COMPUTE_CONTAINER_REBIND_FAILED"

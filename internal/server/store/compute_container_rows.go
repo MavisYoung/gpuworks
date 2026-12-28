@@ -61,7 +61,11 @@ func loadComputeContainers(db *gorm.DB, rows []ComputeContainer) ([]ccrow.Comput
 			return err
 		}
 		c.addTo(out, at)
-		return nil
+		moves, err := movesFrom(db, chunk)
+		for from, to := range moves {
+			out[at[from]].MovingTo = to
+		}
+		return err
 	})
 	return out, err
 }
@@ -117,6 +121,7 @@ func (r ComputeContainer) ccrow() ccrow.ComputeContainer {
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, StartedAt: r.StartedAt, StoppedAt: r.StoppedAt,
 		Snapshot: ccrow.Snapshot{Seq: r.SnapshotSeq, Name: r.SnapshotName, State: r.SnapshotState,
 			Code: r.SnapshotCode, Message: r.SnapshotMessage, SizeBytes: r.SnapshotSizeBytes},
+		MovesFrom: r.MovesFrom,
 	}
 }
 
