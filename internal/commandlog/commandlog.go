@@ -4,6 +4,7 @@
 package commandlog
 
 import (
+	"encoding/base64"
 	"log/slog"
 	"path/filepath"
 	"regexp"
@@ -16,18 +17,22 @@ const maxOutputTailBytes = 2048
 
 var (
 	// Any prefix before the credential's name counts, as sensitiveName reads
-	// an argv: --hf-token and --admin-api-key are credentials too.
-	sensitiveFlag = regexp.MustCompile(`(?i)(--(?:[a-z0-9]+[-_.])*(?:token|password|secret|api[-_]key|access[-_]key|private[-_]key(?:[-_]pem)?))(=|[ \t]+)('[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"]+)`)
+	// an argv: --hf-token, --admin-api-key, and -password are credentials too.
+	// A leading boundary prevents mid-word hyphenated English ("multi-token",
+	// "per-token") from matching single-dash flags.
+	sensitiveFlag = regexp.MustCompile(`(?i)(^|[\s"'(\[{,;])(--?(?:[a-z0-9]+[-_.])*(?:token|password|passwd|passphrase|secret|api[-_]?key|access[-_]?key(?:[-_]id)?|private[-_]?key(?:[-_]pem)?|secret[-_]?key|ssh[-_]?key(?:[-_](?:pem|value|val|data|content|contents|material|body|raw|secret|blob|b64|base64|encoded|text|str|string))?|credentials?|authorization|auth))(=|[ \t]+)(<redacted>|'[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"]+)`)
 	// unprefixedFlagName matches only bare credential flag names (--api-key,
 	// not --hf-token), used by RedactOwnScript/RedactOwnArgv to keep shell
 	// variable references such as --hf-token "$HF_TOKEN" intact.
-	unprefixedFlagName = regexp.MustCompile(`(?i)^--(?:token|password|secret|api[-_]key|access[-_]key|private[-_]key(?:[-_]pem)?)$`)
+	unprefixedFlagName = regexp.MustCompile(`(?i)^--?(?:token|password|passwd|passphrase|secret|api[-_]?key|access[-_]?key(?:[-_]id)?|private[-_]?key(?:[-_]pem)?|secret[-_]?key|ssh[-_]?key|credentials?|authorization|auth)$`)
 	bareShellVar       = regexp.MustCompile(`^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})$`)
-	flagNextValue      = regexp.MustCompile(`^([ \t]+)('[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"]+)`)
-	sensitiveEnv       = regexp.MustCompile(`(?i)(\b[A-Z0-9_]*(?:TOKEN|PASSWORD|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY(?:_PEM)?|AUTHORIZATION)=)(?:'[^']*'|"[^"]*"|[^\s;&|()<>'"]+)`)
-	sensitiveURL       = regexp.MustCompile(`(?i)([?&](?:[a-z0-9]+[-_])?(?:token|password|secret|api[-_]key|access[-_]key|private[-_]key|authorization|auth)=)[^&\s'"]+`)
-	urlUserinfo        = regexp.MustCompile(`(?i)(https?://)[^/@\s]+@`)
-	authHeader         = regexp.MustCompile(`(?i)(authorization:\s*(?:bearer|basic)\s+)[^\s'"]+`)
+	flagNextValue      = regexp.MustCompile(`^([ \t]+)(<redacted>|'[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"]+)`)
+	sensitiveEnv       = regexp.MustCompile(`(?i)(\b[A-Z0-9_]*(?:TOKEN|PASSWORD|PASSWD|PASSPHRASE|SECRET|API_?KEY|ACCESS_?KEY(?:_ID)?|PRIVATE_?KEY(?:_PEM)?|SECRET_?KEY|SSH_?KEY(?:_(?:PEM|VALUE|VAL|DATA|CONTENT|CONTENTS|MATERIAL|BODY|RAW|SECRET|BLOB|B64|BASE64|ENCODED|TEXT|STR|STRING))?|CREDENTIALS?|AUTHORIZATION)=)(?:(?:bearer|basic)[ \t]+[^\s;&|()<>'"]+|'[^']*'|"[^"]*"|[^\s;&|()<>'"]+)`)
+	sensitiveURL       = regexp.MustCompile(`(?i)([?&#](?:[a-z0-9]+[-_])*(?:token|password|passwd|passphrase|secret|api[-_]?key|access[-_]?key(?:[-_]id)?|private[-_]?key(?:[-_]pem)?|secret[-_]?key|ssh[-_]?key|credentials?|authorization|auth)=)[^&#\s'"]+`)
+	urlUserinfo        = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^/@\s]+@`)
+	authHeader         = regexp.MustCompile(`(?i)((?:proxy[-_])?authorization\s*:\s*(?:bearer|basic)[ \t]+)[^\s'"&,;)}\]]+`)
+	standaloneBearer   = regexp.MustCompile(`(?i)\b(bearer)([ \t]+)([^\s'"&,;)}\]]+)`)
+	standaloneBasic    = regexp.MustCompile(`(?i)\b(basic)([ \t]+)([^\s'"&,;)}\]]+)`)
 	jsonKey            = regexp.MustCompile(`"([^"\n]{1,64})"\s*:`)
 	// A program that prints its own configuration writes a credential as a
 	// quoted key and its value (a Python dict, JSON) or as name=value with the
@@ -39,8 +44,23 @@ var (
 	namedListValue = regexp.MustCompile(`(\b([A-Za-z][A-Za-z0-9_.-]{0,63})=)(\[[^\]\n]*\]|'[^'\n]*'|"[^"\n]*")`)
 	// Tokens recognisable by their own shape wherever they appear.
 	knownTokenShape = regexp.MustCompile(`\b(?:hf_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{16,})`)
-	scriptSecret    = regexp.MustCompile(`(?im)(?:^|[;\s])(?:export\s+)?[A-Z0-9_]*(?:TOKEN|PASSWORD|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY)\s*=`)
+	scriptSecret    = regexp.MustCompile(`(?im)(?:^|[;\s])(?:export\s+)?[A-Z0-9_]*(?:TOKEN|PASSWORD|PASSWD|PASSPHRASE|SECRET|API_?KEY|ACCESS_?KEY(?:_ID)?|PRIVATE_?KEY(?:_PEM)?|SECRET_?KEY|SSH_?KEY(?:_(?:PEM|VALUE|VAL|DATA|CONTENT|CONTENTS|MATERIAL|BODY|RAW|SECRET|BLOB|B64|BASE64|ENCODED|TEXT|STR|STRING))?|CREDENTIALS?|AUTHORIZATION)\s*=`)
 )
+
+// bearerProseWords are ordinary English words that follow "bearer" in error
+// messages and documentation ("bearer token required", "bearer auth") rather
+// than an actual credential value.
+var bearerProseWords = map[string]bool{
+	"token": true, "tokens": true, "auth": true, "authentication": true,
+	"authorization": true, "scheme": true, "header": true, "headers": true,
+	"credential": true, "credentials": true, "mode": true, "format": true,
+	"type": true, "string": true, "value": true, "prefix": true, "flow": true,
+	"grant": true, "access": true, "only": true, "based": true,
+	"is": true, "are": true, "was": true, "for": true, "of": true, "in": true,
+	"to": true, "and": true, "or": true, "the": true, "a": true, "an": true,
+	"not": true, "required": true, "missing": true, "invalid": true,
+	"expired": true, "expected": true,
+}
 
 const redactedValue = Redacted
 
@@ -83,8 +103,8 @@ func redactText(command string, keepPrefixedVarRef bool) string {
 	}
 	command = redactNamed(quotedKeyValue, command)
 	command = redactNamed(namedListValue, command)
-	command = knownTokenShape.ReplaceAllString(command, redactedValue)
 	command = redactFlagValues(command, sensitiveFlag, keepPrefixedVarRef)
+	command = knownTokenShape.ReplaceAllString(command, redactedValue)
 	command = sensitiveEnv.ReplaceAllStringFunc(command, func(match string) string {
 		name, value, _ := strings.Cut(match, "=")
 		if strings.HasPrefix(value, redactedValue) {
@@ -94,7 +114,89 @@ func redactText(command string, keepPrefixedVarRef bool) string {
 	})
 	command = sensitiveURL.ReplaceAllString(command, `${1}<redacted>`)
 	command = urlUserinfo.ReplaceAllString(command, `${1}<redacted>@`)
-	return authHeader.ReplaceAllString(command, `${1}<redacted>`)
+	command = authHeader.ReplaceAllString(command, `${1}<redacted>`)
+	return redactBearerAndBasic(command)
+}
+
+func redactBearerAndBasic(text string) string {
+	text = standaloneBearer.ReplaceAllStringFunc(text, func(match string) string {
+		parts := standaloneBearer.FindStringSubmatch(match)
+		if isRedactedToken(parts[3]) || isBearerProseWord(parts[3]) {
+			return match
+		}
+		return parts[1] + parts[2] + redactedValue
+	})
+	return standaloneBasic.ReplaceAllStringFunc(text, func(match string) string {
+		parts := standaloneBasic.FindStringSubmatch(match)
+		if isRedactedToken(parts[3]) || !looksLikeBasicCredential(parts[3]) {
+			return match
+		}
+		return parts[1] + parts[2] + redactedValue
+	})
+}
+
+func isRedactedToken(val string) bool {
+	return val == redactedValue || val == "[redacted]" || val == "[REDACTED]"
+}
+
+func isBearerProseWord(val string) bool {
+	cleaned := strings.ToLower(strings.TrimRight(val, ".:;,?!"))
+	return bearerProseWords[cleaned]
+}
+
+// looksLikeBasicCredential reports whether val resembles a Base64-encoded
+// HTTP Basic credential (e.g. "dXNlcjpwYXNz", "YTpi") rather than an English
+// word ("configuration", "mode", "auth") or a plain number.
+func looksLikeBasicCredential(val string) bool {
+	if len(val) < 4 {
+		return false
+	}
+	hasUpper, hasLower, hasDigit, hasSymbol, internalUpper := false, false, false, false, false
+	for i := 0; i < len(val); i++ {
+		c := val[i]
+		switch {
+		case c >= 'A' && c <= 'Z':
+			hasUpper = true
+			if i > 0 {
+				internalUpper = true
+			}
+		case c >= 'a' && c <= 'z':
+			hasLower = true
+		case c >= '0' && c <= '9':
+			hasDigit = true
+		case c == '+' || c == '/' || c == '=' || c == '_' || c == '-':
+			hasSymbol = true
+		default:
+			return false
+		}
+	}
+	// Plain English words (all lower, Title-Case, all upper) and plain numbers
+	// are prose, not Base64 credentials.
+	if !hasDigit && !hasSymbol && !(hasLower && internalUpper) {
+		return false
+	}
+	if !hasUpper && !hasLower && !hasSymbol {
+		return false // pure digits
+	}
+	if len(val) >= 8 {
+		return true
+	}
+	// Short 4-7 char Base64 strings count when they decode to "user:pass".
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if decoded, err := enc.DecodeString(val); err == nil && strings.ContainsRune(string(decoded), ':') {
+			return true
+		}
+	}
+	return false
+}
+
+func isFlagBoundaryByte(c byte) bool {
+	switch c {
+	case ' ', '\t', '\n', '\r', '\f', '\v', '"', '\'', '(', '[', '{', ',', ';':
+		return true
+	default:
+		return false
+	}
 }
 
 func isShellVarRef(val string) bool {
@@ -120,17 +222,23 @@ func redactFlagValues(command string, flag *regexp.Regexp, keepPrefixedVarRef bo
 			break
 		}
 		matchStart := cursor + loc[0]
-		flagEnd := cursor + loc[3]
-		sepStart, sepEnd := cursor+loc[4], cursor+loc[5]
-		valStart, valEnd := cursor+loc[6], cursor+loc[7]
-		flagName := command[matchStart:flagEnd]
+		leadEnd := cursor + loc[3]
+		flagStart, flagEnd := cursor+loc[4], cursor+loc[5]
+		sepStart, sepEnd := cursor+loc[6], cursor+loc[7]
+		valStart, valEnd := cursor+loc[8], cursor+loc[9]
+		if leadEnd == matchStart && matchStart > 0 && !isFlagBoundaryByte(command[matchStart-1]) {
+			b.WriteString(command[cursor:flagEnd])
+			cursor = flagEnd
+			continue
+		}
+		flagName := command[flagStart:flagEnd]
 		sep := command[sepStart:sepEnd]
 		val := command[valStart:valEnd]
 		keepRef := keepPrefixedVarRef && !unprefixedFlagName.MatchString(flagName)
 
-		b.WriteString(command[cursor:matchStart])
+		b.WriteString(command[cursor:flagStart])
 		if sep != "=" && strings.HasPrefix(val, "--") {
-			b.WriteString(command[matchStart:sepEnd])
+			b.WriteString(command[flagStart:sepEnd])
 			cursor = valStart
 			continue
 		}
@@ -174,8 +282,15 @@ func forEachFlagValue(text string, flag *regexp.Regexp, fn func(string)) {
 		if loc == nil {
 			return
 		}
-		sep := text[cursor+loc[4] : cursor+loc[5]]
-		valStart, valEnd := cursor+loc[6], cursor+loc[7]
+		matchStart := cursor + loc[0]
+		leadEnd := cursor + loc[3]
+		flagEnd := cursor + loc[5]
+		if leadEnd == matchStart && matchStart > 0 && !isFlagBoundaryByte(text[matchStart-1]) {
+			cursor = flagEnd
+			continue
+		}
+		sep := text[cursor+loc[6] : cursor+loc[7]]
+		valStart, valEnd := cursor+loc[8], cursor+loc[9]
 		val := text[valStart:valEnd]
 		if sep != "=" && strings.HasPrefix(val, "--") {
 			cursor = valStart
@@ -255,12 +370,12 @@ func redactArgv(argv []string, keepPrefixedVarRef bool) []string {
 			redactScriptNext = false
 			continue
 		}
-		// udocker states a variable as one --env=K=V argument; the key is
-		// what follows --env=, and a credential's value is redacted whole,
+		// udocker/docker state a variable as --env=K=V or -e=K=V; the key is
+		// what follows the prefix, and a credential's value is redacted whole,
 		// spaces included.
-		if assignment, ok := strings.CutPrefix(token, "--env="); ok {
+		if prefix, assignment, ok := cutEnvFlagPrefix(token); ok {
 			if key, _, ok := strings.Cut(assignment, "="); ok && sensitiveName(key) {
-				out[i] = "--env=" + key + "=" + redactedValue
+				out[i] = prefix + key + "=" + redactedValue
 				continue
 			}
 		}
@@ -410,26 +525,51 @@ func isShellExecutable(value string) bool {
 	}
 }
 
+func cutEnvFlagPrefix(token string) (string, string, bool) {
+	if rest, ok := strings.CutPrefix(token, "--env="); ok {
+		return "--env=", rest, true
+	}
+	if rest, ok := strings.CutPrefix(token, "-e="); ok {
+		return "-e=", rest, true
+	}
+	return "", "", false
+}
+
 // nameSeparators writes the separators of a credential's name one way.
 var nameSeparators = strings.NewReplacer("-", "_", ".", "_")
 
 func sensitiveName(name string) bool {
 	normalized := strings.ToLower(nameSeparators.Replace(strings.TrimSpace(name)))
 	switch normalized {
-	case "token", "password", "secret", "api_key", "apikey", "access_key", "accesskey", "private_key", "privatekey", "private_key_pem", "secret_key", "authorization":
+	case "token", "password", "passwd", "passphrase", "secret",
+		"api_key", "apikey", "access_key", "accesskey", "access_key_id",
+		"private_key", "privatekey", "private_key_pem",
+		"secret_key", "secretkey", "ssh_key", "sshkey", "ssh_key_pem",
+		"credential", "credentials", "authorization":
 		return true
 	}
-	return strings.HasSuffix(normalized, "_token") ||
-		strings.HasSuffix(normalized, "_password") ||
-		strings.HasSuffix(normalized, "_secret") ||
-		strings.HasSuffix(normalized, "_api_key") ||
-		strings.HasSuffix(normalized, "_apikey") ||
-		strings.HasSuffix(normalized, "_access_key") ||
-		strings.HasSuffix(normalized, "_accesskey") ||
-		strings.HasSuffix(normalized, "_private_key") ||
-		strings.HasSuffix(normalized, "_privatekey") ||
-		strings.HasSuffix(normalized, "_private_key_pem") ||
-		strings.HasSuffix(normalized, "_secret_key")
+	for _, suffix := range []string{
+		"_token", "_password", "_passwd", "_passphrase", "_secret",
+		"_api_key", "_apikey", "_access_key", "_accesskey", "_access_key_id",
+		"_private_key", "_privatekey", "_private_key_pem",
+		"_secret_key", "_secretkey", "_ssh_key", "_sshkey", "_ssh_key_pem",
+		"_credential", "_credentials", "_authorization",
+	} {
+		if strings.HasSuffix(normalized, suffix) {
+			return true
+		}
+	}
+	for _, stem := range []string{"private_key_", "ssh_key_", "secret_key_", "api_key_"} {
+		idx := strings.Index(normalized, stem)
+		if idx < 0 || (idx > 0 && normalized[idx-1] != '_') {
+			continue
+		}
+		switch normalized[idx+len(stem):] {
+		case "pem", "value", "val", "data", "content", "contents", "material", "body", "raw", "secret", "blob", "b64", "base64", "encoded", "text", "str", "string":
+			return true
+		}
+	}
+	return false
 }
 
 func outputTail(output string) string {

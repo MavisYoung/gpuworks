@@ -319,6 +319,9 @@ func TestBenchmarkReportRedactsAllCanariesForBothAdminAndReadOnly(t *testing.T) 
 			if !caller.edits && strings.Contains(body, "plain_nonsec_val") {
 				t.Errorf("%s %s report leaked non-secret env value to read-only caller", caller.name, format)
 			}
+			if caller.edits && format == "csv" && !strings.Contains(body, "plain_nonsec_val") {
+				t.Errorf("%s %s report lost non-secret env value for editor caller", caller.name, format)
+			}
 			if !strings.Contains(body, "8123") {
 				t.Errorf("%s %s report lost benign port 8123", caller.name, format)
 			}

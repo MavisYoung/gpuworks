@@ -239,6 +239,15 @@ func maskTargetSnapshot(raw json.RawMessage) json.RawMessage {
 	hider.AddNames(maps.Keys(known.Env))
 	hider.AddDockerArgs(known.DockerArgs)
 	changed := false
+	if value, stated := document["base_url"]; stated {
+		var baseURL string
+		if json.Unmarshal(value, &baseURL) != nil {
+			delete(document, "base_url")
+			changed = true
+		} else if masked := redactSnapshotBaseURL(baseURL); masked != baseURL {
+			document["base_url"], changed = json.RawMessage(jsonStr(masked)), true
+		}
+	}
 	for _, key := range []string{"entrypoint", "argv", "docker_args"} {
 		value, stated := document[key]
 		if !stated {
@@ -287,10 +296,11 @@ func redactTargetSnapshotSecrets(raw json.RawMessage) json.RawMessage {
 	changed := false
 	if value, stated := document["base_url"]; stated {
 		var baseURL string
-		if json.Unmarshal(value, &baseURL) == nil {
-			if masked := deploy.RedactLaunchText(baseURL); masked != baseURL {
-				document["base_url"], changed = json.RawMessage(jsonStr(masked)), true
-			}
+		if json.Unmarshal(value, &baseURL) != nil {
+			delete(document, "base_url")
+			changed = true
+		} else if masked := redactSnapshotBaseURL(baseURL); masked != baseURL {
+			document["base_url"], changed = json.RawMessage(jsonStr(masked)), true
 		}
 	}
 	for _, key := range []string{"entrypoint", "argv", "docker_args"} {
@@ -321,4 +331,11 @@ func redactTargetSnapshotSecrets(raw json.RawMessage) json.RawMessage {
 		return raw
 	}
 	return json.RawMessage(jsonStr(document))
+}
+
+func redactSnapshotBaseURL(raw string) string {
+	if idx := strings.IndexByte(raw, '#'); idx >= 0 && strings.Contains(raw[:idx], "://") {
+		raw = raw[:idx]
+	}
+	return deploy.RedactLaunchText(raw)
 }

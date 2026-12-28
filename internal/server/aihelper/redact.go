@@ -10,26 +10,27 @@ import (
 // sensitiveKey matches field names whose string values never reach the
 // model: tokens, secrets, passwords, keys and credentials (a node's agent
 // token is one of them; "prompt_tokens" and "has_ssh_credential" are not -
-// the first is a count, the second not a string). Keys containing private_key,
-// ssh_key, secret_key or api_key (such as private_key_pem or ssh_key_content)
-// match regardless of suffix.
-var sensitiveKey = regexp.MustCompile(`(?i)(?:(?:^|[_-])(?:token|secret|password|passwd|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|ssh[_-]?key|secret[_-]?key|credential|authorization|cookie)s?$|(?:^|[_-])(?:private[_-]?key|ssh[_-]?key|secret[_-]?key|api[_-]?key)(?:[_-]|$))`)
+// the first is a count, the second not a string). Value-bearing suffixes on
+// private_key, ssh_key, secret_key, and api_key (such as private_key_pem or
+// ssh_key_content) match without falsely redacting metadata fields such as
+// api_key_name, api_key_prefix, api_key_id, ssh_key_fingerprint, ssh_key_type,
+// or ssh_key_path.
+var sensitiveKey = regexp.MustCompile(`(?i)(?:(?:^|[_-])(?:token|secret|password|passwd|passphrase|api[_-]?key|access[_-]?key(?:[_-]?id)?|private[_-]?key|ssh[_-]?key|secret[_-]?key|credential|authorization|cookie)s?$|(?:^|[_-])(?:private[_-]?key|ssh[_-]?key|secret[_-]?key|api[_-]?key)[_-](?:pem|value|val|data|content|contents|material|body|raw|secret|blob|b64|base64|encoded|text|str|string)$)`)
 
 // sensitiveFlag matches a command-line flag whose value is a secret:
 // "--api-key", "--hf-token", "--auth", "--authorization", "--key", "-password";
 // "--tokenizer" and "--max-num-batched-tokens" (a count) stay readable.
-var sensitiveFlag = regexp.MustCompile(`(?i)^--?(?:(?:[a-z0-9]+[-_.])*(?:token|(?:secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key(?:[_-]?pem)?|ssh[_-]?key|secret[_-]?key|credential)s?|authorization|auth)|key)$`)
+var sensitiveFlag = regexp.MustCompile(`(?i)^--?(?:(?:[a-z0-9]+[-_.])*(?:token|(?:secret|password|passwd|passphrase|api[_-]?key|access[_-]?key(?:[_-]?id)?|private[_-]?key(?:[_-]?pem)?|ssh[_-]?key|secret[_-]?key|credential)s?|authorization|auth)|key)$`)
 
 // Secrets written inside a string beyond what commandlog.Redact covers:
-// non-HTTP URL userinfo, single-dash and auth/key/env/header flags, mount
-// option assignments ("password=..,hard"), and standalone Bearer/Basic values.
+// auth/key/env/header flags and mount option assignments ("password=..,hard").
+// URL userinfo, query secrets, known token shapes, and prose-safe Bearer/Basic
+// values are handled by commandlog.Redact.
 var (
-	urlAnyUserinfo  = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@`)
-	inlineFlag      = regexp.MustCompile(`(?i)(^|[\s"'(\[{,;])(--?(?:(?:[a-z0-9]+[-_.])*(?:token|(?:secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key(?:[_-]?pem)?|ssh[_-]?key|secret[_-]?key|credential)s?|authorization|auth)|key))(=|[ \t]+)('[^'\n]*'|"[^"\n]*"|[^\s"',;)}|&]+)`)
-	inlineFlagNext  = regexp.MustCompile(`^([ \t]+)('[^'\n]*'|"[^"\n]*"|[^\s"',;)}|&]+)`)
+	inlineFlag      = regexp.MustCompile(`(?i)(^|[\s"'(\[{,;])(--?(?:(?:[a-z0-9]+[-_.])*(?:token|(?:secret|password|passwd|passphrase|api[_-]?key|access[_-]?key(?:[_-]?id)?|private[_-]?key(?:[_-]?pem)?|ssh[_-]?key|secret[_-]?key|credential)s?|authorization|auth)|key))(=|[ \t]+)(<redacted>|'[^'\n]*'|"[^"\n]*"|[^\s"',;)}|&]+)`)
+	inlineFlagNext  = regexp.MustCompile(`^([ \t]+)(<redacted>|'[^'\n]*'|"[^"\n]*"|[^\s"',;)}|&]+)`)
 	inlineEnvHeader = regexp.MustCompile(`(^|[\s"'(\[{,;])(-e|--env|-H|--header)(=|[ \t]+)([A-Za-z_][A-Za-z0-9_]*=(?:'[^'\n]*'|"[^"\n]*"|[^\s"',;)}|&]+)|'[^'\n]*'|"[^"\n]*"|[^\s"',;)}|&]+)`)
-	inlineAssign    = regexp.MustCompile(`(?i)((?:^|[\s,;"'])[a-z0-9_]*(?:token|secret|password|passwd|passphrase|api_?key|access_?key|private_?key(?:_?pem)?|ssh_?key|secret_?key|credential|authorization)s?)=([^\s,;"']+)`)
-	bearer          = regexp.MustCompile(`(?i)(\b(?:bearer|basic)[ \t]+)[^\s'"&,;)}\]]+`)
+	inlineAssign    = regexp.MustCompile(`(?i)((?:^|[\s,;"'])[a-z0-9_]*(?:token|secret|password|passwd|passphrase|api_?key|access_?key(?:_id)?|private_?key(?:_?pem)?|ssh_?key|secret_?key|credential|authorization)s?)=(?:(?:bearer|basic)[ \t]+[^\s,;"']+|'[^'\n]*'|"[^"\n]*"|[^\s,;"']+)`)
 	numeric         = regexp.MustCompile(`^[0-9.]+$`)
 )
 
@@ -173,21 +174,16 @@ func redactStringWith(s, placeholder string) string {
 	}
 	s = redactInlineEnvAndHeader(s)
 	s = redactInlineFlags(s)
-	s = urlAnyUserinfo.ReplaceAllString(s, "${1}"+commandlog.Redacted+"@")
-	s = bearer.ReplaceAllStringFunc(s, func(m string) string {
-		parts := bearer.FindStringSubmatch(m)
-		val := m[len(parts[1]):]
-		if val == commandlog.Redacted || val == redacted {
-			return m
-		}
-		return parts[1] + commandlog.Redacted
-	})
 	s = inlineAssign.ReplaceAllStringFunc(s, func(m string) string {
-		parts := inlineAssign.FindStringSubmatch(m)
-		if numeric.MatchString(parts[2]) || parts[2] == redacted || parts[2] == commandlog.Redacted {
+		key, val, _ := strings.Cut(m, "=")
+		name := strings.ToLower(strings.TrimLeft(key, " \t\n\r,;'\""))
+		if (strings.HasSuffix(name, "_tokens") || name == "tokens") && numeric.MatchString(val) {
 			return m
 		}
-		return parts[1] + "=" + commandlog.Redacted
+		if val == redacted || val == commandlog.Redacted {
+			return m
+		}
+		return key + "=" + commandlog.Redacted
 	})
 	s = commandlog.Redact(s)
 	if placeholder != commandlog.Redacted {

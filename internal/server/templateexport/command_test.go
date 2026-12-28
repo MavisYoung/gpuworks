@@ -371,10 +371,23 @@ func TestBuildWithholdsTheDeploymentEnvTheExportLeavesOut(t *testing.T) {
 	if !strings.Contains(out.Model.Specs[0].ManualCommand, "export LOG_FORMAT='json'") || out.Model.Specs[0].Env["LOG_FORMAT"] != "json" {
 		t.Fatalf("an included key was withheld: %q env %v", out.Model.Specs[0].ManualCommand, out.Model.Specs[0].Env)
 	}
-	// With every key included nothing is withheld.
+	// Including a credential-named key (S3_CREDENTIALS) stops withholding it as
+	// an excluded env var, but secret redaction still redacts its value so the
+	// export remains unsaveable.
 	in.IncludeEnv = []string{"DASHSCOPE_KEY", "S3_CREDENTIALS", "LOG_FORMAT"}
+	if out, err = Build(in); err != nil || out.Saveable || hasNote(out.Notes, NoteCommandEnvWithheld) || !hasNote(out.Notes, NoteCommandRedacted) {
+		t.Fatalf("credential env included: saveable %v notes %+v err %v", out.Saveable, out.Notes, err)
+	}
+	if strings.Contains(out.YAML+out.Evidence, "abcd:efgh") {
+		t.Fatalf("included S3_CREDENTIALS leaked into export:\n%s", out.YAML)
+	}
+	// With only non-secret user env keys included, nothing is withheld or
+	// redacted and the export stays saveable.
+	in.UserEnv = map[string]string{"DASHSCOPE_KEY": "dk-live-123", "S3_ENDPOINT": "abcd:efgh", "LOG_FORMAT": "json"}
+	in.IncludeEnv = []string{"DASHSCOPE_KEY", "S3_ENDPOINT", "LOG_FORMAT"}
+	in.Command = Command{ManualCommand: strings.Replace(script, "--s3-auth", "--s3-endpoint", 1)}
 	if out, err = Build(in); err != nil || !out.Saveable || hasNote(out.Notes, NoteCommandEnvWithheld) {
-		t.Fatalf("all env included: saveable %v notes %+v err %v", out.Saveable, out.Notes, err)
+		t.Fatalf("all non-secret env included: saveable %v notes %+v err %v", out.Saveable, out.Notes, err)
 	}
 }
 

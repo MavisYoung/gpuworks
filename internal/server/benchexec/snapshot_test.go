@@ -128,7 +128,9 @@ func TestTargetSnapshotRedactsEnvAndCommandCanaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := TargetSnapshot(stubSnapshotReader{}, SnapshotInput{
-		TargetKind: "instance", Entry: EntryInstance, Model: "m", LoadOrigin: "server", NumGPUs: 1,
+		TargetKind: "instance", Entry: EntryInstance,
+		BaseURL: "https://ghp_BASE_USER@host.test/v1?token=BASE_QUERY&safe=1#access_token=BASE_FRAG",
+		Model:   "m", LoadOrigin: "server", NumGPUs: 1,
 		Deployment: &store.Deployment{ID: 1, Name: "d", ServedName: "m", Engine: "vllm"},
 		Leader:     &store.Instance{UUID: "inst-1", DesiredStateJSON: string(desired)},
 	})
@@ -136,6 +138,7 @@ func TestTargetSnapshotRedactsEnvAndCommandCanaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, secret := range []string{
+		"BASE_USER", "BASE_QUERY", "BASE_FRAG",
 		"E1", "E2", "K1", "K2", "hf_secret", "sk-canary1234567890abcdef",
 		"ghp_SECRET123456", "QUERY_SECRET", "dock_tok", "D1", "D2",
 		"proxy_pass", "env_tok", "pem_secret", "hf_env_secret",
@@ -144,9 +147,26 @@ func TestTargetSnapshotRedactsEnvAndCommandCanaries(t *testing.T) {
 			t.Errorf("TargetSnapshot leaked %q:\n%s", secret, raw)
 		}
 	}
-	for _, safe := range []string{"--port", "8000", "--ipc=host", `"NORMAL":"visible"`} {
+	for _, safe := range []string{"--port", "8000", "--ipc=host", `"NORMAL":"visible"`, "host.test/v1", "safe=1"} {
 		if !strings.Contains(raw, safe) {
 			t.Errorf("TargetSnapshot lost benign %q:\n%s", safe, raw)
 		}
+	}
+	// External targets (Deployment == nil) must also redact BaseURL.
+	extRaw, err := TargetSnapshot(stubSnapshotReader{}, SnapshotInput{
+		TargetKind: "external",
+		BaseURL:    "https://ext_user:ext_pass@api.example.test/v1?api_key=EXT_QUERY&safe=yes#frag_secret",
+		Model:      "m", LoadOrigin: "server", NumGPUs: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"ext_user", "ext_pass", "EXT_QUERY", "frag_secret"} {
+		if strings.Contains(extRaw, secret) {
+			t.Errorf("external TargetSnapshot leaked %q:\n%s", secret, extRaw)
+		}
+	}
+	if !strings.Contains(extRaw, "api.example.test/v1") || !strings.Contains(extRaw, "safe=yes") {
+		t.Errorf("external TargetSnapshot lost safe base_url parts:\n%s", extRaw)
 	}
 }

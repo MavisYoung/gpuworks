@@ -130,14 +130,14 @@ func redactBenchmarkEnv(env map[string]string) map[string]string {
 	if len(env) == 0 {
 		return nil
 	}
-	out := commandlog.RedactEnv(env)
-	for key := range out {
-		upper := strings.ToUpper(strings.TrimSpace(key))
-		if strings.HasSuffix(upper, "CREDENTIAL") || strings.HasSuffix(upper, "CREDENTIALS") {
-			out[key] = commandlog.Redacted
-		}
+	return commandlog.RedactEnv(env)
+}
+
+func redactBenchmarkBaseURL(raw string) string {
+	if idx := strings.IndexByte(raw, '#'); idx >= 0 && strings.Contains(raw[:idx], "://") {
+		raw = raw[:idx]
 	}
-	return out
+	return commandlog.Redact(raw)
 }
 
 // benchmarkTensorParallel reads the deployment's tensor-parallel degree out of
@@ -203,7 +203,7 @@ func (r boundRows) NodeByID(id uint) (*store.Node, error) { return r.rows.NodeBy
 func TargetSnapshot(st SnapshotReader, in SnapshotInput) (string, error) {
 	targetKind, entry, baseURL, model, loadOrigin, numGPUs := in.TargetKind, in.Entry, in.BaseURL, in.Model, in.LoadOrigin, in.NumGPUs
 	dep, leader, instances := in.Deployment, in.Leader, in.Instances
-	snapshot := Snapshot{TargetKind: targetKind, Entry: entry, BaseURL: baseURL, Model: model, LoadOrigin: loadOrigin, NumGPUs: numGPUs}
+	snapshot := Snapshot{TargetKind: targetKind, Entry: entry, BaseURL: redactBenchmarkBaseURL(baseURL), Model: model, LoadOrigin: loadOrigin, NumGPUs: numGPUs}
 	if entry == EntryInstance && leader != nil {
 		snapshot.Role = leader.Role
 	}

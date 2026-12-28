@@ -17,6 +17,9 @@ func TestSensitiveKeys(t *testing.T) {
 		"has_ssh_credential": true, // matches, but a bool is never redacted
 		"token_prefix":       false, "tokenizer_ref": false, "tokens_per_iteration": false, "secretary": false,
 		"public_key": false, "label_key": false, "key": false, "max_tokens_hint": false, "mytoken": false,
+		"api_key_name": false, "api_key_prefix": false, "api_key_id": false,
+		"ssh_key_fingerprint": false, "ssh_key_type": false, "ssh_key_path": false,
+		"private_key_pem": true, "ssh_key": true, "ssh_key_content": true, "secret_key_data": true, "api_key_value": true,
 	} {
 		if got := sensitiveKey.MatchString(key); got != want {
 			t.Errorf("sensitiveKey(%q) = %v, want %v", key, got, want)
@@ -128,7 +131,10 @@ func TestRedactParityCanaries(t *testing.T) {
 		{"sk token shape", "sk-canary1234567890abcdef", []string{"sk-canary1234567890abcdef"}, nil},
 		{"hf token shape", "hf_AbCdEfGhIjKlMnOpQrStUvWx", []string{"hf_AbCdEfGhIjKlMnOpQrStUvWx"}, nil},
 		{"short bearer", "Bearer tok", []string{"tok"}, []string{"Bearer"}},
+		{"basic base64 credential", "Basic dXNlcjpwYXNz", []string{"dXNlcjpwYXNz"}, []string{"Basic"}},
 		{"authorization env", "AUTHORIZATION=Bearer auth_tok", []string{"auth_tok"}, []string{"AUTHORIZATION="}},
+		{"quoted passphrase and numeric passwd", `passphrase="my secret" passwd=123456 max_tokens=512`, []string{"my secret", "123456"}, []string{"max_tokens=512"}},
+		{"json ssh_key inside string", `{"ssh_key":"JSON_SSH_SECRET","ssh_key_type":"ed25519"}`, []string{"JSON_SSH_SECRET"}, []string{"ed25519"}},
 		{"short string bypass", "token=a", []string{"=a"}, []string{"token="}},
 		{"auth and key flags", "cmd --auth A1 A2 --authorization B1 --key K1 --port 8000", []string{"A1", "A2", "B1", "K1"}, []string{"--port 8000"}},
 		{"docker env flags", `docker run -e HF_TOKEN=hf_s --env AUTHORIZATION="Bearer dt" --env=HTTP_PROXY=http://u:dp@host:8080 -e LOG_LEVEL=info`, []string{"hf_s", "dt", "dp"}, []string{"LOG_LEVEL=info", "host:8080"}},
@@ -147,8 +153,14 @@ func TestRedactParityCanaries(t *testing.T) {
 		}
 	}
 
-	// Normal short non-secret prose must remain intact.
-	for _, benign := range []string{"ok", "vllm", "8000", "/model", "info", "sk-learn", "hf_hub", "port=80"} {
+	// Normal short non-secret prose and Basic/Bearer prose must remain intact.
+	for _, benign := range []string{
+		"ok", "vllm", "8000", "/model", "info", "sk-learn", "hf_hub", "port=80",
+		"Basic configuration for single GPU",
+		"use basic mode",
+		"basic auth disabled",
+		"bearer token required",
+	} {
 		if got := redactString(benign); got != benign {
 			t.Errorf("redactString(%q) = %q, want unchanged", benign, got)
 		}

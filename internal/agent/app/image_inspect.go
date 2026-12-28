@@ -31,6 +31,17 @@ func (i *nodeImages) rpcImageInspect(ctx context.Context, raw json.RawMessage) (
 		Entrypoint: commandlog.RedactLaunchArgv(inspected.Entrypoint),
 		Cmd:        commandlog.RedactLaunchArgv(inspected.Cmd),
 		Env:        commandlog.RedactEnv(inspected.Env),
-		Volumes:    commandlog.RedactLaunchArgv(inspected.Volumes),
+		Volumes:    redactImageVolumes(inspected.Volumes),
 	}, nil
+}
+
+func redactImageVolumes(volumes []string) []string {
+	if volumes == nil {
+		return nil
+	}
+	out := make([]string, len(volumes))
+	for i, v := range volumes {
+		out[i] = commandlog.Redact(v)
+	}
+	return out
 }

@@ -75,7 +75,7 @@ func TestRPCImageInspectRedactsEntrypointAndCmd(t *testing.T) {
 		Entrypoint: origEntry,
 		Cmd:        origCmd,
 		Env:        origEnv,
-		Volumes:    []string{"/model"},
+		Volumes:    []string{"--token", "/model", "/mnt/sk-canary1234567890abcdef"},
 	})
 	n := NewNodeRuntime(slog.Default(), driver, t.TempDir())
 	raw, err := n.OnRPC(context.Background(), proto.RPCImageInspect, json.RawMessage(`{"image_ref":"repo/image:tag"}`))
@@ -102,6 +102,9 @@ func TestRPCImageInspectRedactsEntrypointAndCmd(t *testing.T) {
 	}
 	if res.Env["LOG_LEVEL"] != "info" || res.Cmd[len(res.Cmd)-1] != "8000" {
 		t.Errorf("rpcImageInspect lost benign fields: %+v", res)
+	}
+	if !reflect.DeepEqual(res.Volumes, []string{"--token", "/model", "/mnt/<redacted>"}) {
+		t.Errorf("rpcImageInspect Volumes = %q, want per-element redaction without argv swallowing", res.Volumes)
 	}
 	if !reflect.DeepEqual(origEntry, entryCopy) || !reflect.DeepEqual(origCmd, cmdCopy) {
 		t.Fatal("rpcImageInspect mutated runtime slices")
