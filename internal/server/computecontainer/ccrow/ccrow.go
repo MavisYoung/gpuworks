@@ -241,8 +241,12 @@ var (
 	ErrVolumeInUse   = errors.New("another compute container mounts the volume")
 	ErrVolumeMissing = errors.New("no such volume")
 	ErrImageMissing  = errors.New("no such saved image")
+	ErrTooManyPorts  = errors.New("it declares as many ports as it may")
 	ErrQueueFull     = errors.New("too many compute containers wait for cards")
 )
+
+// MaxPorts is how many ports a compute container may declare.
+const MaxPorts = 20
 
 // MaxWaiting is how many compute containers may wait for cards at once
 // (ErrQueueFull).

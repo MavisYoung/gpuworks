@@ -15,6 +15,7 @@ import ContainerPorts from "./ContainerPorts";
 import DrawerActions from "./DrawerActions";
 import KeepDialog from "./KeepDialog";
 import SaveImageDialog from "./SaveImageDialog";
+import StartDialog from "./StartDialog";
 import type { ContainerActions } from "./useContainerActions";
 
 export default function ContainerDrawer({ id, actions, pollMs, onClose, onChanged }: {
@@ -25,10 +26,10 @@ export default function ContainerDrawer({ id, actions, pollMs, onClose, onChange
   onChanged: () => void;
 }) {
   const { t } = useTranslation("computeContainers");
-  const [dialog, setDialog] = useState<"keep" | "save" | null>(null);
+  const [dialog, setDialog] = useState<"start" | "keep" | "save" | null>(null);
   const detail = usePolling<ComputeContainer | null>(() => (id ? computeContainerApi.get(id) : Promise.resolve(null)), id ? pollMs : 0, [id]);
   useEvents("compute_container", () => { if (id) void detail.refresh(); });
-  // What the site allows, for the port and keep forms; without it they are not shown.
+  // What the site allows, for the start, port and keep forms; without it they are not shown.
   const site = usePolling<ComputeContainerOffers | null>(() => (id ? computeContainerApi.offers() : Promise.resolve(null)), 0, [id]).data;
   // A start or stop made from here or from the list changes this container.
   const container = detail.data && detail.data.id === id ? detail.data : null;
@@ -49,7 +50,7 @@ export default function ContainerDrawer({ id, actions, pollMs, onClose, onChange
   const overview = container && (
     <div className="flex min-w-0 flex-col gap-5">
       <ContainerNotices container={container} onKeep={() => setDialog("keep")} />
-      <DrawerActions container={container} actions={actions} onKeep={() => setDialog("keep")} onSave={() => setDialog("save")} onDeleted={onClose} />
+      <DrawerActions container={container} actions={actions} onStartWith={site ? () => setDialog("start") : undefined} onKeep={() => setDialog("keep")} onSave={() => setDialog("save")} onDeleted={onClose} />
       <ContainerAccess container={container} />
       {site && <ContainerPorts container={container} publicPorts={site.public_ports} onChanged={changed} />}
       <ContainerFacts container={container} />
@@ -69,6 +70,7 @@ export default function ContainerDrawer({ id, actions, pollMs, onClose, onChange
       ] : undefined}
     >
       {body}
+      {container && site && dialog === "start" && <StartDialog container={container} site={site} actions={actions} onClose={() => setDialog(null)} />}
       {container && site && dialog === "keep" && <KeepDialog id={container.id} maxHours={site.max_keep_hours} onClose={() => setDialog(null)} onDone={changed} />}
       {container && dialog === "save" && <SaveImageDialog id={container.id} onClose={() => setDialog(null)} onDone={changed} />}
     </DetailDrawer>

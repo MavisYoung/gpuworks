@@ -18,7 +18,7 @@ func (t *TenantStore) addSSHKey(by *Audit, k sshkeys.Key) (sshkeys.Key, error) {
 	row := UserSSHKey{TenantID: t.id, UserID: k.UserID, Name: k.Name, PublicKey: k.PublicKey,
 		Fingerprint: k.Fingerprint, CreatedAt: time.Now().UTC()}
 	err := t.s.computeContainerWrite(by, t.db(), func(tx *gorm.DB, w *written) error {
-		var accounts, same int64
+		var accounts, same, all int64
 		if err := t.users(t.mark(tx)).Where("id = ?", k.UserID).Count(&accounts).Error; err != nil {
 			return err
 		}
@@ -30,6 +30,12 @@ func (t *TenantStore) addSSHKey(by *Audit, k sshkeys.Key) (sshkeys.Key, error) {
 		}
 		if same > 0 {
 			return sshkeys.ErrTaken
+		}
+		if err := t.sshKeys(t.mark(tx)).Where("user_id = ?", k.UserID).Count(&all).Error; err != nil {
+			return err
+		}
+		if all >= sshkeys.MaxPerAccount {
+			return sshkeys.ErrTooMany
 		}
 		if err := t.mark(tx).Create(&row).Error; err != nil {
 			return sshKeyWriteError(err)

@@ -47,6 +47,8 @@ func refusal(cc ccrow.ComputeContainer, err error) error {
 		return notFound("image")
 	case errors.Is(err, ccrow.ErrNameTaken):
 		return messages.WrapProductError(messages.ErrorComputeContainerNameTaken, "you already have one named "+cc.Name, map[string]any{"name": cc.Name}, err)
+	case errors.Is(err, ccrow.ErrTooManyPorts):
+		return invalid("ports", ReasonTooMany)
 	case errors.Is(err, ccrow.ErrVolumeInUse):
 		return messages.WrapProductError(messages.ErrorComputeContainerVolumeInUse, "another container uses the data volume", nil, err)
 	case errors.Is(err, ccrow.ErrQueueFull):

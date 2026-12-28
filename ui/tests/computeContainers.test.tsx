@@ -160,6 +160,55 @@ test("a start refused for lack of cards offers the server's other ways", async (
   await waitFor(() => assert.deepEqual(calls.filter((call) => call[0] === "start").at(-1), ["start", "cc-0123456789ab", { wait: true }]));
 });
 
+test("a stopped container is started with other hardware, and a refusal stays in the dialog", async () => {
+  serve([container({ state: "stopped", actions: ["start", "delete"], gpu: { vendor: "nvidia", model: "RTX 4090", count: 2, indexes: [] } })]);
+  let refuse = true;
+  computeContainerApi.start = async (id, request) => {
+    calls.push(["start", id, request]);
+    if (refuse) throw new APIError("out of range", 400, { code: "REQUEST_INVALID", error: "out of range" });
+    return container({ id });
+  };
+  const user = mount("/compute-containers?detail=cc-0123456789ab");
+  await user.click(await screen.findByRole("button", { name: t.action.startWith }));
+  const dialog = await screen.findByRole("dialog", { name: fill(t.start.title, { name: "train-a" }) });
+  const count = within(dialog).getByRole("spinbutton", { name: new RegExp(`^${t.create.count}`) });
+  assert.equal((count as HTMLInputElement).value, "2");
+  await user.clear(count);
+  await user.type(count, "1");
+  await user.type(within(dialog).getByRole("spinbutton", { name: new RegExp(`^${t.create.memory}`) }), "48");
+  await user.click(within(dialog).getByRole("button", { name: t.action.start }));
+  await within(dialog).findByRole("alert");
+  assert.deepEqual(calls.at(-1), ["start", "cc-0123456789ab", { gpu: { vendor: "nvidia", model: "RTX 4090", count: 1 }, size: { memory_bytes: 48 * 1024 ** 3 } }]);
+  refuse = false;
+  await user.click(within(dialog).getByRole("button", { name: t.action.start }));
+  await waitFor(() => assert.equal(screen.queryByRole("dialog", { name: fill(t.start.title, { name: "train-a" }) }), null));
+});
+
+test("saving as an image asks for a name and sends it", async () => {
+  serve([container()]);
+  computeContainerApi.saveImage = async (id, name) => { calls.push(["save", id, name]); return container({ id }); };
+  const user = mount("/compute-containers?detail=cc-0123456789ab");
+  await user.click(await screen.findByRole("button", { name: t.action.saveImage }));
+  const dialog = await screen.findByRole("dialog", { name: t.save.title });
+  await user.click(within(dialog).getByRole("button", { name: t.save.submit }));
+  assert.ok(await within(dialog).findByText(t.create.nameRequired));
+  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.save.name}`) }), "my-env");
+  await user.click(within(dialog).getByRole("button", { name: t.save.submit }));
+  await waitFor(() => assert.deepEqual(calls.filter((call) => call[0] === "save"), [["save", "cc-0123456789ab", "my-env"]]));
+});
+
+test("a data volume is resized in GiB, and 0 is no limit", async () => {
+  computeContainerApi.resizeVolume = async (id, limit) => { calls.push(["resize", id, limit]); return volume({ id }); };
+  const user = mount("/compute-containers?tab=volumes");
+  await user.click(await screen.findByRole("button", { name: t.volumes.resize }));
+  const dialog = await screen.findByRole("dialog");
+  const limit = within(dialog).getByRole("spinbutton");
+  await user.clear(limit);
+  await user.type(limit, "0");
+  await user.click(within(dialog).getByRole("button", { name: t.volumes.save }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["resize", "vol-0123456789ab", 0]));
+});
+
 test("a container is created from the keyboard, with the default storage", async () => {
   serve([]);
   computeContainerApi.create = async (request) => { calls.push(["create", request]); return container({ name: request.name }); };

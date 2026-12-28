@@ -3,6 +3,7 @@ package store
 import (
 	"maps"
 	"slices"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -18,6 +19,9 @@ import (
 func (p claimPlan) moves(row *ComputeContainer) bool {
 	if p.on != nil {
 		return true
+	}
+	if !p.mayKeep {
+		return row.WaitNodeID != 0
 	}
 	if keepsWaitNode(p.candidates, row) {
 		return false
@@ -64,6 +68,7 @@ func (s *Store) ClaimableComputeContainersAcrossTenants(claims map[string]ccrow.
 type passFacts struct {
 	queue   waitingQueue
 	owner   map[string]uint // compute container to account, of the waiting's owners
+	refused map[uint]error  // why an account may be given nothing
 	held    map[uint]int    // cards held by account
 	heldBy  map[string]int  // cards held by compute container
 	volumes map[string]ComputeContainerVolume
@@ -77,7 +82,7 @@ type passFacts struct {
 // that still wait.
 func (s *Store) readPass(claims map[string]ccrow.Claim) (*passFacts, []ComputeContainer, error) {
 	db := s.reader()
-	f := &passFacts{owner: map[string]uint{}, held: map[uint]int{}, heldBy: map[string]int{},
+	f := &passFacts{owner: map[string]uint{}, refused: map[uint]error{}, held: map[uint]int{}, heldBy: map[string]int{},
 		volumes: map[string]ComputeContainerVolume{}, local: map[uint]bool{}, bounds: map[string][]ComputeContainerBoundCard{}, free: map[uint][]freeCard{}, memory: map[uint]int64{}}
 	var err error
 	if f.queue, err = readQueue(db); err != nil {
@@ -92,12 +97,27 @@ func (s *Store) readPass(claims map[string]ccrow.Claim) (*passFacts, []ComputeCo
 	}); err != nil {
 		return nil, nil, err
 	}
-	for _, read := range []func(*gorm.DB, []ComputeContainer) error{f.readHeld, f.readVolumes, f.readBounds} {
+	for _, read := range []func(*gorm.DB, []ComputeContainer) error{f.readRefused, f.readHeld, f.readVolumes, f.readBounds} {
 		if err := read(db, rows); err != nil {
 			return nil, nil, err
 		}
 	}
 	return f, rows, f.readCards(db, claims)
+}
+
+func (f *passFacts) readRefused(db *gorm.DB, rows []ComputeContainer) error {
+	users := map[uint]bool{}
+	for _, r := range rows {
+		users[r.UserID] = true
+	}
+	return inChunks(slices.Sorted(maps.Keys(users)), func(chunk []uint) error {
+		var owners []User
+		err := acrossTenants(db).db.Select("ID", "DisabledAt").Where("id IN ?", chunk).Find(&owners).Error
+		for i := range owners {
+			f.refused[owners[i].ID] = AccountRefusal(&owners[i], AccountUseAPIKey, time.Now())
+		}
+		return err
+	})
 }
 
 func (f *passFacts) readHeld(db *gorm.DB, rows []ComputeContainer) error {
@@ -201,6 +221,8 @@ func (f *passFacts) readCards(db *gorm.DB, claims map[string]ccrow.Claim) error 
 		return err
 	})
 }
+
+func (f *passFacts) refusesOwner(row *ComputeContainer) error { return f.refused[row.UserID] }
 
 func (f *passFacts) used(row *ComputeContainer) (int, error) {
 	return f.held[row.UserID] - f.heldBy[row.ID], nil

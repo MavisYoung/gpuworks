@@ -862,7 +862,7 @@
       "DOCKER_SUBNETS_OVERLAP": {
         "label": "Docker may take addresses of your network",
         "summary": "Docker gives new networks addresses from {{pools}}, which overlap addresses this node uses: {{used}}.",
-        "impact": "A new Docker network (docker compose creates them) can take these addresses and cut the node off from the machines there. Merge daemon_json from the evidence into /etc/docker/daemon.json and restart Docker; existing networks keep their addresses until they are recreated. Without live-restore the restart stops all containers. The platform does not change this setting."
+        "impact": "A new Docker network can cut the node off from these addresses. Merge daemon_json into /etc/docker/daemon.json and restart Docker; without live-restore the restart stops all containers."
       },
       "MOUNT_TABLE_UNREADABLE": {
         "label": "Mounts not checked",

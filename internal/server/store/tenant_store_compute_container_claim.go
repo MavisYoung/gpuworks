@@ -38,12 +38,18 @@ type claimPlan struct {
 	candidates []ccrow.Candidate
 	bound      []ComputeContainerBoundCard
 	ahead      int
+	// mayKeep: while it waits, row may keep the free cards of a node from
+	// others. Not when its owner's earlier requests already keep all that the
+	// quota lets them have at once.
+	mayKeep bool
 	pick
 }
 
 // claimFacts is what planning a claim reads: from a claim's own transaction
 // or reads, or once for a whole pass over the queue.
 type claimFacts interface {
+	// refusesOwner is why the owner's account may be given nothing, if so.
+	refusesOwner(row *ComputeContainer) error
 	// used counts the cards the owner's other compute containers hold.
 	used(row *ComputeContainer) (int, error)
 	volume(id string) (ComputeContainerVolume, bool, error)
@@ -60,8 +66,15 @@ func planClaim(facts claimFacts, row *ComputeContainer, claim ccrow.Claim, queue
 	if len(p.want.Indexes) > 0 {
 		p.want.Count = len(p.want.Indexes)
 	}
-	if max := claim.Quota.MaxCards; p.want.Count > 0 && max > 0 {
-		used, err := facts.used(row)
+	if queued {
+		if err := facts.refusesOwner(row); err != nil {
+			return p, err
+		}
+	}
+	limited, used := claim.Quota.MaxCards > 0 && p.want.Count > 0, 0
+	if max := claim.Quota.MaxCards; limited {
+		var err error
+		used, err = facts.used(row)
 		if err != nil {
 			return p, err
 		}
@@ -86,6 +99,7 @@ func planClaim(facts claimFacts, row *ComputeContainer, claim ccrow.Claim, queue
 	}
 	queue := waiting.before(row, p.want, queued)
 	p.ahead = queue.ahead
+	p.mayKeep = !limited || used+queue.own+p.want.Count <= claim.Quota.MaxCards
 	p.pick, err = pickCards(row, p.want, p.candidates, p.bound, queue, facts.cards(row, p.want, p.candidates))
 	return p, err
 }
@@ -94,6 +108,16 @@ func planClaim(facts claimFacts, row *ComputeContainer, claim ccrow.Claim, queue
 type txClaimFacts struct {
 	t  *TenantStore
 	db *gorm.DB
+}
+
+// A lock stops sign-ins for a while, not what the account asked for before; a
+// disabled account gets nothing.
+func (f txClaimFacts) refusesOwner(row *ComputeContainer) error {
+	owner, err := f.t.account(f.db, row.UserID)
+	if err != nil {
+		return err
+	}
+	return AccountRefusal(&owner, AccountUseAPIKey, time.Now())
 }
 
 func (f txClaimFacts) used(row *ComputeContainer) (int, error) {
@@ -225,6 +249,7 @@ type claimQueue struct {
 	// they name.
 	count map[uint]int
 	named map[uint]map[int]bool
+	own   int // cards of any kind the earlier requests of the same owner keep
 }
 
 // waitingQueue is every waiting compute container, first come first, with the cards
@@ -238,7 +263,7 @@ type waitingQueue struct {
 // by all of them.
 func readQueue(tx *gorm.DB) (waitingQueue, error) {
 	q := waitingQueue{named: map[string][]int{}}
-	if err := acrossTenants(tx).db.Model(&ComputeContainer{}).Select("id", "want_vendor", "want_model", "want_count", "wait_node_id", "wait_since").
+	if err := acrossTenants(tx).db.Model(&ComputeContainer{}).Select("id", "user_id", "want_vendor", "want_model", "want_count", "wait_node_id", "wait_since").
 		Where(whereWaiting).Order("wait_since, id").Find(&q.rows).Error; err != nil {
 		return q, err
 	}
@@ -267,11 +292,17 @@ func readQueue(tx *gorm.DB) (waitingQueue, error) {
 func (q waitingQueue) before(row *ComputeContainer, want ccrow.Want, queued bool) claimQueue {
 	out := claimQueue{count: map[uint]int{}, named: map[uint]map[int]bool{}}
 	for _, w := range q.rows {
-		if w.ID == row.ID || !sameKind(w.WantVendor, w.WantModel, want) {
+		if w.ID == row.ID {
 			continue
 		}
 		if queued && row.WaitSince != nil && w.WaitSince != nil &&
 			(w.WaitSince.After(*row.WaitSince) || (w.WaitSince.Equal(*row.WaitSince) && w.ID > row.ID)) {
+			continue
+		}
+		if w.UserID == row.UserID && w.WaitNodeID != 0 {
+			out.own += w.WantCount
+		}
+		if !sameKind(w.WantVendor, w.WantModel, want) {
 			continue
 		}
 		out.ahead++
@@ -492,7 +523,8 @@ func (p claimPlan) busy() *ccrow.BusyError {
 
 // queueClaim refuses a claim no candidate satisfies, or keeps the compute container
 // waiting with its one wait node: the one it has while that is still a
-// candidate, so what it keeps adds up, else the first.
+// candidate, so what it keeps adds up, else the first; none when it may not
+// keep cards from others.
 func (t *TenantStore) queueClaim(tx *gorm.DB, row *ComputeContainer, claim ccrow.Claim, p claimPlan, queued bool) error {
 	if !queued && claim.Wait == nil {
 		return p.busy()
@@ -512,11 +544,11 @@ func (t *TenantStore) queueClaim(tx *gorm.DB, row *ComputeContainer, claim ccrow
 		deadline := claim.Wait.UTC()
 		row.WaitDeadline = &deadline
 	}
-	if !keepsWaitNode(p.candidates, row) {
+	switch {
+	case !p.mayKeep || len(p.candidates) == 0:
 		row.WaitNodeID = 0
-		if len(p.candidates) > 0 {
-			row.WaitNodeID = p.candidates[0].NodeID
-		}
+	case !keepsWaitNode(p.candidates, row):
+		row.WaitNodeID = p.candidates[0].NodeID
 	}
 	if err := t.writeClaims(tx, row.ID, 0, nil, p.want); err != nil {
 		return err

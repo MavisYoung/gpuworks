@@ -514,6 +514,26 @@ func TestSSHKeyAccounts(t *testing.T) {
 	}
 }
 
+func TestAnAccountHasSoManySSHKeys(t *testing.T) {
+	f := newWSFixture(t, 1)
+	ten := f.tenant(DefaultTenantID)
+	add := func(user uint, i int) error {
+		_, err := ten.AddSSHKey(sshkeys.Key{UserID: user, Name: "k", PublicKey: "ssh-ed25519 A", Fingerprint: fmt.Sprintf("SHA256:%d", i)})
+		return err
+	}
+	for i := range sshkeys.MaxPerAccount {
+		if err := add(f.alice, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := add(f.alice, sshkeys.MaxPerAccount); !errors.Is(err, sshkeys.ErrTooMany) {
+		t.Fatalf("one more = %v", err)
+	}
+	if err := add(f.bob, sshkeys.MaxPerAccount); err != nil {
+		t.Fatalf("another account's = %v", err)
+	}
+}
+
 func TestSavedImageIsInTheCatalogAndInUse(t *testing.T) {
 	f := newWSFixture(t, 1)
 	ten := f.tenant(DefaultTenantID)

@@ -99,6 +99,7 @@
   "action": {
     "create": "New container",
     "start": "Start",
+    "startWith": "Start with other hardware",
     "stop": "Stop",
     "leaveQueue": "Leave the queue",
     "restart": "Restart",
@@ -119,6 +120,9 @@
   "restart": {
     "title": "Restart container {{name}}?",
     "body": "Programs running in the container are interrupted."
+  },
+  "start": {
+    "title": "Start {{name}}"
   },
   "startOptions": {
     "title": "Not enough free GPUs right now",

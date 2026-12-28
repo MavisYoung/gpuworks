@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -61,6 +62,19 @@ func TestComputeContainerPortsIdleAndKeep(t *testing.T) {
 	until := since.Add(time.Hour)
 	if kept, err := ten.KeepComputeContainerUntil(w.ID, &until); err != nil || kept.KeepUntil == nil {
 		t.Fatalf("keep = %v, %v", kept.KeepUntil, err)
+	}
+	// A restart starts the idle time over and keeps what the user asked for.
+	idle(&since)
+	if again, err := ten.RestartComputeContainer(w.ID); err != nil || again.IdleSince != nil || again.KeepUntil == nil {
+		t.Fatalf("restart = %v, %v, %v", again.IdleSince, again.KeepUntil, err)
+	}
+	for port := 100; len(f.get(t, w.ID).Ports) < ccrow.MaxPorts; port++ {
+		if _, err := ten.AddComputeContainerPort(w.ID, ccrow.Port{Port: port, Name: strconv.Itoa(port), Protocol: ccrow.PortHTTP, Visibility: ccrow.VisibilityPrivate}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := ten.AddComputeContainerPort(w.ID, ccrow.Port{Port: 99, Name: "more"}); !errors.Is(err, ccrow.ErrTooManyPorts) {
+		t.Fatalf("one port more = %v", err)
 	}
 	if _, err := ten.StopComputeContainer(w.ID, "", ""); err != nil {
 		t.Fatal(err)

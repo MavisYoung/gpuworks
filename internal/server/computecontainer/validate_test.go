@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
+	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 )
 
@@ -49,7 +50,7 @@ func TestPorts(t *testing.T) {
 		{[]dto.ComputeContainerPortRequest{{Port: 80, Protocol: "udp"}}, ReasonFormat},
 		{[]dto.ComputeContainerPortRequest{{Port: 80, Protocol: "tcp", Visibility: "private"}}, ReasonConflict},
 		{[]dto.ComputeContainerPortRequest{{Port: 80}, {Port: 80, Name: "x"}}, ReasonDuplicate},
-		{make([]dto.ComputeContainerPortRequest, MaxPorts+1), ReasonTooMany},
+		{make([]dto.ComputeContainerPortRequest, ccrow.MaxPorts+1), ReasonTooMany},
 	} {
 		if _, err := ports(c.list); err == nil || reasonOf(t, err) != c.want {
 			t.Errorf("%+v: %v, want %s", c.list, err, c.want)

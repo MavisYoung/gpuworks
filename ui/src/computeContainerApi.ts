@@ -147,6 +147,13 @@ export interface ComputeContainerCreateRequest {
   wait?: boolean;
 }
 
+export interface ComputeContainerStartRequest {
+  gpu?: GPURequest;
+  size?: Partial<ComputeContainerSize>;
+  /** Queue the start when no node has the cards now. */
+  wait?: boolean;
+}
+
 /** What else can be started when the cards asked for are taken (`start_options` of COMPUTE_CONTAINER_NO_FREE_CARDS). */
 export interface StartOption {
   kind: "wait" | "fewer" | "other_model" | "cpu_only";
@@ -292,7 +299,7 @@ export const computeContainerApi = {
   get: (id: string) => getJSON<ComputeContainer>(one(containers, id)),
   offers: () => getJSON<ComputeContainerOffers>(`${containers}/offers`),
   create: (request: ComputeContainerCreateRequest) => sendJSON<ComputeContainer>("POST", containers, request),
-  start: (id: string, request: { gpu?: GPURequest; wait?: boolean } = {}) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/start`, request),
+  start: (id: string, request: ComputeContainerStartRequest = {}) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/start`, request),
   stop: (id: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/stop`),
   restart: (id: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/restart`),
   remove: (id: string) => sendJSON<void>("DELETE", one(containers, id)),

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { TFunction } from "i18next";
-import type { ComputeContainerCreateRequest, ComputeContainerOffer } from "../../computeContainerApi";
+import type { ComputeContainer, ComputeContainerCreateRequest, ComputeContainerOffer, ComputeContainerStartRequest } from "../../computeContainerApi";
 import { portRequest, type PortDraft } from "./PortFields";
 import { GIB } from "./volumeDisplay";
 
@@ -35,6 +35,13 @@ export const createDefaults = (image = ""): CreateValues => ({
   mounts: [], ports: [], env: [], sshUser: "",
 });
 
+/** The form's GPU part as the container has it; cards the site no longer offers are chosen anew. */
+export function startDefaults(container: ComputeContainer, offers: ComputeContainerOffer[]): CreateValues {
+  const { gpu } = container;
+  const offered = offers.some((offer) => offerKey(offer) === offerKey(gpu));
+  return { ...createDefaults(container.image), name: container.name, model: offered ? offerKey(gpu) : "", count: gpu.count, volumeMode: "none" };
+}
+
 /** Only what the form cannot be sent without; every rule about the values is the server's. */
 export function createSchema(t: TFunction<"computeContainers">) {
   return z.custom<CreateValues>().superRefine((values, ctx) => {
@@ -67,6 +74,10 @@ function sizeRequest({ cpuCores, memoryGiB }: CreateValues): ComputeContainerCre
     ...(memoryGiB === null ? {} : { memory_bytes: Math.round(memoryGiB * GIB) }),
   };
 }
+
+/** Names the size also when it is left empty: that is the site's own, not the one the container had. */
+export const startRequest = (values: CreateValues, offers: ComputeContainerOffer[]): ComputeContainerStartRequest =>
+  ({ gpu: gpuRequest(values, offers), size: sizeRequest(values) ?? {} });
 
 export function createRequest(values: CreateValues, offers: ComputeContainerOffer[]): ComputeContainerCreateRequest {
   const volume: ComputeContainerCreateRequest["volume"] = values.volumeMode === "existing"

@@ -22,7 +22,6 @@ import (
 
 // Bounds of a request.
 const (
-	MaxPorts  = 20
 	maxArgs   = 64
 	maxEnv    = 128
 	maxMounts = 32
@@ -155,7 +154,7 @@ func Port(p dto.ComputeContainerPortRequest) (ccrow.Port, error) {
 }
 
 func ports(list []dto.ComputeContainerPortRequest) ([]ccrow.Port, error) {
-	if len(list) > MaxPorts {
+	if len(list) > ccrow.MaxPorts {
 		return nil, invalid("ports", ReasonTooMany)
 	}
 	out := make([]ccrow.Port, 0, len(list))

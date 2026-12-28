@@ -12,9 +12,6 @@ import (
 // The SSH keys a caller logs in to compute containers with. They are the account's:
 // nobody changes another's, whatever they administer.
 
-// MaxKeys is how many keys an account may have.
-const MaxKeys = 50
-
 const maxKeyNameBytes = 128
 
 // Keys are the caller's keys.
@@ -49,15 +46,11 @@ func (s *Service) AddKey(c Caller, req dto.SSHKeyRequest) (dto.SSHKey, error) {
 	if len(key.Name) > maxKeyNameBytes {
 		return dto.SSHKey{}, invalid("name", ReasonTooLong)
 	}
-	have, err := s.InTenant(c.TenantID).SSHKeys(c.UserID)
-	if err != nil {
-		return dto.SSHKey{}, err
-	}
-	if len(have) >= MaxKeys {
-		return dto.SSHKey{}, invalid("public_key", ReasonTooMany)
-	}
 	key.UserID = c.UserID
 	key, err = c.Writes(c.TenantID).AddSSHKey(key)
+	if errors.Is(err, sshkeys.ErrTooMany) {
+		return dto.SSHKey{}, invalid("public_key", ReasonTooMany)
+	}
 	if errors.Is(err, sshkeys.ErrTaken) {
 		return dto.SSHKey{}, messages.WrapProductError(messages.ErrorSSHKeyTaken, "you registered this key already", nil, err)
 	}

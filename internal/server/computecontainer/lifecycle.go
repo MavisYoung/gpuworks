@@ -63,10 +63,7 @@ func (s *Service) AddPort(c Caller, id string, req dto.ComputeContainerPortReque
 	if err := publicAllowed(s.Store.ComputeContainerPolicy(), p); err != nil {
 		return ccrow.ComputeContainer{}, err
 	}
-	return s.change(c, id, ActionPorts, func(t TenantWrites, cc ccrow.ComputeContainer) (ccrow.ComputeContainer, error) {
-		if len(cc.Ports) >= MaxPorts {
-			return cc, invalid("ports", ReasonTooMany)
-		}
+	return s.change(c, id, ActionPorts, func(t TenantWrites, _ ccrow.ComputeContainer) (ccrow.ComputeContainer, error) {
 		return t.AddComputeContainerPort(id, p)
 	})
 }

@@ -1049,6 +1049,7 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `compute_container_volumes.go` `GetComputeContainerVolumeAcrossTenants`（a）：服务按 id 读任意租户的数据卷。
 - `compute_container_volumes.go` `ListComputeContainerVolumesAcrossTenants`（a）：管理员的数据卷列表。
 - `compute_container_queue.go` `readPass`（a）：排队一遍读所有租户等待中的计算容器。
+- `compute_container_queue.go` `readRefused`（c）：上一项读这些账号是否已停用。
 - `compute_container_queue.go` `readHeld`（c）：上一项读这些账号持有的卡。
 - `compute_container_queue.go` `readVolumes`（c）：上一项读它们的数据卷。
 - `compute_container_queue.go` `readBounds`（c）：上一项读它们绑定过的卡。

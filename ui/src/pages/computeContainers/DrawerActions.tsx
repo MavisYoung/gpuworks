@@ -6,9 +6,11 @@ import { ConsoleIcon } from "../../ui-kit/consoleIcons";
 import type { ContainerActions } from "./useContainerActions";
 
 /** The buttons the server lists for this container. */
-export default function DrawerActions({ container, actions, onKeep, onSave, onDeleted }: {
+export default function DrawerActions({ container, actions, onStartWith, onKeep, onSave, onDeleted }: {
   container: ComputeContainer;
   actions: ContainerActions;
+  /** Undefined until it is known what the site offers. */
+  onStartWith?: () => void;
   onKeep: () => void;
   onSave: () => void;
   onDeleted: () => void;
@@ -20,6 +22,7 @@ export default function DrawerActions({ container, actions, onKeep, onSave, onDe
   return (
     <div className="flex flex-wrap gap-2">
       {can("start") && <Button variant="primary" leadingIcon={ConsoleIcon.start} loading={busy} onClick={() => void actions.start(container)}>{t("action.start")}</Button>}
+      {can("start") && onStartWith && <Button variant="secondary" disabled={busy} onClick={onStartWith}>{t("action.startWith")}</Button>}
       {can("stop") && (
         <ConfirmPopover title={t("stop.title", { name: container.name })} onConfirm={() => actions.stop(container.id)} trigger={<Button variant="secondary" leadingIcon={ConsoleIcon.stop} disabled={busy}>{stopLabel}</Button>}>
           <p>{t("stop.body")}</p>
