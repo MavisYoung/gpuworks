@@ -4,12 +4,14 @@ import test from "node:test";
 import { benchmarkSeriesName, bestPoint, deletedTargetLabelKeys, durationText, estimateOpenLoop, estimateRequests, initialBenchmarkDataset, interactivity, metricCardState, modeFormReset, normalizeEndpointURL, parseNumbers, parseRates, pointLoadLabel, pointMeetsSLA, pointParameterLabel, pointSLAValues, pointSLAViolations, pointTimingValue, verdictPresentation } from "../src/pages/evaluations/evaluationUtils.ts";
 import type { BenchmarkMeta, BenchmarkPoint, BenchmarkRun } from "../src/api.ts";
 
-test("parseNumbers accepts Chinese separators and rejects invalid values", () => {
-	assert.deepEqual(parseNumbers("1, 2，4 0 -1 nope 3.5"), [1, 2, 4]);
+test("parseNumbers accepts Chinese separators and reports invalid tokens", () => {
+	assert.deepEqual(parseNumbers("1, 2，4 0 -1 nope 3.5"), { values: [1, 2, 4], invalid: ["0", "-1", "nope", "3.5"] });
+	assert.deepEqual(parseNumbers("1, 4, abc, -2"), { values: [1, 4], invalid: ["abc", "-2"] });
+	assert.deepEqual(parseNumbers("512, 1024.5, xyz"), { values: [512], invalid: ["1024.5", "xyz"] });
 });
 
 test("parseNumbers treats hidden optional fields as empty", () => {
-	assert.deepEqual(parseNumbers(undefined), []);
+	assert.deepEqual(parseNumbers(undefined), { values: [], invalid: [] });
 });
 
 test("endpoint normalization removes a trailing v1 exactly once", () => {
@@ -111,9 +113,10 @@ test("open-loop points are named by arrival rate and in-flight cap", () => {
 	assert.equal(verdictPresentation(grid).description, "Best measured point in this run: R=4 req/s × ISL 8, output 30 tok/s; best measured TTFT P99 at R=1 req/s: 50 ms.");
 });
 
-test("parseRates accepts fractional rates and drops invalid entries", () => {
-	assert.deepEqual(parseRates("0.5, 2，4 x -1 0"), [0.5, 2, 4]);
-	assert.deepEqual(parseRates(""), []);
+test("parseRates accepts fractional rates and reports invalid tokens", () => {
+	assert.deepEqual(parseRates("0.5, 2，4 x -1 0"), { values: [0.5, 2, 4], invalid: ["x", "-1", "0"] });
+	assert.deepEqual(parseRates("1, foo, -3"), { values: [1], invalid: ["foo", "-3"] });
+	assert.deepEqual(parseRates(""), { values: [], invalid: [] });
 });
 
 test("open-loop estimate counts rate × duration with the request floor", () => {

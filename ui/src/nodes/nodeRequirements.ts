@@ -78,3 +78,61 @@ export function requirementPicksError(picks: unknown, tNodes: RequirementErrorTr
 export function validateRequirementPicks(picks: unknown, tNodes: RequirementErrorTranslator): true | string {
   return requirementPicksError(picks, tNodes) ?? true;
 }
+
+export interface PlacementLabelsParseResult {
+  labels: Record<string, string>;
+  invalid: string[];
+  duplicateKeys: string[];
+}
+
+export type PlacementLabelsErrorTranslator = (
+  key: "labels.invalidFormat" | "labels.invalidSeparator" | "labels.duplicate",
+  options?: Record<string, unknown>,
+) => string;
+
+/** nodeLabelPicks reads form state (lossless string[] or legacy Record<string, string>) as raw picks. */
+export function nodeLabelPicks(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((item) => (typeof item === "string" ? item : String(item)));
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).map(([key, val]) => `${key}=${String(val ?? "")}`);
+  }
+  return [];
+}
+
+/**
+ * parseNodeLabelPicks validates raw "key=value" placement picks using the
+ * shared parseRequirementPicks rules and flags duplicate keys, preserving
+ * malformed tokens instead of rewriting or dropping them.
+ */
+export function parseNodeLabelPicks(value: unknown): PlacementLabelsParseResult {
+  const picks = nodeLabelPicks(value);
+  const { requirements, invalid } = parseRequirementPicks(picks);
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const item of picks) {
+    const single = parseRequirementPicks([item]);
+    if (single.invalid.length > 0) continue;
+    const [key] = Object.keys(single.requirements);
+    if (!key) continue;
+    if (seen.has(key)) duplicates.add(key);
+    else seen.add(key);
+  }
+  const duplicateKeys = [...duplicates];
+  const labels: Record<string, string> = {};
+  if (invalid.length === 0 && duplicateKeys.length === 0) {
+    for (const [key, values] of Object.entries(requirements)) {
+      labels[key] = values[0] ?? "";
+    }
+  }
+  return { labels, invalid, duplicateKeys };
+}
+
+/** placementLabelsError returns the localized format or duplicate-key error, or undefined when valid. */
+export function placementLabelsError(value: unknown, tNodes: PlacementLabelsErrorTranslator): string | undefined {
+  const picks = nodeLabelPicks(value);
+  const formatError = requirementPicksError(picks, tNodes);
+  if (formatError) return formatError;
+  const { duplicateKeys } = parseNodeLabelPicks(picks);
+  if (duplicateKeys.length > 0) return tNodes("labels.duplicate");
+  return undefined;
+}

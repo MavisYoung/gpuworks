@@ -1,3 +1,4 @@
+import { parseNodeLabelPicks } from "../../nodes/nodeRequirements";
 import { systemConditionsToRequirements } from "../../components/SystemLabelConditions";
 import type {
   EngineParamSpec,
@@ -222,9 +223,8 @@ export function buildPayload(
   // "key=value" pairs; the server's node requirements take a list of
   // alternatives per key.
   const requirements: Record<string, string[]> = systemConditionsToRequirements(v.system_conditions).requirements;
-  const labels = v.node_labels as Record<string, string> | undefined;
-  if (labels && typeof labels === "object")
-    for (const [key, value] of Object.entries(labels)) requirements[key] = [value];
+  for (const [key, value] of Object.entries(parseNodeLabelPicks(v.node_labels).labels))
+    requirements[key] = [value];
   // An automatic single-node draft may list the nodes its replicas are
   // placed among: one more condition. A manual draft names its one node.
   const poolNodes = Array.isArray(v.pool_nodes) ? (v.pool_nodes as unknown[]).filter((uuid): uuid is string => typeof uuid === "string" && uuid !== "") : [];
@@ -541,6 +541,8 @@ export function deployDraftPayload(
   modalities: string[] = [],
 ): Record<string, unknown> | null {
   if (values.model_id == null) return null;
+  const parsedLabels = parseNodeLabelPicks(values.node_labels);
+  if (parsedLabels.invalid.length > 0 || parsedLabels.duplicateKeys.length > 0) return null;
   const pd = pdActive(values);
   const automatic =
     !pd &&
