@@ -138,7 +138,7 @@ compute_containers:
 ```
 
 **Port pool**: for a site without a wildcard domain. Every HTTP port of a running container takes one and gives it back when the container
-stops; at most 2000. With `tls_cert_file` the server uses that certificate on them too. `http_address` is the scheme and host users see;
+stops; at most 2000. When it starts again it gets the same port, or another one if a container took that meanwhile. With `tls_cert_file` the server uses that certificate on them too. `http_address` is the scheme and host users see;
 without it the listen address is shown. Open the whole range in the firewall. When the pool is used up, a new port waits for a free one.
 Browsers send the cookies of a host name to all of its ports, so with a pool the page of one container receives the cookies a user has from
 that of another (never the platform's). Use a wildcard domain where the owners of containers do not trust each other.
@@ -505,7 +505,7 @@ The following names appear in the code but are not user-configurable settings. D
 
 <!-- translation-source-sha256: c4512679907acfb406911aa1fb5d19966eb88c37d215161a85f0a855458a2f28 ### SSH gateway for compute containers -->
 
-<!-- translation-source-sha256: 886b12ced82089f9a57803c4fe16f81d69e5cc0185845dc8ebf5f4eee6bb091f ### HTTP ports of compute containers -->
+<!-- translation-source-sha256: 41fc5724ede8b7c8bfdf798d781ee11faedf81e0cbefe773858be1d349bcd4e4 ### HTTP ports of compute containers -->
 
 <!-- translation-source-sha256: b4b7537ec834f28badc079be352e1fbbd35c58bfe41c8f0d8b432a738119d30e ### Peer Relay Resource Limits -->
 

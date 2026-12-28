@@ -101,3 +101,55 @@ func TestEntryPortsAreHeldWhileAComputeContainerRuns(t *testing.T) {
 		t.Fatalf("still at %d", entry(without))
 	}
 }
+
+// Which port a compute container is given follows from what it is, not from
+// what else runs, so it comes back to its address.
+func TestEntryPortsAreTheSameAgainAfterAStop(t *testing.T) {
+	pool := ccrow.PortRange{First: 20000, Last: 20099}
+	port := ComputeContainerPort{ComputeContainerID: "cc-0123456789ab", Port: 8888}
+	want := preferredEntry(pool, port)
+	if want < pool.First || want > pool.Last || want != preferredEntry(pool, port) {
+		t.Fatalf("preferred = %d", want)
+	}
+	one := ccrow.PortRange{First: 20000, Last: 20000}
+	if got := preferredEntry(one, port); got != one.First {
+		t.Fatalf("preferred of a single port = %d", got)
+	}
+	if got := nextFree(pool, want, map[int]bool{want: true, pool.First: true}); got != want {
+		t.Fatalf("free, yet given %d", got)
+	}
+	// Taken at the end of the pool, the search goes on from its start.
+	if got := nextFree(pool, pool.Last, map[int]bool{pool.First + 1: true}); got != pool.First+1 {
+		t.Fatalf("going round = %d", got)
+	}
+
+	f := newWSFixture(t, 0)
+	report := func(id, state string) {
+		t.Helper()
+		w := f.get(t, id)
+		f.apply(t, ccrow.Report{NodeID: w.NodeID, ID: id, State: state, Generation: w.Generation, Binding: w.Binding, Start: w.Start, Container: true})
+		if err := f.s.AssignComputeContainerEntryPortsAcrossTenants(pool, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := f.create(t, f.alice, "a", f.claim(0, f.nodes[0]))
+	if _, err := f.tenant(DefaultTenantID).AddComputeContainerPort(w.ID, ccrow.Port{Port: 80, Name: "web", Protocol: ccrow.PortHTTP}); err != nil {
+		t.Fatal(err)
+	}
+	report(w.ID, proto.ComputeContainerRunning)
+	before := f.get(t, w.ID).Ports[0].EntryPort
+	if _, err := f.tenant(DefaultTenantID).StopComputeContainer(w.ID, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	report(w.ID, proto.ComputeContainerStopped)
+	if held := f.get(t, w.ID).Ports[0].EntryPort; held != 0 {
+		t.Fatalf("stopped, yet holding %d", held)
+	}
+	if _, err := f.tenant(DefaultTenantID).StartComputeContainer(w.ID, f.claim(0, f.nodes[0])); err != nil {
+		t.Fatal(err)
+	}
+	report(w.ID, proto.ComputeContainerRunning)
+	if after := f.get(t, w.ID).Ports[0].EntryPort; before == 0 || after != before {
+		t.Fatalf("was at %d, came back at %d", before, after)
+	}
+}
