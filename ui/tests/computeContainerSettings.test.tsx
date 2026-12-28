@@ -151,3 +151,9 @@ test("a shared directory is added, and one in use says why it stays", async () =
   await user.click(await screen.findByRole("button", { name: "Remove" }));
   assert.ok(await screen.findByRole("alert"));
 });
+
+test("HTTP ports under the console's own host name are pointed out", async () => {
+  stored = policy({ entry_state: { ...policy().entry_state, http: { ...listening, port: "20000" }, http_on_console_host: true } });
+  await show();
+  assert.ok(card("Connection entries").getByText("HTTP ports use the same host name as the console"));
+});

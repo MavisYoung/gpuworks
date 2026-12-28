@@ -32,7 +32,7 @@ type Container = import("../src/computeContainerApi.ts").ComputeContainer;
 const t = locale.computeContainers;
 const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{\{(\w+)\}\}/g, (_, key) => String(values[key]));
 const original = { containers: { ...computeContainerApi }, api: { ...api }, manifest: consoleManifestApi.manifest };
-const MEMBER = ["compute_containers.read", "compute_containers.create", "compute_containers.operate", "compute_containers.delete", "ssh_keys.manage"];
+const MEMBER = ["compute_containers.read", "compute_containers.create", "compute_containers.operate", "compute_containers.connect", "compute_containers.delete", "ssh_keys.manage"];
 
 let calls: unknown[][] = [];
 

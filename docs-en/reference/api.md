@@ -138,7 +138,6 @@ Changes to pull credentials, networks and their attachments, node labels, storag
 | GET | `/api/v1/auth/me` | Return the current user and live permissions; does not extend the idle timeout | Management session or platform API token |
 | POST | `/api/v1/auth/activity` | Report real activity and extend the idle timeout; no request body; returns 204 on success | Management session |
 | POST | `/api/v1/auth/password` | Change the signed-in user's own password; on success all of that user's management sessions end | Management session |
-| PUT | `/api/v1/auth/display-name` | Set the current account's own display name: `{display_name}`; returns the same shape as `auth/me`. Open only to an account linked to no external identity | Management session |
 | GET | `/api/v1/auth/mfa` | The current account's two-factor authentication: every method the server supports, each with whether it is enrolled, when it was enrolled and last used, and the actions open | Management session |
 | POST | `/api/v1/auth/mfa/totp/enrollment` | Start enrolling an authenticator app (TOTP): returns a new secret, the `otpauth://` URI and an enrollment token; nothing is stored yet | Management session |
 | POST | `/api/v1/auth/mfa/totp` | Finish the TOTP enrollment: `{token, code, current_password}` | Management session |
@@ -171,10 +170,10 @@ Success returns HTTP 200 and sets `gpuworks_session` through `Set-Cookie`. Examp
 `token` is the JWT for subsequent requests; `user` contains the user ID, username, and role (`admin` or `user`).
 For a complete request example, see [Set the Address and Log In](api-conventions.md#1-设置地址并登录).
 
-`auth/me` returns current user information and the length a new password must have, in the form `{"id":1,"username":"admin","display_name":"","role":"admin","local_admin":true,"can_set_display_name":true,"password_policy":{"min_length":8,"max_length":128},"mfa_methods":[],"tenant":{"id":1,"slug":"default","name":"Default","sign_in_path":"/login"}}`.
+`auth/me` returns current user information and the length a new password must have, in the form `{"id":1,"username":"admin","display_name":"","role":"admin","local_admin":true,"password_policy":{"min_length":8,"max_length":128},"mfa_methods":[],"tenant":{"id":1,"slug":"default","name":"Default","sign_in_path":"/login"}}`.
 `mfa_methods` are the [two-factor](#两步验证) methods the account has enrolled, `[]` for none; always `[]` for a platform API token.
 `tenant` is the tenant the account is in, which is the tenant of the session whatever sign-in page it started from; when the console manifest gives `tenant_shown`, the console shows from it, in the account menu, which tenant the caller is signed in to (an installation that has only the default tenant and can create no other shows none). `tenant.sign_in_path` is that tenant's sign-in page (`/login` for the default tenant, `/t/<slug>/login` for any other), where the console returns after signing out.
-`display_name` is the account's [display name](#显示名), `""` when it has none. `can_set_display_name` says whether the current request can change its own display name with `PUT /api/v1/auth/display-name`: `true` for a login session of an account linked to no external identity; always `false` for a platform API token. The console offers the entry by it alone.
+`display_name` is the account's [display name](#显示名), `""` when it has none.
 `local_admin` says whether this request has the plugin host's local administrator floor (see [Installable extensions](../dev/extensions.md#本地管理员兜底)): it is `true` only for a user whose role is `admin`, who is marked a local administrator in the database, and who calls with a login session; a platform API token always reads `false`. It is for display only.
 The Cookie is set to `HttpOnly` and `SameSite=Lax` and stores an opaque session credential, not a JWT.
 When a request includes both Bearer and Cookie credentials, Bearer takes precedence; an invalid Bearer does not fall back to the Cookie.
@@ -381,8 +380,7 @@ When credentials may have leaked, a lock does not stop whoever holds an API key:
 A display name is an optional, human-readable name on an account ([ADR 0135](../adr/0135-account-display-name-and-sign-in-without-provisioning.md)). It is not unique and is never used to sign in, find or link an account; wherever the console calls an account by it, the username can be seen too.
 
 - The body is `{"display_name":"…"}`; an unknown field returns 400. Surrounding white space is removed first; what is left must be valid UTF-8 of at most 128 characters without control characters, otherwise (an omitted or `null` `display_name` included) the answer is `400 DISPLAY_NAME_INVALID` with the param `max` (128). Empty after the white space is removed clears it. The input is checked before the account.
-- Three sources write it: an administrator with `PUT /api/v1/users/{id}/display-name`; an identity connector from the identity source's profile when it creates an account and at directory sync (never an administrator's, see [installable extensions](../dev/extensions.md#身份连接器)); an account linked to no external identity changes its own with `PUT /api/v1/auth/display-name`.
-- An account linked to an external identity that changes its own display name gets `403 DISPLAY_NAME_SET_BY_IDENTITY_SOURCE`: the identity source decides it, and the next sync would write over it; an administrator can still change it.
+- Two sources write it: an administrator with `PUT /api/v1/users/{id}/display-name`; an identity connector from the identity source's profile when it creates an account and at directory sync (never an administrator's, see [installable extensions](../dev/extensions.md#身份连接器)).
 - Each change writes an `account changed` log line with `action` `display_name`, without the new or the old value.
 
 ## Tenants (Tenants)
@@ -1096,7 +1094,7 @@ Confirmation requires `templates.manage`. For an online preview, send the `metad
 
 `intent=deploy_only` returns `next=deploy_only`, `template_id` and `local_spec_name` without advancing the visible copy. A new staging lease returns a `stage_id` scoped to this tenant, account and release for 15 minutes. Include the same `stage_id` in the JSON bodies for evaluation and creation. Each tab uses its own lease. Creation consumes it once in the transaction. A cancelled, expired or missing lease cannot authorize a launch from an earlier evaluation. Omit it when reusing the current visible release. Copy responses always include a boolean `can_deploy`. Hide the launch action when older responses omit it.
 
-An ordinary dependency failure returns 500 `COMMUNITY_UNAVAILABLE`. Only an explicit control plane refusal establishing that no work ran returns 503. After 500 `CLUSTER_WRITE_OUTCOME_UNKNOWN`, read the result back before retrying the original request with its original idempotency key.
+An ordinary dependency failure returns 500 `COMMUNITY_UNAVAILABLE` (with `params.reason="timeout"` when the request times out). Only an explicit control plane refusal establishing that no work ran returns 503. After 500 `CLUSTER_WRITE_OUTCOME_UNKNOWN`, read the result back before retrying the original request with its original idempotency key.
 
 Online confirmation follows the verification path bound to the ticket. Catalog imports require all three signed streams. Direct imports recheck keys, revocations and the current signed details before and after a transfer without requiring the index. The transaction checks the release digest, signed stream heads and local copy revision without advancing catalog verification time. Catalog sync reuses the same release and stops on conflicting evidence. The server obtains a single-use grant when needed, enforces the size limit and verifies the complete artifact. A matching installation reuses the verified local file. After a lost response or interrupted transfer, retry the same request with its original key. A committed result returns directly. An incomplete transfer needs a fresh grant. Preview again if the release or changes differ. Only the first save of a new copy can send an anonymous receipt. Receipt failures do not undo the import.
 
@@ -2454,7 +2452,7 @@ A compute container is one person's development container with whole cards of it
 | PATCH | `/api/v1/compute-container-volumes/{id}` | Change its size limit `{"limit_bytes":107374182400}` | JWT |
 | DELETE | `/api/v1/compute-container-volumes/{id}` | Put a data volume into the trash, answers 202; the policy's `volume_trash_hours` says how long it is kept, and with 0 it is deleted for good. `?permanent=true` deletes it for good at once, also out of the trash. 409 `COMPUTE_CONTAINER_VOLUME_IN_USE` while a container mounts it, 409 `COMPUTE_CONTAINER_STATE_CONFLICT` when it is in the trash already | JWT |
 | POST | `/api/v1/compute-container-volumes/{id}/restore` | Take it out of the trash with the body `{}`, answers 202; 409 `COMPUTE_CONTAINER_NAME_TAKEN` when its name was taken meanwhile, `{"name":"data-2"}` restores it under another. Once it is being erased it cannot be restored: 409 `COMPUTE_CONTAINER_STATE_CONFLICT` | JWT |
-| GET | `/api/v1/compute-container-policy` | The site's policy: which nodes are open, quotas, the idle stop, how long the trash is kept, whether public ports are allowed, the CPU and memory each card brings along, which networks containers reach, the network of their own, the default environment variables and the ways in from outside. `entry` has the settings of the latter (`ssh_listen`, `ssh_address`, `http_listen`, `http_address`, as in the [configuration file](configuration.md#算力容器的-ssh-网关)); `entry_state` is what became of them on the server that answers: `from_file` says that the configuration file decides, and `ssh` and `http` each have the `host` and `port` users connect to, whether it is `listening`, and the addresses that could not be bound in `failures[]` (`reason` is `in_use`, `denied`, `not_local` or `failed`), or are `null` while there is no such entry | JWT(admin) |
+| GET | `/api/v1/compute-container-policy` | The site's policy: which nodes are open, quotas, the idle stop, how long the trash is kept, whether public ports are allowed, the CPU and memory each card brings along, which networks containers reach, the network of their own, the default environment variables and the ways in from outside. `entry` has the settings of the latter (`ssh_listen`, `ssh_address`, `http_listen`, `http_address`, as in the [configuration file](configuration.md#算力容器的-ssh-网关)); `entry_state` is what became of them on the server that answers: `from_file` says that the configuration file decides, and `ssh` and `http` each have the `host` and `port` users connect to, whether it is `listening`, and the addresses that could not be bound in `failures[]` (`reason` is `in_use`, `denied`, `not_local` or `failed`), or are `null` while there is no such entry; `http_on_console_host` says that HTTP ports have the host name the console was asked under | JWT(admin) |
 | PUT | `/api/v1/compute-container-policy` | Change the policy; a field left out stays as it is. Each card brings `cpu_millis_per_gpu` of CPU, and `memory_percent_of_gpu` percent of its own memory but at least `min_memory_bytes_per_gpu`; users may ask for up to `max_size_percent` of that. A node keeps `reserve_percent` for itself and never gives out more memory than the rest. `network_mode` is `open` (everything but `deny_networks`), `internet` (no internal address either) or `allowlist` (only `allow_networks`); `allow_networks` (at most 32) are open in every mode, and the node's DNS servers always resolve names. Connected nodes are told of a change within 15 seconds. `env` is set in every container whose user does not set the same name, and a change reaches containers created afterwards. A change of `entry` takes effect at once, without a restart, and leaves the connections of the entry it does not touch open; other members of a cluster follow within 15 seconds. `container_network` (`100.96.0.0/16` by default) is the IPv4 range nodes take the subnet of the containers' bridge from; it matters only to a node that has not made that network yet. 400 `COMPUTE_CONTAINER_POLICY_INVALID` for a value out of range | JWT(admin) |
 | GET | `/api/v1/compute-container-shared-dirs` | The shared directories containers can mount, `items[]` | JWT |
 | POST | `/api/v1/compute-container-shared-dirs` | Create a shared directory `{"name":"datasets","storage_id":1,"path":"datasets","read_only":true}`, answers 201 | JWT(admin) |
@@ -3050,7 +3048,7 @@ The role ceiling decides which actions a caller may perform: an administrator in
 
 An extension compiled into the server can push action restrictions (the pushed table `actions.restrictions`), narrowing the role ceiling per tenant and per account: an account's effective actions are the ceiling ∩ its tenant's row ∩ its own row, no row leaves the ceiling, and several extensions' rows for the same key intersect. A restricted action is answered `403 ACTION_NOT_ALLOWED` (with `params.extension` on an extension route); a missing level is still answered `ADMINISTRATOR_REQUIRED` first. Platform administrators and the local administrator are not bound by restrictions. Restrictions apply alike to sessions, platform tokens, the assistant's and MCP's reads, and the API key on the `/v1` batch routes; the console manifest's `actions` are the core actions the caller may perform now.
 
-The routes without an action are a closed list: routes outside management authentication (sign-in and its options, `readyz`, `GET /api/v1/branding`, the kube and slurm routes reached with an enrollment token, the agent connection, the install script, the `/v1/*` inference endpoints and the console files), the account's own routes (`auth/me`, `auth/activity`, `auth/password`, `auth/display-name`, `auth/mfa` with its enrollment and removal, reading notices and marking them read, `console/manifest`, `healthz`, `events`) and static dictionaries (`engines`, `accelerator-vendors`). A route with method `*` is mounted for every method. The `/v1` batch routes apply the same actions to the account that owns the API key. A few actions have no route of their own; a handler checks them on part of a request: `batches.read_all` (seeing everyone's batches), `apikeys.manage_all` (seeing and managing everyone's keys), `priority_classes.assign` for binding a priority class when creating a key or choosing one for a benchmark, and `images.manage` for a local image import.
+The routes without an action are a closed list: routes outside management authentication (sign-in and its options, `readyz`, `GET /api/v1/branding`, the kube and slurm routes reached with an enrollment token, the agent connection, the install script, the `/v1/*` inference endpoints and the console files), the account's own routes (`auth/me`, `auth/activity`, `auth/password`, `auth/mfa` with its enrollment and removal, reading notices and marking them read, `console/manifest`, `healthz`, `events`) and static dictionaries (`engines`, `accelerator-vendors`). A route with method `*` is mounted for every method. The `/v1` batch routes apply the same actions to the account that owns the API key. A few actions have no route of their own; a handler checks them on part of a request: `batches.read_all` (seeing everyone's batches), `apikeys.manage_all` (seeing and managing everyone's keys), `priority_classes.assign` for binding a priority class when creating a key or choosing one for a benchmark, and `images.manage` for a local image import.
 
 <!-- route-actions:begin (make api-docs) -->
 
@@ -3144,11 +3142,11 @@ The routes without an action are a closed list: routes outside management authen
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | tenant | member |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
-| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.operate` | tenant | member |
+| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.connect` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/restart` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/start` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/stop` | `compute_containers.operate` | tenant | member |
-| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.operate` | tenant | member |
+| GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.connect` | tenant | member |
 | GET | `/api/v1/dashboard/attention` | `fleet.read` | platform | member |
 | GET | `/api/v1/dashboard/summary` | `fleet.read` | platform | member |
 | GET | `/api/v1/data-retention` | `settings.read` | platform | member |
@@ -3626,9 +3624,9 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: e84017100ea5bd395dd6f4ddc000ef7b85d4ce62c29e008d613c0bf11ff9495b ### How Setting Changes Reach Nodes -->
 
-<!-- translation-source-sha256: 6c1c4ffdcd2ce748b6e293bb64d0f1868d77955521e080d357698626c8ab7ef5 ## Auth -->
+<!-- translation-source-sha256: d6c94a61f20b51f87b975e8e40c415b17b3389c4431770ce9abf48f40dc73f6b ## Auth -->
 
-<!-- translation-source-sha256: 2bf51db6b2996b7e126cf0bb09e84dc8bc229e1e478a807ad57a79a329d00dd6 ### Login Request and Response -->
+<!-- translation-source-sha256: 01b4c0b7435832c5f707389ec372583986a7f157c72f6362301f1aae8de59386 ### Login Request and Response -->
 
 <!-- translation-source-sha256: 9a398464a9b58a281881d490bfc01b23d8761ad2389a7fda4cfa922c7c399852 ### Two-Factor Authentication -->
 
@@ -3644,7 +3642,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: b4e93da57ddc82754c6a3a0d155018bb8a7112e792ab17f88fdaf8d67281d3ba ### The account's state fields -->
 
-<!-- translation-source-sha256: d7b8c565993febbdb2a8ad2f3dfa244ca866e8e352f32a3ddd2436db4cd1fadb ### Display names -->
+<!-- translation-source-sha256: 48df05b4dd618123d5616eb9fe264e47243c1ca367799fd6447739f03d8ddba3 ### Display names -->
 
 <!-- translation-source-sha256: ce4d459819b6fd2b7b3f0efeff89bf93b0b09521b87b49465f75e083d471b155 ## Tenants (Tenants) -->
 
@@ -3696,7 +3694,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: dde2437c1e4fee0db44874c1eec9b22dcf4238d44c57c0d00e2f580167cc0810 ## Inference Templates (Inference Catalog/Templates) -->
 
-<!-- translation-source-sha256: 6738a82c0f3a37079b24d072debf0caa8f3d1ff8ac818848dfe0d5d13c5d7375 ### Offline Preview of Signed Marketplace Templates -->
+<!-- translation-source-sha256: 8af27dfa1144dab4a8956680150c324473385fbcfd77e4298568d6df4552d1fc ### Offline Preview of Signed Marketplace Templates -->
 
 <!-- translation-source-sha256: 28b6cb9d48cfd3ec9022d66fc2919d1a566e736064f63425b28ba6e64c968d9e ### Risk Rules of Templates and Managed Deployments -->
 
@@ -3784,7 +3782,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: b34b117e37ae47d0e10ca7157ba6eb3fcf0882bde449bd4c989d790909a082cc ## Compute containers -->
+<!-- translation-source-sha256: 23df4879b9a2f41b1107bdc99a72a5e766f6a66ef865c98b4cf553a6e660708c ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
@@ -3832,7 +3830,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: ad766337c33080cc9accd473a7efba09ec380dba18084a597f782d9401050994 ## Route Actions -->
+<!-- translation-source-sha256: 54afffba48fc62186a239c03254cd9a71ea9f640ce5628884662f9c73d8d3c4b ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

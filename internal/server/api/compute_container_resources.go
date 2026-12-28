@@ -7,6 +7,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer"
+	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
 // What compute containers use besides themselves: data volumes, SSH keys,
@@ -106,16 +107,16 @@ func (a *apiHandlers) removeSSHKey(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *apiHandlers) computeContainerPolicy(w http.ResponseWriter, _ *http.Request) {
-	a.writeComputeContainerPolicy(w)
+func (a *apiHandlers) computeContainerPolicy(w http.ResponseWriter, r *http.Request) {
+	a.writeComputeContainerPolicy(w, r)
 }
 
 // writeComputeContainerPolicy answers the policy and what became of its entry.
-func (a *apiHandlers) writeComputeContainerPolicy(w http.ResponseWriter) {
+func (a *apiHandlers) writeComputeContainerPolicy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		computecontainer.Policy
 		EntryState dto.ComputeContainerEntryState `json:"entry_state"`
-	}{a.d.ComputeContainers.Policy(), a.d.ComputeContainers.EntryState()})
+	}{a.d.ComputeContainers.Policy(), a.d.ComputeContainers.EntryState(a.managementRequestOrigin(r))})
 }
 
 // setComputeContainerPolicy replaces the policy. The body is laid over the present
@@ -134,7 +135,7 @@ func (a *apiHandlers) setComputeContainerPolicy(w http.ResponseWriter, r *http.R
 		writeComputeContainerError(w, r, err)
 		return
 	}
-	a.writeComputeContainerPolicy(w)
+	a.writeComputeContainerPolicy(w, r)
 }
 
 func (a *apiHandlers) listComputeContainerSharedDirs(w http.ResponseWriter, r *http.Request) {
@@ -152,6 +153,10 @@ func (a *apiHandlers) createComputeContainerSharedDir(w http.ResponseWriter, r *
 
 func (a *apiHandlers) updateComputeContainerSharedDir(w http.ResponseWriter, r *http.Request) {
 	id := parseUint(chi.URLParam(r, "id"))
+	if id == 0 {
+		writeErr(w, http.StatusNotFound, store.ErrNotFound)
+		return
+	}
 	a.saveComputeContainerSharedDir(w, r, id, http.StatusOK)
 }
 

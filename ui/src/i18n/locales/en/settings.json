@@ -807,6 +807,8 @@
       "listening": "{{name}} is listening",
       "byDomain": "{{name}} uses the domain {{host}}",
       "firewall": "If you cannot connect, run this on your own computer to check for a firewall on the way:",
+      "sameHost": "HTTP ports use the same host name as the console",
+      "sameHostHint": "Set another host name of this server as the public address. Otherwise a page in a container can sign users out of the console.",
       "someFailed": "{{name}}: some addresses could not be opened",
       "notListening": "{{name}} is not listening",
       "more": "and {{count}} more",

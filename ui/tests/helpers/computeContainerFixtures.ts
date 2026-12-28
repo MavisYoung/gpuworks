@@ -45,6 +45,6 @@ export const policy = (overrides: Partial<ComputeContainerPolicy> = {}): Compute
   reserve_percent: 10, cpu_millis_per_gpu: 8000, memory_percent_of_gpu: 100, min_memory_bytes_per_gpu: 32 * 1024 ** 3, max_size_percent: 200, cpu_only_millis: 2000, cpu_only_memory_bytes: 8 * 1024 ** 3,
   volume_limit_bytes: 200 * 1024 ** 3, image_limit_bytes: 50 * 1024 ** 3, volume_trash_hours: 72, public_ports: true, network_mode: "open", allow_networks: [], deny_networks: [], container_network: "100.96.0.0/16", env: {},
   entry: { ssh_listen: [], ssh_address: "", http_listen: "", http_address: "" },
-  entry_state: { from_file: false, ssh: null, http: null, suggested_ssh_listen: "0.0.0.0:2222", suggested_http_listen: "0.0.0.0:20000-20099" },
+  entry_state: { from_file: false, ssh: null, http: null, http_on_console_host: false, suggested_ssh_listen: "0.0.0.0:2222", suggested_http_listen: "0.0.0.0:20000-20099" },
   ...overrides,
 });

@@ -197,7 +197,7 @@ func (s *Store) RecordSSHSession(ctx context.Context, login SSHLogin, id string)
 	}
 	who, object := login.Account, ComputeContainerAuditObject(cc)
 	sess, err := s.CreateTerminalSessionAudited(ctx, Audit{Tenant: TenantID(who.TenantID), ActorKind: auditlog.ActorSession, ActorUserID: who.UserID, ActorName: who.Username,
-		Action: auth.ActionComputeContainersOperate.Name(), ClientAddr: ip, CredentialRef: login.Fingerprint},
+		Action: auth.ActionComputeContainersConnect.Name(), ClientAddr: ip, CredentialRef: login.Fingerprint},
 		&TerminalSession{UserID: who.UserID, Username: who.Username, NodeUUID: node.UUID, Target: TerminalTargetSSH, Ref: cc.ID, ClientIP: ip}, &object)
 	if err != nil {
 		return nil, err

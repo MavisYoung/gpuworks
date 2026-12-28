@@ -9,6 +9,10 @@ type ComputeContainerEntryState struct {
 	// SSH and HTTP are nil while the site has no such entry.
 	SSH  *ComputeContainerDoorState `json:"ssh"`
 	HTTP *ComputeContainerDoorState `json:"http"`
+	// HTTPOnConsoleHost: HTTP ports have the host name the console was asked
+	// under, so the page of a container can overwrite the console's sign-in
+	// cookie and make its user sign in again.
+	HTTPOnConsoleHost bool `json:"http_on_console_host"`
 	// SuggestedSSHListen and SuggestedHTTPListen are what to offer an
 	// administrator who sets the entries for the first time.
 	SuggestedSSHListen  string `json:"suggested_ssh_listen"`

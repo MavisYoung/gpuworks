@@ -2,6 +2,7 @@ package computecontainer
 
 import (
 	"errors"
+	"net/url"
 	"path"
 	"strings"
 
@@ -19,8 +20,14 @@ type Policy = ccrow.Policy
 // Policy is the site's policy.
 func (s *Service) Policy() Policy { return s.Store.ComputeContainerPolicy() }
 
-// EntryState is what became of the policy's Entry on this server.
-func (s *Service) EntryState() dto.ComputeContainerEntryState { return s.Entry.State() }
+// EntryState is what became of the policy's Entry on this server, for who
+// reaches the console at origin.
+func (s *Service) EntryState(origin string) dto.ComputeContainerEntryState {
+	state := s.Entry.State()
+	console, err := url.Parse(origin)
+	state.HTTPOnConsoleHost = err == nil && state.HTTP != nil && strings.EqualFold(state.HTTP.Host, console.Hostname())
+	return state
+}
 
 // SetPolicy replaces it. Run tells the nodes what containers may reach now
 // (networksChanged).

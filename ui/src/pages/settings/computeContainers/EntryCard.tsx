@@ -72,6 +72,7 @@ export default function EntryCard({ policy, save, refresh }: PolicyProps & { ref
         </div>
       )}
       {state.http && <DoorStatus name={t("computeContainers.entry.http")} door={state.http} />}
+      {state.http_on_console_host && <Notice tone="info" title={t("computeContainers.entry.sameHost")}>{t("computeContainers.entry.sameHostHint")}</Notice>}
     </PolicyCard>
   );
 }

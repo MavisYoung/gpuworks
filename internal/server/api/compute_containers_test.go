@@ -304,7 +304,7 @@ func TestAPolicyChangeNamesOnlyItsFields(t *testing.T) {
 	if string(got["env"]) != `{"B":"3"}` || string(got["entry"]) != `{"ssh_listen":["0.0.0.0:2222"],"ssh_address":"","http_address":"","http_listen":""}` {
 		t.Fatalf("policy = env %s, entry %s", got["env"], got["entry"])
 	}
-	const state = `{"from_file":true,"ssh":null,"http":{"host":"*.apps.example.com","port":"","listening":true,"failures":[]},"suggested_ssh_listen":"0.0.0.0:2222","suggested_http_listen":"0.0.0.0:20000-20099"}`
+	const state = `{"from_file":true,"ssh":null,"http":{"host":"*.apps.example.com","port":"","listening":true,"failures":[]},"http_on_console_host":false,"suggested_ssh_listen":"0.0.0.0:2222","suggested_http_listen":"0.0.0.0:20000-20099"}`
 	if string(got["entry_state"]) != state {
 		t.Fatalf("entry_state = %s, want %s", got["entry_state"], state)
 	}

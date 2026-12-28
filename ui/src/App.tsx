@@ -108,7 +108,7 @@ export default function App() {
             <Route element={<CoreRouteGuard action="nodes.terminal" />}>
               <Route path="/nodes/:uuid/terminal" element={<Suspense fallback={<PageLoading />}><TerminalPage /></Suspense>} />
             </Route>
-            <Route element={<CoreRouteGuard action="compute_containers.operate" />}>
+            <Route element={<CoreRouteGuard action="compute_containers.connect" />}>
               <Route path="/compute-containers/:id/terminal" element={<Suspense fallback={<PageLoading />}><ContainerTerminalPage /></Suspense>} />
             </Route>
             <Route path="*" element={<AuthenticatedShell onLogout={logout} />} />

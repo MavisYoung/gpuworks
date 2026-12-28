@@ -594,6 +594,6 @@ func (a *App) Run(ctx context.Context) error {
 	case err = <-errc:
 	}
 	a.lifetime.stop()
-	a.stopRun(lns, waitRequests, workers)
+	a.stopRun(lns, waitRequests, workers, err == nil)
 	return err
 }

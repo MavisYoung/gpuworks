@@ -1,6 +1,8 @@
 package store
 
 import (
+	"fmt"
+	"hash/fnv"
 	"slices"
 
 	"gorm.io/gorm"
@@ -31,18 +33,39 @@ func freeEntryPorts(db *gorm.DB, pool ccrow.PortRange, unserved []int) ([]Comput
 	if err := acrossTenants(db).db.Model(&ComputeContainerPort{}).Where("entry_port > 0").Pluck("entry_port", &used).Error; err != nil {
 		return nil, err
 	}
-	taken := map[int]bool{}
-	for _, p := range append(used, unserved...) {
-		taken[p] = true
+	free := map[int]bool{}
+	for entry := pool.First; entry <= pool.Last; entry++ {
+		free[entry] = true
 	}
-	given := 0
-	for entry := pool.First; entry <= pool.Last && given < len(missing); entry++ {
-		if !taken[entry] {
-			missing[given].EntryPort = entry
-			given++
+	for _, entry := range append(used, unserved...) {
+		delete(free, entry)
+	}
+	given := missing[:min(len(missing), len(free))]
+	for i := range given {
+		given[i].EntryPort = nextFree(pool, preferredEntry(pool, given[i]), free)
+		delete(free, given[i].EntryPort)
+	}
+	return given, nil
+}
+
+// preferredEntry is the port of pool that p is given when it is free. It follows
+// from what p is, so a compute container that starts again comes back to the
+// address it had, unless another took that meanwhile.
+func preferredEntry(pool ccrow.PortRange, p ComputeContainerPort) int {
+	h := fnv.New32a()
+	fmt.Fprintf(h, "%s:%d", p.ComputeContainerID, p.Port)
+	return pool.First + int(h.Sum32()%uint32(pool.Last-pool.First+1))
+}
+
+// nextFree is the first free port of pool from entry on, going round; free must
+// not be empty.
+func nextFree(pool ccrow.PortRange, entry int, free map[int]bool) int {
+	for !free[entry] {
+		if entry++; entry > pool.Last {
+			entry = pool.First
 		}
 	}
-	return missing[:given], nil
+	return entry
 }
 
 // AssignComputeContainerEntryPortsAcrossTenants gives every HTTP port of a running

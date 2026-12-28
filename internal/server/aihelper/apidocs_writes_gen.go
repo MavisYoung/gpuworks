@@ -477,8 +477,6 @@ var writeRouteDocs = map[string]string{
 
 	"PUT /api/v1/apikeys/{}/scope": "修改未吊销 key 的可调用范围，`{\"all_deployments\":bool,\"deployment_ids\":[...]}`，`all_deployments` 必填，校验同创建；返回更新后的 key（同列表项）。下一次请求起生效；未知或已吊销的前缀返回 404 `API_KEY_NOT_FOUND`",
 
-	"PUT /api/v1/auth/display-name": "设置当前账号自己的显示名：`{display_name}`，返回与 `auth/me` 相同的结构；只对没有链接外部身份的账号开放",
-
 	"PUT /api/v1/compute-container-policy": "修改策略，省略的字段不变。每张卡配 `cpu_millis_per_gpu` 的 CPU，内存是显存的 `memory_percent_of_gpu`（百分比）且不少于 `min_memory_bytes_per_gpu`，用户最多可申请默认的 `max_size_percent`；节点的内存留出 `reserve_percent` 后不会超额分配。`network_mode` 为 `open`（除 `deny_networks` 外都能访问）、`internet`（再禁止内网地址）或 `allowlist`（只能访问 `allow_networks`），`allow_networks`（最多 32 条）在哪种模式下都放行，节点的 DNS 服务器始终可以解析域名；这些改动在 15 秒内通知在线节点。`env` 是每个容器的默认环境变量，用户设了同名的以用户的为准，改动只影响之后新建的容器；`entry` 改了立即生效，不用重启，没改到的入口不断开连接，集群的其他成员在 15 秒内跟上；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `COMPUTE_CONTAINER_POLICY_INVALID`",
 
 	"PUT /api/v1/compute-container-shared-dirs/{}": "修改共享目录",

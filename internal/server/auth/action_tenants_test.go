@@ -92,6 +92,7 @@ var tenantActionProofs = map[Action][]string{
 	},
 	ActionComputeContainersCreate:    {"internal/server/api/compute_containers_tenant_test.go:TestDataVolumesStayInTheirTenant"},
 	ActionComputeContainersOperate:   {"internal/server/api/compute_containers_tenant_test.go:TestWhoReachesAContainer", "internal/server/api/compute_containers_tenant_test.go:TestDataVolumesStayInTheirTenant"},
+	ActionComputeContainersConnect:   {"internal/server/api/compute_containers_tenant_test.go:TestWhoReachesAContainer", "internal/server/api/compute_container_terminal_test.go:TestATerminalIntoAContainer"},
 	ActionComputeContainersDelete:    {"internal/server/api/compute_containers_tenant_test.go:TestWhoReachesAContainer", "internal/server/api/compute_containers_tenant_test.go:TestDataVolumesStayInTheirTenant"},
 	ActionComputeContainersManageAll: {"internal/server/api/compute_containers_tenant_test.go:TestWhoReachesAContainer", "internal/server/api/compute_containers_tenant_test.go:TestQuotasAreSetWithinTheTenant"},
 	ActionSSHKeysManage:              {"internal/server/api/compute_containers_tenant_test.go:TestSSHKeysStayWithTheirAccount"},

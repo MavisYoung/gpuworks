@@ -807,6 +807,8 @@
       "listening": "{{name}}已监听",
       "byDomain": "{{name}}使用域名 {{host}}",
       "firewall": "如果连不上，在自己的电脑上运行这条命令，检查中间的防火墙是否放行：",
+      "sameHost": "HTTP 端口和控制台用的是同一个域名",
+      "sameHostHint": "建议在“对外地址”填另一个指向这台服务器的域名，否则容器里的网页可能让用户退出控制台登录。",
       "someFailed": "{{name}}有部分地址无法监听",
       "notListening": "{{name}}没有监听",
       "more": "另有 {{count}} 个地址",
