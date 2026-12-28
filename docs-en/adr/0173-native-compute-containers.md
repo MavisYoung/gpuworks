@@ -17,7 +17,7 @@ The users are mainly inside one organization. Rental platforms rely on price to 
 3. **There is one ledger of cards.** A partial unique index on node and card number in the table `card_claims` guarantees one holder per card. Inference placement, the fleet card view and compute container claims all read it; creating an inference instance refuses a held card in the same transaction.
 4. **One scheduler, two entrances.** "Model × count" is the default; naming a node or cards only adds a condition. The service filters and orders the candidate nodes, and the store checks the quota and claims in one transaction. The queue is first come, first served per card model; a waiter accumulates cards on one candidate node only, and other nodes stay open to later requests.
 5. **Nodes are not open by default.** An administrator opens all of them, those with a label, or single ones. Only an agent running as root with docker or nerdctl is supported.
-6. **Every container has CPU, memory and process limits.** Each card brings (node total − system reserve) ÷ number of cards.
+6. **Every container has CPU, memory and process limits.** CPU and memory go by the cards (8 cores and memory equal to the card's own, at least 32 GiB, by default) and are not an equal share of the node, so one request is the same size on every node; users may ask for another size within the factor administrators set. A claim adds up the memory the node has given out in its own transaction, so memory is never oversold; CPU can be shared.
 7. **SSH goes through one gateway, as a jump host.** `ssh -J gw@<server>:2222 <user>@<container ID>`. The gateway authenticates with the public keys accounts registered, only forwards to port 22 of containers the account may access, and gives no shell. The user's SSH session ends in the container's own sshd, so the gateway cannot see its content. A public key need not be globally unique (ADR 0094): access is granted when any account that registered it may access the container.
 8. **Ports are dialed inside the container's network namespace.** The agent enters it and connects to `127.0.0.1:<port>`. Nothing is published on the node, ports can be added while the container runs, and services listening only on loopback are reachable.
 9. **An HTTP port is public or private to its owner, public by default.** The platform does not authenticate a public port; an administrator can turn public ports off for the whole site. User content is never served on the console's origin: with a wildcard domain each port has its own subdomain, otherwise a port pool is used.
@@ -47,7 +47,7 @@ L1 configuration under [ADR 0084](0084-extension-levels-and-table-kind-registry.
 
 <!-- translation-source-sha256: 1ae482c0c2854f2b939b253de4484abf8b00fc32c97d441e05c15b59e41b343f ## Background -->
 
-<!-- translation-source-sha256: 95d47ca0fc8a7cc010e490b3c37ef89ec55855a52ec143fb4b23b14261ecfd0f ## Decision -->
+<!-- translation-source-sha256: dba03938361cd214e6be6cbe5f52154b2dd6c8de34ff34ca85b83427e0b0330d ## Decision -->
 
 <!-- translation-source-sha256: f16a2a7474ad3c9c0e2552ba49311136d14ca92c910ad9a1ea855aa41f63f209 ## Rejected approaches -->
 

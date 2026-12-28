@@ -140,7 +140,7 @@ func TestChangedAdministratorKeysReachTheContainersTheyOpen(t *testing.T) {
 func TestChangedDeniedNetworksReachEveryConnectedNode(t *testing.T) {
 	f, s := newKeyFleet()
 	f.away = "c"
-	var told []string
+	var told *proto.ComputeContainerNetwork
 	s.networksChanged(t.Context(), &told)
 	s.networksChanged(t.Context(), &told)
 	if len(f.told) != 0 {

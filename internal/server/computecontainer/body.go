@@ -1,6 +1,7 @@
 package computecontainer
 
 import (
+	"maps"
 	"path"
 
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -42,7 +43,7 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 		ID: cc.ID, Name: cc.Name, Desired: cc.Desired,
 		Generation: cc.Generation, Binding: cc.Binding, Created: cc.Created, Start: cc.Start,
 		Image: cc.Image, ImagePullCandidates: in.Pull,
-		Entrypoint: cc.Entrypoint, Command: cc.Command, Env: containerEnv(cc),
+		Entrypoint: cc.Entrypoint, Command: cc.Command, Env: containerEnv(in.Policy, cc),
 		CPUMillis: cc.CPUMillis, MemoryBytes: cc.MemoryBytes, ShmBytes: cc.ShmBytes, PidsLimit: pidsLimit,
 		Access: proto.ComputeContainerAccess{AuthorizedKeys: in.AuthorizedKeys, WebPasswordHash: cc.WebPasswordHash},
 	}
@@ -80,10 +81,11 @@ func mounted(cc ccrow.ComputeContainer, in surroundings) (dirs []proto.ComputeCo
 	return dirs, models
 }
 
-// containerEnv is the user's environment; the agent adds the platform's own
+// containerEnv is the site's environment under the user's own; the agent adds the platform's own
 // variables. Nothing secret belongs here: a saved image contains it.
-func containerEnv(cc ccrow.ComputeContainer) map[string]string {
-	env := make(map[string]string, len(cc.Env))
+func containerEnv(p ccrow.Policy, cc ccrow.ComputeContainer) map[string]string {
+	env := make(map[string]string, len(p.Env)+len(cc.Env))
+	maps.Copy(env, p.Env)
 	for _, e := range cc.Env {
 		env[e.Name] = e.Value
 	}
@@ -108,5 +110,5 @@ func cards(held []ccrow.Card) (indexes []int, idents []string) {
 // network is the network of a node's compute containers; serverPorts are the
 // server's own TCP ports when it runs on that node.
 func network(p ccrow.Policy, serverPorts []int) *proto.ComputeContainerNetwork {
-	return &proto.ComputeContainerNetwork{Pool: p.ContainerNetwork, Deny: p.DenyNetworks, NodePorts: serverPorts}
+	return &proto.ComputeContainerNetwork{Pool: p.ContainerNetwork, Allow: p.AllowNetworks, Deny: p.Denied(), NodePorts: serverPorts}
 }

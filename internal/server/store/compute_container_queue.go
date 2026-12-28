@@ -70,6 +70,7 @@ type passFacts struct {
 	local   map[uint]bool // storage is local to a node
 	bounds  map[string][]ComputeContainerBoundCard
 	free    map[uint][]freeCard
+	memory  map[uint]int64
 }
 
 // readPass reads the facts of the claims' compute containers and their rows, those
@@ -77,7 +78,7 @@ type passFacts struct {
 func (s *Store) readPass(claims map[string]ccrow.Claim) (*passFacts, []ComputeContainer, error) {
 	db := s.reader()
 	f := &passFacts{owner: map[string]uint{}, held: map[uint]int{}, heldBy: map[string]int{},
-		volumes: map[string]ComputeContainerVolume{}, local: map[uint]bool{}, bounds: map[string][]ComputeContainerBoundCard{}, free: map[uint][]freeCard{}}
+		volumes: map[string]ComputeContainerVolume{}, local: map[uint]bool{}, bounds: map[string][]ComputeContainerBoundCard{}, free: map[uint][]freeCard{}, memory: map[uint]int64{}}
 	var err error
 	if f.queue, err = readQueue(db); err != nil {
 		return nil, nil, err
@@ -175,7 +176,8 @@ func (f *passFacts) readBounds(db *gorm.DB, rows []ComputeContainer) error {
 	})
 }
 
-// readCards reads the free cards of every candidate of the pass.
+// readCards reads the free cards of every candidate of the pass, and the
+// memory given there.
 func (f *passFacts) readCards(db *gorm.DB, claims map[string]ccrow.Claim) error {
 	nodes := map[uint]bool{}
 	least := 0
@@ -190,7 +192,12 @@ func (f *passFacts) readCards(db *gorm.DB, claims map[string]ccrow.Claim) error 
 	}
 	return inChunks(slices.Sorted(maps.Keys(nodes)), func(chunk []uint) error {
 		found, err := freeCards(db, chunk, "", least) // a waiting compute container holds none
+		if err != nil {
+			return err
+		}
 		maps.Copy(f.free, found)
+		given, err := memoryGiven(db, chunk, "") // nor any memory
+		maps.Copy(f.memory, given)
 		return err
 	})
 }
@@ -238,3 +245,5 @@ func (c passCards) exists(node uint) (bool, error) {
 	_, ok := c.f.free[node]
 	return ok, nil
 }
+
+func (c passCards) memoryGiven(node uint) (int64, error) { return c.f.memory[node], nil }

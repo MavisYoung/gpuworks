@@ -235,6 +235,29 @@ test("the search and the states go to the server", async () => {
   await waitFor(() => assert.equal((calls.filter((call) => call[0] === "list").at(-1)?.[1] as { filters?: { q?: string }; q?: string }).filters?.q ?? (calls.at(-1)?.[1] as { q?: string }).q, "train"));
 });
 
+test("the CPU and memory asked for go to the server, and too many GPUs for the memory are warned about", async () => {
+  serve([container()]);
+  const sent: unknown[] = [];
+  computeContainerApi.create = async (request) => { sent.push(request); return container(); };
+  mount();
+  await userEvent.click((await screen.findAllByRole("button", { name: t.action.create }))[0]);
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.type(await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "big");
+  await userEvent.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "ubuntu:24.04");
+  await userEvent.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await userEvent.click(await screen.findByRole("option", { name: /RTX 4090/ }));
+  const count = within(dialog).getByRole("spinbutton", { name: new RegExp(`^${t.create.count}`) });
+  await userEvent.clear(count);
+  await userEvent.type(count, "3");
+  await userEvent.tab();
+  assert.ok(await within(dialog).findByText(i18n.t("computeContainers:create.shortOfMemory", { count: 2 })));
+  assert.ok(within(dialog).getByText(i18n.t("computeContainers:create.sizeRule", { normal: 96, most: 192 })));
+  await userEvent.type(within(dialog).getByRole("spinbutton", { name: new RegExp(`^${t.create.memory}`) }), "40");
+  await userEvent.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  await waitFor(() => assert.equal(sent.length, 1));
+  assert.deepEqual((sent[0] as { size: unknown }).size, { memory_bytes: 40 * 1024 ** 3 });
+});
+
 test("a new port is public where the site allows it, and only private where it does not", async () => {
   for (const allowed of [true, false]) {
     computeContainerApi.offers = async () => offers({ public_ports: allowed });

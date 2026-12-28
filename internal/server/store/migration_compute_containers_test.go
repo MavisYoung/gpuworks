@@ -81,6 +81,10 @@ func TestMigration341(t *testing.T) {
 	if err := db.Raw(`SELECT name FROM tenants WHERE id = 2`).Scan(&name).Error; err != nil || name != "Acme" {
 		t.Fatalf("data from 340: %q, %v", name, err)
 	}
+	// The columns a later migration adds are its own.
+	if err := addComputeContainerSize(db); err != nil {
+		t.Fatal(err)
+	}
 	for _, model := range []any{&ComputeContainer{}, &ComputeContainerArg{}, &ComputeContainerEnv{}, &ComputeContainerMount{}, &ComputeContainerPort{}, &ComputeContainerBoundCard{},
 		&CardClaim{}, &ComputeContainerVolume{}, &ComputeContainerImage{}, &UserSSHKey{}, &ComputeContainerSharedDir{}, &UserComputeContainerQuota{}} {
 		stmt := &gorm.Statement{DB: db}

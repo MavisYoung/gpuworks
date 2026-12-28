@@ -60,7 +60,7 @@ func (s *Service) Run(ctx context.Context, b *bus.Bus) {
 	defer claim.Stop()
 	var keys keySync
 	s.administratorsChanged(ctx, &keys)
-	var denied []string
+	var denied *proto.ComputeContainerNetwork
 	s.networksChanged(ctx, &denied)
 	freed := true // cards or entry ports may have come free since the last pass
 	var requeued time.Time

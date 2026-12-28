@@ -64,6 +64,7 @@
     "COMPUTE_CONTAINER_STATE_CONFLICT": "This cannot be done in the present state ({{state}}).",
     "COMPUTE_CONTAINER_QUOTA_EXCEEDED": "This goes over the quota ($t(computeContainers:quotaKind.{{kind}})): {{used}} in use, {{want}} more asked for, {{limit}} allowed.",
     "COMPUTE_CONTAINER_NO_FREE_CARDS": "No node has {{count}} × {{model}} free now.",
+    "COMPUTE_CONTAINER_NO_FREE_MEMORY": "No node has both the GPUs and enough free memory now.",
     "COMPUTE_CONTAINER_NO_NODE": "No node can run this container: $t(computeContainers:nodeReason.{{reason}}).",
     "COMPUTE_CONTAINER_QUEUE_FULL": "Too many containers wait for GPUs already. Try again later.",
     "COMPUTE_CONTAINER_VOLUME_IN_USE": "The data volume “{{name}}” is in use by another container.",

@@ -78,21 +78,25 @@ func (m *Manager) applyFilterLocked(ctx context.Context) {
 	m.net.mu.Lock()
 	policy := m.net.policy
 	m.net.mu.Unlock()
-	p := ccnet.Policy{NodePorts: policy.NodePorts}
 	var problems []string
-	for _, cidr := range policy.Deny {
-		prefix, err := netip.ParsePrefix(cidr)
-		if err != nil || !prefix.Addr().Is4() {
-			problems = append(problems, fmt.Sprintf("the denied network %q is not an IPv4 prefix", cidr))
-			continue
+	prefixes := func(list []string) (out []netip.Prefix) {
+		for _, cidr := range list {
+			prefix, err := netip.ParsePrefix(cidr)
+			if err != nil || !prefix.Addr().Is4() {
+				problems = append(problems, fmt.Sprintf("the network %q is not an IPv4 prefix", cidr))
+				continue
+			}
+			out = append(out, prefix)
 		}
-		p.Deny = append(p.Deny, prefix)
+		return out
 	}
+	p := ccnet.Policy{NodePorts: policy.NodePorts, Allow: prefixes(policy.Allow), Deny: prefixes(policy.Deny)}
 	run := func(ctx context.Context, stdin, name string, args ...string) (string, error) {
 		ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 		defer cancel()
 		return m.cfg.Command(ctx, stdin, name, args...)
 	}
+	p.Resolvers = ccnet.Resolvers(ctx, run)
 	if err := ccnet.EnsureFilter(ctx, run, p); err != nil {
 		if ctx.Err() != nil {
 			return

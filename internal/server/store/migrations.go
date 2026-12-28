@@ -1478,6 +1478,7 @@ var migrations = []migration{
 	{Version: 339, Name: "inference_clone_model_key", Apply: addInferenceCloneModelKey},
 	{Version: 340, Name: "audit_events", Audit: true, Apply: addAuditEvents},
 	{Version: 341, Name: "compute_containers", Apply: addComputeContainers},
+	{Version: 342, Name: "compute_container_size", Apply: addComputeContainerSize},
 }
 
 // modelFileNetworkColumns are the columns migrations 76 and 77 added to
@@ -1781,7 +1782,7 @@ func migrateDB(db *gorm.DB, migrationList []migration) error {
 					continue
 				}
 				switch m.Version {
-				case 325, 326, 331, 332, 333, 334, 335, 336, 337, 338, 339, 341:
+				case 325, 326, 331, 332, 333, 334, 335, 336, 337, 338, 339, 341, 342:
 					return fmt.Errorf("unexpected migration %d: recorded %q, expected %q", m.Version, row.Name, m.Name)
 				}
 				if repairableLegacyMigration(m) {

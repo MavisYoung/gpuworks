@@ -64,6 +64,7 @@
     "COMPUTE_CONTAINER_STATE_CONFLICT": "当前状态（{{state}}）不允许此操作。",
     "COMPUTE_CONTAINER_QUOTA_EXCEEDED": "超出配额（$t(computeContainers:quotaKind.{{kind}})）：已用 {{used}}，本次需要 {{want}}，上限 {{limit}}。",
     "COMPUTE_CONTAINER_NO_FREE_CARDS": "现在没有节点能空出 {{count}} 张 {{model}}。",
+    "COMPUTE_CONTAINER_NO_FREE_MEMORY": "现在没有节点能同时提供空闲的 GPU 和足够的内存。",
     "COMPUTE_CONTAINER_NO_NODE": "没有节点能运行这个容器：$t(computeContainers:nodeReason.{{reason}})。",
     "COMPUTE_CONTAINER_QUEUE_FULL": "等待 GPU 的容器已经太多，请稍后再试。",
     "COMPUTE_CONTAINER_VOLUME_IN_USE": "数据卷“{{name}}”正被另一个容器使用。",

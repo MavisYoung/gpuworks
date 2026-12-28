@@ -22,7 +22,9 @@
     "cards": "没有节点拥有这么多该型号的 GPU",
     "unmeasured": "合适节点的 CPU 或内存尚未测得",
     "cards_named": "所选节点没有所选的 GPU",
-    "not_selected": "所选节点不合适"
+    "not_selected": "所选节点不合适",
+    "size_limit": "申请的 CPU 或内存超过站点上限",
+    "memory": "合适节点的总内存小于申请的内存"
   },
   "sshKeyReason": {
     "format": "不是单行 OpenSSH 公钥",
@@ -73,8 +75,7 @@
   },
   "resources": {
     "value": "{{cpu}} 核 · {{memory}} 内存",
-    "perCard": "每张卡附带 {{value}}",
-    "range": "每张卡附带 {{cpu}} 核 · {{memory}} 内存"
+    "perCard": "每张卡附带 {{value}}"
   },
   "queue": {
     "ahead": "前面还有 {{count}} 个",
@@ -141,7 +142,7 @@
     "noOffers": "现在没有可选的 GPU，可以创建仅用 CPU 的容器。",
     "node": "节点",
     "nodeAuto": "自动选择",
-    "nodeOption": "{{name}} · 空闲 {{free}} 张 · 每卡 {{resources}}",
+    "nodeOption": "{{name}} · 空闲 {{free}} 张",
     "gpus": "指定 GPU",
     "gpusAuto": "自动选择",
     "gpuFree": "GPU {{index}}",
@@ -177,7 +178,12 @@
     "sshUser": "SSH 用户名",
     "sshUserEmpty": "留空使用默认用户",
     "created": "已创建 {{name}}",
-    "cpuOnly": "{{resources}}，不占用 GPU"
+    "cpuOnly": "{{resources}}，不占用 GPU",
+    "cpu": "CPU",
+    "memory": "内存",
+    "cores": "核",
+    "sizeRule": "默认 {{normal}}，最多 {{most}}",
+    "shortOfMemory": "按默认内存，节点最多只能用 {{count}} 张卡。请减少张数，或调低内存。"
   },
   "port": {
     "number": "端口号",

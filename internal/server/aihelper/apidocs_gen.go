@@ -83,7 +83,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/community/plans/{}": "必传 `hub` 和 `release_id`，只读同版签名详情、可选展示资料、本地差异和适配检查。此接口不发票据或下载原件",
 
-	"/api/v1/compute-container-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、容器不能访问的内网、容器自己的网段",
+	"/api/v1/compute-container-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、每张卡配多少 CPU 与内存、容器能访问哪些网络、容器自己的网段、默认环境变量",
 
 	"/api/v1/compute-container-shared-dirs": "容器可以挂载的共享目录 `items[]`",
 
@@ -91,7 +91,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/compute-containers": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（多个用逗号分隔）、`q`（在名称、ID、镜像里查找，不分大小写）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
 
-	"/api/v1/compute-containers/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡；`cpu_only` 是不用卡的容器的 CPU 与内存，`public_ports` 是站点是否允许公开端口，`max_keep_hours` 是一次最多保持运行多少小时",
+	"/api/v1/compute-containers/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡；`per_gpu` 是每张卡配的 CPU 与内存，`max_per_gpu` 是每张卡最多能申请多少，节点的 `gpus_by_memory` 是按 `per_gpu` 它的内存够几张卡用；`cpu_only` 与 `max_cpu_only` 是不用卡的容器的默认与最多，`public_ports` 是站点是否允许公开端口，`max_keep_hours` 是一次最多保持运行多少小时",
 
 	"/api/v1/compute-containers/{}": "一个容器",
 

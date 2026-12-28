@@ -87,6 +87,12 @@ export interface ComputeContainer {
   stopped_at: string | null;
 }
 
+/** CPU and memory; 0 or left out in a request is the site's own. */
+export interface ComputeContainerSize {
+  cpu_millis: number;
+  memory_bytes: number;
+}
+
 export interface GPURequest {
   vendor?: string;
   model?: string;
@@ -107,6 +113,7 @@ export interface ComputeContainerCreateRequest {
   image: string;
   template?: string;
   gpu: GPURequest;
+  size?: Partial<ComputeContainerSize>;
   /** An existing volume by id, or a new one by name and storage. */
   volume?: { id: string } | { name: string; storage_id: number; limit_bytes?: number };
   mounts?: { kind: "model" | "shared"; id: number }[];
@@ -132,6 +139,9 @@ export interface ComputeContainerOffer {
   vendor: string;
   model: string;
   memory_bytes: number;
+  /** What each card brings along, and the most a request may ask for by card. */
+  per_gpu: ComputeContainerSize;
+  max_per_gpu: ComputeContainerSize;
   total: number;
   free: number;
   max_on_one_node: number;
@@ -140,8 +150,8 @@ export interface ComputeContainerOffer {
   nodes: {
     uuid: string;
     name: string;
-    cpu_millis_per_gpu: number;
-    memory_bytes_per_gpu: number;
+    /** How many cards the node's memory lasts for at per_gpu. */
+    gpus_by_memory: number;
     gpus: { index: number; free: boolean }[];
   }[];
 }
@@ -150,7 +160,8 @@ export interface ComputeContainerOffer {
 export interface ComputeContainerOffers {
   items: ComputeContainerOffer[];
   /** The size of a container without cards. */
-  cpu_only: { cpu_millis: number; memory_bytes: number };
+  cpu_only: ComputeContainerSize;
+  max_cpu_only: ComputeContainerSize;
   public_ports: boolean;
   /** The longest an idle stop can be put off at a time. */
   max_keep_hours: number;
@@ -167,14 +178,22 @@ export interface ComputeContainerPolicy {
   max_keep_hours: number;
   wait_hours: number;
   reserve_percent: number;
+  cpu_millis_per_gpu: number;
+  memory_percent_of_gpu: number;
+  min_memory_bytes_per_gpu: number;
+  max_size_percent: number;
   cpu_only_millis: number;
   cpu_only_memory_bytes: number;
   volume_limit_bytes: number;
   image_limit_bytes: number;
   volume_trash_hours: number;
   public_ports: boolean;
+  network_mode: "open" | "internet" | "allowlist";
+  allow_networks: string[];
   deny_networks: string[];
   container_network: string;
+  /** Set in every container whose user does not set the same name. */
+  env: Record<string, string>;
 }
 
 export interface SharedDirRequest {

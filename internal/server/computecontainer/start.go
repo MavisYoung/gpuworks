@@ -57,6 +57,14 @@ func (s *Service) Start(ctx context.Context, c Caller, id string, req dto.Comput
 		if asked, err = s.requestedCards(ctx, *req.GPU); err != nil {
 			return cc, err
 		}
+		if asked.Count == cc.Want.Count && asked.Matches(cc.Want.Vendor, cc.Want.Model) {
+			asked.Size = cc.Want.Size // for other cards, the site's size again
+		}
+	}
+	if req.Size != nil {
+		if asked.Size, err = requestedSize(req.Size); err != nil {
+			return cc, err
+		}
 	}
 	volume, err := s.volumeOf(cc)
 	if err != nil {
@@ -103,7 +111,10 @@ func (s *Service) requested(ctx context.Context, c Caller, req dto.ComputeContai
 	if cc.Mounts, err = s.requestedMounts(req.Mounts); err != nil {
 		return cc, asked, err
 	}
-	asked, err = s.requestedCards(ctx, req.GPU)
+	if asked, err = s.requestedCards(ctx, req.GPU); err != nil {
+		return cc, asked, err
+	}
+	asked.Size, err = requestedSize(req.Size)
 	return cc, asked, err
 }
 
@@ -358,8 +369,12 @@ func (s *Service) startRefusal(cc ccrow.ComputeContainer, p plan, err error) err
 	if !errors.As(err, &busy) {
 		return refusal(cc, err)
 	}
+	code, text := messages.ErrorComputeContainerNoCards, "the GPUs asked for are in use"
+	if busy.Memory {
+		code, text = messages.ErrorComputeContainerNoMemory, "the nodes that could run this have too little free memory"
+	}
 	return &NoCardsError{
-		ProductError: messages.WrapProductError(messages.ErrorComputeContainerNoCards, "the GPUs asked for are in use",
+		ProductError: messages.WrapProductError(code, text,
 			map[string]any{"count": p.want.Count, "model": p.want.Model, "ahead": busy.Ahead}, err),
 		Options: p.options(busy.Ahead),
 	}

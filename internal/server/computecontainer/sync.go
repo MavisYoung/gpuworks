@@ -3,6 +3,7 @@ package computecontainer
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"time"
 
@@ -140,10 +141,9 @@ func (s *Service) setOf(cc ccrow.ComputeContainer) (ccrow.NodeSet, error) {
 // network once the site's prefixes differ from told, those of the last look; nil
 // is the first look, which sends nothing, as in keySync. A node that cannot be
 // told now reads them with its next full state.
-func (s *Service) networksChanged(ctx context.Context, told *[]string) {
-	p := s.Store.ComputeContainerPolicy()
-	now := append([]string{p.ContainerNetwork}, p.DenyNetworks...)
-	if *told == nil || slices.Equal(*told, now) {
+func (s *Service) networksChanged(ctx context.Context, told **proto.ComputeContainerNetwork) {
+	now := network(s.Store.ComputeContainerPolicy(), s.ServerPorts())
+	if *told == nil || reflect.DeepEqual(*told, now) {
 		*told = now
 		return
 	}
@@ -152,7 +152,7 @@ func (s *Service) networksChanged(ctx context.Context, told *[]string) {
 		s.warn(ctx, "read the nodes to tell what compute containers may reach", err)
 		return // looked at again with the next pass
 	}
-	update := proto.StateUpdate{ComputeContainerNetwork: network(p, s.ServerPorts())}
+	update := proto.StateUpdate{ComputeContainerNetwork: now}
 	for _, n := range nodes {
 		if n.Capable {
 			s.warn(ctx, "tell a node what compute containers may reach", s.Nodes.PushToNode(n.UUID, update), "node", n.Name)

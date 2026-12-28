@@ -42,6 +42,9 @@ type ComputeContainer struct {
 	WantModel  string `gorm:"size:128;not null"`
 	WantCount  int    `gorm:"not null"`
 	WantNodeID uint   `gorm:"not null"`
+	// The size it asked for, 0 for the site's own.
+	WantCPUMillis   int64 `gorm:"column:want_cpu_millis;not null;default:0"`
+	WantMemoryBytes int64 `gorm:"not null;default:0"`
 	// The wait for cards; WaitNodeID is the one node whose free cards the
 	// waiter keeps from later requests, 0 for none. It cannot be derived:
 	// the candidates come with each claim.

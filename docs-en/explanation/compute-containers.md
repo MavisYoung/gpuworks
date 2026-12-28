@@ -47,7 +47,13 @@ A GPU has one holder at a time: no inference instance is placed on a GPU a compu
 
 ## CPU and Memory
 
-Each GPU brings a fixed share of the node's CPU and memory: (total − system reserve) ÷ number of GPUs. A container without GPUs has a fixed size (2 cores and 8 GiB by default). Going over the memory limit affects that container only.
+CPU and memory go by the GPUs, not by the node, so the same request is the same size on every machine: each GPU brings 8 cores and as much memory as it has of its own, but at least 32 GiB. A container without GPUs gets 2 cores and 8 GiB. When creating or starting one you can ask for another CPU and memory, up to twice the default. Administrators set these defaults and the factor.
+
+- **Memory is never oversold.** A node first keeps the system reserve (10% by default) and gives the rest to containers, those without GPUs included; when too little is left, a request goes to another node or waits. Memory used by inference instances is not counted: raise the reserve where both share a machine.
+- **CPU can be shared.** Where a machine has too few cores, a container's limit is all the cores the node can give, and containers slow each other down when all are busy.
+- **A machine with little memory may not have enough for all its GPUs.** Eight 80 GiB GPUs need 640 GiB by default, so a 512 GiB machine has room for 5. The console says so when you create a container; ask for less memory, or have an administrator lower the ratio.
+
+Going over the memory limit affects that container only.
 
 ## Idle Stop
 
@@ -70,7 +76,15 @@ A node with compute containers or local data volumes on it cannot be deleted; de
 
 ## Isolation
 
-Containers are on a bridge of their own. They cannot reach each other, the node itself, the cloud metadata address, or the networks an administrator denies. The platform names the subnet of the bridge and does not leave it to Docker, which takes one of 172.16.0.0/12 and can cut a node off from a site that uses those addresses: a node takes the first `/22` of `container_network` (`100.96.0.0/16` by default) that overlaps none of its routes, and refuses to start the container, saying why, when there is none. When the rules cannot be put in place, the container is marked as not isolated.
+Containers are on a bridge of their own. They cannot reach each other, the node itself or the cloud metadata address. An administrator chooses what else they reach:
+
+- **Open** (the default): everything but the networks the administrator denies.
+- **Internet only**: no internal address either (`10.0.0.0/8`, `100.64.0.0/10`, `172.16.0.0/12`, `192.168.0.0/16`).
+- **Allowlist only**: nothing but the networks on the allowlist.
+
+The allowlist applies in every mode. The node's DNS servers always resolve names. iptables on the node enforces the rules, for every protocol.
+
+The platform names the subnet of the bridge and does not leave it to Docker, which takes one of 172.16.0.0/12 and can cut a node off from a site that uses those addresses: a node takes the first `/22` of `container_network` (`100.96.0.0/16` by default) that overlaps none of its routes, and refuses to start the container, saying why, when there is none. When the rules cannot be put in place, the container is marked as not isolated.
 
 Containers share the node's kernel. This isolation suits people of one organization who trust each other; it is not a security boundary against strangers.
 
@@ -86,7 +100,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 744fdc4f40cd2c791ab72805412a550ea8a8cd6ce57c41566b8f11f1437f98e7 ## Queue and Quota -->
 
-<!-- translation-source-sha256: 30c629ae530050aa29362a6853742bb83551c6c7c2979ec53e5c619c922babe8 ## CPU and Memory -->
+<!-- translation-source-sha256: 2f71c06e012c19c7ca76789427f642b5de500d6b4c4114ddf5e64df15aa1d1d8 ## CPU and Memory -->
 
 <!-- translation-source-sha256: 2a4268b4de32124d891080f73c69e35b27cc43be9d2a5a5957281ccf568a53fa ## Idle Stop -->
 
@@ -94,4 +108,4 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: b17bfb9234ec64be09d93c1753ac09279826dcca60604addde0f05666e3a064e ## Permissions -->
 
-<!-- translation-source-sha256: 68161878e4fd0de44302a81903c1b276f905e59a916d6be193acc904fda19341 ## Isolation -->
+<!-- translation-source-sha256: ca74248d0d9a7b4a398165adddb1e4adc1cdf544e079eec501d091502f5b1331 ## Isolation -->

@@ -94,7 +94,7 @@ func (f ccFixture) report(t *testing.T, uuid string, cards int, ident func(index
 func (f ccFixture) claim(count int, nodes ...*Node) ccrow.Claim {
 	c := ccrow.Claim{Want: ccrow.Want{Vendor: "nvidia", Model: "H100", Count: count}}
 	for _, n := range nodes {
-		c.Candidates = append(c.Candidates, ccrow.Candidate{NodeID: n.ID, CPUMillis: 1000, MemoryBytes: 1 << 30, ShmBytes: 1 << 20})
+		c.Candidates = append(c.Candidates, ccrow.Candidate{NodeID: n.ID, CPUMillis: 1000, MemoryBytes: 1 << 30, ShmBytes: 1 << 20, NodeMemoryBytes: 1 << 40})
 	}
 	return c
 }

@@ -101,7 +101,7 @@ function Fields({ form, options }: { form: ReturnType<typeof useForm<CreateValue
       <FormField control={form.control} name="image" label={t("create.image")} required>
         {(binding) => <SuggestInput {...binding} options={images} />}
       </FormField>
-      <GpuFields form={form} offers={options.offers.items} cpuOnly={options.offers.cpu_only} />
+      <GpuFields form={form} site={options.offers} />
       <VolumeFields form={form} storages={options.storages} volumes={options.volumes} />
       <ExtraFields form={form} models={options.models} sharedDirs={options.sharedDirs} publicPorts={options.offers.public_ports} />
     </>

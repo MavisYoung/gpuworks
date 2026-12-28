@@ -13,6 +13,9 @@ export type CreateValues = {
   /** Empty lets the server choose. */
   node: string;
   gpuIndexes: string[];
+  /** Empty is the site's own size. */
+  cpuCores: number | null;
+  memoryGiB: number | null;
   volumeMode: "new" | "existing" | "none";
   volumeName: string;
   storageId: string;
@@ -27,7 +30,7 @@ export type CreateValues = {
 export const offerKey = (offer: Pick<ComputeContainerOffer, "vendor" | "model">) => `${offer.vendor}/${offer.model}`;
 
 export const createDefaults = (): CreateValues => ({
-  name: "", image: "", model: "", count: 1, node: "", gpuIndexes: [],
+  name: "", image: "", model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
   volumeMode: "new", volumeName: "", storageId: "", limitGiB: null, volumeId: "",
   mounts: [], ports: [], env: [], sshUser: "",
 });
@@ -57,6 +60,14 @@ function gpuRequest(values: CreateValues, offers: ComputeContainerOffer[]): Comp
   };
 }
 
+function sizeRequest({ cpuCores, memoryGiB }: CreateValues): ComputeContainerCreateRequest["size"] {
+  if (cpuCores === null && memoryGiB === null) return undefined;
+  return {
+    ...(cpuCores === null ? {} : { cpu_millis: Math.round(cpuCores * 1000) }),
+    ...(memoryGiB === null ? {} : { memory_bytes: Math.round(memoryGiB * GIB) }),
+  };
+}
+
 export function createRequest(values: CreateValues, offers: ComputeContainerOffer[]): ComputeContainerCreateRequest {
   const volume: ComputeContainerCreateRequest["volume"] = values.volumeMode === "existing"
     ? { id: values.volumeId }
@@ -70,10 +81,12 @@ export function createRequest(values: CreateValues, offers: ComputeContainerOffe
   });
   const ports = values.ports.filter((port) => port.port !== null).map(portRequest);
   const env = Object.fromEntries(values.env.filter((item) => item.name.trim()).map((item) => [item.name.trim(), item.value]));
+  const size = sizeRequest(values);
   return {
     name: values.name.trim(),
     image: values.image.trim(),
     gpu: gpuRequest(values, offers),
+    ...(size ? { size } : {}),
     ...(volume ? { volume } : {}),
     ...(mounts.length ? { mounts } : {}),
     ...(ports.length ? { ports } : {}),

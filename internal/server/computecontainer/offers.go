@@ -23,7 +23,7 @@ func (s *Service) Offers(ctx context.Context) (dto.ComputeContainerOffers, error
 	}
 	p := s.Store.ComputeContainerPolicy()
 	return dto.ComputeContainerOffers{Items: offers(p, nodes, waiting), PublicPorts: p.PublicPorts, MaxKeepHours: p.MaxKeepHours,
-		CPUOnly: dto.ComputeContainerSize{CPUMillis: p.CPUOnlyMillis, MemoryBytes: p.CPUOnlyMemoryBytes}}, nil
+		CPUOnly: showSize(defaultSize(p, 0, 0)), MaxCPUOnly: showSize(maxSize(p, defaultSize(p, 0, 0)))}, nil
 }
 
 func offers(p ccrow.Policy, nodes []Node, waiting []ccrow.ComputeContainer) []dto.ComputeContainerOffer {
@@ -34,17 +34,16 @@ func offers(p ccrow.Policy, nodes []Node, waiting []ccrow.ComputeContainer) []dt
 		if refuse(p, n, ccrow.Want{}, func(uint) bool { return true }) != "" {
 			continue
 		}
-		cpu, memory, _, ok := Size(p, n, 1)
-		if !ok {
-			continue
-		}
 		for _, c := range n.Cards {
 			k := kind{c.Vendor, c.Model}
 			if byKind[k] == nil {
-				byKind[k] = &dto.ComputeContainerOffer{Vendor: c.Vendor, Model: c.Model, MemoryBytes: c.MemoryBytes}
+				normal := defaultSize(p, 1, c.MemoryBytes)
+				byKind[k] = &dto.ComputeContainerOffer{Vendor: c.Vendor, Model: c.Model, MemoryBytes: c.MemoryBytes,
+					PerGPU: showSize(normal), MaxPerGPU: showSize(maxSize(p, normal))}
 			}
 			if onNode[k] == nil {
-				onNode[k] = &dto.ComputeContainerOfferNode{UUID: n.UUID, Name: n.Name, CPUMillis: cpu, MemoryBytes: memory}
+				onNode[k] = &dto.ComputeContainerOfferNode{UUID: n.UUID, Name: n.Name,
+					GPUsByMemory: int(usable(p, n).MemoryBytes / byKind[k].PerGPU.MemoryBytes)}
 			}
 			onNode[k].GPUs = append(onNode[k].GPUs, dto.ComputeContainerOfferCard{Index: c.Index, Free: c.Free})
 		}

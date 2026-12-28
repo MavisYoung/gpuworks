@@ -33,7 +33,7 @@ const (
 // metadata is where clouds answer a machine about itself, its credentials
 // included: a link-local address (169.254.169.254 and its like) on most,
 // 100.100.100.200 on Alibaba Cloud.
-var metadata = []string{"169.254.0.0/16", "100.100.100.200/32"}
+var metadata = []netip.Prefix{netip.MustParsePrefix("169.254.0.0/16"), netip.MustParsePrefix("100.100.100.200/32")}
 
 // Runner runs a command on the node with stdin and returns its combined
 // output.
@@ -41,8 +41,12 @@ type Runner func(ctx context.Context, stdin, name string, args ...string) (strin
 
 // Policy is what the containers may not reach, and what of the node they may.
 type Policy struct {
-	// Deny are networks the site denies.
-	Deny []netip.Prefix
+	// Allow are networks they reach although Deny covers them, Deny the
+	// networks the site denies.
+	Allow, Deny []netip.Prefix
+	// Resolvers are the node's DNS servers, which containers ask in its
+	// stead: names resolve whatever Deny covers.
+	Resolvers []netip.Addr
 	// NodePorts are TCP ports of the node itself they may reach: the
 	// platform's, when its server runs on this node.
 	NodePorts []int
@@ -250,20 +254,17 @@ func render(p Policy) string {
 	b.WriteString("*filter\n:" + forwardChain + " - [0:0]\n:" + inputChain + " - [0:0]\n")
 	reject := " -j REJECT --reject-with icmp-admin-prohibited\n"
 	// The forward chain only refuses, so the order of its rules does not
-	// matter; what none refuses goes on to the parent chain's next rule.
+	// matter; what none refuses goes on to the parent chain's next rule. What
+	// the site allows is therefore cut out of what it denies.
 	// Never one container to another, whatever the network's own setting.
 	b.WriteString("-A " + forwardChain + " -o " + Bridge + reject)
-	for _, cidr := range metadata {
-		b.WriteString("-A " + forwardChain + " -d " + cidr + reject)
-	}
-	deny := map[string]bool{}
-	for _, prefix := range p.Deny {
-		if prefix.IsValid() && prefix.Addr().Is4() {
-			deny[prefix.Masked().String()] = true
+	for _, resolver := range p.Resolvers {
+		for _, proto := range []string{"udp", "tcp"} {
+			b.WriteString("-A " + forwardChain + " -d " + resolver.String() + "/32 -p " + proto + " ! --dport 53" + reject)
 		}
 	}
-	for _, cidr := range sorted(deny) {
-		b.WriteString("-A " + forwardChain + " -d " + cidr + reject)
+	for _, prefix := range denied(p) {
+		b.WriteString("-A " + forwardChain + " -d " + prefix.String() + reject)
 	}
 
 	b.WriteString("-A " + inputChain + " -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n")

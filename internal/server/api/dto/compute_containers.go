@@ -45,17 +45,20 @@ type ComputeContainerPortRequest struct {
 // ComputeContainerCreateRequest creates a compute container and starts it. Wait
 // queues it when no node has the cards now.
 type ComputeContainerCreateRequest struct {
-	Name       string                         `json:"name"`
-	Image      string                         `json:"image"`
-	Template   string                         `json:"template,omitempty"`
-	Entrypoint []string                       `json:"entrypoint,omitempty"`
-	Command    []string                       `json:"command,omitempty"`
-	Env        map[string]string              `json:"env,omitempty"`
-	GPU        ComputeContainerGPURequest     `json:"gpu"`
-	Volume     *ComputeContainerVolumeRequest `json:"volume,omitempty"`
-	Mounts     []ComputeContainerMountRequest `json:"mounts,omitempty"`
-	Ports      []ComputeContainerPortRequest  `json:"ports,omitempty"`
-	SSHUser    string                         `json:"ssh_user,omitempty"`
+	Name       string                     `json:"name"`
+	Image      string                     `json:"image"`
+	Template   string                     `json:"template,omitempty"`
+	Entrypoint []string                   `json:"entrypoint,omitempty"`
+	Command    []string                   `json:"command,omitempty"`
+	Env        map[string]string          `json:"env,omitempty"`
+	GPU        ComputeContainerGPURequest `json:"gpu"`
+	// Size is the CPU and memory asked for; what it leaves out or at 0 is the
+	// site's own.
+	Size    *ComputeContainerSize          `json:"size,omitempty"`
+	Volume  *ComputeContainerVolumeRequest `json:"volume,omitempty"`
+	Mounts  []ComputeContainerMountRequest `json:"mounts,omitempty"`
+	Ports   []ComputeContainerPortRequest  `json:"ports,omitempty"`
+	SSHUser string                         `json:"ssh_user,omitempty"`
 	// WebPassword is the login of the template's web interface, 8 to 128
 	// bytes; it is stored hashed and never answered.
 	WebPassword string `json:"web_password,omitempty"`
@@ -66,6 +69,7 @@ type ComputeContainerCreateRequest struct {
 // cards it had asked for unless gpu says otherwise.
 type ComputeContainerStartRequest struct {
 	GPU  *ComputeContainerGPURequest `json:"gpu,omitempty"`
+	Size *ComputeContainerSize       `json:"size,omitempty"`
 	Wait bool                        `json:"wait,omitempty"`
 }
 
@@ -232,6 +236,8 @@ type ComputeContainerOffers struct {
 	Items []ComputeContainerOffer `json:"items"`
 	// CPUOnly is the size of a compute container without cards.
 	CPUOnly ComputeContainerSize `json:"cpu_only"`
+	// MaxCPUOnly is the most a request without cards may ask for.
+	MaxCPUOnly ComputeContainerSize `json:"max_cpu_only"`
 	// PublicPorts allows HTTP ports anyone may open without signing in.
 	PublicPorts bool `json:"public_ports"`
 	// MaxKeepHours is the longest an idle stop can be put off at a time.
@@ -250,8 +256,12 @@ type ComputeContainerOffer struct {
 	Model  string `json:"model"`
 	// MemoryBytes is one card's memory.
 	MemoryBytes int64 `json:"memory_bytes"`
-	Total       int   `json:"total"`
-	Free        int   `json:"free"`
+	// PerGPU is the CPU and memory each card brings along, MaxPerGPU the most
+	// a request may ask for by card.
+	PerGPU    ComputeContainerSize `json:"per_gpu"`
+	MaxPerGPU ComputeContainerSize `json:"max_per_gpu"`
+	Total     int                  `json:"total"`
+	Free      int                  `json:"free"`
 	// MaxOnOneNode is the most a request can count; MaxFreeOnOneNode the
 	// most it can count without waiting.
 	MaxOnOneNode     int                         `json:"max_on_one_node"`
@@ -262,11 +272,12 @@ type ComputeContainerOffer struct {
 
 // ComputeContainerOfferNode is one node of an offer, for choosing cards by hand.
 type ComputeContainerOfferNode struct {
-	UUID        string                      `json:"uuid"`
-	Name        string                      `json:"name"`
-	CPUMillis   int64                       `json:"cpu_millis_per_gpu"`
-	MemoryBytes int64                       `json:"memory_bytes_per_gpu"`
-	GPUs        []ComputeContainerOfferCard `json:"gpus"`
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+	// GPUsByMemory is how many cards the node's memory lasts for at PerGPU:
+	// fewer than it has when the site gives a card more than its share.
+	GPUsByMemory int                         `json:"gpus_by_memory"`
+	GPUs         []ComputeContainerOfferCard `json:"gpus"`
 }
 
 // ComputeContainerOfferCard is one card of an offered node.

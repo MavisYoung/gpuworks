@@ -1055,6 +1055,7 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `ssh_keys.go` `SSHLoginsByFingerprintAcrossTenants`（b）：SSH 跳板在知道租户之前按指纹找登记过公钥的账号。
 - `ssh_keys.go` `SSHKeysOfAccountsAcrossTenants`（a）：下发节点内容时按属主账号取公钥。
 - `storage_compute_container_users.go` `addStorageComputeContainerUsers`（c）：删除或搬移存储前的引用检查。
+- `tenant_store_compute_container_claim.go` `memoryGiven`（c）：节点的内存由所有租户的计算容器共用，认领前按节点汇总已分出的内存。
 - `tenant_store_compute_container_claim.go` `queueClaim`（c）：等待队列是全平台共用的，按总长限流。
 - `tenant_store_compute_container_claim.go` `readQueue`（c）：认领时读所有租户排在前面的请求。
 - `compute_container_delete.go` `deleteComputeContainersTx`（c）：删除集函数：节点删除跨租户删计算容器。

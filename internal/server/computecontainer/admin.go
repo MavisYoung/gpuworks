@@ -25,6 +25,9 @@ func (s *Service) SetPolicy(c Caller, p Policy) error {
 	if err := p.Check(); err != nil {
 		return messages.WrapProductError(messages.ErrorComputeContainerPolicyInvalid, err.Error(), map[string]any{"detail": err.Error()}, err)
 	}
+	if _, err := environment(p.Env); err != nil {
+		return err
+	}
 	return c.Site.SetComputeContainerPolicy(p)
 }
 

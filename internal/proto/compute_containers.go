@@ -190,7 +190,10 @@ type ComputeContainerAccess struct {
 type ComputeContainerNetwork struct {
 	// Pool is the IPv4 prefix the node takes the compute containers' own subnet from
 	// when it creates their network.
-	Pool      string   `json:"pool,omitempty"`
+	Pool string `json:"pool,omitempty"`
+	// Allow are the prefixes they reach although Deny covers them. An agent
+	// that does not know Allow keeps to Deny alone, which only denies more.
+	Allow     []string `json:"allow,omitempty"`
 	Deny      []string `json:"deny,omitempty"`
 	NodePorts []int    `json:"node_ports,omitempty"`
 }

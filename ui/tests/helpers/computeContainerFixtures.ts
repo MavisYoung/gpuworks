@@ -26,14 +26,14 @@ export function container(overrides: Partial<ComputeContainer> = {}): ComputeCon
 
 export function offer(overrides: Partial<ComputeContainerOffer> = {}): ComputeContainerOffer {
   return {
-    vendor: "nvidia", model: "RTX 4090", memory_bytes: 24 * 1024 ** 3, total: 8, free: 3, max_on_one_node: 4, max_free_on_one_node: 2, waiting: 0,
-    nodes: [{ uuid: "node-1", name: "gpu-01", cpu_millis_per_gpu: 8000, memory_bytes_per_gpu: 32 * 1024 ** 3, gpus: [{ index: 0, free: true }, { index: 1, free: false }] }],
+    vendor: "nvidia", model: "RTX 4090", memory_bytes: 24 * 1024 ** 3, per_gpu: { cpu_millis: 8000, memory_bytes: 32 * 1024 ** 3 }, max_per_gpu: { cpu_millis: 16000, memory_bytes: 64 * 1024 ** 3 }, total: 8, free: 3, max_on_one_node: 4, max_free_on_one_node: 2, waiting: 0,
+    nodes: [{ uuid: "node-1", name: "gpu-01", gpus_by_memory: 2, gpus: [{ index: 0, free: true }, { index: 1, free: false }] }],
     ...overrides,
   };
 }
 
 export const offers = (overrides: Partial<ComputeContainerOffers> = {}): ComputeContainerOffers => ({
-  items: [offer()], cpu_only: { cpu_millis: 2000, memory_bytes: 8 * 1024 ** 3 }, public_ports: true, max_keep_hours: 24, ...overrides,
+  items: [offer()], cpu_only: { cpu_millis: 2000, memory_bytes: 8 * 1024 ** 3 }, max_cpu_only: { cpu_millis: 4000, memory_bytes: 16 * 1024 ** 3 }, public_ports: true, max_keep_hours: 24, ...overrides,
 });
 
 export const sshKey = (overrides: Partial<SSHKey> = {}): SSHKey => ({

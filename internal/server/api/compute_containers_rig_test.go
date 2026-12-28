@@ -64,7 +64,7 @@ func seedComputeContainer(t *testing.T, st *store.Store, tenant store.TenantID, 
 	t.Helper()
 	cc, err := st.AuditedComputeContainers(fixtureAudit()).InTenant(tenant).CreateComputeContainer(
 		ccrow.ComputeContainer{UserID: user, Name: name, Image: "ubuntu:24.04", Ports: []ccrow.Port{{Port: 8888, Protocol: ccrow.PortHTTP, Visibility: ccrow.VisibilityPrivate}}},
-		nil, ccrow.Claim{Candidates: []ccrow.Candidate{{NodeID: node, CPUMillis: 2000, MemoryBytes: 8 << 30, ShmBytes: 1 << 30}}})
+		nil, ccrow.Claim{Candidates: []ccrow.Candidate{{NodeID: node, CPUMillis: 2000, MemoryBytes: 8 << 30, ShmBytes: 1 << 30, NodeMemoryBytes: 1 << 40}}})
 	if err != nil {
 		t.Fatal(err)
 	}

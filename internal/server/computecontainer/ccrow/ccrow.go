@@ -87,7 +87,12 @@ type Want struct {
 	Count   int
 	NodeID  uint
 	Indexes []int
+	// Size is the CPU and memory asked for; a zero field is the site's own.
+	Size Size
 }
+
+// Size is a compute container's CPU and memory.
+type Size struct{ CPUMillis, MemoryBytes int64 }
 
 // Matches reports whether a card of vendor and model is of the kind w asks
 // for. The service ranks nodes and the store claims cards by this one rule.
@@ -174,6 +179,9 @@ type Candidate struct {
 	CPUMillis   int64
 	MemoryBytes int64
 	ShmBytes    int64
+	// NodeMemoryBytes is the most memory all compute containers on the node
+	// may be given together. The claim adds up what the others have.
+	NodeMemoryBytes int64
 }
 
 // Claim asks for a compute container's cards. The store takes them on the first
@@ -236,10 +244,19 @@ var (
 const MaxWaiting = 256
 
 // BusyError: no candidate has the cards now. Ahead is how many earlier
-// requests wait for the same kind of card.
-type BusyError struct{ Ahead int }
+// requests wait for the same kind of card. Memory: a node has the cards, but
+// its other compute containers leave too little memory.
+type BusyError struct {
+	Ahead  int
+	Memory bool
+}
 
-func (e *BusyError) Error() string { return "no free cards" }
+func (e *BusyError) Error() string {
+	if e.Memory {
+		return "no node with free cards has the memory"
+	}
+	return "no free cards"
+}
 
 // Quota kinds of QuotaError.
 const (

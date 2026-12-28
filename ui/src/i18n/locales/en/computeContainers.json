@@ -22,7 +22,9 @@
     "cards": "no node has that many GPUs of this model",
     "unmeasured": "the CPU or memory of the suitable nodes is not known yet",
     "cards_named": "the chosen node lacks a chosen GPU",
-    "not_selected": "the chosen node is not suitable"
+    "not_selected": "the chosen node is not suitable",
+    "size_limit": "the CPU or memory asked for passes the site's limit",
+    "memory": "the suitable nodes have less memory than asked for"
   },
   "sshKeyReason": {
     "format": "it is not one line of an OpenSSH public key",
@@ -73,8 +75,7 @@
   },
   "resources": {
     "value": "{{cpu}} cores · {{memory}} memory",
-    "perCard": "Each GPU brings {{value}}",
-    "range": "Each GPU brings {{cpu}} cores · {{memory}} memory"
+    "perCard": "Each GPU brings {{value}}"
   },
   "queue": {
     "ahead": "{{count}} ahead",
@@ -141,7 +142,7 @@
     "noOffers": "No GPU is on offer now. You can create a CPU-only container.",
     "node": "Node",
     "nodeAuto": "Chosen automatically",
-    "nodeOption": "{{name}} · {{free}} free · {{resources}} per GPU",
+    "nodeOption": "{{name}} · {{free}} free",
     "gpus": "Specific GPUs",
     "gpusAuto": "Chosen automatically",
     "gpuFree": "GPU {{index}}",
@@ -177,7 +178,12 @@
     "sshUser": "SSH user",
     "sshUserEmpty": "Empty takes the default user",
     "created": "{{name}} created",
-    "cpuOnly": "{{resources}}, no GPU"
+    "cpuOnly": "{{resources}}, no GPU",
+    "cpu": "CPU",
+    "memory": "Memory",
+    "cores": "cores",
+    "sizeRule": "{{normal}} by default, {{most}} at most",
+    "shortOfMemory": "At the default memory, a node has room for {{count}} GPUs at most. Ask for fewer GPUs or less memory."
   },
   "port": {
     "number": "Port",

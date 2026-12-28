@@ -77,7 +77,7 @@ func newSite(t *testing.T) *site {
 	s.alice = s.account(t, "alice", "user")
 	s.cc, err = s.writes().CreateComputeContainer(
 		ccrow.ComputeContainer{UserID: s.alice, Name: "dev", Image: "ubuntu:24.04"}, nil,
-		ccrow.Claim{Candidates: []ccrow.Candidate{{NodeID: n.ID, CPUMillis: 1000, MemoryBytes: 1 << 30, ShmBytes: 1 << 26}}})
+		ccrow.Claim{Candidates: []ccrow.Candidate{{NodeID: n.ID, CPUMillis: 1000, MemoryBytes: 1 << 30, ShmBytes: 1 << 26, NodeMemoryBytes: 1 << 40}}})
 	if err != nil {
 		t.Fatal(err)
 	}
