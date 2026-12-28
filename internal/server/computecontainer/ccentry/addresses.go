@@ -8,15 +8,14 @@ import (
 	"strings"
 
 	"gpuworks.ai/gpuworks/internal/proto"
-	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/portgateway"
 	"gpuworks.ai/gpuworks/internal/server/serverconfig"
 )
 
-// Addresses tells users where the ways in are. The zero value is a site that
-// has none.
+// Addresses tells users where the ways in are, by one version of the settings.
+// The zero value is a site that has none.
 type Addresses struct {
 	// SSHHost and SSHPort are the gateway as users reach it.
 	SSHHost, SSHPort string
@@ -25,8 +24,6 @@ type Addresses struct {
 	HTTP serverconfig.HTTPEntry
 	Keys *portgateway.Keys
 }
-
-var _ computecontainer.Entry = Addresses{}
 
 // gatewayUser is what the commands name for the gateway, which looks at the
 // key alone; loginUser is the account inside the container.

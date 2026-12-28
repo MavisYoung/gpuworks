@@ -19,6 +19,9 @@ type Policy = ccrow.Policy
 // Policy is the site's policy.
 func (s *Service) Policy() Policy { return s.Store.ComputeContainerPolicy() }
 
+// EntryState is what became of the policy's Entry on this server.
+func (s *Service) EntryState() dto.ComputeContainerEntryState { return s.Entry.State() }
+
 // SetPolicy replaces it. Run tells the nodes what containers may reach now
 // (networksChanged).
 func (s *Service) SetPolicy(c Caller, p Policy) error {
@@ -27,6 +30,9 @@ func (s *Service) SetPolicy(c Caller, p Policy) error {
 	}
 	if _, err := environment(p.Env); err != nil {
 		return err
+	}
+	if err := s.Entry.Check(p.Entry); err != nil {
+		return messages.WrapProductError(messages.ErrorComputeContainerPolicyInvalid, err.Error(), map[string]any{"detail": err.Error()}, err)
 	}
 	return c.Site.SetComputeContainerPolicy(p)
 }

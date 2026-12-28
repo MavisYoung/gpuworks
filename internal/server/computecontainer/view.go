@@ -7,6 +7,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/serverconfig"
 )
 
 // Entry is how the site lets users in from outside: the SSH gateway and the
@@ -20,6 +21,14 @@ type Entry interface {
 	// Ticket signs login, a console session, in to a private port: where the
 	// browser posts it, and the ticket.
 	Ticket(cc ccrow.ComputeContainer, p ccrow.Port, login string) (address, ticket string)
+	// Pool are the server's ports the HTTP ports are reached at, none when
+	// each has a host name, and those of them this server could not listen
+	// on, which are given to no container.
+	Pool() (pool ccrow.PortRange, unserved []int)
+	// Check refuses settings of the entry this server cannot serve.
+	Check(settings serverconfig.ComputeContainers) error
+	// State is what became of the settings on this server.
+	State() dto.ComputeContainerEntryState
 }
 
 // noEntry is a site that offers no way in from outside.
@@ -34,6 +43,12 @@ func (noEntry) Port(ccrow.ComputeContainer, ccrow.Port) (address, unavailable st
 func (noEntry) Ticket(ccrow.ComputeContainer, ccrow.Port, string) (address, ticket string) {
 	return "", ""
 }
+
+func (noEntry) Pool() (ccrow.PortRange, []int) { return ccrow.PortRange{}, nil }
+
+func (noEntry) Check(serverconfig.ComputeContainers) error { return nil }
+
+func (noEntry) State() dto.ComputeContainerEntryState { return dto.ComputeContainerEntryState{} }
 
 // names are the names the rows of one answer refer to, read in one go.
 type names struct {

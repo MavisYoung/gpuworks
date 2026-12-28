@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -12,7 +13,6 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccentry"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
-	"gpuworks.ai/gpuworks/internal/server/portgateway"
 	"gpuworks.ai/gpuworks/internal/server/serverconfig"
 	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/server/webterm"
@@ -43,8 +43,12 @@ func (noGPUMetrics) GPUPercent(context.Context, time.Time) (map[string]map[int]f
 // computeContainersOn is the service as the server wires it, over st, on a site whose
 // ports have names under apps.example.com.
 func computeContainersOn(st *store.Store) *computecontainer.Service {
-	return computecontainer.New(computecontainer.Config{Entry: ccentry.Addresses{Keys: portgateway.NewKeys("m"), HTTP: serverconfig.HTTPEntry{Scheme: "https", Domain: "apps.example.com"}}, Store: st, InTenant: computecontainer.InTenant(st.InTenant), Nodes: computeContainerNodes{},
-		Metrics: noGPUMetrics{}, ServerPorts: func() []int { return nil }})
+	none := func() []int { return nil }
+	doors := ccentry.NewDoors(ccentry.Config{File: serverconfig.ComputeContainers{HTTPAddress: "https://*.apps.example.com"}, Master: "m", ServerPorts: none, Log: slog.New(slog.DiscardHandler)})
+	service := computecontainer.New(computecontainer.Config{Entry: doors, Store: st, InTenant: computecontainer.InTenant(st.InTenant), Nodes: computeContainerNodes{},
+		Metrics: noGPUMetrics{}, ServerPorts: none})
+	doors.Open(service)
+	return service
 }
 
 // computeContainerDoors gives rig terminals whose agent hangs up at once.

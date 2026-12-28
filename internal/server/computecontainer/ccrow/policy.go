@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"gpuworks.ai/gpuworks/internal/server/serverconfig"
 )
 
 // Which nodes hold compute containers (Policy.Open).
@@ -90,6 +92,10 @@ type Policy struct {
 	// subnet from. A node that has their network already keeps it.
 	ContainerNetwork string `json:"container_network"`
 
+	// Entry are the ways in from outside, unless the server's configuration
+	// file has them.
+	Entry serverconfig.ComputeContainers `json:"entry"`
+
 	// Env is set in every compute container whose user does not set the same
 	// name. Everybody who has a container reads it.
 	Env map[string]string `json:"env"`
@@ -101,6 +107,7 @@ const gib = int64(1) << 30
 func DefaultPolicy() Policy {
 	return Policy{
 		Open: OpenNone, Nodes: []string{}, AllowNetworks: []string{}, DenyNetworks: []string{}, Env: map[string]string{},
+		Entry:    serverconfig.ComputeContainers{SSHListen: []string{}},
 		MaxCards: 4, MaxComputeContainers: 5,
 		IdleHours: 8, IdleNoticeMinutes: 30, MaxKeepHours: 72, WaitHours: 24,
 		CPUMillisPerCard: 8000, MemoryPercent: 100, MinMemoryBytesPerCard: 32 * gib, MaxSizePercent: 200,
@@ -214,6 +221,9 @@ func DecodePolicy(raw string) (Policy, error) {
 	}
 	if out.DenyNetworks == nil {
 		out.DenyNetworks = []string{}
+	}
+	if out.Entry.SSHListen == nil {
+		out.Entry.SSHListen = []string{}
 	}
 	if out.Env == nil {
 		out.Env = map[string]string{}

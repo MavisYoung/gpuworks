@@ -54,10 +54,12 @@ func TestAPrivatePortFollowsTheConsoleLogin(t *testing.T) {
 	s := newSite(t)
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "jupyter") }))
 	defer web.Close()
-	addrs := Addresses{Keys: portgateway.NewKeys("master"), HTTP: serverconfig.HTTPEntry{Scheme: "http", Domain: "apps.example.com"}}
+	none := func() []int { return nil }
+	doors := NewDoors(Config{File: serverconfig.ComputeContainers{HTTPAddress: "http://*.apps.example.com"}, ServerPorts: none, Master: "master",
+		Accounts: s.st, Bus: s.st.Bus, Topics: []string{store.AccountStateTopic}, SettingsTopic: "setting", Log: slog.Default()})
 	svc := computecontainer.New(computecontainer.Config{Store: s.st, InTenant: computecontainer.InTenant(s.st.InTenant), Nodes: webNode{web: web.Listener.Addr().String()},
-		Metrics: noMetrics{}, Entry: addrs, ServerPorts: func() []int { return nil }})
-	doors := NewDoors(Config{Addresses: addrs, Containers: svc, Accounts: s.st, Bus: s.st.Bus, Topics: []string{store.AccountStateTopic}, Log: slog.Default()})
+		Metrics: noMetrics{}, Entry: doors, ServerPorts: none})
+	doors.Open(svc)
 	front := httptest.NewServer(doors.Wrap(http.NotFoundHandler()))
 	defer front.Close()
 	ctx, cancel := context.WithCancel(t.Context())

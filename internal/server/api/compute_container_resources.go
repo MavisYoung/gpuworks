@@ -107,7 +107,15 @@ func (a *apiHandlers) removeSSHKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *apiHandlers) computeContainerPolicy(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, a.d.ComputeContainers.Policy())
+	a.writeComputeContainerPolicy(w)
+}
+
+// writeComputeContainerPolicy answers the policy and what became of its entry.
+func (a *apiHandlers) writeComputeContainerPolicy(w http.ResponseWriter) {
+	writeJSON(w, http.StatusOK, struct {
+		computecontainer.Policy
+		EntryState dto.ComputeContainerEntryState `json:"entry_state"`
+	}{a.d.ComputeContainers.Policy(), a.d.ComputeContainers.EntryState()})
 }
 
 // setComputeContainerPolicy replaces the policy. The body is laid over the present
@@ -121,7 +129,7 @@ func (a *apiHandlers) setComputeContainerPolicy(w http.ResponseWriter, r *http.R
 		writeComputeContainerError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a.d.ComputeContainers.Policy())
+	a.writeComputeContainerPolicy(w)
 }
 
 func (a *apiHandlers) listComputeContainerSharedDirs(w http.ResponseWriter, r *http.Request) {

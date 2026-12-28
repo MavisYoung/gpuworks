@@ -424,6 +424,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Offers":                 memberRead, // what the nodes reported, and whether one is connected
 	"ComputeContainers.OpenPort":               memberNone,
 	"ComputeContainers.Policy":                 memberNone,
+	"ComputeContainers.EntryState":             memberNone,
 	"ComputeContainers.Quota":                  memberNone,
 	"ComputeContainers.RemoveKey":              memberNone,
 	"ComputeContainers.RemovePort":             memberNone,

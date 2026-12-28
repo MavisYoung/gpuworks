@@ -49,6 +49,7 @@ type ComputeContainers interface {
 	AddKey(c computecontainer.Caller, req dto.SSHKeyRequest) (dto.SSHKey, error)
 	RemoveKey(c computecontainer.Caller, id uint) error
 	Policy() computecontainer.Policy
+	EntryState() dto.ComputeContainerEntryState
 	SetPolicy(c computecontainer.Caller, p computecontainer.Policy) error
 	SharedDirs() ([]dto.ComputeContainerSharedDir, error)
 	SaveSharedDir(c computecontainer.Caller, id uint, req dto.ComputeContainerSharedDirRequest) (dto.ComputeContainerSharedDir, error)
