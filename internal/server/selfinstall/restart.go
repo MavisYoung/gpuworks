@@ -3,6 +3,7 @@ package selfinstall
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"gpuworks.ai/gpuworks/internal/server/serverconfig"
 )
@@ -61,7 +62,9 @@ func (i *Installer) Restart(ctx context.Context) (string, error) {
 
 // Stop shuts the installed server down. Under systemd or launchd it stays
 // installed and comes back at the next boot; `gpuworks restart` starts it
-// again at once.
+// again at once. When the service was running, Stop records the stop timestamp
+// in install-history.jsonl so a subsequent install or upgrade reports the true
+// elapsed downtime.
 func (i *Installer) Stop(ctx context.Context) (string, error) {
 	inst, err := i.readInstallation(ctx)
 	if err != nil {
@@ -72,8 +75,22 @@ func (i *Installer) Stop(ctx context.Context) (string, error) {
 		return "", err
 	}
 	svc := i.service(inst.Mode, inst.ServiceUser, i.unitConfig(inst.ServiceUser, inst.Mode))
+	wasActive := svc.Active(ctx)
+	stoppedAt := i.deps.now().UTC()
 	if err := svc.Stop(ctx); err != nil {
 		return inst.Mode, fmt.Errorf("stop the service: %w", err)
+	}
+	if wasActive {
+		mode := os.FileMode(0o600)
+		if policy, policyErr := i.sensitiveFilePolicy(); policyErr == nil {
+			mode = policy.Mode()
+		}
+		if err := i.appendInstalled(ctx, i.layout.HistoryPath(), HistoryEntry{
+			Action: ActionStop, Result: "ok", ReleaseID: inst.ReleaseID,
+			Mode: inst.Mode, By: currentUserName(), At: stampNow(stoppedAt), StoppedAt: stampNow(stoppedAt),
+		}, mode); err != nil {
+			i.io.Warn("warning: could not append stop time to the install history: %v", err)
+		}
 	}
 	return inst.Mode, nil
 }

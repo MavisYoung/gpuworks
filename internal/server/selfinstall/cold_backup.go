@@ -1,0 +1,284 @@
+package selfinstall
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gpuworks.ai/gpuworks/internal/server/serverconfig"
+)
+
+// coldBackupExcludedDirs are the large, cacheable directories under the data
+// directory omitted from a cold backup archive. Restoring a cold backup leaves
+// these directories on disk untouched.
+var coldBackupExcludedDirs = map[string]bool{
+	"images":           true,
+	"catalog-packages": true,
+}
+
+// preflightColdBackup validates the --cold-backup target path before the
+// service is stopped or any file is modified. It returns the normalized
+// absolute path to write.
+func (i *Installer) preflightColdBackup(raw string, hasExisting bool) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if !hasExisting {
+		return "", fmt.Errorf("--cold-backup requires an existing installation; nothing was changed")
+	}
+	path := absolutePath(ExpandHome(raw))
+	if path == "" || path == "/" {
+		return "", fmt.Errorf("invalid --cold-backup path %q; nothing was changed", raw)
+	}
+	if pathWithin(i.layout.DataDir, path) {
+		return "", fmt.Errorf("--cold-backup path %s must be outside the data directory %s; nothing was changed", path, i.layout.DataDir)
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return "", fmt.Errorf("--cold-backup target %s already exists; choose a new path; nothing was changed", path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("check --cold-backup target %s: %w; nothing was changed", path, err)
+	}
+	parent := filepath.Dir(path)
+	info, err := os.Stat(parent)
+	if err != nil {
+		return "", fmt.Errorf("--cold-backup directory %s is not accessible: %w; nothing was changed", parent, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("--cold-backup parent %s is not a directory; nothing was changed", parent)
+	}
+	if i.deps.FreeBytes != nil {
+		need, err := i.coldBackupBytes()
+		if err != nil {
+			return "", fmt.Errorf("measure data for --cold-backup: %w; nothing was changed", err)
+		}
+		if free, err := i.deps.FreeBytes(parent); err == nil && free < need {
+			return "", fmt.Errorf("--cold-backup needs %d bytes in %s, %d are free; nothing was changed", need, parent, free)
+		}
+	}
+	return path, nil
+}
+
+// coldBackupBytes returns the uncompressed byte size of the files a cold backup
+// will archive (conservative estimate for free-space preflight).
+func (i *Installer) coldBackupBytes() (uint64, error) {
+	var total uint64
+	for _, file := range []string{i.layout.Binary(), i.layout.helperPath(), i.layout.ConfigPath()} {
+		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
+			total += uint64(info.Size())
+		}
+	}
+	if _, err := os.Stat(i.layout.DataDir); errors.Is(err, os.ErrNotExist) {
+		return total, nil
+	} else if err != nil {
+		return 0, err
+	}
+	err := filepath.WalkDir(i.layout.DataDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == i.layout.DataDir {
+			return nil
+		}
+		rel, err := filepath.Rel(i.layout.DataDir, path)
+		if err != nil {
+			return err
+		}
+		top := strings.SplitN(rel, string(filepath.Separator), 2)[0]
+		if d.IsDir() && rel == top && coldBackupExcludedDirs[top] {
+			return filepath.SkipDir
+		}
+		if d.Type().IsRegular() {
+			if info, statErr := d.Info(); statErr == nil {
+				total += uint64(info.Size())
+			}
+		}
+		return nil
+	})
+	return total, err
+}
+
+// createColdBackup writes a complete cold backup tar.gz archive of the stopped
+// installation: the installed binary, optional database helper, server.yaml,
+// and the entire data directory (excluding images/ and catalog-packages/). The
+// archive layout matches the manual `tar -czf` layout so standard extraction
+// restores it directly.
+func (i *Installer) createColdBackup(ctx context.Context, path string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if present, err := i.layout.hasReplica(); err != nil {
+		return err
+	} else if present {
+		release, err := i.holdReplica()
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+	parent := filepath.Dir(path)
+	tmp, err := os.CreateTemp(parent, filepath.Base(path)+".part*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	// Cold backups hold master.key and all databases; restrict to owner only.
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	at := i.deps.now().UTC()
+	gz := gzip.NewWriter(tmp)
+	tw := tar.NewWriter(gz)
+
+	topFiles := []struct {
+		src, name string
+	}{
+		{i.layout.Binary(), binaryName},
+		{i.layout.helperPath(), helperName},
+		{i.layout.ConfigPath(), serverconfig.FileName},
+	}
+	for _, tf := range topFiles {
+		if err := addColdBackupFile(tw, tf.src, tf.name, at); err != nil {
+			tw.Close()
+			gz.Close()
+			tmp.Close()
+			return err
+		}
+	}
+	if err := i.addColdBackupDataDir(ctx, tw); err != nil {
+		tw.Close()
+		gz.Close()
+		tmp.Close()
+		return err
+	}
+	if err := tw.Close(); err != nil {
+		gz.Close()
+		tmp.Close()
+		return err
+	}
+	if err := gz.Close(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("--cold-backup target %s appeared while writing; refusing to overwrite", path)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	return syncDir(parent)
+}
+
+func addColdBackupFile(tw *tar.Writer, src, name string, fallbackMod time.Time) error {
+	info, err := os.Stat(src)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return nil
+	}
+	hdr, err := tar.FileInfoHeader(info, "")
+	if err != nil {
+		return err
+	}
+	hdr.Name = name
+	if hdr.ModTime.IsZero() {
+		hdr.ModTime = fallbackMod
+	}
+	if err := tw.WriteHeader(hdr); err != nil {
+		return err
+	}
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(tw, f)
+	return err
+}
+
+func (i *Installer) addColdBackupDataDir(ctx context.Context, tw *tar.Writer) error {
+	if _, err := os.Stat(i.layout.DataDir); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	dataBase := filepath.Base(filepath.Clean(i.layout.DataDir))
+	return filepath.WalkDir(i.layout.DataDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(i.layout.DataDir, path)
+		if err != nil {
+			return err
+		}
+		var archivePath string
+		if rel == "." {
+			archivePath = dataBase + "/"
+		} else {
+			top := strings.SplitN(rel, string(filepath.Separator), 2)[0]
+			if d.IsDir() && rel == top && coldBackupExcludedDirs[top] {
+				return filepath.SkipDir
+			}
+			archivePath = filepath.ToSlash(filepath.Join(dataBase, rel))
+			if d.IsDir() {
+				archivePath += "/"
+			}
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		var linkTarget string
+		if info.Mode()&os.ModeSymlink != 0 {
+			linkTarget, err = os.Readlink(path)
+			if err != nil {
+				return err
+			}
+		} else if !info.IsDir() && !info.Mode().IsRegular() {
+			// Skip sockets/FIFOs/devices inside the data directory.
+			return nil
+		}
+		hdr, err := tar.FileInfoHeader(info, linkTarget)
+		if err != nil {
+			return err
+		}
+		hdr.Name = archivePath
+		if err := tw.WriteHeader(hdr); err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = io.Copy(tw, f)
+		return err
+	})
+}

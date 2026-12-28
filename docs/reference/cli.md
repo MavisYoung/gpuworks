@@ -128,6 +128,7 @@ gpuworks restarted (systemd)
 | `--autostart` | Linux 上 `true`，macOS 上 `false` | 安装开机启动的 systemd 单元（macOS 上是 launch daemon）；与 `--no-systemd` 同给时报错 |
 | `--no-systemd` | `false` | 不用服务管理器（systemd，macOS 上是 launchd），改为 nohup 后台启动 |
 | `--skip-check` | `false` | 把预检中预判 server 能否运行的检查（端口占用、磁盘空间、服务账户能否进入安装目录）降为告警继续安装；保护主机的检查不受影响 |
+| `--cold-backup FILE` | 空 | 停服期间在 `FILE`（`.tar.gz`，权限 `0600`）写一份完整冷备份（原二进制、存在的数据库辅助程序、`server.yaml` 以及排除 `images/` 和 `catalog-packages/` 后的整个数据目录）；要求已有安装且目标文件不存在 |
 
 行为要点：
 
@@ -138,7 +139,7 @@ gpuworks restarted (systemd)
 - macOS：默认以 nohup 模式运行，安装目录默认 `~/gpuworks/server`（执行安装的用户的主目录，`sudo` 下取 `SUDO_USER` 的）。launchd 模式（有 root/`sudo` 且给了 `--autostart`；重装已有 launch daemon 的安装时不给也沿用）写 `/Library/LaunchDaemons/ai.gpuworks.server.plist` 并 `launchctl bootstrap`，以执行安装的用户运行、开机即起、退出后由 launchd 拉起（支持控制台升级），安装树归该用户。plist 内容见[控制面安装布局 · launchd plist](install-layout.md#launchd-plistmacos)。
 - 交互：不带 `--quiet` 时先打印 banner（输出是终端且 locale 为 UTF-8 时是块状字符，否则纯 ASCII）；在终端上再依次问安装目录（回答开头的 `~` 同样展开）、监听地址、是否自启（yes/no，macOS 上默认 no），最后问管理员密码；命令行已给出的项不再问，回车采用括号里的默认值（既有安装的现值或静态默认）。
 - 管理员密码优先级：`--password` > 环境变量 `GPUWORKS_ADMIN_PASSWORD`（交互时回显并确认）> 交互提问（回车随机生成）> 随机生成；写入 `<data>/initial-credentials`（默认 `0600`，可信 Linux 平台组为 `0660`），不进单元文件。数据目录已有 `gpuworks.db` 时不再解析密码，`--password` 被忽略并提示用 `reset-password`。
-- 重复执行是修复路径：保留既有 `server.yaml`（命令行显式给出才覆盖）、替换二进制、重建服务并重启，保留数据库、`master.key` 和 admin 账户内容，并收紧敏感文件权限。
+- 重复执行是修复路径：保留既有 `server.yaml`（命令行显式给出才覆盖）、替换二进制、重建服务并重启，保留数据库、`master.key` 和 admin 账户内容，并收紧敏感文件权限。对既有安装执行时，输出打印 `downtime`（停服到恢复健康的总时长；若执行前已通过 `gpuworks stop` 或 `systemctl stop` 停服，从当时起算），并把 `stopped_at`、`downtime_seconds`（及使用 `--cold-backup` 时的 `cold_backup`）写入 `<data>/install-history.jsonl`。
 - server 不管理自己的对外地址：添加节点、云厂商安装等 API 一律要求调用方显式给出 `server_url`。
 
 ## gpuworks upgrade
@@ -155,6 +156,7 @@ gpuworks restarted (systemd)
 | `--archive FILE` | 空 | 本地发布包 `gpuworks-<release_id>-<os>-<arch>.tar.gz`，不发任何网络请求 |
 | `--version ID` | 空 | 指定渠道签名清单中的 release id；使用发布站点或本地包时须匹配该站点或包的版本 |
 | `--keep N` | `3` | 保留的升级前备份组数 |
+| `--cold-backup FILE` | 空 | 停服期间在 `FILE`（`.tar.gz`，权限 `0600`）写一份完整冷备份（原二进制、存在的数据库辅助程序、`server.yaml` 以及排除 `images/` 和 `catalog-packages/` 后的整个数据目录）；停服前检查目标不存在且空间足够，`--check` 时只检查不写入 |
 | `--force` | `false` | 允许替换没有 release id 的本地构建（`dev` / `-dirty`） |
 | `--allow-edition-change` | `false` | 允许安装与已安装版本类型（edition）不同的发布 |
 | `--check` | `false` | 只报告是否有新版，不做任何修改 |
@@ -174,7 +176,7 @@ gpuworks restarted (systemd)
 - `--archive`：从包里解出 `gpuworks` 到 `<dir>/tmp/`，先执行一次它的 `version`，以输出里的 release id 作为目标版本，之后与在线路径相同。解不出、架构不对（先读 ELF 头比对，不靠试运行，装了 qemu binfmt 的主机也拦得住）、跑不起来或报不出 release id（本地构建）的包在停服前就被拒绝；发布包本身原样保留。完整性靠 gzip 自带校验，sha256 请拷到主机后用发布包的 `SHA256SUMS` 自行核对。
 - 用 `<dir>/.upgrade.lock` 互斥，并发升级直接失败；备份含数据库（SQLite 那一组文件，或单成员副本库目录 `gpuworks.db.dqlite` 整体）、`master.key`、`server.yaml`、数据库辅助程序 `gpuworks-dqlite`（二进制旁边有时）和二进制；回滚时辅助程序与二进制一起放回。停服前核对快照放得下（副本库按目录里文件的大小累加）；副本库只在服务及数据库辅助程序都停下、两把锁都取得之后拷贝。回滚先停掉起不来的新版本再恢复，停不掉时不恢复、不启动。
 - 上一次回滚恢复副本库时被打断，数据目录里留下恢复记录 `.restore-in-progress`：`upgrade` 不升级，先按记录做完恢复、交还属主、启动服务，然后退出。服务账户启动时也会做完恢复；但安装目录是旧的共享根目录（`/opt/gpuworks`，二进制与目录仍属 root）时服务账户做不了最后一步，启动以非零退出，要由 root 执行 `sudo <安装目录>/gpuworks upgrade --dir <安装目录>` 做完。磁盘上的二进制若是不认识恢复记录的旧版本（命令行 `upgrade` 不检查目标版本），它会拒绝启动但不会做完恢复，要用认识恢复记录的版本的二进制执行这条命令。
-- 回滚还原的是升级前快照，升级窗口内的写入会丢；回滚后仍打印备份路径。每次安装/升级追加一行审计到 `<data>/install-history.jsonl`；写入失败只告警，不影响升级结果。
+- 回滚还原的是升级前快照，升级窗口内的写入会丢；回滚后仍打印备份路径。每次安装/升级（含 `gpuworks stop`）追加一行审计到 `<data>/install-history.jsonl`：记录停服时刻 `stopped_at`、实测停服时长 `downtime_seconds`（执行前已停服时从 `gpuworks stop` 记录或 systemd `InactiveEnterTimestamp` 起算，跨失败重试保留最初的停服时刻）以及 `--cold-backup` 路径；写入失败只告警，不影响升级结果。命令行成功摘要同时打印 `downtime` 与 `cold backup`。
 - 只升级控制面；节点上的 agent 不会随之自动升级。
 
 ## gpuworks restart
