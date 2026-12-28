@@ -569,7 +569,7 @@ export function VFPoolAction({ gpu, onRefresh }: { gpu: PhysicalGPU; onRefresh: 
       </PoolButton>
       {busy && <div className="text-fg-muted">{t("vf.busy", { cards: pool.busy?.join(", ") })}</div>}
       <Dialog open={target !== null} onOpenChange={(open) => { if (!open && !saving) setTarget(null); }}>
-        {target !== null && <DialogContent closeButtonLabel={common("actions.close")} closeButtonDisabled={saving} className="flex flex-col gap-4">
+        {target !== null && <DialogContent nestedBackdrop closeButtonLabel={common("actions.close")} closeButtonDisabled={saving} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle className="inline-flex items-center gap-1.5">
               {action}
