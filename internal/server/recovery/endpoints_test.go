@@ -3,6 +3,8 @@ package recovery
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,6 +12,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/provider"
 	"gpuworks.ai/gpuworks/internal/server/provision"
+	"gpuworks.ai/gpuworks/internal/server/recovery/recmodel"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
@@ -377,5 +380,196 @@ func TestSyncProviderOffLockSingleflightAndCancellation(t *testing.T) {
 	case <-canceled4:
 	case <-time.After(200 * time.Millisecond):
 		t.Fatal("underlying provider 4 Sync context was not cancelled when last waiter left")
+	}
+}
+
+func TestSyncProviderIsolatesOperatorAndLeaderTermFlights(t *testing.T) {
+	r := &Recoverer{
+		now: func() time.Time { return time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC) },
+	}
+	leaderStarted := make(chan struct{})
+	releaseLeader := make(chan struct{})
+	var closeLeader sync.Once
+	t.Cleanup(func() { closeLeader.Do(func() { close(releaseLeader) }) })
+
+	leaderSyncer := &blockingProviderSyncer{
+		syncFn: func(ctx context.Context, providerID uint) ([]provider.Instance, error) {
+			close(leaderStarted)
+			select {
+			case <-releaseLeader:
+				return nil, errors.New("stale leader generation")
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		},
+	}
+	var apiCalls atomic.Int32
+	apiSyncer := &blockingProviderSyncer{
+		syncFn: func(ctx context.Context, providerID uint) ([]provider.Instance, error) {
+			apiCalls.Add(1)
+			return []provider.Instance{{ExternalID: "fresh-api-pod"}}, nil
+		},
+	}
+
+	leaderDone := make(chan error, 1)
+	go func() {
+		_, err := r.syncProviderOn(t.Context(), leaderSyncer, 7, false)
+		leaderDone <- err
+	}()
+	select {
+	case <-leaderStarted:
+	case <-time.After(time.Second):
+		t.Fatal("leader sync did not start")
+	}
+
+	// Operator bypassErrCache=true call with apiSyncer must NOT coalesce onto
+	// the in-flight leader-term flight.
+	apiDone := make(chan error, 1)
+	go func() {
+		got, err := r.syncProviderOn(t.Context(), apiSyncer, 7, true)
+		if err == nil && (len(got) != 1 || got[0].ExternalID != "fresh-api-pod") {
+			err = errors.New("unexpected operator instances")
+		}
+		apiDone <- err
+	}()
+	select {
+	case err := <-apiDone:
+		if err != nil {
+			t.Fatalf("operator sync failed: %v", err)
+		}
+	case <-time.After(250 * time.Millisecond):
+		t.Fatal("operator sync coalesced/blocked on in-flight leader-term sync")
+	}
+	if apiCalls.Load() != 1 {
+		t.Fatalf("apiSyncer calls = %d, want 1", apiCalls.Load())
+	}
+
+	closeLeader.Do(func() { close(releaseLeader) })
+	select {
+	case err := <-leaderDone:
+		if err == nil {
+			t.Fatal("expected leader sync error")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("leader sync did not finish")
+	}
+
+	// Fresh successful operator listing remains cached even after the overlapping
+	// failing leader-term flight finishes.
+	cached, err := r.syncProviderOn(t.Context(), leaderSyncer, 7, false)
+	if err != nil || len(cached) != 1 || cached[0].ExternalID != "fresh-api-pod" {
+		t.Fatalf("cached listing after overlapping leader error = %+v, %v", cached, err)
+	}
+}
+
+type stubRecoveryStore struct {
+	nodes []recmodel.Node
+	link  *recmodel.ProviderInstance
+}
+
+func (s *stubRecoveryStore) NodesNeedingRecovery() ([]recmodel.Node, error) { return s.nodes, nil }
+func (s *stubRecoveryStore) NodeByUUID(string) (*recmodel.Node, error) {
+	return nil, recmodel.ErrNotFound
+}
+func (s *stubRecoveryStore) ClearNodeRecovery(string) error { return nil }
+func (s *stubRecoveryStore) ClaimNodeRecoveryRound(string, int, *time.Time, time.Time) (bool, error) {
+	return false, nil
+}
+func (s *stubRecoveryStore) SetNodeRecoveryPhase(string, string, int, *time.Time, recmodel.RecoveryError) error {
+	return nil
+}
+func (s *stubRecoveryStore) GetNodeSSHCredential(string) (recmodel.SSHCredential, recmodel.SSHSecrets, error) {
+	return recmodel.SSHCredential{}, recmodel.SSHSecrets{}, recmodel.ErrNotFound
+}
+func (s *stubRecoveryStore) SetNodeSSHCredential(string, string, int, string, recmodel.SSHSecrets) error {
+	return nil
+}
+func (s *stubRecoveryStore) SetNodeServerDialAddress(string, string) error { return nil }
+func (s *stubRecoveryStore) ProviderInstanceForNode(uint) (*recmodel.ProviderInstance, error) {
+	return s.link, nil
+}
+func (s *stubRecoveryStore) PlatformSSHKey() (recmodel.PlatformSSHKey, string, error) {
+	return recmodel.PlatformSSHKey{}, "", recmodel.ErrNotFound
+}
+func (s *stubRecoveryStore) IsStaleSchedulingGeneration(error) bool { return false }
+
+func TestRunWaitsForCancelledProviderSyncFlightToExit(t *testing.T) {
+	now := time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)
+	lastSeen := now.Add(-10 * time.Minute)
+	st := &stubRecoveryStore{
+		nodes: []recmodel.Node{{
+			ID:               1,
+			UUID:             "node-1",
+			State:            "offline",
+			LastSeenAt:       &lastSeen,
+			HasSSHCredential: true,
+		}},
+		link: &recmodel.ProviderInstance{ProviderID: 7, ExternalID: "pod-1"},
+	}
+
+	syncStarted := make(chan struct{})
+	syncCanceled := make(chan struct{})
+	allowSyncExit := make(chan struct{})
+	syncExited := make(chan struct{})
+	var closeExit sync.Once
+	t.Cleanup(func() { closeExit.Do(func() { close(allowSyncExit) }) })
+
+	syncer := &blockingProviderSyncer{
+		syncFn: func(ctx context.Context, providerID uint) ([]provider.Instance, error) {
+			close(syncStarted)
+			<-ctx.Done()
+			close(syncCanceled)
+			<-allowSyncExit
+			close(syncExited)
+			return nil, ctx.Err()
+		},
+	}
+
+	r := New(st, &fakeHub{online: map[string]bool{}, serverReady: true}, syncer, &fakeProvisioner{}, slog.New(slog.NewTextHandler(io.Discard, nil)), Config{
+		Enabled:         true,
+		GracePeriod:     time.Minute,
+		InitialInterval: time.Hour,
+		MaxInterval:     time.Hour,
+		RestartWait:     time.Millisecond,
+	})
+	r.now = func() time.Time { return now }
+
+	runCtx, cancelRun := context.WithCancel(t.Context())
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		r.Run(runCtx)
+	}()
+
+	select {
+	case <-syncStarted:
+	case <-time.After(time.Second):
+		t.Fatal("runDue did not start provider Sync")
+	}
+
+	cancelRun()
+	select {
+	case <-syncCanceled:
+	case <-time.After(time.Second):
+		t.Fatal("provider Sync context was not cancelled on Run shutdown")
+	}
+
+	// Run must NOT return before runProviderSync has exited.
+	select {
+	case <-runDone:
+		t.Fatal("Run returned before in-flight runProviderSync exited")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	closeExit.Do(func() { close(allowSyncExit) })
+	select {
+	case <-syncExited:
+	case <-time.After(time.Second):
+		t.Fatal("provider Sync did not exit")
+	}
+	select {
+	case <-runDone:
+	case <-time.After(time.Second):
+		t.Fatal("Run did not return after provider Sync exited")
 	}
 }

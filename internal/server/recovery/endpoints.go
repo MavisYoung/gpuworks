@@ -27,6 +27,11 @@ type cachedSync struct {
 	err       error
 }
 
+type syncFlightKey struct {
+	providerID uint
+	operator   bool
+}
+
 type syncFlight struct {
 	done      chan struct{}
 	cancel    context.CancelFunc
@@ -36,11 +41,11 @@ type syncFlight struct {
 }
 
 // syncCache memoizes ProviderSyncer.Sync per provider for syncTTL and
-// coalesces concurrent misses per provider off-lock.
+// coalesces concurrent misses per (provider, operator) off-lock.
 type syncCache struct {
 	mu       sync.Mutex
 	entries  map[uint]cachedSync
-	inflight map[uint]*syncFlight
+	inflight map[syncFlightKey]*syncFlight
 }
 
 func (r *Recoverer) syncProvider(ctx context.Context, providerID uint) ([]provider.Instance, error) {
@@ -48,6 +53,7 @@ func (r *Recoverer) syncProvider(ctx context.Context, providerID uint) ([]provid
 }
 
 func (r *Recoverer) syncProviderOn(ctx context.Context, providers ProviderSyncer, providerID uint, bypassErrCache bool) ([]provider.Instance, error) {
+	key := syncFlightKey{providerID: providerID, operator: bypassErrCache}
 	r.syncs.mu.Lock()
 	if entry, ok := r.syncs.entries[providerID]; ok && r.now().Sub(entry.at) < syncTTL && (!bypassErrCache || entry.err == nil) {
 		r.syncs.mu.Unlock()
@@ -57,10 +63,10 @@ func (r *Recoverer) syncProviderOn(ctx context.Context, providers ProviderSyncer
 		r.syncs.mu.Unlock()
 		return nil, err
 	}
-	flight := r.syncs.inflight[providerID]
+	flight := r.syncs.inflight[key]
 	if flight == nil {
 		if r.syncs.inflight == nil {
-			r.syncs.inflight = map[uint]*syncFlight{}
+			r.syncs.inflight = map[syncFlightKey]*syncFlight{}
 		}
 		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), syncFlightTimeout)
 		flight = &syncFlight{
@@ -68,9 +74,13 @@ func (r *Recoverer) syncProviderOn(ctx context.Context, providers ProviderSyncer
 			cancel:  cancel,
 			waiters: 1,
 		}
-		r.syncs.inflight[providerID] = flight
+		r.syncs.inflight[key] = flight
+		tracked := !key.operator
+		if tracked {
+			r.wg.Add(1)
+		}
 		r.syncs.mu.Unlock()
-		go r.runProviderSync(flightCtx, flight, providers, providerID)
+		go r.runProviderSync(flightCtx, flight, providers, key, tracked)
 	} else {
 		flight.waiters++
 		r.syncs.mu.Unlock()
@@ -83,8 +93,8 @@ func (r *Recoverer) syncProviderOn(ctx context.Context, providers ProviderSyncer
 		r.syncs.mu.Lock()
 		flight.waiters--
 		if flight.waiters == 0 {
-			if r.syncs.inflight[providerID] == flight {
-				delete(r.syncs.inflight, providerID)
+			if r.syncs.inflight[key] == flight {
+				delete(r.syncs.inflight, key)
 			}
 			flight.cancel()
 		}
@@ -93,7 +103,10 @@ func (r *Recoverer) syncProviderOn(ctx context.Context, providers ProviderSyncer
 	}
 }
 
-func (r *Recoverer) runProviderSync(flightCtx context.Context, flight *syncFlight, providers ProviderSyncer, providerID uint) {
+func (r *Recoverer) runProviderSync(flightCtx context.Context, flight *syncFlight, providers ProviderSyncer, key syncFlightKey, tracked bool) {
+	if tracked {
+		defer r.wg.Done()
+	}
 	var (
 		instances []provider.Instance
 		err       error
@@ -105,21 +118,25 @@ func (r *Recoverer) runProviderSync(flightCtx context.Context, flight *syncFligh
 		}
 		stale := r.store != nil && r.store.IsStaleSchedulingGeneration(err)
 		r.syncs.mu.Lock()
-		if r.syncs.inflight[providerID] == flight {
-			delete(r.syncs.inflight, providerID)
+		if r.syncs.inflight[key] == flight {
+			delete(r.syncs.inflight, key)
 		}
 		if completed && !errors.Is(err, context.Canceled) && !stale && flightCtx.Err() == nil {
-			if r.syncs.entries == nil {
-				r.syncs.entries = map[uint]cachedSync{}
+			now := r.now()
+			existing, hasExisting := r.syncs.entries[key.providerID]
+			if !hasExisting || err == nil || existing.err != nil || now.Sub(existing.at) >= syncTTL {
+				if r.syncs.entries == nil {
+					r.syncs.entries = map[uint]cachedSync{}
+				}
+				r.syncs.entries[key.providerID] = cachedSync{at: now, instances: instances, err: err}
 			}
-			r.syncs.entries[providerID] = cachedSync{at: r.now(), instances: instances, err: err}
 		}
 		flight.instances, flight.err = instances, err
 		close(flight.done)
 		r.syncs.mu.Unlock()
 		flight.cancel()
 	}()
-	instances, err = providers.Sync(flightCtx, providerID)
+	instances, err = providers.Sync(flightCtx, key.providerID)
 	completed = true
 }
 

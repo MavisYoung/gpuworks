@@ -161,6 +161,8 @@ func TestServerServesThePackageAndItsChecksum(t *testing.T) {
 func TestServerEnsureOffLockSingleflightAndCancellation(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
+	var closeRelease sync.Once
+	t.Cleanup(func() { closeRelease.Do(func() { close(release) }) })
 	var once sync.Once
 	var reads atomic.Int32
 	s := NewServer(t.TempDir(), "v1", func(name string) ([]byte, error) {
@@ -211,7 +213,7 @@ func TestServerEnsureOffLockSingleflightAndCancellation(t *testing.T) {
 	}()
 	time.Sleep(20 * time.Millisecond)
 
-	close(release)
+	closeRelease.Do(func() { close(release) })
 	for i, ch := range []chan struct{}{done1, done3} {
 		select {
 		case <-ch:

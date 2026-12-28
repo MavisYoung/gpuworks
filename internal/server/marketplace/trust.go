@@ -69,8 +69,9 @@ var (
 )
 
 // catalogClient bounds a whole exchange for small metadata documents.
-// catalog/index.json and artifact downloads use its Timeout for response start
-// (and idle stalls for the index) while reading the body under the outer deadline.
+// catalog/index.json, catalog/revocations.json, and artifact downloads use its
+// Timeout for response start and mid-body idle stalls while reading the body
+// under the outer deadline.
 func catalogClient(transport *outbound.SafeTransport) *http.Client {
 	return &http.Client{Transport: transport, Timeout: catalogClientTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
