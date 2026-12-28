@@ -162,6 +162,8 @@ func (s *Service) evaluatePlan(env evaluatePlanEnv) (evaluatePlanResult, bool) {
 	}
 	out.allowUnresolved = !out.placementResolved
 	out.dynamicTPPreview = out.tp <= 0 && (!env.nodeFound || !out.placementResolved)
+	_, userReasoning := req.QuickParams["reasoning_parser"]
+	resp.Warnings = append(resp.Warnings, deploy.ParserWarnings(env.engine.Name(), resp.Image, out.quick, env.selection.ExtraArgs, userReasoning)...)
 	resp.Warnings = append(resp.Warnings, deploy.PerformanceWarnings(out.quick, deploy.FormatArgsText(env.userExtraArgs), env.model.Arch, out.gpuCount)...)
 	if out.tp <= 0 {
 		out.tp = 1
