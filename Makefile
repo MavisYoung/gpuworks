@@ -311,8 +311,12 @@ test-runner-image-scripts:
 	python3 -B build/runner-images/test_cann_vllm_ascend_fixes.py
 	python3 -B build/runner-images/test_hggc_sglang_fixes.py
 	python3 -B build/runner-images/test_maca_vllm032_fixes.py
+	python3 -B build/runner-images/test_xre_kunlun_perf_fixes.py
+	python3 -B build/runner-images/test_xre_kunlun_moe_mtp_fixes.py
+	python3 -B build/runner-images/test_xre_sglang_perf_fixes.py
 	python3 -B build/runner-images/test_assert_requires.py
 	python3 -B build/maya-runner/test_adapter.py
+	python3 -B build/maya-runner/test_hy4.py
 	python3 -B -m unittest discover -s build/runner-images/strata-deepseek -p 'test_*.py'
 
 .PHONY: test-inference-template-assets
@@ -337,6 +341,8 @@ test-inference-template-assets:
 	python3 -B build/inference-templates/glm54-910b/build.py --check
 	python3 -B -m unittest discover -s build/inference-templates/hy41-flash-ascend-910b -p 'test_*.py'
 	python3 -B build/inference-templates/hy41-flash-ascend-910b/build.py --check
+	python3 -B -m unittest discover -s build/inference-templates/hy41-flash-rtx4090-int4 -p 'test_*.py'
+	python3 -B build/inference-templates/hy41-flash-rtx4090-int4/build.py --check
 	python3 -B -m unittest discover -s build/inference-templates/hy41-flash-ppu-810e -p 'test_*.py'
 	python3 -B build/inference-templates/hy41-flash-ppu-810e/build.py --check
 	python3 -B -m unittest discover -s build/inference-templates/hy41-flash-bw1000 -p 'test_*.py'
