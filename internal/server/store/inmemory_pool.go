@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	inMemoryPoolSeq      atomic.Uint64
-	errPoolSchemaChanged = errors.New("pooled in-memory schema changed")
+	inMemoryPoolSeq           atomic.Uint64
+	errPoolSchemaChanged      = errors.New("pooled in-memory schema changed")
+	errInMemoryTestPoolClosed = errors.New("in-memory test pool is closed")
 )
 
 // InMemoryTestPool hands out isolated, freshly reset in-memory stores backed by
@@ -44,6 +45,11 @@ type pooledDB struct {
 	dirtyStmts []*sql.Stmt
 }
 
+type migrationMarker struct {
+	version int
+	name    string
+}
+
 type resetSnapshot struct {
 	objects           map[string]string   // "type:name" -> sql (non-trigger)
 	triggers          map[string]string   // trigger name -> sql
@@ -54,7 +60,7 @@ type resetSnapshot struct {
 	seededTables      []seededTable       // non-empty tables after OpenWith (excluding schema_migrations)
 	hasSequence       bool
 	sequenceScript    string
-	migrationCount    int64
+	migrations        []migrationMarker
 }
 
 type seededTable struct {
@@ -78,6 +84,9 @@ func (p *InMemoryTestPool) Acquire(b *bus.Bus) (*Store, error) {
 	if len(p.opts.Extensions) > 0 || p.opts.AuditStorage != nil {
 		return nil, errors.New("in-memory test pool does not support extensions or custom audit storage")
 	}
+	if p.isClosed() {
+		return nil, errInMemoryTestPoolClosed
+	}
 	p.initOnce.Do(func() {
 		p.initErr = p.initSnapshot()
 	})
@@ -85,7 +94,10 @@ func (p *InMemoryTestPool) Acquire(b *bus.Bus) (*Store, error) {
 		return nil, p.initErr
 	}
 
-	entry := p.popIdle()
+	entry, closed := p.popIdle()
+	if closed {
+		return nil, errInMemoryTestPoolClosed
+	}
 	if entry != nil && entry.dirty {
 		if err := p.reset(entry); err != nil {
 			_ = entry.close()
@@ -98,9 +110,18 @@ func (p *InMemoryTestPool) Acquire(b *bus.Bus) (*Store, error) {
 		if err != nil {
 			return nil, err
 		}
+		if p.isClosed() {
+			_ = entry.close()
+			return nil, errInMemoryTestPoolClosed
+		}
 	}
 	entry.dirty = true
-	return p.wrapEntry(entry, b)
+	st, err := p.wrapEntry(entry, b)
+	if err != nil {
+		_ = entry.close()
+		return nil, err
+	}
+	return st, nil
 }
 
 // Close closes every idle SQLite connection held by the pool. Any store still
@@ -185,17 +206,26 @@ func (p *InMemoryTestPool) openFresh() (*pooledDB, error) {
 	return &pooledDB{gdb: st.db, sqlDB: sqlDB}, nil
 }
 
-func (p *InMemoryTestPool) popIdle() *pooledDB {
+func (p *InMemoryTestPool) isClosed() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.closed
+}
+
+func (p *InMemoryTestPool) popIdle() (*pooledDB, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, true
+	}
 	if len(p.idle) == 0 {
-		return nil
+		return nil, false
 	}
 	n := len(p.idle) - 1
 	entry := p.idle[n]
 	p.idle[n] = nil
 	p.idle = p.idle[:n]
-	return entry
+	return entry, false
 }
 
 func (p *InMemoryTestPool) pushIdle(entry *pooledDB) error {
@@ -258,8 +288,13 @@ func captureResetSnapshot(gdb *gorm.DB) (*resetSnapshot, error) {
 	sort.Strings(snap.triggerOrder)
 	sort.Strings(tableNames)
 
-	if err := db.Raw(`SELECT count(*) FROM "schema_migrations"`).Scan(&snap.migrationCount).Error; err != nil {
-		return nil, fmt.Errorf("count schema_migrations: %w", err)
+	var migRows []SchemaMigration
+	if err := db.Select("version", "name").Order("version, name").Find(&migRows).Error; err != nil {
+		return nil, fmt.Errorf("read schema_migrations: %w", err)
+	}
+	snap.migrations = make([]migrationMarker, len(migRows))
+	for i, r := range migRows {
+		snap.migrations[i] = migrationMarker{version: r.Version, name: r.Name}
 	}
 	for _, tbl := range tableNames {
 		if tbl == "schema_migrations" {
@@ -317,6 +352,41 @@ func (p *InMemoryTestPool) reset(entry *pooledDB) error {
 	db := uncheckedDB(entry.gdb)
 	snap := p.snap
 
+	// Reject connections with ATTACHed databases or TEMP schema objects.
+	// Note: SQLite lazily attaches the built-in "temp" schema when
+	// sqlite_temp_master is queried, so only schemas other than "main"/"temp"
+	// indicate an ATTACHed database; temp objects are checked below.
+	dbListRows, err := entry.sqlDB.Query(`PRAGMA database_list`)
+	if err != nil {
+		return err
+	}
+	for dbListRows.Next() {
+		var seq int
+		var name, file string
+		if err := dbListRows.Scan(&seq, &name, &file); err != nil {
+			_ = dbListRows.Close()
+			return err
+		}
+		if name != "main" && name != "temp" {
+			_ = dbListRows.Close()
+			return errPoolSchemaChanged
+		}
+	}
+	if err := dbListRows.Err(); err != nil {
+		_ = dbListRows.Close()
+		return err
+	}
+	if err := dbListRows.Close(); err != nil {
+		return err
+	}
+	var tempObjects int64
+	if err := entry.sqlDB.QueryRow(`SELECT count(*) FROM sqlite_temp_master`).Scan(&tempObjects); err != nil {
+		return err
+	}
+	if tempObjects != 0 {
+		return errPoolSchemaChanged
+	}
+
 	// Verify schema objects and inspect triggers using raw sqlDB (avoids GORM reflection).
 	masterRows, err := entry.sqlDB.Query(`SELECT type, name, tbl_name, COALESCE(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'`)
 	if err != nil {
@@ -354,12 +424,8 @@ func (p *InMemoryTestPool) reset(entry *pooledDB) error {
 	if nonTriggers != len(snap.objects) {
 		return errPoolSchemaChanged
 	}
-	var migCount int64
-	if err := entry.sqlDB.QueryRow(`SELECT count(*) FROM "schema_migrations"`).Scan(&migCount); err != nil {
+	if err := verifyMigrationMarkers(entry.sqlDB, snap.migrations); err != nil {
 		return err
-	}
-	if migCount != snap.migrationCount {
-		return errPoolSchemaChanged
 	}
 
 	recreateTriggers := map[string]bool{}
@@ -429,8 +495,13 @@ func (p *InMemoryTestPool) reset(entry *pooledDB) error {
 		dropTableTriggers(st.name)
 	}
 
-	// Reset PRAGMA foreign_keys outside the transaction (SQLite ignores it inside a tx).
-	if _, err := entry.sqlDB.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
+	// Reset connection-scoped PRAGMAs outside the transaction (SQLite ignores
+	// PRAGMA foreign_keys changes inside a transaction).
+	resetPragmas := fmt.Sprintf(
+		"PRAGMA foreign_keys=OFF; PRAGMA ignore_check_constraints=OFF; PRAGMA recursive_triggers=OFF; %s;",
+		busyTimeout(writerBusyTimeout),
+	)
+	if _, err := entry.sqlDB.Exec(resetPragmas); err != nil {
 		return err
 	}
 
@@ -456,8 +527,7 @@ func (p *InMemoryTestPool) reset(entry *pooledDB) error {
 	}
 	for _, name := range snap.triggerOrder {
 		if recreateTriggers[name] {
-			sb.WriteString(snap.triggers[name])
-			sb.WriteString(";\n")
+			terminateSQLStatement(&sb, snap.triggers[name])
 		}
 	}
 
@@ -475,4 +545,31 @@ func (p *InMemoryTestPool) reset(entry *pooledDB) error {
 		return err
 	}
 	return restampMeteringAnchor(db, time.Now().UTC())
+}
+
+func verifyMigrationMarkers(sqlDB *sql.DB, want []migrationMarker) error {
+	rows, err := sqlDB.Query(`SELECT version, name FROM "schema_migrations" ORDER BY version, name`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	i := 0
+	for rows.Next() {
+		var version int
+		var name string
+		if err := rows.Scan(&version, &name); err != nil {
+			return err
+		}
+		if i >= len(want) || want[i].version != version || want[i].name != name {
+			return errPoolSchemaChanged
+		}
+		i++
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if i != len(want) {
+		return errPoolSchemaChanged
+	}
+	return nil
 }

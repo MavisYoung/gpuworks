@@ -366,12 +366,12 @@ func auditRollbackProblems(t *testing.T, route string, c auditCase) []string {
 	}
 	after := auditedTables(t, run.st)
 	for table, rows := range after {
-		if rows != before[table] && (c.signIn == nil || !slices.Contains(c.signIn.before, table)) {
+		if prev, existed := before[table]; (!existed || rows != prev) && (c.signIn == nil || !slices.Contains(c.signIn.before, table)) {
 			problems = append(problems, table+" changed although the event was not stored")
 		}
 	}
-	for table, rows := range before {
-		if _, ok := after[table]; !ok && rows != "" && (c.signIn == nil || !slices.Contains(c.signIn.before, table)) {
+	for table := range before {
+		if _, ok := after[table]; !ok && (c.signIn == nil || !slices.Contains(c.signIn.before, table)) {
 			problems = append(problems, table+" changed although the event was not stored")
 		}
 	}

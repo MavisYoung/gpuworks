@@ -108,16 +108,36 @@ func replayMigratedScript(tx *gorm.DB, script string, now time.Time) error {
 	return nil
 }
 
+// terminateSQLStatement writes stmt followed by a semicolon. When the last
+// line contains a "--" comment it inserts a newline before ";" so the comment
+// cannot swallow the terminator; otherwise it appends ";\n" directly so SQLite
+// records DDL in sqlite_master without a spurious trailing newline.
+func terminateSQLStatement(b *strings.Builder, stmt string) {
+	b.WriteString(stmt)
+	lastLine := stmt
+	if nl := strings.LastIndexByte(stmt, '\n'); nl >= 0 {
+		lastLine = stmt[nl+1:]
+	}
+	if strings.Contains(lastLine, "--") {
+		b.WriteString("\n;\n")
+	} else {
+		b.WriteString(";\n")
+	}
+}
+
 // joinSchemaStatements combines statements into a single SQLite script,
 // coalescing consecutive single-row INSERT statements that share the same
-// target table and column list into multi-row INSERTs.
+// target table and column list into bounded multi-row INSERTs.
 func joinSchemaStatements(stmts []string) string {
+	const maxCoalescedInsertRows = 200
 	var b strings.Builder
 	var pendingPrefix string
+	pendingRows := 0
 	flushInsert := func() {
 		if pendingPrefix != "" {
 			b.WriteString(";\n")
 			pendingPrefix = ""
+			pendingRows = 0
 		}
 	}
 	for _, stmt := range stmts {
@@ -125,25 +145,26 @@ func joinSchemaStatements(stmts []string) string {
 		if stmt == "" {
 			continue
 		}
-		if strings.HasPrefix(stmt, "INSERT INTO ") {
-			if prefix, values, ok := strings.Cut(stmt, ") VALUES ("); ok {
+		if strings.HasPrefix(stmt, "INSERT INTO ") && strings.HasSuffix(stmt, ")") {
+			if prefix, values, ok := strings.Cut(stmt, ") VALUES ("); ok && !strings.Contains(prefix, "\n") && !strings.Contains(prefix, "--") {
 				insertPrefix := prefix + ") VALUES "
 				rowTuple := "(" + values
-				if insertPrefix == pendingPrefix {
+				if insertPrefix == pendingPrefix && pendingRows < maxCoalescedInsertRows {
 					b.WriteString(",\n")
 					b.WriteString(rowTuple)
+					pendingRows++
 					continue
 				}
 				flushInsert()
 				pendingPrefix = insertPrefix
+				pendingRows = 1
 				b.WriteString(insertPrefix)
 				b.WriteString(rowTuple)
 				continue
 			}
 		}
 		flushInsert()
-		b.WriteString(stmt)
-		b.WriteString(";\n")
+		terminateSQLStatement(&b, stmt)
 	}
 	flushInsert()
 	return b.String()

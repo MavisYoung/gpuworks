@@ -81,7 +81,16 @@ func OpenWith(dsn string, b *bus.Bus, o OpenOptions) (result *Store, err error) 
 	inMemory := isInMemoryDSN(dsn)
 	s := &Store{Bus: b, storeState: &storeState{audit: newAuditState(o)}}
 	if o.poolEntry != nil {
-		s.db = o.poolEntry.gdb
+		gdb, err := gorm.Open(replicatedDialect{sqlite.Dialector{Conn: o.poolEntry.sqlDB}}, &gorm.Config{
+			DisableAutomaticPing: true,
+			Logger:               logger.Default.LogMode(logger.Silent),
+			NowFunc:              func() time.Time { return time.Now().UTC() },
+		})
+		if err != nil {
+			return nil, fmt.Errorf("open pooled sqlite handle: %w", err)
+		}
+		watchDatabase(gdb)
+		s.db = gdb
 		s.returnToPool = o.poolReturn
 		return s, nil
 	}
