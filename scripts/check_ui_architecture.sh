@@ -66,3 +66,13 @@ node scripts/ui_antd_inventory.mjs --check
 node scripts/ui_style_audit.mjs tables
 node scripts/ui_style_audit.mjs managed
 node scripts/ui_style_audit.mjs vars
+
+# /settings#<tab> tabs live in location.hash; React Router's useSearchParams
+# drops the hash when updating query parameters. Keep settings pages off it.
+settings_search_params=$(find ui/src/pages/settings -type f \( -name '*.ts' -o -name '*.tsx' \) ! -name '*.test.ts' ! -name '*.test.tsx' -exec grep -nH 'useSearchParams' {} + 2>/dev/null || true)
+if [ -n "$settings_search_params" ]; then
+  echo "FAIL: useSearchParams is forbidden under ui/src/pages/settings/ (it clears /settings#<tab> hash); preserve location.hash via useNavigate/URLSearchParams" >&2
+  printf '%s\n' "$settings_search_params" | sed 's/^/  /' >&2
+  exit 1
+fi
+echo "✓ settings pages preserve /settings#<tab> hash (no useSearchParams)"

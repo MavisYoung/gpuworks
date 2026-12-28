@@ -5,6 +5,9 @@ package violations
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 )
 
 // writeJSON is the response writer apiconv inspects, as in the api package.
@@ -62,3 +65,17 @@ func mapKeys(w http.ResponseWriter) {
 func opaque(w http.ResponseWriter) { writeJSON(w, 200, Opaque{}) }
 
 func custom(w http.ResponseWriter) { writeJSON(w, 200, Custom{}) }
+
+func parseUint(s string) uint {
+	v, _ := strconv.ParseUint(s, 10, 64)
+	return uint(v)
+}
+
+func badBoundary(w http.ResponseWriter, r *http.Request) {
+	rawLimit := strings.TrimSpace(r.URL.Query().Get("limit"))
+	limit, _ := strconv.Atoi(rawLimit)
+	dur, _ := time.ParseDuration(r.URL.Query().Get("window"))
+	id := parseUint(r.URL.Query().Get("storage_id"))
+	_ = map[string]any{"field": "CreateRequest.ModelID"}
+	writeJSON(w, 200, map[string]any{"limit": limit, "dur": dur.String(), "id": id})
+}

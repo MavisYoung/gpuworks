@@ -5,6 +5,9 @@ package clean
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 )
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -36,3 +39,27 @@ func nodes(w http.ResponseWriter) { writeJSON(w, 200, List[Node]{Items: []Node{}
 func node(w http.ResponseWriter) { writeJSON(w, 200, &Node{}) }
 
 func status(w http.ResponseWriter) { writeJSON(w, 200, map[string]string{"status": "ok"}) }
+
+func parseUint(s string) uint {
+	v, _ := strconv.ParseUint(s, 10, 64)
+	return uint(v)
+}
+
+func validBoundary(w http.ResponseWriter, r *http.Request) {
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if _, err := strconv.Atoi(raw); err != nil {
+			writeJSON(w, 400, map[string]any{"field": "limit"})
+			return
+		}
+	}
+	if raw := r.URL.Query().Get("timeout"); raw != "" {
+		if _, err := time.ParseDuration(raw); err != nil {
+			writeJSON(w, 400, map[string]any{"field": "nodes[0].timeout"})
+			return
+		}
+	}
+	// Non-query strings (e.g. path params or internal text) are allowed.
+	_ = parseUint(r.PathValue("id"))
+	port, _ := strconv.Atoi(r.PathValue("port"))
+	writeJSON(w, 200, map[string]any{"port": port})
+}
