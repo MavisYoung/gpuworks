@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -11,11 +12,12 @@ import (
 	benchreport "gpuworks.ai/gpuworks/pkg/bench/report"
 )
 
-// TestCrossSurfaceRedactionCanaryParity enforces that every redaction surface
-// (commandlog, template export for both admin and read-only callers, and
-// benchmark report export) hides the exact same set of canary secrets across
-// multi-value credential flags, key=value flags, URL userinfo, env assignments,
-// and inline token shapes.
+// TestCrossSurfaceRedactionCanaryParity enforces that every server/report
+// redaction surface (commandlog, template export for both admin and read-only
+// callers, and benchmark report export across markdown/html/csv) hides the
+// same canonical set of canary secrets while preserving non-secret structure.
+// (aihelper's package-internal redactor is covered by the matching canary test
+// in internal/server/aihelper/redaction_parity_contract_test.go.)
 func TestCrossSurfaceRedactionCanaryParity(t *testing.T) {
 	const (
 		keyPrimary   = "sk-canary-primary-secret-1111"
@@ -25,7 +27,7 @@ func TestCrossSurfaceRedactionCanaryParity(t *testing.T) {
 		urlSecret    = "canary-url-pass-5555"
 		bearerSecret = "canary-bearer-secret-6666"
 	)
-	canaries := []string{keyPrimary, keySecondary, keyEquals, hfSecret, urlSecret, bearerSecret}
+	allCanaries := []string{keyPrimary, keySecondary, keyEquals, hfSecret, urlSecret, bearerSecret}
 
 	argv := []string{
 		"vllm", "serve", "org/model",
@@ -33,24 +35,36 @@ func TestCrossSurfaceRedactionCanaryParity(t *testing.T) {
 		"--hf-token=" + keyEquals,
 		"--proxy-url", "https://alice:" + urlSecret + "@proxy.example.invalid:8443/v1",
 	}
-	script := "export HF_TOKEN=" + hfSecret + "\n" +
-		"curl -H 'Authorization: Bearer " + bearerSecret + "' https://alice:" + urlSecret + "@proxy.example.invalid/v1\n" +
+	// Separate command-only script (no `export HF_TOKEN=...` prefix) so
+	// redactScript's env-assignment short-circuit cannot mask flag/URL/Bearer
+	// redaction inside the script itself.
+	flagAndURLScript := "curl -H 'Authorization: Bearer " + bearerSecret + "' https://alice:" + urlSecret + "@proxy.example.invalid/v1\n" +
 		"vllm serve org/model --api-key " + keyPrimary + " " + keySecondary + " --hf-token=" + keyEquals
+	envScript := "export HF_TOKEN=" + hfSecret + "\nvllm serve org/model"
 
-	assertNoCanaries := func(surface, out string) {
+	assertRedacted := func(surface, out string, secrets []string, mustContain ...string) {
 		t.Helper()
-		for _, secret := range canaries {
+		for _, secret := range secrets {
 			if strings.Contains(out, secret) {
 				t.Errorf("%s leaked canary secret %q in output:\n%s", surface, secret, out)
+			}
+		}
+		if !strings.Contains(out, "<redacted>") && !strings.Contains(out, "[REDACTED]") {
+			t.Errorf("%s output lacks any redaction marker:\n%s", surface, out)
+		}
+		for _, keep := range mustContain {
+			if !strings.Contains(out, keep) {
+				t.Errorf("%s dropped expected non-secret marker %q in output:\n%s", surface, keep, out)
 			}
 		}
 	}
 
 	// 1. commandlog text, launch-argv, own-argv, and script surfaces.
-	assertNoCanaries("commandlog.Redact", commandlog.Redact(script))
-	assertNoCanaries("commandlog.RedactLaunchArgv", strings.Join(commandlog.RedactLaunchArgv(argv), " "))
-	assertNoCanaries("commandlog.RedactOwnArgv", strings.Join(commandlog.RedactOwnArgv(argv), " "))
-	assertNoCanaries("commandlog.RedactOwnScript", commandlog.RedactOwnScript(script))
+	assertRedacted("commandlog.Redact", commandlog.Redact(flagAndURLScript), []string{keyPrimary, keySecondary, keyEquals, urlSecret, bearerSecret}, "org/model", "--api-key")
+	assertRedacted("commandlog.RedactLaunchArgv", strings.Join(commandlog.RedactLaunchArgv(argv), " "), []string{keyPrimary, keySecondary, keyEquals, urlSecret}, "org/model", "--api-key")
+	assertRedacted("commandlog.RedactOwnArgv", strings.Join(commandlog.RedactOwnArgv(argv), " "), []string{keyPrimary, keySecondary, keyEquals, urlSecret}, "org/model", "--api-key")
+	assertRedacted("commandlog.RedactOwnScript/flags", commandlog.RedactOwnScript(flagAndURLScript), []string{keyPrimary, keySecondary, keyEquals, urlSecret, bearerSecret}, "org/model", "--api-key")
+	assertRedacted("commandlog.RedactOwnScript/env", commandlog.RedactOwnScript(envScript), []string{hfSecret})
 
 	// 2. templateexport for both admin (RedactSecrets: false) and read-only (RedactSecrets: true).
 	for _, tc := range []struct {
@@ -82,27 +96,32 @@ func TestCrossSurfaceRedactionCanaryParity(t *testing.T) {
 			GPUCount: 1,
 			UserArgs: argv[3:],
 			UserEnv: map[string]string{
-				"HF_TOKEN":   hfSecret,
-				"PROXY_URL":  "https://alice:" + urlSecret + "@proxy.example.invalid:8443/v1",
-				"EXTRA_AUTH": "Authorization: Bearer " + bearerSecret,
+				"HF_TOKEN":     hfSecret,
+				"PROXY_URL":    "https://alice:" + urlSecret + "@proxy.example.invalid:8443/v1",
+				"EXTRA_HEADER": "Authorization: Bearer " + bearerSecret,
 			},
-			IncludeEnv:    []string{"HF_TOKEN", "PROXY_URL", "EXTRA_AUTH"},
+			IncludeEnv:    []string{"HF_TOKEN", "PROXY_URL", "EXTRA_HEADER"},
 			RedactSecrets: tc.redactSecrets,
 			Command: templateexport.Command{
-				ManualCommand: script,
+				ManualCommand: flagAndURLScript,
 			},
 		})
 		if err != nil {
 			t.Fatalf("%s Build failed: %v", tc.name, err)
 		}
-		raw, err := json.Marshal(exp)
-		if err != nil {
-			t.Fatalf("%s Marshal failed: %v", tc.name, err)
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(exp); err != nil {
+			t.Fatalf("%s Encode failed: %v", tc.name, err)
 		}
-		assertNoCanaries(tc.name, string(raw))
+		assertRedacted(tc.name+"/json", buf.String(), allCanaries, "org/model", "--api-key", "PROXY_URL", "EXTRA_HEADER")
+		assertRedacted(tc.name+"/yaml", exp.YAML, allCanaries, "org/model", "--api-key", "PROXY_URL", "EXTRA_HEADER")
 	}
 
-	// 3. pkg/bench/report across markdown and html renders.
+	// 3. pkg/bench/report across markdown, html, and csv renders.
+	// Use a non-sensitive env key ("EXTRA_HEADER") to verify inline Bearer value
+	// redaction rather than key-name redaction.
 	snap, err := json.Marshal(map[string]any{
 		"target_kind": "deployment",
 		"engine":      "vllm",
@@ -110,15 +129,15 @@ func TestCrossSurfaceRedactionCanaryParity(t *testing.T) {
 		"base_url":    "https://alice:" + urlSecret + "@proxy.example.invalid:8443/v1",
 		"argv":        argv,
 		"env": map[string]any{
-			"HF_TOKEN":   hfSecret,
-			"PROXY_URL":  "https://alice:" + urlSecret + "@proxy.example.invalid:8443/v1",
-			"EXTRA_AUTH": "Authorization: Bearer " + bearerSecret,
+			"HF_TOKEN":     hfSecret,
+			"PROXY_URL":    "https://alice:" + urlSecret + "@proxy.example.invalid:8443/v1",
+			"EXTRA_HEADER": "Authorization: Bearer " + bearerSecret,
 		},
 	})
 	if err != nil {
 		t.Fatalf("marshal snapshot: %v", err)
 	}
-	for _, format := range []string{"markdown", "html"} {
+	for _, format := range []string{"markdown", "html", "csv"} {
 		doc, err := benchreport.Render(format, benchreport.Run{
 			ID:             1,
 			Name:           "canary-run",
@@ -126,10 +145,16 @@ func TestCrossSurfaceRedactionCanaryParity(t *testing.T) {
 			Mode:           "grid",
 			Model:          "org/model",
 			TargetSnapshot: snap,
+			Points: []benchreport.Point{{
+				State:       "done",
+				Seq:         1,
+				Concurrency: 1,
+				Success:     1,
+			}},
 		})
 		if err != nil {
 			t.Fatalf("benchreport.Render(%s) failed: %v", format, err)
 		}
-		assertNoCanaries("benchreport/"+format, string(doc.Body))
+		assertRedacted("benchreport/"+format, string(doc.Body), allCanaries, "org/model", "--api-key", "PROXY_URL", "EXTRA_HEADER")
 	}
 }

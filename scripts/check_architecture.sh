@@ -2117,7 +2117,7 @@ fi
 # mapping in store must go through isUniqueConstraint (SQLite extended 2067),
 # never generic SQLITE_CONSTRAINT (19) or primary-key (1555).
 echo "sqlite driver and unique-constraint discipline:"
-modernc_driver=$(go_prod_files | xargs grep -nE '^[[:space:]]*([A-Za-z0-9_]+[[:space:]]+)?"modernc\.org/sqlite"$' 2>/dev/null || true)
+modernc_driver=$(go list -e -f '{{.ImportPath}} {{range .Imports}}{{.}} {{end}}' ./internal/... ./pkg/... ./cmd/... 2>/dev/null | grep -E ' modernc\.org/sqlite( |$)' || true)
 if [ -n "$modernc_driver" ]; then
   echo "  FAIL: do not import modernc.org/sqlite as a driver; use github.com/glebarez/sqlite" >&2
   printf '%s\n' "$modernc_driver" | sed 's/^/    /' >&2
@@ -2125,9 +2125,9 @@ if [ -n "$modernc_driver" ]; then
 else
   echo "  ok: no modernc.org/sqlite driver import"
 fi
-broad_unique_codes=$(store_prod_files | xargs grep -nE 'Code\(\)[[:space:]]*==[[:space:]]*(19|1555)\b' 2>/dev/null || true)
+broad_unique_codes=$(store_prod_files | xargs grep -nE '(Code\(\)[[:space:]]*==[[:space:]]*|(case|,)[[:space:]]*)([A-Za-z0-9_]+\.)?(19|1555|SQLITE_CONSTRAINT_PRIMARYKEY|SQLITE_CONSTRAINT)([^A-Za-z0-9_]|$)' 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
 if [ -n "$broad_unique_codes" ]; then
-  echo "  FAIL: do not match generic SQLite code 19 or primary-key 1555 in store; use isUniqueConstraint (2067)" >&2
+  echo "  FAIL: do not match generic SQLite code 19 (SQLITE_CONSTRAINT) or primary-key 1555 (SQLITE_CONSTRAINT_PRIMARYKEY) in store; use isUniqueConstraint (2067)" >&2
   printf '%s\n' "$broad_unique_codes" | sed 's/^/    /' >&2
   failures=$((failures + 1))
 else

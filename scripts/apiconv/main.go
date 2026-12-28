@@ -94,7 +94,7 @@ func check(dir, pattern string) ([]violation, map[string]bool, error) {
 			if strings.HasSuffix(pkg.Fset.Position(file.Pos()).Filename, "_test.go") {
 				continue
 			}
-			c.checkBoundary(file)
+			c.checkBoundary(file, pkg.PkgPath)
 			ast.Inspect(file, func(n ast.Node) bool {
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
