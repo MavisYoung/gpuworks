@@ -63,7 +63,11 @@ func ReadComputeProcesses(ctx context.Context, lister ComputeProcessLister) (Pro
 	if err != nil && !partial {
 		return ProcessList{}, err
 	}
-	return ProcessList{Processes: procs, Partial: partial, Began: times.Began(), At: times.Oldest()}, nil
+	list := ProcessList{Processes: procs, Partial: partial, Began: times.Began(), At: times.Oldest()}
+	// The inner timer isolates this listing. Its age also contributes to
+	// any aggregate observation that requested it.
+	RecordResultSpan(ctx, list.Began, list.At)
+	return list, nil
 }
 
 // ComputeProcesses lists compute processes via ppu-smi.

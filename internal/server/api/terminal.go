@@ -123,7 +123,7 @@ func (a *apiHandlers) nodeTerminal(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if a.d.OpenTerminal == nil || a.d.Terminal == nil {
+	if a.d.Terminal.Open == nil || a.d.Terminal.Sessions == nil {
 		writeErr(w, http.StatusServiceUnavailable, unavailable(errTerminalUnavailable))
 		return
 	}
@@ -196,7 +196,7 @@ func (a *apiHandlers) nodeTerminal(w http.ResponseWriter, r *http.Request) {
 	rows := termDimension(r.URL.Query().Get("rows"), 24)
 	cols := termDimension(r.URL.Query().Get("cols"), 80)
 
-	sess, err := a.d.Terminal.Begin(webterm.Request{
+	sess, err := a.d.Terminal.Sessions.Begin(webterm.Request{
 		UserID:       id.claims.UserID,
 		Username:     id.claims.Username,
 		NodeUUID:     node.UUID,
@@ -221,7 +221,7 @@ func (a *apiHandlers) nodeTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	c.SetReadLimit(termMaxClientMsg)
 
-	stream, err := a.d.OpenTerminal(node.UUID, target, ref, rows, cols, int(sess.Grace.Seconds()))
+	stream, err := a.d.Terminal.Open(node.UUID, target, ref, rows, cols, int(sess.Grace.Seconds()))
 	if err != nil {
 		writeTermServerMsg(r.Context(), c, termServerMsg{Type: "error", Message: err.Error()})
 		_ = c.Close(websocket.StatusInternalError, "open terminal")
@@ -306,15 +306,19 @@ func intPtr32(v int32) *int32 { return &v }
 // an indistinguishable connection failure.
 func (a *apiHandlers) terminalSettings(w http.ResponseWriter, r *http.Request) {
 	uuid := chi.URLParam(r, "uuid")
+	nodeRow, ok := a.requireNode(w, uuid)
+	if !ok {
+		return
+	}
 	cfg := a.d.Store.TerminalSettings()
 	total, node := 0, 0
-	if a.d.Terminal != nil {
-		total, node = a.d.Terminal.Active(uuid)
+	if a.d.Terminal.Sessions != nil {
+		total, node = a.d.Terminal.Sessions.Active(uuid)
 	}
 
 	canOpen, reason := true, ""
 	switch {
-	case a.d.OpenTerminal == nil || a.d.Terminal == nil:
+	case a.d.Terminal.Open == nil || a.d.Terminal.Sessions == nil:
 		canOpen, reason = false, errTerminalUnavailable.Error()
 	case !cfg.Enabled:
 		canOpen, reason = false, webterm.ErrDisabled.Error()
@@ -331,7 +335,7 @@ func (a *apiHandlers) terminalSettings(w http.ResponseWriter, r *http.Request) {
 	// Container terminals are runtime-specific. Docker has a true exec/attach;
 	// udocker advertises a controlled shell that starts a fresh proot process and
 	// reconstructs the workload context from its persisted spec.
-	containerSupported, containerReason, containerRuntime, containerCapability := a.containerTerminalPreflight(uuid)
+	containerSupported, containerReason, containerRuntime, containerCapability := a.containerTerminalPreflight(uuid, nodeRow)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"enabled":              cfg.Enabled,
@@ -354,10 +358,13 @@ func (a *apiHandlers) terminalSettings(w http.ResponseWriter, r *http.Request) {
 // primitive (for example Docker). udocker uses its own bit because the shell is
 // simulated through a fresh proot invocation with explicit workload context;
 // the UI can explain that relationship without pretending it is an attach.
-func (a *apiHandlers) containerTerminalPreflight(uuid string) (supported bool, reason, runtimeName, capability string) {
-	n, err := a.d.Store.NodeByUUID(uuid)
-	if err != nil {
-		return false, errNodeOffline.Error(), "", proto.CapWebtermContainer
+func (a *apiHandlers) containerTerminalPreflight(uuid string, n *store.Node) (supported bool, reason, runtimeName, capability string) {
+	if n == nil {
+		var err error
+		n, err = a.d.Store.NodeByUUID(uuid)
+		if err != nil {
+			return false, errNodeOffline.Error(), "", proto.CapWebtermContainer
+		}
 	}
 	runtimeName = strings.ToLower(strings.TrimSpace(n.RuntimeDriver))
 	if runtimeName == "" {
@@ -384,7 +391,11 @@ func isUdockerRuntime(name string) bool {
 // terminalSessionsList returns recent audit records (metadata only; no terminal
 // content is ever stored).
 func (a *apiHandlers) terminalSessionsList(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, ok := parseOptionalPositiveInt(r.URL.Query().Get("limit"))
+	if !ok {
+		writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, "limit must be a positive integer", map[string]any{"field": "limit", "detail": "limit must be a positive integer"})
+		return
+	}
 	rows, err := a.d.Store.TerminalSessions(limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)

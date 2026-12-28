@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,6 +164,32 @@ func TestDoctorReportKeepsPartialProcessList(t *testing.T) {
 	procs := r.Findings[1].Targets[0].Processes
 	if len(procs) != 1 || procs[0].PID != 135707 || procs[0].Name != "sglang::scheduler" {
 		t.Fatalf("processes = %+v", procs)
+	}
+}
+
+func TestDoctorReportMarksPartialCoverageEvenWithoutPIDs(t *testing.T) {
+	withNoTools(t)
+	marker := proto.DoctorField{Name: "compute_processes.coverage", Value: "partial"}
+	for _, err := range []error{nil, gpu.ErrPartialProcessList} {
+		p := newDoctorPPUProber()
+		p.procs, p.procsErr = nil, err
+		report := buildDoctorReport(t.Context(), p, nil)
+		actions := 0
+		for _, finding := range report.Findings {
+			for _, target := range finding.Targets {
+				actionable := len(target.Actions) > 0
+				if actionable {
+					actions++
+				}
+				want := actionable && err != nil
+				if slices.Contains(target.Evidence, marker) != want || len(target.Processes) != 0 {
+					t.Fatalf("listing error %v, target %d: want coverage marker %v and no processes, got %+v", err, target.Index, want, target)
+				}
+			}
+		}
+		if actions != 2 {
+			t.Fatalf("got %d actionable targets, want 2", actions)
+		}
 	}
 }
 

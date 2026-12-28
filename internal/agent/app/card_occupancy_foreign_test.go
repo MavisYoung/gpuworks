@@ -323,8 +323,8 @@ func TestAnUnreadableOccupancyFileIsIgnored(t *testing.T) {
 	}
 	var o cardOccupancy
 	o.load(path)
-	if len(o.last) != 0 {
-		t.Fatalf("last = %+v, want nothing from a broken file", o.last)
+	if len(o.byCard) != 0 {
+		t.Fatalf("byCard = %+v, want nothing from a broken file", o.byCard)
 	}
 }
 
@@ -404,5 +404,28 @@ func TestADeadProcessReadAsForeignIsLetGoAfterOurInstanceJoinsTheCard(t *testing
 	}
 	if got := cards[0].ForeignProcesses; len(got) != 0 {
 		t.Fatalf("our card = %+v, want the dead process let go", got)
+	}
+}
+
+// A positive memory fluctuation need not rewrite the snapshot, whereas
+// losing the measurement or changing confidence in a PID must do so.
+func TestOccupancyPersistsAdmissionChangesWithoutSampleChurn(t *testing.T) {
+	p := proto.CardProcess{PID: 4242, Name: "worker", MemoryBytes: 2 << 30}
+	view := func(row proto.CardProcess, guesses processSet) map[string][]proto.CardProcess {
+		return occupancySnapshot(map[string]cardUsage{"card": {foreign: []proto.CardProcess{row}, guessed: guesses}})
+	}
+	known := view(p, nil)
+	p.MemoryBytes *= 2
+	if !sameOccupancy(known, view(p, nil)) {
+		t.Fatal("positive fluctuation changed the persisted identity")
+	}
+	anonymous := view(p, processSet{processKey(p): true})
+	if sameOccupancy(known, anonymous) || anonymous["card"][0].PID != 0 {
+		t.Fatal("a guessed foreign PID was treated as confirmed")
+	}
+	p.MemoryBytes = 0
+	unknown := view(p, nil)
+	if sameOccupancy(known, unknown) || sameOccupancy(unknown, known) {
+		t.Fatal("a change in memory coverage would not reach disk")
 	}
 }

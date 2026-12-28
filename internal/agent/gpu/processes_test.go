@@ -23,6 +23,17 @@ func (l *stubComputeProcessLister) ComputeProcesses(ctx context.Context) ([]Comp
 	return l.procs, l.err
 }
 
+func TestReadComputeProcessesPreservesOlderParentSpan(t *testing.T) {
+	ctx, outer := WithResultTime(t.Context())
+	now := time.Now()
+	began, at := now.Add(-time.Hour), now.Add(-time.Minute)
+	RecordResultSpan(ctx, began, at)
+	list, err := ReadComputeProcesses(ctx, &stubComputeProcessLister{began: now, at: now})
+	if err != nil || !list.Began.Equal(now) || !list.At.Equal(now) || !outer.Began().Equal(began) || !outer.Oldest().Equal(at) {
+		t.Fatalf("list = %+v, error = %v, parent span = %v to %v", list, err, outer.Began(), outer.Oldest())
+	}
+}
+
 func TestReadComputeProcesses(t *testing.T) {
 	began := time.Now().Add(-time.Minute)
 	at := began.Add(3 * time.Second)
@@ -48,6 +59,11 @@ func TestReadComputeProcesses(t *testing.T) {
 			want:  ProcessList{Processes: []ComputeProcess{proc}, Partial: true, Began: began, At: at},
 		},
 		{
+			name: "partial without rows",
+			err:  ErrPartialProcessList,
+			want: ProcessList{Partial: true, Began: began, At: at},
+		},
+		{
 			name:    "real error",
 			procs:   []ComputeProcess{proc},
 			err:     realErr,
@@ -59,7 +75,11 @@ func TestReadComputeProcesses(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			lister := &stubComputeProcessLister{procs: tc.procs, err: tc.err, began: began, at: at}
-			got, err := ReadComputeProcesses(context.Background(), lister)
+			ctx, outer := WithResultTime(t.Context())
+			got, err := ReadComputeProcesses(ctx, lister)
+			if !outer.Began().Equal(tc.want.Began) || !outer.Oldest().Equal(tc.want.At) {
+				t.Fatalf("parent span = %v to %v, want %v to %v", outer.Began(), outer.Oldest(), tc.want.Began, tc.want.At)
+			}
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tc.wantErr)
 			}

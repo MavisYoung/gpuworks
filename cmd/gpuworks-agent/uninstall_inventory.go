@@ -78,13 +78,17 @@ func resolveAgentUninstallStates(explicit string) ([]string, error) {
 }
 
 func agentRemovalChecklist(state string) []uninstallcheck.Item {
-	return []uninstallcheck.Item{
+	items := []uninstallcheck.Item{
 		{ID: "agent.installation", Status: uninstallcheck.Warn, Summary: "Selected agent state directory", Details: []string{state}, Action: "Confirm this is the state directory of the agent being removed."},
 		{ID: "agent.service", Status: uninstallcheck.Warn, Summary: "Plan: stop only the matching agent service/processes and remove its autostart definition", Action: "Existing process and service ownership checks remain mandatory."},
 		{ID: "agent.identity", Status: uninstallcheck.Warn, Summary: "Plan: remove node identity, connection configuration and PID files after confirmed shutdown", Details: []string{filepath.Join(state, "identity.json"), agentconf.Path(state), filepath.Join(state, "gpuworks-agent.pid"), filepath.Join(state, agentLockFile)}},
 		{ID: "agent.retained", Status: uninstallcheck.Warn, Summary: "Agent binary, models, logs, runtime state and workload resources are retained", Details: []string{state}, Action: "Stop or migrate deployments in the control plane before uninstall; remove the node's management record separately."},
 		{ID: "agent.ports", Status: uninstallcheck.Warn, Summary: "Workload listeners are not removed by stopping the agent", Action: "Verify the deployment ports and GPU resources after stopping or migrating the workloads; no global free-port claim is made."},
 	}
+	if kept := keptComputeContainers(state); kept != "" {
+		items = append(items, uninstallcheck.Item{ID: "agent.compute-containers", Status: uninstallcheck.Warn, Summary: "Compute containers are kept", Action: kept})
+	}
+	return items
 }
 
 func agentResourceChecklist(ctx context.Context, state string) []uninstallcheck.Item {
@@ -362,15 +366,8 @@ func agentGPUChecklist(ctx context.Context) []uninstallcheck.Item {
 		lister, ok := p.(gpu.ComputeProcessLister)
 		if ok && p.Vendor() == vendor && ctx.Err() == nil {
 			probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			list, err := gpu.ReadComputeProcesses(probeCtx, lister)
+			observeGPUProcesses(probeCtx, lister, &item)
 			cancel()
-			if err == nil {
-				item.Summary = "Vendor compute-process observation (ownership and full-host coverage are not established)"
-				item.Status = uninstallcheck.Warn
-				for _, proc := range list.Processes {
-					item.Details = append(item.Details, fmt.Sprintf("PID %d; device %s; GPU memory %s", proc.PID, safeDeviceAddress(proc.PCIeBDF), gpuProcessMemory(proc.MemoryBytes)))
-				}
-			}
 		}
 		items = append(items, item)
 	}
@@ -379,6 +376,26 @@ func agentGPUChecklist(ctx context.Context) []uninstallcheck.Item {
 	}
 	items = append(items, uninstallcheck.Item{ID: "gpu.coverage", Status: uninstallcheck.Unknown, Summary: "Vendor observations do not prove complete coverage or that every GPU is idle", Action: "Verify all devices selected for handover, including unsupported or mixed-vendor devices."})
 	return items
+}
+
+// A partial list can name processes to check, but cannot establish an
+// empty inventory. Keep the checklist's unknown status in that case.
+func observeGPUProcesses(ctx context.Context, lister gpu.ComputeProcessLister, item *uninstallcheck.Item) {
+	list, err := gpu.ReadComputeProcesses(ctx, lister)
+	if err != nil {
+		return
+	}
+	item.Summary = "Vendor compute-process observation (ownership and full-host coverage are not established)"
+	if list.Partial {
+		item.Summary = "Partial vendor compute-process observation (ownership and full-host coverage are not established)"
+		if len(list.Processes) == 0 {
+			return
+		}
+	}
+	item.Status = uninstallcheck.Warn
+	for _, proc := range list.Processes {
+		item.Details = append(item.Details, fmt.Sprintf("PID %d; device %s; GPU memory %s", proc.PID, safeDeviceAddress(proc.PCIeBDF), gpuProcessMemory(proc.MemoryBytes)))
+	}
 }
 
 func gpuProcessMemory(bytes int64) string {

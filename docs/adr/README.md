@@ -708,7 +708,7 @@ Agent 升级改为有上限的并发：全平台占用（在途 + 保留期内�
 
 ## ADR 0091
 
-整台服务端受限（只读或锁定）时，只缩减占用的写入照常放行：一张逐条点名的封闭清单（停止部署、删除部署、单机部署减少副本、删除节点、节点停止调度或驱逐、卡停止调度），不按方法推断；取决于请求体的路由由守卫按处理函数的解码方式读请求体（至多 256 KiB），读不出、解码不了或不是缩减就按改动拒绝；副本数由处理函数与存着的值比较，写入本来是比较并设置；多机部署的缩放与强制驱逐不在清单上；创建、启动、扩容、接入与恢复调度仍拒绝；契约测试 `TestReducingWritesAreServedUnderAnyPlatformLimit`
+整台服务端受限（只读或锁定）时，只缩减占用的写入照常放行：一张逐条点名的封闭清单（停止部署、删除部署、停止与删除算力容器、单机部署减少副本、删除节点、节点停止调度或驱逐、卡停止调度），不按方法推断；取决于请求体的路由由守卫按处理函数的解码方式读请求体（至多 256 KiB），读不出、解码不了或不是缩减就按改动拒绝；副本数由处理函数与存着的值比较，写入本来是比较并设置；多机部署的缩放与强制驱逐不在清单上；创建、启动、扩容、接入与恢复调度仍拒绝；契约测试 `TestReducingWritesAreServedUnderAnyPlatformLimit`
 
 [决策原文](0091-reducing-writes-under-a-platform-limit.md) · 2026-12-01
 
@@ -1052,11 +1052,11 @@ server 的 systemd 单元改用 `KillMode=mixed`：`systemctl stop` 只给 serve
 
 ## ADR 0135
 
-账号有可选的显示名 `users.display_name`：不唯一、不参与任何身份判断，管理员、身份连接器（`accounts.Profile.DisplayName`，建号与 `Upsert` 时写，管理员受保护）与未链接外部身份的本人可写，`dto.User` 与 `/auth/me` 带它；连接器可以以 `Accounts().OutcomeWithoutProvisioning` 加 `Host.FinishSignIn` 只为已链接的身份完成登录，没有链接时以 `IDENTITY_NOT_PROVISIONED` 拒绝、不建账号，供可用性只读时使用
+账号有可选的显示名 `users.display_name`：不唯一、不参与任何身份判断，管理员与身份连接器（`accounts.Profile.DisplayName`，建号与 `Upsert` 时写，管理员受保护）可写，不提供顶栏本人自助编辑入口（2026-12-27 修订，GWKS-1272），`dto.User` 与 `/auth/me` 带它；连接器可以以 `Accounts().OutcomeWithoutProvisioning` 加 `Host.FinishSignIn` 只为已链接的身份完成登录，没有链接时以 `IDENTITY_NOT_PROVISIONED` 拒绝、不建账号，供可用性只读时使用
 
 [决策原文](0135-account-display-name-and-sign-in-without-provisioning.md) · 2026-12-07
 
-**状态** 提议中
+**状态** 已接受（2026-12-27 修订，GWKS-1272）
 
 ## ADR 0136
 
@@ -1185,6 +1185,14 @@ callable 模板可在 `api.routes` 声明自带接口（`name`/`path`/`upstream`
 [决策原文](0158-frontend-ui-component-kit-isolation.md) · 2026-12-21
 
 **状态** 已接受
+
+## ADR 0173
+
+算力容器是平台原生功能；SSH 经统一网关；容器端口从网络命名空间内连接
+
+[决策原文](0173-native-compute-containers.md) · 2026-12-26
+
+**状态** 已接受，实施中
 
 ## 编号沿革
 
