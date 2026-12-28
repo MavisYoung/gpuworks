@@ -1094,7 +1094,7 @@ Confirmation requires `templates.manage`. For an online preview, send the `metad
 
 `intent=deploy_only` returns `next=deploy_only`, `template_id` and `local_spec_name` without advancing the visible copy. A new staging lease returns a `stage_id` scoped to this tenant, account and release for 15 minutes. Include the same `stage_id` in the JSON bodies for evaluation and creation. Each tab uses its own lease. Creation consumes it once in the transaction. A cancelled, expired or missing lease cannot authorize a launch from an earlier evaluation. Omit it when reusing the current visible release. Copy responses always include a boolean `can_deploy`. Hide the launch action when older responses omit it.
 
-An ordinary dependency failure returns 500 `COMMUNITY_UNAVAILABLE`. Only an explicit control plane refusal establishing that no work ran returns 503. After 500 `CLUSTER_WRITE_OUTCOME_UNKNOWN`, read the result back before retrying the original request with its original idempotency key.
+An ordinary dependency failure returns 500 `COMMUNITY_UNAVAILABLE` (with `params.reason="timeout"` when the request times out). Only an explicit control plane refusal establishing that no work ran returns 503. After 500 `CLUSTER_WRITE_OUTCOME_UNKNOWN`, read the result back before retrying the original request with its original idempotency key.
 
 Online confirmation follows the verification path bound to the ticket. Catalog imports require all three signed streams. Direct imports recheck keys, revocations and the current signed details before and after a transfer without requiring the index. The transaction checks the release digest, signed stream heads and local copy revision without advancing catalog verification time. Catalog sync reuses the same release and stops on conflicting evidence. The server obtains a single-use grant when needed, enforces the size limit and verifies the complete artifact. A matching installation reuses the verified local file. After a lost response or interrupted transfer, retry the same request with its original key. A committed result returns directly. An incomplete transfer needs a fresh grant. Preview again if the release or changes differ. Only the first save of a new copy can send an anonymous receipt. Receipt failures do not undo the import.
 
@@ -3690,7 +3690,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: dde2437c1e4fee0db44874c1eec9b22dcf4238d44c57c0d00e2f580167cc0810 ## Inference Templates (Inference Catalog/Templates) -->
 
-<!-- translation-source-sha256: 6738a82c0f3a37079b24d072debf0caa8f3d1ff8ac818848dfe0d5d13c5d7375 ### Offline Preview of Signed Marketplace Templates -->
+<!-- translation-source-sha256: 8af27dfa1144dab4a8956680150c324473385fbcfd77e4298568d6df4552d1fc ### Offline Preview of Signed Marketplace Templates -->
 
 <!-- translation-source-sha256: 28b6cb9d48cfd3ec9022d66fc2919d1a566e736064f63425b28ba6e64c968d9e ### Risk Rules of Templates and Managed Deployments -->
 

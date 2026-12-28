@@ -522,6 +522,9 @@
     "quantization": "Quantization",
     "weightSize": "Weight size"
   },
+  "apiError": {
+    "communityUnavailableTimeout": "The template marketplace request timed out. Retry or check the cluster’s marketplace settings and network connection."
+  },
   "detail": {
     "operations": "Operations", "inputModalities": "Input modalities",
     "sizePending": "Size pending", "loadFailed": "Failed to load inference template details: {{detail}}", "cloneFailed": "Clone failed: {{detail}}", "notFound": "Inference template not found", "back": "Back to List", "clone": "Clone", "deploy": "Deploy", "modelID": "Model ID", "engine": "Engine", "source": "Model metadata source", "vendorGroup": "{{vendor}} · {{count}} specs", "configuration": "Launch Configuration", "usage": "Usage", "instructions": "Model Guide", "noInstructions": "This model does not include a localized guide", "noOperations": "This spec has no Playground operation", "openPlayground": "Open in Playground"
