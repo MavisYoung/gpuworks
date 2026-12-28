@@ -363,7 +363,7 @@ func TestVendorCLISlowNamesABinaryByItsBaseName(t *testing.T) {
 
 func TestInvalidateVendorCLIDropsCachedAndDetachesInFlight(t *testing.T) {
 	queryTimings(t, time.Second, 10*time.Second, time.Minute)
-	dir, _ := countingCLI(t, "gw-inv-smi")
+	dir, starts := countingCLI(t, "gw-inv-smi")
 	otherDir, _ := countingCLI(t, "gw-other-smi")
 	fullExe := filepath.Join(dir, "gw-inv-smi")
 	otherExe := filepath.Join(otherDir, "gw-other-smi")
@@ -394,23 +394,16 @@ func TestInvalidateVendorCLIDropsCachedAndDetachesInFlight(t *testing.T) {
 	// Start a slow in-flight query, invalidate while it is running, and verify
 	// a subsequent query runs fresh after the detached run releases the slot
 	// rather than reusing the pre-invalidation run's result.
-	setDelay(t, dir, "0.2")
+	setDelay(t, dir, "0.4")
 	inflightDone := make(chan string, 1)
 	go func() {
 		out, _ := QueryVendorCLIStdout(t.Context(), fullExe, "-q")
 		inflightDone <- out
 	}()
 	deadline := time.Now().Add(2 * time.Second)
-	for {
-		vendorQueries.Lock()
-		q := vendorQueries.byKey["stdout\x00"+fullExe+"\x00-q"]
-		running := q != nil && q.running != nil
-		vendorQueries.Unlock()
-		if running {
-			break
-		}
+	for starts() < 3 {
 		if time.Now().After(deadline) {
-			t.Fatal("in-flight query never started")
+			t.Fatalf("in-flight query never entered fake CLI (starts=%d)", starts())
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

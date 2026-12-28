@@ -453,3 +453,40 @@ func TestUnavailableDuringMultiCardLoopStopsRemainingCards(t *testing.T) {
 		}
 	})
 }
+
+// Even when WaitIdleAll fires after Unavailable() already returned "" and
+// before beginAttempt acquires attempts.mu (e.g., while Foreign/Busy runs),
+// WaitIdleAll's monotonic lastYieldAll fence suppresses Try under the same lock.
+func TestWaitIdleAllFencesTOCTOUBetweenUnavailableAndBeginAttempt(t *testing.T) {
+	now, _ := clock(t)
+	var r *Runner
+	var tried atomic.Bool
+	var waited atomic.Bool
+	r = New(Config{
+		Cards: func(context.Context) []Card { return cards("a") },
+		Busy: func(Card) bool {
+			if waited.CompareAndSwap(false, true) {
+				if !r.WaitIdleAll(t.Context(), time.Second) {
+					t.Error("WaitIdleAll returned false on idle runner")
+				}
+			}
+			return false
+		},
+		Try: func(context.Context, Card) error {
+			tried.Store(true)
+			return errors.New("Try must not run after WaitIdleAll fenced the wave")
+		},
+		Interval: time.Hour,
+		Now:      now,
+	})
+	r.RunOnce(t.Context())
+	if !waited.Load() {
+		t.Fatal("Busy hook did not run")
+	}
+	if tried.Load() {
+		t.Fatal("Try launched after WaitIdleAll returned true")
+	}
+	if outcomes := r.Outcomes(); len(outcomes) != 0 {
+		t.Fatalf("outcomes = %+v, want none", outcomes)
+	}
+}
