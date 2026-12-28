@@ -150,7 +150,7 @@ func (t *TenantStore) requireAccount(tx *gorm.DB, userID uint) error {
 // account is the account userID of the tenant (ccrow.ErrNotFound).
 func (t *TenantStore) account(tx *gorm.DB, userID uint) (User, error) {
 	var rows []User
-	if err := t.users(t.mark(tx)).Select("ID", "TenantID", "Username", "DisabledAt").Where("id = ?", userID).Find(&rows).Error; err != nil {
+	if err := t.users(t.mark(tx)).Select(slices.Concat(accountStateColumns, []string{"tenant_id", "username"})).Where("id = ?", userID).Find(&rows).Error; err != nil {
 		return User{}, err
 	}
 	if len(rows) == 0 {

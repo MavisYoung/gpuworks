@@ -1,6 +1,6 @@
 # Compute Containers
 
-A compute container is a long-lived development environment: choose an image and GPUs, create it once, then stop and start it at any time and keep the files. It differs from a deployment, whose instances the platform creates again whenever it needs to; a compute container is never created again. For the design decisions see [ADR 0173](../adr/0173-native-compute-containers.md), for the interface the [REST API](../reference/api.md).
+A compute container is a long-lived development environment: choose an image and GPUs, create it once, then stop and start it at any time and keep the files. It differs from a deployment, whose instances the platform creates again whenever it needs to; a compute container is never created again. For the design decisions see [ADR 0173](../adr/0173-native-compute-containers.md), for the interface the [REST API](../reference/api.md), and for how to create one and connect to it [Use Compute Containers](../how-to/use-compute-containers.md).
 
 ## Three Objects
 
@@ -8,7 +8,7 @@ A compute container is a long-lived development environment: choose an image and
 |---|---|---|
 | Container | The system disk: installed software, changed files | Its owner or an administrator deletes it |
 | Data volume | The directory mounted at `/workspace`, with an optional size limit | Deleted on its own, into the trash first; refused while a container uses it |
-| Saved image | The system disk at one moment | A platform administrator deletes it in the image catalog |
+| Saved image | The system disk at one moment | Its owner or an administrator deletes it; refused while a container was made from it |
 
 Deleting a container deletes neither its data volume nor its saved images. The next container can use the same data volume.
 
@@ -22,6 +22,10 @@ When a data volume is deleted, its node renames the directory into the trash of 
 - Until then its owner and administrators can restore it, or delete it for good at once.
 - A volume in the trash does not hold its name. If the name was taken meanwhile, restore it under another.
 - While its node is offline, moving and erasing wait until it is connected again.
+
+## How Many of Each
+
+By default one person keeps at most 10 data volumes, those in the trash included, and 10 saved images. An administrator can change this; 0 is no limit. At the limit no more can be made; those that exist stay.
 
 ## What an Image Needs
 
@@ -41,7 +45,7 @@ The container runtime keeps the directories an image declares with `VOLUME` in v
 
 There is one queue per vendor and model, first come first served. When GPUs come free, the earliest request gets them; a request for several GPUs gathers them on one node only and does not hold back the free GPUs of the whole cluster. A wait longer than the limit (24 hours by default) ends.
 
-By default an account holds at most 4 GPUs and has at most 5 containers. Administrators can change the default and give an account a quota of its own.
+By default an account holds at most 4 GPUs and has at most 5 containers. Administrators can change the default and give an account a quota of its own. Several requests of one person can wait at once, but the free cards kept for them stay within that person's quota. A disabled account's requests are given no more cards.
 
 A GPU has one holder at a time: no inference instance is placed on a GPU a compute container holds, and no compute container gets a GPU an inference instance uses. Inference goes first: the GPUs of a replica that crashed are kept 5 minutes for its deployment to launch it again before a waiting container gets them, unless the deployment is stopped.
 
@@ -88,17 +92,19 @@ The platform names the subnet of the bridge and does not leave it to Docker, whi
 
 Containers share the node's kernel. This isolation suits people of one organization who trust each other; it is not a security boundary against strangers.
 
-<!-- translation-source-sha256: 3026c63d7397636a0086b2e978f6de2617f5cbfcd6ea9042dca9275ae1180939 # Compute Containers -->
+<!-- translation-source-sha256: 4fa4971bcd8cbe4ea9fc76a3dfcefdfb1f679ae40be9fed5d6f97433142f0e50 # Compute Containers -->
 
-<!-- translation-source-sha256: 7ec31e17d6c51241b407ebcd83b5be8d827f0359ae364ac62d5c244db15f6401 ## Three Objects -->
+<!-- translation-source-sha256: 4946c5e4f45e119b5d1eecc7ec2cb76cbb74403fb4b7e9f2a651c69327594410 ## Three Objects -->
 
 <!-- translation-source-sha256: b2d061a425da23fda6541b8d30ad97558093c9908e5785ee84d10e9f5fc92e90 ## The Trash of Data Volumes -->
+
+<!-- translation-source-sha256: 2af0ac254fbca97d8ce9317f34f68f6b09e73bfeec984227e6a6d940f75c688a ## How Many of Each -->
 
 <!-- translation-source-sha256: 199bb184fe7011e36ec2ac7613f3e496c5db00ad5fba96aff7f989c7820969bd ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 
-<!-- translation-source-sha256: 6d792150c57c14a8c7daf851854c7662d0230f502b569739d606cd4103524d0e ## Queue and Quota -->
+<!-- translation-source-sha256: a23b088cacbad7bbb90df88bb258165f4c8f9d66c378d577964eb6abddba3947 ## Queue and Quota -->
 
 <!-- translation-source-sha256: 2f71c06e012c19c7ca76789427f642b5de500d6b4c4114ddf5e64df15aa1d1d8 ## CPU and Memory -->
 

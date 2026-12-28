@@ -58,6 +58,7 @@ Complete documentation for the GPUWorks control plane, compute nodes, model depl
 **Deployment and Inference**
 
 - [Deploy Models, Select GPUs, and Interpret Scheduling Results](how-to/deploy-models.md)
+- [Use Compute Containers: Create, Connect, and Build an Image](how-to/use-compute-containers.md)
 - [Enable and Troubleshoot dGPU](how-to/dgpu.md)
 - [Put Instances to Sleep and Wake Them](how-to/sleep-wake.md)
 - [Use Scheduling Analysis: Schedules, Yield Policies, and Waiting Wakes](how-to/scheduling-center.md)
@@ -160,7 +161,7 @@ Complete documentation for the GPUWorks control plane, compute nodes, model depl
 
 <!-- translation-source-sha256: 63d7675f3ab06c05cadcdbc3b84a996ad9c408ea9701e3d669b06da46ff15040 ### Tutorials -->
 
-<!-- translation-source-sha256: 5eae0d355f91af4cc91ba99b90e60d7bc4510131a485f6c77f22d5d904e433d6 ### How-To Guides -->
+<!-- translation-source-sha256: 6010697950aaee0a2e44609f8c8604d9879cf36c33ec41515188b9bec7d944ce ### How-To Guides -->
 
 <!-- translation-source-sha256: 8d3c224c2ec4f00a7edbbdad803facd684252fecf0567782d348880c2844fe4c ## Lookup Documentation -->
 

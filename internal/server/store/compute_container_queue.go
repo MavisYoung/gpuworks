@@ -112,7 +112,7 @@ func (f *passFacts) readRefused(db *gorm.DB, rows []ComputeContainer) error {
 	}
 	return inChunks(slices.Sorted(maps.Keys(users)), func(chunk []uint) error {
 		var owners []User
-		err := acrossTenants(db).db.Select("ID", "DisabledAt").Where("id IN ?", chunk).Find(&owners).Error
+		err := acrossTenants(db).db.Select(accountStateColumns).Where("id IN ?", chunk).Find(&owners).Error
 		for i := range owners {
 			f.refused[owners[i].ID] = AccountRefusal(&owners[i], AccountUseAPIKey, time.Now())
 		}
