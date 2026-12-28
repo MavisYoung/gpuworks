@@ -1478,7 +1478,8 @@ var migrations = []migration{
 	{Version: 339, Name: "inference_clone_model_key", Apply: addInferenceCloneModelKey},
 	{Version: 340, Name: "audit_events", Audit: true, Apply: addAuditEvents},
 	{Version: 341, Name: "compute_containers", Apply: addComputeContainers},
-	{Version: 342, Name: "compute_container_size", Apply: addComputeContainerSize},
+	{Version: 342, Name: "pushed_state_action_restrictions_default_member", Apply: addActionRestrictionDefaultMember},
+	{Version: 343, Name: "compute_container_size", Apply: addComputeContainerSize},
 }
 
 // modelFileNetworkColumns are the columns migrations 76 and 77 added to
@@ -1757,6 +1758,13 @@ func migrateDB(db *gorm.DB, migrationList []migration) error {
 	if err := db.AutoMigrate(&SchemaMigration{}); err != nil {
 		return err
 	}
+	var recorded []SchemaMigration
+	if err := db.Select("version", "name").Find(&recorded).Error; err != nil {
+		return err
+	}
+	if allMigrationsRecorded(recorded, migrationList) {
+		return nil
+	}
 	for i, m := range migrationList {
 		moved, err := relocateCommunityFrom335(db, migrationList[i:])
 		if err != nil {
@@ -1782,7 +1790,7 @@ func migrateDB(db *gorm.DB, migrationList []migration) error {
 					continue
 				}
 				switch m.Version {
-				case 325, 326, 331, 332, 333, 334, 335, 336, 337, 338, 339, 341, 342:
+				case 325, 326, 331, 332, 333, 334, 335, 336, 337, 338, 339, 341, 343:
 					return fmt.Errorf("unexpected migration %d: recorded %q, expected %q", m.Version, row.Name, m.Name)
 				}
 				if repairableLegacyMigration(m) {
@@ -1809,6 +1817,27 @@ func migrateDB(db *gorm.DB, migrationList []migration) error {
 		}
 	}
 	return nil
+}
+
+// allMigrationsRecorded reports whether every step in list is already recorded
+// under its exact expected name and no community pilot relocation is pending.
+func allMigrationsRecorded(recorded []SchemaMigration, list []migration) bool {
+	if len(recorded) < len(list) {
+		return false
+	}
+	byVersion := make(map[int]string, len(recorded))
+	for _, r := range recorded {
+		byVersion[r.Version] = r.Name
+	}
+	if byVersion[335] == communityCatalogMarker {
+		return false
+	}
+	for _, m := range list {
+		if name, ok := byVersion[m.Version]; !ok || name != m.Name {
+			return false
+		}
+	}
+	return true
 }
 
 // applyMigration runs both the schema change and its marker insert in one
