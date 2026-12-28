@@ -58,6 +58,19 @@ func TestPorts(t *testing.T) {
 	}
 }
 
+func TestAPortIsNamedFreely(t *testing.T) {
+	for name, want := range map[string]string{" TensorBoard ": "TensorBoard", "训练面板 2": "训练面板 2", "": "port-6006", strings.Repeat("板", 64): strings.Repeat("板", 64)} {
+		if got, err := Port(dto.ComputeContainerPortRequest{Port: 6006, Name: name}); err != nil || got.Name != want {
+			t.Errorf("%q: %q, %v", name, got.Name, err)
+		}
+	}
+	for name, reason := range map[string]string{"a\nb": ReasonFormat, "\xff": ReasonFormat, "a\x00": ReasonFormat, strings.Repeat("a", 65): ReasonTooLong} {
+		if _, err := Port(dto.ComputeContainerPortRequest{Port: 6006, Name: name}); err == nil || !strings.Contains(err.Error(), "ports.name is not valid ("+reason+")") {
+			t.Errorf("%q: err = %v", name, err)
+		}
+	}
+}
+
 func TestWant(t *testing.T) {
 	got, err := want(dto.ComputeContainerGPURequest{NodeUUID: "n", GPUIndexes: []int{3, 1}})
 	if err != nil || got.Count != 2 || got.Indexes[0] != 1 {
