@@ -292,12 +292,3 @@ func render6() string {
 		"-A " + inputChain + " -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\n" +
 		"-A " + inputChain + " -j DROP\nCOMMIT\n"
 }
-
-func sorted(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for v := range set {
-		out = append(out, v)
-	}
-	sort.Strings(out)
-	return out
-}
