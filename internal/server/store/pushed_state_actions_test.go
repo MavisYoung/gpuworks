@@ -271,7 +271,7 @@ func TestDefaultMemberWritePersistsMonotonicCoreMarker(t *testing.T) {
 
 	// Non-default-member rows do not write the marker.
 	if _, err := s.WritePushedState(ctx, &pstate.Batch{
-		Tables: []pstate.TableWrite{restrictionWrite(1, pstate.ActionRestriction{TenantID: 1, Allow: pstate.ActionSet{"deployments.read"}})},
+		Tables: []pstate.TableWrite{restrictionWrite(2, pstate.ActionRestriction{TenantID: 1, Allow: pstate.ActionSet{"deployments.read"}})},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -279,9 +279,21 @@ func TestDefaultMemberWritePersistsMonotonicCoreMarker(t *testing.T) {
 		t.Fatalf("marker written without default_member row: %+v", m)
 	}
 
-	// Writing a default_member row persists the marker at version 1.
+	// A stale write carrying a default_member row and TableWrite.Markers must
+	// not persist the marker.
+	staleWrite := restrictionWrite(1, pstate.ActionRestriction{TenantID: 1, DefaultMember: true, Allow: pstate.ActionSet{"deployments.read"}})
+	staleWrite.Markers = []pstate.Marker{{Name: ActionRestrictionDefaultMemberMarker, Version: 1, WrittenBy: "v27.0.0"}}
+	res, err := s.WritePushedState(ctx, &pstate.Batch{Tables: []pstate.TableWrite{staleWrite}})
+	if err != nil || len(res.Stale) != 1 {
+		t.Fatalf("stale write = %+v, %v, want 1 stale", res, err)
+	}
+	if m, ok := hasMarker(); ok {
+		t.Fatalf("marker written on stale default_member write: %+v", m)
+	}
+
+	// Writing a non-stale default_member row persists the marker at version 1.
 	if _, err := s.WritePushedState(ctx, &pstate.Batch{
-		Tables: []pstate.TableWrite{restrictionWrite(2,
+		Tables: []pstate.TableWrite{restrictionWrite(3,
 			pstate.ActionRestriction{TenantID: 1, DefaultMember: true, Allow: pstate.ActionSet{"deployments.read"}})},
 	}); err != nil {
 		t.Fatal(err)

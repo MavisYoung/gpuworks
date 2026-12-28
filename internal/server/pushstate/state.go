@@ -374,9 +374,10 @@ func (s *State) installLocked(l *loaded) (holds []uint, features bool) {
 		if k == nil || k.writeMarkers == nil {
 			continue
 		}
-		for _, name := range slices.Sorted(maps.Keys(k.writeMarkers(p.table))) {
+		need := k.writeMarkers(p.table)
+		for _, name := range slices.Sorted(maps.Keys(need)) {
 			if !l.markers[name] && !queued[name] {
-				s.markers = append(s.markers, pstate.Marker{Name: name, Version: k.writeMarkers(p.table)[name], WrittenBy: s.cfg.CoreVersion})
+				s.markers = append(s.markers, pstate.Marker{Name: name, Version: need[name], WrittenBy: s.cfg.CoreVersion})
 				queued[name] = true
 			}
 		}

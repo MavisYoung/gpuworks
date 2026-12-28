@@ -10,6 +10,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/store/pstate"
 	"gpuworks.ai/gpuworks/pkg/extapi"
 )
 
@@ -402,5 +403,86 @@ func TestDefaultMemberActionRestrictionsLifecycle(t *testing.T) {
 	r = again.s.ActionRestrictions()
 	if r == nil || !r.AllowsForRole("user", 2, 8, auth.ActionDeploymentsCreate) || r.AllowsForRole("user", 2, 8, auth.ActionDeploymentsDelete) {
 		t.Fatal("after restart default_member state and overrides were not preserved")
+	}
+
+	// Raising the stored default_member marker to v2 causes pushstate.State.Load
+	// to refuse startup with PLUGIN_STATE_TOO_NEW.
+	if _, err := openStore(t, dsn).Store.WritePushedState(ctx, &pstate.Batch{
+		Markers: []pstate.Marker{{Name: defaultMemberRestrictionMarker, Version: 2, WrittenBy: "v28.0.0"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err = newHarness(t, openStore(t, dsn), newFakeClock("2026-12-01T02:00:00Z"), withModules(gatekeeper, warden)).s.Load(ctx)
+	if extapi.CodeOf(err) != extapi.ErrorStateTooNew {
+		t.Fatalf("load with v2 default_member marker = %v, want %s", err, extapi.ErrorStateTooNew)
+	}
+}
+
+// Neither a failed commit nor a stale push carrying a default_member row may
+// persist pstate.actions.restrictions.default_member or set storedMarkers;
+// a later non-default-member push must not inherit the failed push's marker,
+// and a later non-stale default_member push must still persist it.
+func TestDefaultMemberMarkerDoesNotLeakOnFailedOrStalePush(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t, "")
+	h := newHarness(t, st, newFakeClock("2026-12-01T00:00:00Z"), withModules(gatekeeper)).load().run()
+
+	hasStoredMarker := func() bool {
+		snap, err := st.LoadPushedState(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range snap.Markers {
+			if m.Name == defaultMemberRestrictionMarker {
+				return true
+			}
+		}
+		return false
+	}
+	inMemoryMarker := func() bool {
+		h.s.mu.Lock()
+		defer h.s.mu.Unlock()
+		return h.s.storedMarkers[defaultMemberRestrictionMarker]
+	}
+
+	// 1. Failed commit of a default_member push must not persist or retry its marker.
+	st.failTable.Store(&pstate.OwnerKind{Owner: "gatekeeper", Kind: extapi.KindActionRestrictions})
+	if _, w := h.try(gatekeeper.Pusher(), extapi.KindActionRestrictions, 1,
+		`{"rows":[{"allow":["deployments.read"],"default_member":true,"tenant_id":2}]}`); w == nil || w.Code != messages.ErrorPluginStateNotSaved {
+		t.Fatalf("failed commit = %+v, want %s", w, messages.ErrorPluginStateNotSaved)
+	}
+	if hasStoredMarker() || inMemoryMarker() {
+		t.Fatalf("failed commit leaked default_member marker: stored=%v mem=%v", hasStoredMarker(), inMemoryMarker())
+	}
+	// A subsequent plain (non-default-member) push commits cleanly without leaking the marker.
+	h.push(gatekeeper.Pusher(), extapi.KindActionRestrictions, 2,
+		`{"rows":[{"allow":["deployments.read"],"tenant_id":2}]}`)
+	if hasStoredMarker() || inMemoryMarker() {
+		t.Fatalf("plain push after failed commit leaked default_member marker: stored=%v mem=%v", hasStoredMarker(), inMemoryMarker())
+	}
+
+	// 2. Stale push of a default_member row must not persist or record the marker.
+	// Advance stored generation to 5 directly in the store with a non-default-member row.
+	direct := pstate.TableWrite{
+		Record:    pstate.Owner{Owner: "gatekeeper", Kind: extapi.KindActionRestrictions, Schema: 1, Generation: 5, Digest: "sha256:direct"},
+		DeleteAll: true,
+		Insert:    pstate.Rows{ActionRestrictions: []pstate.ActionRestriction{{Owner: "gatekeeper", TenantID: 2, Allow: pstate.ActionSet{"deployments.read"}}}},
+	}
+	if _, err := st.Store.WritePushedState(ctx, &pstate.Batch{Tables: []pstate.TableWrite{direct}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, w := h.try(gatekeeper.Pusher(), extapi.KindActionRestrictions, 3,
+		`{"rows":[{"allow":["deployments.read"],"default_member":true,"tenant_id":2}]}`); w == nil || w.Code != messages.ErrorPluginStateStale {
+		t.Fatalf("stale push = %+v, want %s", w, messages.ErrorPluginStateStale)
+	}
+	if hasStoredMarker() || inMemoryMarker() {
+		t.Fatalf("stale push leaked default_member marker: stored=%v mem=%v", hasStoredMarker(), inMemoryMarker())
+	}
+
+	// 3. A subsequent non-stale default_member push does persist and record the marker.
+	h.push(gatekeeper.Pusher(), extapi.KindActionRestrictions, 6,
+		`{"rows":[{"allow":["deployments.read"],"default_member":true,"tenant_id":2}]}`)
+	if !hasStoredMarker() || !inMemoryMarker() {
+		t.Fatalf("applied default_member push missing marker: stored=%v mem=%v", hasStoredMarker(), inMemoryMarker())
 	}
 }

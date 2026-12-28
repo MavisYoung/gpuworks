@@ -264,4 +264,28 @@ func TestTenantPlaygroundCatalogAndOpenAPIStayInTheCallersTenant(t *testing.T) {
 	if rec := doReq(t1Tok, http.MethodPost, "/api/v1/playground/v1/chat/completions", extBody, ""); rec.Code != http.StatusOK || extHits.Load() != 1 {
 		t.Fatalf("default tenant chat(external) = %d hits=%d body=%s", rec.Code, extHits.Load(), rec.Body)
 	}
+
+	// 4. /playground/v1/tokenize stays inside the caller's tenant and blocks external models.
+	extTokBody := fmt.Sprintf(`{"model":"external:%d:GPT-5","prompt":"hi"}`, extCfg.ID)
+	for _, tok := range []string{t2AdminTok, t2MemberTok} {
+		rec := doReq(tok, http.MethodPost, "/api/v1/playground/v1/tokenize", `{"model":"alpha","prompt":"hi"}`, "")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"t2-alpha"`) {
+			t.Fatalf("tenant 2 tokenize(alpha) = %d %s, want t2-alpha", rec.Code, rec.Body)
+		}
+		rec = doReq(tok, http.MethodPost, "/api/v1/playground/v1/tokenize", `{"model":"beta","prompt":"hi"}`, "")
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), proxy.ErrorModelNotFound) {
+			t.Fatalf("tenant 2 tokenize(beta) = %d %s, want 404 %s", rec.Code, rec.Body, proxy.ErrorModelNotFound)
+		}
+		rec = doReq(tok, http.MethodPost, "/api/v1/playground/v1/tokenize", `{"model":"alpha","prompt":"hi"}`, "inst-t1-alpha")
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), proxy.ErrorInstanceNotFound) {
+			t.Fatalf("tenant 2 tokenize pinning t1 instance = %d %s, want 404 %s", rec.Code, rec.Body, proxy.ErrorInstanceNotFound)
+		}
+		rec = doReq(tok, http.MethodPost, "/api/v1/playground/v1/tokenize", extTokBody, "")
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), proxy.ErrorExternalModelNotFound) {
+			t.Fatalf("tenant 2 tokenize(external) = %d %s, want 404 %s", rec.Code, rec.Body, proxy.ErrorExternalModelNotFound)
+		}
+	}
+	if extHits.Load() != 1 {
+		t.Fatalf("external provider was reached by non-default tenant tokenize: hits=%d", extHits.Load())
+	}
 }

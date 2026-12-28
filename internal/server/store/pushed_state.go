@@ -195,6 +195,7 @@ func (s *Store) WritePushedState(ctx context.Context, b *pstate.Batch) (pstate.R
 			}
 		}
 		wroteDefaultMember := false
+		hasDefaultMemberMarker := false
 		for i := range b.Tables {
 			stale, err := writePushedTable(tx, &b.Tables[i])
 			if err != nil {
@@ -203,6 +204,14 @@ func (s *Store) WritePushedState(ctx context.Context, b *pstate.Batch) (pstate.R
 			if stale {
 				res.Stale = append(res.Stale, pstate.OwnerKind{Owner: b.Tables[i].Record.Owner, Kind: b.Tables[i].Record.Kind})
 				continue
+			}
+			for _, m := range b.Tables[i].Markers {
+				if m.Name == ActionRestrictionDefaultMemberMarker {
+					hasDefaultMemberMarker = true
+				}
+				if err := upsertPstateMarker(tx, m); err != nil {
+					return err
+				}
 			}
 			if !wroteDefaultMember {
 				for _, r := range b.Tables[i].Insert.ActionRestrictions {
@@ -275,7 +284,6 @@ func (s *Store) WritePushedState(ctx context.Context, b *pstate.Batch) (pstate.R
 				return err
 			}
 		}
-		hasDefaultMemberMarker := false
 		for _, m := range b.Markers {
 			if m.Name == ActionRestrictionDefaultMemberMarker {
 				hasDefaultMemberMarker = true

@@ -360,7 +360,16 @@ func (s *State) buildLocked() (*pstate.Batch, *tickWork) {
 			// table, and the cleared table's overrides go with the clear.
 			old = nil
 		}
-		b.Tables = append(b.Tables, tableWrite(old, pp.part))
+		tw := tableWrite(old, pp.part)
+		if kd := kindNamed(pp.part.kind); kd != nil && kd.writeMarkers != nil {
+			need := kd.writeMarkers(pp.part.table)
+			for _, name := range slices.Sorted(maps.Keys(need)) {
+				if !s.storedMarkers[name] {
+					tw.Markers = append(tw.Markers, pstate.Marker{Name: name, Version: need[name], WrittenBy: s.cfg.CoreVersion})
+				}
+			}
+		}
+		b.Tables = append(b.Tables, tw)
 		w.pushes = append(w.pushes, pp)
 		s.inflight[k] = pp.part.gen
 		for _, o := range s.overrides {
@@ -387,23 +396,6 @@ func (s *State) buildLocked() (*pstate.Batch, *tickWork) {
 		b.Clock = &pstate.Clock{HWMMS: s.clock.nowMS()}
 	}
 	b.Markers, s.markers = s.markers, nil
-	queuedMarkers := make(map[string]bool, len(b.Markers))
-	for _, m := range b.Markers {
-		queuedMarkers[m.Name] = true
-	}
-	for _, pp := range w.pushes {
-		k := kindNamed(pp.part.kind)
-		if k == nil || k.writeMarkers == nil {
-			continue
-		}
-		need := k.writeMarkers(pp.part.table)
-		for _, name := range slices.Sorted(maps.Keys(need)) {
-			if !s.storedMarkers[name] && !queuedMarkers[name] {
-				b.Markers = append(b.Markers, pstate.Marker{Name: name, Version: need[name], WrittenBy: s.cfg.CoreVersion})
-				queuedMarkers[name] = true
-			}
-		}
-	}
 	return b, w
 }
 
@@ -442,12 +434,20 @@ func (s *State) applyLocked(b *pstate.Batch, w *tickWork, res pstate.Result, err
 	if b.Clock != nil {
 		s.hwmSaved = b.Clock.HWMMS
 	}
-	for _, m := range b.Markers {
-		s.storedMarkers[m.Name] = true
-	}
 	stale := map[ownerKind]bool{}
 	for _, k := range res.Stale {
 		stale[ownerKind{k.Owner, k.Kind}] = true
+	}
+	for _, m := range b.Markers {
+		s.storedMarkers[m.Name] = true
+	}
+	for _, tw := range b.Tables {
+		if stale[ownerKind{tw.Record.Owner, tw.Record.Kind}] {
+			continue
+		}
+		for _, m := range tw.Markers {
+			s.storedMarkers[m.Name] = true
+		}
 	}
 	for _, id := range b.DropOverrides {
 		delete(s.overrides, id)
