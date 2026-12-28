@@ -591,6 +591,8 @@ First use `--dry-run` (or `--dry-run --json`) to inspect installation/state owne
 | `--yes` / `-y` | `false` | Skip interactive confirmation, not resource or ownership checks |
 | `--keep-resources` | `false` | Explicitly retain workloads and remove only the agent; never bypass service/process ownership or cleanup safety checks |
 
+When a vendor tool returns an incomplete GPU compute process list, the corresponding `gpu.<vendor>` item in the `--json` checklist carries the `code` value `UNINSTALL_GPU_PROCESS_LIST_PARTIAL`. If the list contains processes, `status` is `warn` and `details` lists the observed processes. If the list is empty, `status` is `unknown`. Use the vendor tool to check whether the GPUs are idle.
+
 By default, active workloads and critical unknowns must be addressed before confirmation and uninstallation. Critical resources are checked again after confirmation. Unknown GPU observations are shown explicitly and cannot establish that GPUs were released. Binaries, models, and logs remain; success means that the selected component was removed.
 
 - On Linux, if the unit's state directory matches this directory, first run `disable --now gpuworks-agent.service`, then stop `run` processes with the same binary and explicit `--state` directory (including nohup), and wait for them to exit. Then delete `/etc/systemd/system/gpuworks-agent.service` and run `daemon-reload`. Finally, delete `<state>/identity.json`, the PID file, and `<state>/gpuworks-agent.conf` (which contains the token). If the unit belongs to another state directory (another agent on the same host), leave it untouched and stop only this directory's processes. Refuse to execute if the state directory cannot be read from the unit.
@@ -777,7 +779,7 @@ Maintain each model's `model_config` in the inference catalog package (the subse
 
 <!-- translation-source-sha256: 0c79f8b4998ff2bb1ced5f353f8a7c76d56a7bbc77a8d693c96e77bc57e33df5 ## gpuworks-agent install-service -->
 
-<!-- translation-source-sha256: bc8710d1cea435e16659d05c0350b81cfd7e57cd7cb33546e81b4bf71b03c47a ## gpuworks-agent uninstall -->
+<!-- translation-source-sha256: f042c59dc971116180609b1349bdcedf92bbb51dde972cb059f90eadcb22b5d8 ## gpuworks-agent uninstall -->
 
 <!-- translation-source-sha256: 1e41be4970bd2d73ce3f79aab2fd5cfe961379c19d28f17b30f480c49798ee94 ## Node Installation Script install.sh -->
 
