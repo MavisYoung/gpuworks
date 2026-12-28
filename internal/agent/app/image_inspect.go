@@ -25,5 +25,12 @@ func (i *nodeImages) rpcImageInspect(ctx context.Context, raw json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	return proto.ImageInspectResult{ImageRef: strings.TrimSpace(p.ImageRef), ImageID: inspected.ID, Entrypoint: inspected.Entrypoint, Cmd: inspected.Cmd, Env: commandlog.RedactEnv(inspected.Env), Volumes: inspected.Volumes}, nil
+	return proto.ImageInspectResult{
+		ImageRef:   strings.TrimSpace(p.ImageRef),
+		ImageID:    inspected.ID,
+		Entrypoint: commandlog.RedactLaunchArgv(inspected.Entrypoint),
+		Cmd:        commandlog.RedactLaunchArgv(inspected.Cmd),
+		Env:        commandlog.RedactEnv(inspected.Env),
+		Volumes:    commandlog.RedactLaunchArgv(inspected.Volumes),
+	}, nil
 }

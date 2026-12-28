@@ -142,8 +142,9 @@ func TestBuildRedactsAManualScriptThatSetsASecret(t *testing.T) {
 	}
 }
 
-// The launch arguments are redacted only for a caller who may not read them,
-// and the export then says it is not the deployment's own command.
+// Launch argument secrets are always redacted in an exported template for
+// every caller (including administrators), and the export then says it is not
+// saveable as it is.
 func TestBuildRedactsArgumentsForACallerWhoMayNotReadThem(t *testing.T) {
 	for _, redact := range []bool{false, true} {
 		in := customInput()
@@ -153,10 +154,10 @@ func TestBuildRedactsArgumentsForACallerWhoMayNotReadThem(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if leaked := strings.Contains(out.YAML+out.Evidence, "canary-key"); leaked == redact {
-			t.Errorf("redact %v: the key is in the export = %v\n%s", redact, leaked, out.YAML)
+		if strings.Contains(out.YAML+out.Evidence, "canary-key") {
+			t.Errorf("redact %v: the key leaked into the export\n%s", redact, out.YAML)
 		}
-		if out.Saveable == redact || hasNote(out.Notes, NoteCommandRedacted) != redact {
+		if out.Saveable || !hasNote(out.Notes, NoteCommandRedacted) {
 			t.Errorf("redact %v: saveable %v notes %+v", redact, out.Saveable, out.Notes)
 		}
 	}
@@ -416,4 +417,91 @@ func noteParam(notes []Note, code, key string) any {
 		}
 	}
 	return nil
+}
+
+// Exported shareable templates must never leak plaintext secrets in any spec
+// field, even when exported by an administrator who may edit deployments.
+func TestBuildAlwaysRedactsSecretsAcrossAllFieldsForAdminAndReadOnly(t *testing.T) {
+	baseTemplate := func(preArgv []string, preScript string) (inferencecatalog.InferenceModel, inferencecatalog.InferenceSpec) {
+		model := inferencecatalog.InferenceModel{ModelID: "allenai/olmo-2-0425-1b-instruct", Source: "upstream", DisplayTitle: "OLMo"}
+		spec := inferencecatalog.InferenceSpec{
+			Name: "base", Engine: "vllm", Image: "old:image",
+			Weights:        inferencecatalog.Weights{Quantization: "bf16", Sources: []inferencecatalog.WeightSource{{Provider: "huggingface", RepoID: "allenai/OLMo-2-0425-1B-Instruct", Revision: commit}}},
+			GPUs:           inferencecatalog.GPUSelector{Vendor: "nvidia"},
+			PreStartArgv:   preArgv,
+			PreStartScript: preScript,
+			DockerArgs:     []string{"--label", "API_KEY=dock_tok", "--label", "HTTP_PROXY=http://u:dock_pass@host:8080", "--cap-add=SYS_PTRACE"},
+		}
+		model.Specs = []inferencecatalog.InferenceSpec{spec}
+		return model, spec
+	}
+
+	for _, tc := range []struct {
+		name      string
+		preArgv   []string
+		preScript string
+		preSecret []string
+	}{
+		{"pre_start_argv", []string{"prep", "--api-key", "P1", "P2", "--hf-token", "hf_pre_secret"}, "", []string{"P1", "P2", "hf_pre_secret"}},
+		{"pre_start_script", nil, "curl https://ghp_SECRET123456@github.com/org/repo?token=QUERY_SECRET", []string{"ghp_SECRET123456", "QUERY_SECRET"}},
+	} {
+		for _, redact := range []bool{false, true} {
+			model, spec := baseTemplate(tc.preArgv, tc.preScript)
+			in := customInput()
+			in.Template, in.TemplateSpec = &model, &spec
+			in.RedactSecrets = redact
+			in.UserArgs = []string{"--seed", "7", "--api-key", "K1", "K2", "--hf-token", "hf_arg_secret", "--extra", "sk-canary1234567890abcdef"}
+			in.Command = Command{Entrypoint: []string{"vllm", "serve", "--api-key", "E1", "E2", "--hf-token", "hf_entry_secret"}}
+			in.TemplateEnv = map[string]string{
+				"HF_TOKEN":        "hf_env_secret",
+				"AUTHORIZATION":   "Bearer env_tok",
+				"PRIVATE_KEY_PEM": "pem_secret",
+				"HTTP_PROXY":      "http://u:env_pass@host:8080",
+				"LOG_LEVEL":       "info",
+			}
+			out, err := Build(in)
+			if err != nil {
+				t.Fatalf("%s redact=%v Build err=%v", tc.name, redact, err)
+			}
+			combined := out.YAML + "\n" + out.Evidence
+			secrets := append([]string{
+				"K1", "K2", "hf_arg_secret", "sk-canary1234567890abcdef",
+				"E1", "E2", "hf_entry_secret",
+				"dock_tok", "dock_pass",
+				"hf_env_secret", "env_tok", "pem_secret", "env_pass",
+			}, tc.preSecret...)
+			for _, secret := range secrets {
+				if strings.Contains(combined, secret) {
+					t.Errorf("%s redact=%v leaked %q in export:\n%s", tc.name, redact, secret, out.YAML)
+				}
+			}
+			if out.Saveable || !hasNote(out.Notes, NoteCommandRedacted) {
+				t.Errorf("%s redact=%v: saveable=%v notes=%+v, want unsaveable with command_redacted", tc.name, redact, out.Saveable, out.Notes)
+			}
+			if !slices.Contains(out.Model.Specs[0].Args, "--seed") || !slices.Contains(out.Model.Specs[0].Args, "7") {
+				t.Errorf("%s redact=%v lost benign args: %q", tc.name, redact, out.Model.Specs[0].Args)
+			}
+			if !redact && out.Model.Specs[0].Env["LOG_LEVEL"] != "info" {
+				t.Errorf("%s admin export lost benign env LOG_LEVEL: %+v", tc.name, out.Model.Specs[0].Env)
+			}
+		}
+	}
+
+	// Literal prefixed secret flag in manual_command must also be redacted for admin.
+	in := customInput()
+	in.IncludeEnv = []string{"VLLM_LOGGING_LEVEL"}
+	in.RedactSecrets = false
+	in.Command = Command{ManualCommand: editorScript + " --hf-token hf_manual_secret --api-key M1 M2"}
+	out, err := Build(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"hf_manual_secret", "M1", "M2"} {
+		if strings.Contains(out.YAML+out.Evidence, secret) {
+			t.Errorf("admin manual command export leaked %q:\n%s", secret, out.YAML)
+		}
+	}
+	if out.Saveable || !hasNote(out.Notes, NoteCommandRedacted) {
+		t.Errorf("admin manual command with literal secrets must not be saveable")
+	}
 }

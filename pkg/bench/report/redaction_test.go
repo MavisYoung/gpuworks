@@ -397,3 +397,50 @@ func TestRedactArgumentsEdgeCases(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactArgumentRedactsKnownTokenShapesAndBearer(t *testing.T) {
+	snapshot, err := json.Marshal(map[string]any{
+		"target_kind": "external",
+		"base_url":    "https://ghp_SECRET123456@github.com/org/repo?token=QUERY_SECRET",
+		"argv": []string{
+			"--extra", "sk-canary1234567890abcdef",
+			"--hf", "hf_AbCdEfGhIjKlMnOpQrStUvWx",
+			"--hdr", "Bearer tok_canary",
+			"--opt=sk-canary1234567890abcdef",
+			"--safe-sk", "sk-learn",
+			"--safe-hf", "hf_hub",
+		},
+		"env": map[string]string{
+			"CUSTOM_VAL": "sk-canary1234567890abcdef",
+			"CUSTOM_HF":  "hf_AbCdEfGhIjKlMnOpQrStUvWx",
+			"CUSTOM_HDR": "Bearer env_tok_canary",
+			"JSON_HDR":   `{"hdr":"Bearer json_tok_canary"}`,
+			"NORMAL":     "visible",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets := []string{
+		"ghp_SECRET123456", "QUERY_SECRET",
+		"sk-canary1234567890abcdef", "hf_AbCdEfGhIjKlMnOpQrStUvWx",
+		"tok_canary", "env_tok_canary", "json_tok_canary",
+	}
+	for _, format := range []string{"markdown", "html", "csv"} {
+		doc, err := Render(format, Run{TargetSnapshot: snapshot, Points: []Point{{Seq: 1, Success: 1, OutputTput: 1}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := string(doc.Body)
+		for _, secret := range secrets {
+			if strings.Contains(body, secret) {
+				t.Errorf("%s leaked %q", format, secret)
+			}
+		}
+		for _, safe := range []string{"sk-learn", "hf_hub", "visible"} {
+			if !strings.Contains(body, safe) {
+				t.Errorf("%s lost benign %q", format, safe)
+			}
+		}
+	}
+}

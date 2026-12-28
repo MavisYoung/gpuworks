@@ -14,7 +14,16 @@ import (
 // "--admin-api-key", "--hf-token", "--password") without matching benign
 // token-count, token-id, or tokenizer flags ("--tokenizer",
 // "--max-num-batched-tokens", "--eos-token-id").
-var sensitiveFlag = regexp.MustCompile(`(?i)^--?(?:[a-z0-9]+[-_.])*(?:token|(?:secret|password|passwd|api[-_]?key|private[-_]?key(?:[-_]?pem)?|credential)s?|access[-_]?keys?(?:[-_.]id)?|authorization|auth|key)$`)
+var (
+	sensitiveFlag   = regexp.MustCompile(`(?i)^--?(?:[a-z0-9]+[-_.])*(?:token|(?:secret|password|passwd|api[-_]?key|private[-_]?key(?:[-_]?pem)?|credential)s?|access[-_]?keys?(?:[-_.]id)?|authorization|auth|key)$`)
+	knownTokenShape = regexp.MustCompile(`\b(?:hf_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{16,})`)
+	bearerToken     = regexp.MustCompile(`(?i)\b(bearer|basic)([ \t]+)[^\s'"&,;)}\]]+`)
+)
+
+func redactInlineTokens(value string) string {
+	value = knownTokenShape.ReplaceAllString(value, "[REDACTED]")
+	return bearerToken.ReplaceAllString(value, "${1}${2}[REDACTED]")
+}
 
 // Historical JSONL may predate collection-time redaction. Copy both slices so
 // every renderer sees safe errors without changing caller-owned detail records.
@@ -139,7 +148,7 @@ func redactArgument(arg string) string {
 		// Recognize the scheme independently: malformed userinfo must reach
 		// URL redaction before query '=' is mistaken for an argument assignment.
 		if parsed, err := url.Parse(scheme + "://placeholder"); err == nil && parsed.Host != "" {
-			return redactURL(arg)
+			return redactInlineTokens(redactURL(arg))
 		}
 	}
 	if key, value, ok := strings.Cut(arg, "="); ok {
@@ -157,7 +166,7 @@ func redactArgument(arg string) string {
 	if key, _, ok := strings.Cut(arg, ":"); ok && sensitiveEnv.MatchString(key) {
 		return key + ":[REDACTED]"
 	}
-	return redactURL(arg)
+	return redactInlineTokens(redactURL(arg))
 }
 
 func redactJSONArgument(arg string) (string, bool) {

@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"gpuworks.ai/gpuworks/internal/commandlog"
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/deploy"
 	"gpuworks.ai/gpuworks/internal/server/planning"
@@ -125,24 +126,16 @@ type SnapshotGPU struct {
 	NodeName string `json:"node_name,omitempty"`
 }
 
-var benchmarkSensitiveEnvSuffixes = []string{
-	"TOKEN", "PASSWORD", "SECRET", "API_KEY", "ACCESS_KEY", "PRIVATE_KEY", "CREDENTIAL", "CREDENTIALS",
-}
-
 func redactBenchmarkEnv(env map[string]string) map[string]string {
 	if len(env) == 0 {
 		return nil
 	}
-	out := make(map[string]string, len(env))
-	for key, value := range env {
+	out := commandlog.RedactEnv(env)
+	for key := range out {
 		upper := strings.ToUpper(strings.TrimSpace(key))
-		for _, suffix := range benchmarkSensitiveEnvSuffixes {
-			if strings.HasSuffix(upper, suffix) {
-				value = "<redacted>"
-				break
-			}
+		if strings.HasSuffix(upper, "CREDENTIAL") || strings.HasSuffix(upper, "CREDENTIALS") {
+			out[key] = commandlog.Redacted
 		}
-		out[key] = value
 	}
 	return out
 }
@@ -250,10 +243,10 @@ func TargetSnapshot(st SnapshotReader, in SnapshotInput) (string, error) {
 	snapshot.PriorityScheduling = &scheduling
 	snapshot.Image = spec.Image
 	snapshot.CommandMode = spec.CommandMode
-	snapshot.Entrypoint = append([]string(nil), spec.Entrypoint...)
-	snapshot.Argv = append([]string(nil), spec.Argv...)
+	snapshot.Entrypoint = commandlog.RedactLaunchArgv(spec.Entrypoint)
+	snapshot.Argv = commandlog.RedactLaunchArgv(spec.Argv)
 	snapshot.Env = redactBenchmarkEnv(spec.Env)
-	snapshot.DockerArgs = append([]string(nil), spec.DockerArgs...)
+	snapshot.DockerArgs = commandlog.RedactLaunchArgv(spec.DockerArgs)
 	snapshot.ContainerLimits = launchContainerLimits(spec)
 	snapshot.GPUIndexes = append([]int(nil), spec.GPUIndexes...)
 	snapshot.TensorParallel = benchmarkTensorParallel(spec.Engine, spec.Argv, numGPUs)

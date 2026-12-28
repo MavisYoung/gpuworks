@@ -125,3 +125,46 @@ func TestRedactHidesEveryValueOfMultiValueFlagsInText(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactOwnArgvAndScriptHandleMultiValueAndLiteralSecrets(t *testing.T) {
+	if got := RedactOwnArgv([]string{"vllm", "serve", "--api-key", "K1", "K2", "--port", "8000"}); strings.Join(got, " ") != "vllm serve --api-key <redacted> <redacted> --port 8000" {
+		t.Errorf("RedactOwnArgv multi-value = %q", got)
+	}
+	if got := RedactOwnArgv([]string{"vllm", "serve", "--api-key", "-dash-k1", "K2", "--port", "8000"}); strings.Join(got, " ") != "vllm serve --api-key <redacted> <redacted> --port 8000" {
+		t.Errorf("RedactOwnArgv leading-dash multi-value = %q", got)
+	}
+	if got := RedactOwnArgv([]string{"sh", "-c", "vllm serve --api-key K1 K2 --hf-token hf_secret --port 8000"}); got[2] != "vllm serve --api-key <redacted> <redacted> --hf-token <redacted> --port 8000" {
+		t.Errorf("RedactOwnArgv shell script = %q", got[2])
+	}
+	if got := RedactOwnScript("vllm serve --hf-token hf_secret --api-key K1 K2 --port 8000"); got != "vllm serve --hf-token <redacted> --api-key <redacted> <redacted> --port 8000" {
+		t.Errorf("RedactOwnScript literal prefixed flag = %q", got)
+	}
+	if got := RedactOwnScript(`vllm serve --hf-token "$HF_TOKEN" --port 8000`); got != `vllm serve --hf-token "$HF_TOKEN" --port 8000` {
+		t.Errorf("RedactOwnScript shell ref = %q", got)
+	}
+	env := RedactEnv(map[string]string{
+		"HTTP_PROXY":          "http://u:pass@host:8080",
+		"AUTHORIZATION":       "Bearer auth_tok",
+		"PRIVATE_KEY_PEM":     "pem-secret",
+		"SSH_PRIVATE_KEY_PEM": "ssh-pem-secret",
+		"TOKEN_SHAPE":         "sk-canary1234567890abcdef",
+		"REPO_URL":            "https://ghp_SECRET123456@github.com/org/repo?token=SECRET",
+		"LOG_LEVEL":           "info",
+	})
+	for _, secret := range []string{"pass", "auth_tok", "pem-secret", "ssh-pem-secret", "sk-canary1234567890abcdef", "ghp_SECRET123456", "SECRET"} {
+		for k, v := range env {
+			if strings.Contains(v, secret) {
+				t.Errorf("RedactEnv leaked %q in %s=%q", secret, k, v)
+			}
+		}
+	}
+	if env["LOG_LEVEL"] != "info" {
+		t.Errorf("RedactEnv mutated benign key: %+v", env)
+	}
+	// JSON arguments with non-credential "*_tokens" count keys (like
+	// --speculative-config) must not be falsely redacted as JSON secrets.
+	specCfg := `{"method":"mtp","num_speculative_tokens":1,"enforce_eager":true}`
+	if got := RedactLaunchArgv([]string{"--speculative-config", specCfg}); len(got) != 2 || got[1] != specCfg {
+		t.Errorf("RedactLaunchArgv falsely redacted benign JSON arg: %q", got)
+	}
+}

@@ -18,14 +18,17 @@ var (
 	// Any prefix before the credential's name counts, as sensitiveName reads
 	// an argv: --hf-token and --admin-api-key are credentials too.
 	sensitiveFlag = regexp.MustCompile(`(?i)(--(?:[a-z0-9]+[-_.])*(?:token|password|secret|api[-_]key|access[-_]key|private[-_]key(?:[-_]pem)?))(=|[ \t]+)('[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"]+)`)
-	// unprefixedFlag is sensitiveFlag for the bare names only (RedactOwnScript).
-	unprefixedFlag = regexp.MustCompile(`(?i)(--(?:token|password|secret|api[-_]key|access[-_]key|private[-_]key(?:[-_]pem)?))(=|[ \t]+)('[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"]+)`)
-	flagNextValue  = regexp.MustCompile(`^([ \t]+)('[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"]+)`)
-	sensitiveEnv   = regexp.MustCompile(`(?i)(\b[A-Z0-9_]*(?:TOKEN|PASSWORD|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY)=)(?:'[^']*'|"[^"]*"|[^\s]+)`)
-	sensitiveURL   = regexp.MustCompile(`(?i)([?&](?:token|password|secret|api[-_]key|access[-_]key)=)[^&\s'"]+`)
-	urlUserinfo    = regexp.MustCompile(`(?i)(https?://)[^/@\s]+@`)
-	authHeader     = regexp.MustCompile(`(?i)(authorization:\s*(?:bearer|basic)\s+)[^\s'"]+`)
-	jsonSecretKey  = regexp.MustCompile(`(?i)"[^"]*(?:token|password|secret|api[-_]?key|access[-_]?key|private[-_]?key)[^"]*"\s*:`)
+	// unprefixedFlagName matches only bare credential flag names (--api-key,
+	// not --hf-token), used by RedactOwnScript/RedactOwnArgv to keep shell
+	// variable references such as --hf-token "$HF_TOKEN" intact.
+	unprefixedFlagName = regexp.MustCompile(`(?i)^--(?:token|password|secret|api[-_]key|access[-_]key|private[-_]key(?:[-_]pem)?)$`)
+	bareShellVar       = regexp.MustCompile(`^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})$`)
+	flagNextValue      = regexp.MustCompile(`^([ \t]+)('[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"]+)`)
+	sensitiveEnv       = regexp.MustCompile(`(?i)(\b[A-Z0-9_]*(?:TOKEN|PASSWORD|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY(?:_PEM)?|AUTHORIZATION)=)(?:'[^']*'|"[^"]*"|[^\s;&|()<>'"]+)`)
+	sensitiveURL       = regexp.MustCompile(`(?i)([?&](?:[a-z0-9]+[-_])?(?:token|password|secret|api[-_]key|access[-_]key|private[-_]key|authorization|auth)=)[^&\s'"]+`)
+	urlUserinfo        = regexp.MustCompile(`(?i)(https?://)[^/@\s]+@`)
+	authHeader         = regexp.MustCompile(`(?i)(authorization:\s*(?:bearer|basic)\s+)[^\s'"]+`)
+	jsonKey            = regexp.MustCompile(`"([^"\n]{1,64})"\s*:`)
 	// A program that prints its own configuration writes a credential as a
 	// quoted key and its value (a Python dict, JSON) or as name=value with the
 	// value a list or a quoted string (an argparse Namespace). The key is
@@ -72,16 +75,16 @@ func (e *Execution) Finish(output string, err error) {
 	})
 }
 
-func Redact(command string) string { return redactText(command, sensitiveFlag) }
+func Redact(command string) string { return redactText(command, false) }
 
-func redactText(command string, flag *regexp.Regexp) string {
+func redactText(command string, keepPrefixedVarRef bool) string {
 	if plainWord(command) {
 		return command
 	}
 	command = redactNamed(quotedKeyValue, command)
 	command = redactNamed(namedListValue, command)
 	command = knownTokenShape.ReplaceAllString(command, redactedValue)
-	command = redactFlagValues(command, flag)
+	command = redactFlagValues(command, sensitiveFlag, keepPrefixedVarRef)
 	command = sensitiveEnv.ReplaceAllStringFunc(command, func(match string) string {
 		name, value, _ := strings.Cut(match, "=")
 		if strings.HasPrefix(value, redactedValue) {
@@ -94,10 +97,17 @@ func redactText(command string, flag *regexp.Regexp) string {
 	return authHeader.ReplaceAllString(command, `${1}<redacted>`)
 }
 
+func isShellVarRef(val string) bool {
+	return bareShellVar.MatchString(strings.Trim(val, `'"`))
+}
+
 // redactFlagValues replaces every value of a credential flag in command text.
 // A "=" binds one value; horizontal whitespace may introduce several values
 // (vLLM reads --api-key KEY1 KEY2) up to the next flag or shell delimiter.
-func redactFlagValues(command string, flag *regexp.Regexp) string {
+// When keepPrefixedVarRef is set, a prefixed flag (e.g. --hf-token "$HF_TOKEN")
+// keeps shell variable references as written while still redacting literal
+// secret values.
+func redactFlagValues(command string, flag *regexp.Regexp, keepPrefixedVarRef bool) string {
 	var b strings.Builder
 	cursor := 0
 	for cursor < len(command) {
@@ -113,8 +123,10 @@ func redactFlagValues(command string, flag *regexp.Regexp) string {
 		flagEnd := cursor + loc[3]
 		sepStart, sepEnd := cursor+loc[4], cursor+loc[5]
 		valStart, valEnd := cursor+loc[6], cursor+loc[7]
+		flagName := command[matchStart:flagEnd]
 		sep := command[sepStart:sepEnd]
 		val := command[valStart:valEnd]
+		keepRef := keepPrefixedVarRef && !unprefixedFlagName.MatchString(flagName)
 
 		b.WriteString(command[cursor:matchStart])
 		if sep != "=" && strings.HasPrefix(val, "--") {
@@ -122,9 +134,13 @@ func redactFlagValues(command string, flag *regexp.Regexp) string {
 			cursor = valStart
 			continue
 		}
-		b.WriteString(command[matchStart:flagEnd])
+		b.WriteString(flagName)
 		b.WriteString(sep)
-		b.WriteString(redactedValue)
+		if keepRef && isShellVarRef(val) {
+			b.WriteString(val)
+		} else {
+			b.WriteString(redactedValue)
+		}
 		cursor = valEnd
 		if sep == "=" {
 			continue
@@ -139,7 +155,11 @@ func redactFlagValues(command string, flag *regexp.Regexp) string {
 				break
 			}
 			b.WriteString(command[cursor+next[2] : cursor+next[3]])
-			b.WriteString(redactedValue)
+			if keepRef && isShellVarRef(nextVal) {
+				b.WriteString(nextVal)
+			} else {
+				b.WriteString(redactedValue)
+			}
 			cursor += next[1]
 		}
 	}
@@ -212,9 +232,9 @@ func redactNamed(pattern *regexp.Regexp, text string) string {
 // RedactArgv removes credentials without flattening argv into a command line.
 // Keeping the slice shape intact matters to launch observation: callers must
 // be able to distinguish executable and argument boundaries after redaction.
-func RedactArgv(argv []string) []string { return redactArgv(argv, sensitiveFlag) }
+func RedactArgv(argv []string) []string { return redactArgv(argv, false) }
 
-func redactArgv(argv []string, flag *regexp.Regexp) []string {
+func redactArgv(argv []string, keepPrefixedVarRef bool) []string {
 	if argv == nil {
 		return nil
 	}
@@ -231,7 +251,7 @@ func redactArgv(argv []string, flag *regexp.Regexp) []string {
 			redactNext = false
 		}
 		if redactScriptNext {
-			out[i] = redactScript(token, flag)
+			out[i] = redactScript(token, keepPrefixedVarRef)
 			redactScriptNext = false
 			continue
 		}
@@ -248,18 +268,18 @@ func redactArgv(argv []string, flag *regexp.Regexp) []string {
 			if strings.ContainsAny(key, shellSyntax) {
 				// A script or command line that is one word: what stands before
 				// the first "=" may hold a secret of its own.
-				out[i] = redactScript(token, flag)
+				out[i] = redactScript(token, keepPrefixedVarRef)
 				continue
 			}
 			out[i] = key + "=" + redactedValue
 			continue
 		}
 		trimmed := strings.TrimSpace(token)
-		if (strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")) && jsonSecretKey.MatchString(trimmed) {
+		if (strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")) && hasJSONSecretKey(trimmed) {
 			out[i] = redactedValue
 			continue
 		}
-		out[i] = redactText(token, flag)
+		out[i] = redactText(token, keepPrefixedVarRef)
 		if strings.HasPrefix(token, "-") && sensitiveName(strings.TrimLeft(token, "-")) {
 			redactNext = true
 		}
@@ -273,8 +293,10 @@ func redactArgv(argv []string, flag *regexp.Regexp) []string {
 // RedactLaunchArgv is RedactArgv for the argv of a launch. A flag may take
 // several values (vLLM reads --api-key KEY KEY), so every word up to the next
 // flag is the secret's.
-func RedactLaunchArgv(argv []string) []string {
-	out := RedactArgv(argv)
+func RedactLaunchArgv(argv []string) []string { return redactLaunchArgv(argv, false) }
+
+func redactLaunchArgv(argv []string, keepPrefixedVarRef bool) []string {
+	out := redactArgv(argv, keepPrefixedVarRef)
 	for i := 0; i+1 < len(argv); i++ {
 		if !strings.HasPrefix(argv[i], "-") || strings.Contains(argv[i], "=") || !sensitiveName(strings.TrimLeft(argv[i], "-")) || out[i+1] != redactedValue {
 			continue
@@ -289,12 +311,14 @@ func RedactLaunchArgv(argv []string) []string {
 
 // RedactOwnScript and RedactOwnArgv redact a command for a reader who may
 // read its secrets, and who saves the result as a command to run again (the
-// template export): a credential flag counts under its bare name (--api-key),
-// not under a prefixed one (--hf-token "$HF_TOKEN"), which stays as written.
-func RedactOwnScript(script string) string { return redactScript(script, unprefixedFlag) }
+// template export): bare credential flags (--api-key) and literal values of
+// prefixed credential flags (--hf-token hf_secret) are always redacted, while
+// shell variable references on prefixed flags (--hf-token "$HF_TOKEN") stay as
+// written.
+func RedactOwnScript(script string) string { return redactScript(script, true) }
 
-// RedactOwnArgv is RedactOwnScript for an argv.
-func RedactOwnArgv(argv []string) []string { return redactArgv(argv, unprefixedFlag) }
+// RedactOwnArgv is RedactOwnScript for an argv, including multi-value flags.
+func RedactOwnArgv(argv []string) []string { return redactLaunchArgv(argv, true) }
 
 // RedactEnv preserves environment key presence while removing sensitive
 // values. The returned map never aliases the input.
@@ -315,9 +339,9 @@ func RedactEnv(env map[string]string) map[string]string {
 
 // RedactScript applies text redaction before a script is logged, persisted, or
 // returned through an API. Structured argv/env should use their own helpers.
-func RedactScript(script string) string { return redactScript(script, sensitiveFlag) }
+func RedactScript(script string) string { return redactScript(script, false) }
 
-func redactScript(script string, flag *regexp.Regexp) string {
+func redactScript(script string, keepPrefixedVarRef bool) string {
 	if plainWord(script) {
 		return script
 	}
@@ -326,10 +350,10 @@ func redactScript(script string, flag *regexp.Regexp) string {
 	// sensitive assignment or private-key block is present, redact the script as
 	// one value instead of pretending partial regex replacement is complete.
 	upper := strings.ToUpper(script)
-	if scriptSecret.MatchString(script) || jsonSecretKey.MatchString(script) || strings.Contains(upper, "BEGIN PRIVATE KEY") || strings.Contains(upper, "BEGIN RSA PRIVATE KEY") {
+	if scriptSecret.MatchString(script) || hasJSONSecretKey(script) || strings.Contains(upper, "BEGIN PRIVATE KEY") || strings.Contains(upper, "BEGIN RSA PRIVATE KEY") {
 		return redactedValue
 	}
-	return redactText(script, flag)
+	return redactText(script, keepPrefixedVarRef)
 }
 
 // RedactStructured clones JSON-shaped data while removing secrets at every
@@ -362,10 +386,19 @@ func RedactStructured(value any) any {
 
 func redactStructuredValue(value string) string {
 	trimmed := strings.TrimSpace(value)
-	if (strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")) && jsonSecretKey.MatchString(trimmed) {
+	if (strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")) && hasJSONSecretKey(trimmed) {
 		return redactedValue
 	}
 	return Redact(value)
+}
+
+func hasJSONSecretKey(text string) bool {
+	for _, match := range jsonKey.FindAllStringSubmatch(text, -1) {
+		if sensitiveName(match[1]) {
+			return true
+		}
+	}
+	return false
 }
 
 func isShellExecutable(value string) bool {
@@ -383,15 +416,20 @@ var nameSeparators = strings.NewReplacer("-", "_", ".", "_")
 func sensitiveName(name string) bool {
 	normalized := strings.ToLower(nameSeparators.Replace(strings.TrimSpace(name)))
 	switch normalized {
-	case "token", "password", "secret", "api_key", "access_key", "private_key", "private_key_pem", "authorization":
+	case "token", "password", "secret", "api_key", "apikey", "access_key", "accesskey", "private_key", "privatekey", "private_key_pem", "secret_key", "authorization":
 		return true
 	}
 	return strings.HasSuffix(normalized, "_token") ||
 		strings.HasSuffix(normalized, "_password") ||
 		strings.HasSuffix(normalized, "_secret") ||
 		strings.HasSuffix(normalized, "_api_key") ||
+		strings.HasSuffix(normalized, "_apikey") ||
 		strings.HasSuffix(normalized, "_access_key") ||
-		strings.HasSuffix(normalized, "_private_key")
+		strings.HasSuffix(normalized, "_accesskey") ||
+		strings.HasSuffix(normalized, "_private_key") ||
+		strings.HasSuffix(normalized, "_privatekey") ||
+		strings.HasSuffix(normalized, "_private_key_pem") ||
+		strings.HasSuffix(normalized, "_secret_key")
 }
 
 func outputTail(output string) string {
