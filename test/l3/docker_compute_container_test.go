@@ -50,6 +50,8 @@ const computePool = "100.96.0.0/16"
 //	  -test.run TestDockerComputeContainersInADisposableDaemon
 //	docker rm -fv gw-l3-dind
 //
+// Its containers stay behind: use a new daemon for the next run, or it adopts them.
+//
 // GPUWORKS_L3_COMPUTE_RUNTIME=nerdctl runs it on the nerdctl driver instead,
 // in a throwaway privileged container running containerd and buildkitd from
 // nerdctl-full (and GNU tar, which nerdctl cp needs).
