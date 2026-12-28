@@ -264,7 +264,7 @@ test("an evaluation detail can read when its parent entry is allowed", async () 
   assert.ok(actions.length);
   const reads = serve(() => manifest(actions));
   mount("/evaluations/123");
-  await screen.findByText(locale.evaluations.detail.loadFailed);
+  await screen.findByText(locale.evaluations.detail.missing);
   assert.ok(reads.includes("/api/v1/benchmarks/123"));
   assert.equal(screen.queryByRole("heading", denied), null);
 });
