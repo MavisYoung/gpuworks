@@ -16,15 +16,23 @@ import (
 // (hubCacheRepository).
 func ParseMetadata(ctx context.Context, dir string) (modelmetadata.Report, error) {
 	scope, name := dir, "."
+	hint := repositoryHint(dir)
 	if repo, ok := hubCacheRepository(dir); ok {
 		scope, name = repo, path.Join("snapshots", filepath.Base(filepath.Clean(dir)))
+		hint = strings.Replace(strings.TrimPrefix(filepath.Base(repo), "models--"), "--", "/", 1)
 	}
 	v, err := OpenView(scope)
 	if err != nil {
 		return modelmetadata.Report{}, err
 	}
 	defer v.Close()
-	return modelmetadata.Parse(ctx, modelmetadata.Input{Path: name, BaseName: filepath.Base(filepath.Clean(dir))}, v)
+	return modelmetadata.Parse(ctx, modelmetadata.Input{Path: name, BaseName: filepath.Base(filepath.Clean(dir)), RepositoryHint: hint}, v)
+}
+
+// Keep the namespace so other/model cannot satisfy a reference to org/model.
+func repositoryHint(dir string) string {
+	dir = filepath.Clean(dir)
+	return path.Join(filepath.Base(filepath.Dir(dir)), filepath.Base(dir))
 }
 
 // hubCacheRepository is the huggingface_hub cache folder that the snapshot
@@ -61,13 +69,20 @@ func ParseMetadataWithin(ctx context.Context, root, dir string) (modelmetadata.R
 	if rel == "." {
 		return ParseMetadata(ctx, dir)
 	}
+	// A deliberately selected Hub snapshot must use its repository's blob
+	// scope. The scan still prunes Hub caches while discovering models.
+	if _, snapshot := hubCacheRepository(dir); snapshot {
+		return ParseMetadata(ctx, dir)
+	}
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	if len(parts) > 64 {
 		return modelmetadata.Report{}, modelmetadata.ErrReadLimit
 	}
 	s := scanner{root: root}
-	n := node{}
-	var report modelmetadata.Report
+	n, report, err := s.rootMetadata(ctx)
+	if err != nil || report.Prune {
+		return report, err
+	}
 	for i, part := range parts {
 		if n.rel == "" {
 			n.rel = part
@@ -101,4 +116,16 @@ func (n *node) inheritMetadata(report modelmetadata.Report) {
 		n.context.Tasks = slices.Clone(report.Tasks)
 		n.context.TaskPriority = report.TaskPriority
 	}
+}
+
+// Keep "." as the repository scope when the storage root owns components.
+// Child paths remain relative to that scope, just as for a nested repository.
+func (s *scanner) rootMetadata(ctx context.Context) (node, modelmetadata.Report, error) {
+	n := node{rel: "."}
+	report, err := s.parseNode(ctx, n)
+	if err == nil {
+		n.inheritMetadata(report)
+	}
+	n.rel = ""
+	return n, report, err
 }

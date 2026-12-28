@@ -6,21 +6,21 @@ import re
 from platform_token_read_revoke import check
 from playwright.sync_api import expect
 
-TYPES = ["host_ethernet", "host_rdma", "accelerator_rdma", "accelerator_hccs"]
+TYPES = ["host_ethernet", "host_rdma", "accelerator_rdma", "accelerator_hccs", "accelerator_ub"]
 ROLES = ["storage_sync", "compute", "serving"]
 CIDR_PLACEHOLDER = "10.20.0.0/16"
 
 
 def exercise_network_create_inventory(dialog, t):
     """Labels, control types, required flags, defaults, range, and ethernet condition."""
-    type_group = dialog.get_by_role("tablist", name=t["form"]["type"], exact=True)
+    type_group = dialog.get_by_role("radiogroup", name=t["form"]["type"], exact=True)
     expect(type_group).to_have_count(1)
-    expect(type_group.get_by_role("tab")).to_have_count(4)
+    expect(type_group.get_by_role("radio")).to_have_count(len(TYPES))
     for kind in TYPES:
-        tab = type_group.get_by_role("tab", name=t["type"][kind], exact=True)
+        tab = type_group.get_by_role("radio", name=t["type"][kind], exact=True)
         expect(tab).to_have_count(1)
         expect(tab).to_be_visible()
-        expect(tab).to_have_attribute("aria-selected", "true" if kind == TYPES[0] else "false")
+        expect(tab).to_have_attribute("aria-checked", "true" if kind == TYPES[0] else "false")
     check(type_group.get_attribute("aria-required") != "true", "the type is required")
 
     name = dialog.get_by_role("textbox", name=t["form"]["name"], exact=True)
@@ -67,11 +67,11 @@ def exercise_network_create_inventory(dialog, t):
     expect(dialog.get_by_role("button").filter(has_text=t["form"]["advanced"])).to_have_count(0)
 
     expect(dialog.get_by_role("spinbutton")).to_have_count(0)
-    expect(dialog.locator(".ant-input-group-addon")).to_have_count(0)
+    expect(dialog.locator("[data-slot=input-group-addon]")).to_have_count(0)
     expect(dialog.get_by_role("combobox")).to_have_count(0)
     expect(dialog.get_by_role("textbox")).to_have_count(4)
     return {
-        "type_tabs": 4,
+        "type_tabs": len(TYPES),
         "default_type": TYPES[0],
         "name_maxlength": 64,
         "description_maxlength": 256,

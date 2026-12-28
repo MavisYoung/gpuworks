@@ -1,9 +1,14 @@
 package api
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
@@ -24,25 +29,6 @@ func TestCatalogOnlyReadsListingsRevisionAndReadme(t *testing.T) {
 	} {
 		if catalogResource(tc.s, tc.p) != tc.ok {
 			t.Errorf("catalogResource(%q,%q) want %t", tc.s, tc.p, tc.ok)
-		}
-	}
-}
-
-func TestCatalogProfilesBelongToTheSelectedRepositoryRoot(t *testing.T) {
-	model := flatAPIFixture("org/repo", "root")
-	model.Specs[0].WeightSources = `[{"provider":"huggingface","repo_id":"org/repo","revision":"abc"}]`
-	other := model.Specs[0]
-	other.WeightSources = `[{"provider":"huggingface","repo_id":"org/repo","revision":"abc","subfolder":"gguf"}]`
-	model.Specs = append(model.Specs, other)
-	for _, tc := range []struct {
-		source, id, version string
-		n                   int
-	}{
-		{"huggingface", "org/repo", "abc", 1}, {"modelscope", "org/repo", "abc", 0}, {"huggingface", "org/repo-new", "abc", 0}, {"huggingface", "org/repo", "def", 0}, {"huggingface", "org/repo", "", 0},
-	} {
-		result := templatesWithWeight([]store.InferenceModel{model}, tc.source, tc.id, tc.version)
-		if len(result) != tc.n || (tc.n == 1 && len(result[0].Specs) != 1) {
-			t.Fatalf("wrong profiles for %s %s: %+v", tc.source, tc.id, result)
 		}
 	}
 }
@@ -97,4 +83,138 @@ func TestCatalogUsesOnlyConfiguredSitesAndPreservesRateLimits(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != `[{"id":"org/repo"}]` || rec.Header().Get("X-Catalog-Link") != "</api/models?cursor=next>; rel=next" {
 		t.Fatalf("catalog response = %d %q, link = %q", rec.Code, rec.Body.String(), rec.Header().Get("X-Catalog-Link"))
 	}
+}
+
+func TestModelCatalogFailsOverFromHungAndStalledCandidatesWithWarnLog(t *testing.T) {
+	prevTotal, prevHeader, prevIdle := modelCatalogTotalTimeout, modelCatalogAttemptHeaderTimeout, modelCatalogAttemptIdleTimeout
+	modelCatalogTotalTimeout = 2 * time.Second
+	modelCatalogAttemptHeaderTimeout = 150 * time.Millisecond
+	modelCatalogAttemptIdleTimeout = 150 * time.Millisecond
+	t.Cleanup(func() {
+		modelCatalogTotalTimeout, modelCatalogAttemptHeaderTimeout, modelCatalogAttemptIdleTimeout = prevTotal, prevHeader, prevIdle
+	})
+
+	var fallbackHits atomic.Int32
+	healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fallbackHits.Add(1)
+		_, _ = w.Write([]byte(`[{"id":"org/fallback"}]`))
+	}))
+	t.Cleanup(healthy.Close)
+
+	t.Run("hung header candidate fails over to healthy candidate", func(t *testing.T) {
+		hung := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}))
+		t.Cleanup(hung.Close)
+
+		st := metadataSourcesStore(t, "catalog_hung_failover")
+		_, err := st.CreatePullSourceRule(store.PullSourceRuleSpec{
+			Match:        "https://huggingface.co",
+			Endpoints:    []string{hung.URL, healthy.URL},
+			ControlPlane: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var logBuf bytes.Buffer
+		h := apiHandlers{d: Deps{
+			Store:   st,
+			Log:     slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			Outside: OutsideSources{AllowPrivateHosts: []string{"127.0.0.1"}},
+		}}
+		started := time.Now()
+		rec := httptest.NewRecorder()
+		h.modelCatalog(rec, httptest.NewRequest(http.MethodGet, "/api/v1/models/catalog?source=huggingface&path=/api/models", nil))
+		elapsed := time.Since(started)
+		if rec.Code != http.StatusOK || rec.Body.String() != `[{"id":"org/fallback"}]` {
+			t.Fatalf("failover response = %d %q (elapsed=%v), want 200 fallback", rec.Code, rec.Body.String(), elapsed)
+		}
+		if elapsed > time.Second {
+			t.Fatalf("failover took %v, expected prompt header timeout (~150ms)", elapsed)
+		}
+		logged := logBuf.String()
+		if !strings.Contains(logged, `"level":"WARN"`) || !strings.Contains(logged, `"timed_out":true`) || !strings.Contains(logged, "context deadline exceeded") {
+			t.Fatalf("expected structured WARN log preserving DeadlineExceeded, got: %s", logged)
+		}
+	})
+
+	t.Run("mid-body stalled candidate fails over to healthy candidate", func(t *testing.T) {
+		stalled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Length", "1024")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`[{"id":"partial`))
+			_ = http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+		}))
+		t.Cleanup(stalled.Close)
+
+		st := metadataSourcesStore(t, "catalog_stall_failover")
+		_, err := st.CreatePullSourceRule(store.PullSourceRuleSpec{
+			Match:        "https://huggingface.co",
+			Endpoints:    []string{stalled.URL, healthy.URL},
+			ControlPlane: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var logBuf bytes.Buffer
+		h := apiHandlers{d: Deps{
+			Store:   st,
+			Log:     slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			Outside: OutsideSources{AllowPrivateHosts: []string{"127.0.0.1"}},
+		}}
+		started := time.Now()
+		rec := httptest.NewRecorder()
+		h.modelCatalog(rec, httptest.NewRequest(http.MethodGet, "/api/v1/models/catalog?source=huggingface&path=/api/models", nil))
+		elapsed := time.Since(started)
+		if rec.Code != http.StatusOK || rec.Body.String() != `[{"id":"org/fallback"}]` {
+			t.Fatalf("stall failover response = %d %q (elapsed=%v), want 200 fallback", rec.Code, rec.Body.String(), elapsed)
+		}
+		if elapsed > time.Second {
+			t.Fatalf("stall failover took %v, expected prompt idle timeout (~150ms)", elapsed)
+		}
+		logged := logBuf.String()
+		if !strings.Contains(logged, `"level":"WARN"`) || !strings.Contains(logged, `"timed_out":true`) || !strings.Contains(logged, `"bytes_read":15`) {
+			t.Fatalf("expected structured WARN log with bytes_read=15 and timed_out=true, got: %s", logged)
+		}
+	})
+
+	t.Run("slow steady stream exceeding single-attempt idle timeout succeeds within outer budget", func(t *testing.T) {
+		chunks := []string{`[{"id":"org/a"},`, `{"id":"org/b"},`, `{"id":"org/c"},`, `{"id":"org/d"}]`}
+		slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			for i, c := range chunks {
+				_, _ = w.Write([]byte(c))
+				_ = http.NewResponseController(w).Flush()
+				if i < len(chunks)-1 {
+					select {
+					case <-time.After(70 * time.Millisecond):
+					case <-r.Context().Done():
+						return
+					}
+				}
+			}
+		}))
+		t.Cleanup(slow.Close)
+
+		st := metadataSourcesStore(t, "catalog_slow_stream")
+		_, err := st.CreatePullSourceRule(store.PullSourceRuleSpec{
+			Match:        "https://huggingface.co",
+			Endpoints:    []string{slow.URL},
+			ControlPlane: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := apiHandlers{d: Deps{
+			Store:   st,
+			Outside: OutsideSources{AllowPrivateHosts: []string{"127.0.0.1"}},
+		}}
+		rec := httptest.NewRecorder()
+		h.modelCatalog(rec, httptest.NewRequest(http.MethodGet, "/api/v1/models/catalog?source=huggingface&path=/api/models", nil))
+		want := strings.Join(chunks, "")
+		if rec.Code != http.StatusOK || rec.Body.String() != want {
+			t.Fatalf("slow stream response = %d %q, want 200 %q", rec.Code, rec.Body.String(), want)
+		}
+	})
 }

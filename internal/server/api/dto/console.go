@@ -29,12 +29,25 @@ type ConsoleManifest struct {
 	// tenants menu entry and the tenants page by it and judges nothing
 	// itself.
 	TenantsAvailable bool `json:"tenants_available,omitempty"`
+	// AccountsAvailable is true when the console offers the accounts page to
+	// the viewer: it may read accounts (users.read) and multi-tenancy is in
+	// use, an external identity or action-restriction extension is active, or
+	// the default tenant already holds more than one account; omitted (false)
+	// otherwise. The console offers the accounts menu entry and the accounts
+	// page by it and judges nothing itself.
+	AccountsAvailable bool `json:"accounts_available,omitempty"`
 	// TenantShown is true when the console names the viewer's tenant (the
 	// account menu): the viewer is outside the default tenant, a tenant can
 	// be created now, or one besides the default tenant exists (ADR 0136
 	// decision 11.10); omitted (false) otherwise, so an installation that
 	// has only the default tenant and can create no other never shows it.
 	TenantShown bool `json:"tenant_shown,omitempty"`
+	// LeaderChangeNotice is true on a control-plane cluster member while the
+	// latest leader change is worth raising to the viewer (LeaderChange.Notice,
+	// ADR 0120 decision 8); omitted (false) otherwise, and always on a single
+	// server. The console opens the change event stream for the notice, which
+	// carries the change, only while it is true.
+	LeaderChangeNotice bool `json:"leader_change_notice,omitempty"`
 	// DefaultAddresses are the server-computed prefill addresses by listener
 	// function when access_address is set (ADR 0153 decision 7); omitted when
 	// access_address is unset.

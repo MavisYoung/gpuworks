@@ -78,7 +78,7 @@ func adoptCards(st proto.NodeStatus) cardAdoption {
 // failing: a failure keeps it, so it says how long the vendor tool has not
 // answered rather than restating the time of the latest report. storedTopo
 // is the node's topo_json before this report.
-func acceleratorReportUpdates(updates map[string]any, st proto.NodeStatus, now time.Time, adopt cardAdoption, failingSince *time.Time, storedTopo string) {
+func acceleratorReportUpdates(updates map[string]any, st proto.NodeStatus, now time.Time, adopt cardAdoption, failingSince *time.Time, storedTopo string, parseTopo TopologyParserFunc) {
 	if acceleratorProbeOK(st) {
 		updates["gpu_probe_error"] = ""
 		updates["gpu_probe_failed_at"] = nil
@@ -103,8 +103,12 @@ func acceleratorReportUpdates(updates map[string]any, st proto.NodeStatus, now t
 	// A matrix that parses replaces the stored topology. One that does not
 	// keeps a stored matrix (a garbled answer does not erase a good one) and
 	// otherwise leaves the cards' NUMA groups, which the report states anyway.
-	if tj := parseTopoJSON(st.TopoRaw, st.GPUs); tj != "" {
-		updates["topo_json"] = tj
+	var parsed string
+	if parseTopo != nil {
+		parsed = parseTopo(st.TopoRaw, st.GPUs)
+	}
+	if parsed != "" {
+		updates["topo_json"] = parsed
 	} else if !topoJSONHasMatrix(storedTopo) {
 		if tj := numaOnlyTopoJSON(st.GPUs); tj != "" && tj != storedTopo {
 			updates["topo_json"] = tj
@@ -165,21 +169,22 @@ func newCardRow(nodeID uint, ident string, g proto.GPUInfo) GPU {
 	// The model name is stored normalized and the architecture as raw
 	// facts only (GPU's doc); an old agent's arch_family is not read.
 	row := GPU{
-		NodeID:            nodeID,
-		Ident:             ident,
-		Index:             g.Index,
-		UUID:              g.UUID,
-		Name:              accelerator.NormalizeGPUName(g.Name),
-		ComputeCapability: g.ComputeCapability,
-		Vendor:            g.Vendor,
-		ArchID:            accelerator.StoredArchID(g.Vendor, g.ArchID, g.ComputeCapability),
-		MemoryTotal:       g.MemoryTotalBytes,
-		PowerLimitWatts:   g.PowerLimitWatts,
-		PCIeBDF:           g.PCIeBDF,
-		NUMANode:          g.NUMANode,
-		MIGEnabled:        g.MIGEnabled,
-		Ownership:         g.Ownership,
-		ForeignProcesses:  encodeCardProcesses(g.ForeignProcesses),
+		NodeID:              nodeID,
+		Ident:               ident,
+		Index:               g.Index,
+		UUID:                g.UUID,
+		Name:                accelerator.NormalizeGPUName(g.Name),
+		ComputeCapability:   g.ComputeCapability,
+		Vendor:              g.Vendor,
+		ArchID:              accelerator.StoredArchID(g.Vendor, g.ArchID, g.ComputeCapability),
+		MemoryTotal:         g.MemoryTotalBytes,
+		PowerLimitWatts:     g.PowerLimitWatts,
+		PCIeBDF:             g.PCIeBDF,
+		PhysicalFunctionBDF: g.PhysicalFunctionBDF,
+		NUMANode:            g.NUMANode,
+		MIGEnabled:          g.MIGEnabled,
+		Ownership:           g.Ownership,
+		ForeignProcesses:    encodeCardProcesses(g.ForeignProcesses),
 		// The report's Healthy boolean is read here and nowhere else: an
 		// agent predating health levels states only that, and this is
 		// where it becomes the level every reader uses.
@@ -196,7 +201,7 @@ func newCardRow(nodeID uint, ident string, g proto.GPUInfo) GPU {
 // again — TestAnUpdateWritesEveryFieldAReportFills is the guard.
 var cardRowColumns = []string{
 	"NodeID", "Ident", "Index", "UUID", "Name", "ComputeCapability",
-	"Vendor", "ArchID", "MemoryTotal", "PowerLimitWatts", "PCIeBDF", "NUMANode",
+	"Vendor", "ArchID", "MemoryTotal", "PowerLimitWatts", "PCIeBDF", "PhysicalFunctionBDF", "NUMANode",
 	"MIGEnabled", "Ownership", "ForeignProcesses",
 	"HealthStatus", "HealthCode", "HealthMessage",
 }
@@ -361,16 +366,60 @@ func sameCardRow(old, row GPU) bool {
 	return row == old
 }
 
-// ownedCardCount is how many of the reported cards this node may use. The
-// count is capacity, so a card passed through to a virtual machine or left
-// without a driver does not add to it; the card itself is still stored, and
-// the node's detail lists it.
+// ownedCardCount is how many physical cards this node may use. The count is
+// capacity, so a card passed through to a virtual machine or left without a
+// driver does not add to it; the card itself is still stored, and the node's
+// detail lists it.
+//
+// Preconfigured SR-IOV virtual functions share one physical accelerator, so
+// usable VFs that point at the same PhysicalFunctionBDF collapse to one
+// physical card (and never double-count if their parent PF is also reported
+// usable).
 func ownedCardCount(gpus []proto.GPUInfo) int {
-	owned := 0
-	for _, g := range gpus {
-		if accelerator.CardUsable(g.Ownership) {
-			owned++
+	return countPhysicalCards(len(gpus), func(i int) (usable bool, pcieBDF, pfBDF string) {
+		g := gpus[i]
+		return accelerator.CardUsable(g.Ownership), g.PCIeBDF, g.PhysicalFunctionBDF
+	})
+}
+
+// OwnedPhysicalCardCount is how many physical cards gpus represents, collapsing
+// usable SR-IOV virtual functions that share a PhysicalFunctionBDF into one
+// physical card so fleet capacity summaries agree with Node.GPUCount.
+func OwnedPhysicalCardCount(gpus []GPU) int {
+	return countPhysicalCards(len(gpus), func(i int) (usable bool, pcieBDF, pfBDF string) {
+		g := gpus[i]
+		return accelerator.CardUsable(g.Ownership), g.PCIeBDF, g.PhysicalFunctionBDF
+	})
+}
+
+func countPhysicalCards(n int, at func(int) (usable bool, pcieBDF, pfBDF string)) int {
+	var vfPFs map[string]struct{}
+	for i := range n {
+		usable, _, pfBDF := at(i)
+		if !usable {
+			continue
 		}
+		if pf := accelerator.NormalizeBDF(pfBDF); pf != "" {
+			if vfPFs == nil {
+				vfPFs = make(map[string]struct{})
+			}
+			vfPFs[pf] = struct{}{}
+		}
+	}
+	owned := len(vfPFs)
+	for i := range n {
+		usable, pcieBDF, pfBDF := at(i)
+		if !usable || accelerator.NormalizeBDF(pfBDF) != "" {
+			continue
+		}
+		if len(vfPFs) > 0 {
+			if bdf := accelerator.NormalizeBDF(pcieBDF); bdf != "" {
+				if _, covered := vfPFs[bdf]; covered {
+					continue
+				}
+			}
+		}
+		owned++
 	}
 	return owned
 }

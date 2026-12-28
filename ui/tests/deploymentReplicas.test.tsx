@@ -65,6 +65,7 @@ class Events {
 Object.defineProperty(globalThis, "EventSource", { value: Events, configurable: true });
 
 const { selectInstance } = await import("./helpers/selectInstance.ts");
+const { FeedbackHost } = await import("../src/ui-kit/feedback/index.tsx");
 const { api } = await import("../src/api.ts");
 const { APIError } = await import("../src/apiError.ts");
 const { default: DeploymentsPage } = await import("../src/pages/DeploymentsPage.tsx");
@@ -122,7 +123,7 @@ function deployment(overrides: Record<string, unknown> = {}) {
 
 async function openDetail(search = "?deployment=1") {
   render(
-    <I18nextProvider i18n={i18n}>
+    <I18nextProvider i18n={i18n}><FeedbackHost />
       <MemoryRouter initialEntries={[`/deployments${search}`]}>
         <DeploymentsPage />
       </MemoryRouter>
@@ -260,6 +261,20 @@ test("matching node records share the target links, with counts preserved regard
   assert.equal(within(scheduling).queryByText(locale.detail.node), null);
 });
 
+test("scheduling shows the configured GPU pool even when only one card is running", async () => {
+  const dep = deployment({
+    node_requirements: { "gpuworks.ai/node": ["node-a"] },
+    gpu_selection: { indexes: [0, 2], editable: true, cloneable: true },
+    instances: [instance("inst-a", { node_uuid: "node-a", gpu_indexes: [0] })],
+  });
+  stub("deploymentsPage", async () => listPage([dep]));
+  stub("deployment", async () => dep);
+  await openDetail();
+  const scheduling = screen.getByRole("heading", { name: locale.detail.schedulingInformation }).closest("section")!;
+  await within(scheduling).findByText("Pinned to GPU 0, 2");
+  assert.equal(within(scheduling).getByRole("link", { name: "Edit GPU selection" }).getAttribute("href"), "/deploy?edit=1&focus=gpu_indexes");
+});
+
 test("a target without an instance stays distinguishable from a node with a recorded instance", async () => {
   const dep = deployment({
     nnodes: 2,
@@ -293,7 +308,7 @@ test("choosing all at once posts that strategy and warns about the outage", asyn
   stub("restartDeployment", async (_id: number, strategy: string) => { calls.push(strategy); return deployment(); });
   await openDetail();
   fireEvent.click(within(drawer()).getByRole("button", { name: locale.detail.restart.action }));
-  const modal = (await screen.findByText(locale.detail.restart.confirmTitle)).closest(".ant-modal") as HTMLElement;
+  const modal = (await screen.findByText(locale.detail.restart.confirmTitle)).closest('[role="dialog"]') as HTMLElement;
   await userEvent.click(within(modal).getByRole("radio", { name: locale.detail.restart.strategyAll }));
   assert.ok(within(modal).getByText(locale.detail.restart.confirmDescription));
   fireEvent.click(within(modal).getByRole("button", { name: locale.detail.restart.confirmOk }));
@@ -344,7 +359,7 @@ test("a multi-node deployment's replicas are listed and a new one is added with 
   });
   await openDetail();
   fireEvent.click(screen.getByRole("button", { name: locale.replica.editUnits }));
-  const modal = (await screen.findByText(locale.replica.unitsTitle)).closest(".ant-modal") as HTMLElement;
+  const modal = (await screen.findByText(locale.replica.unitsTitle)).closest('[role="dialog"]') as HTMLElement;
   assert.ok(within(modal).getByText("Replica 1"));
   const save = () => within(modal).getByRole("button", { name: locale.replica.save }) as HTMLButtonElement;
   fireEvent.click(within(modal).getByRole("button", { name: locale.replica.addUnit }));
@@ -371,7 +386,7 @@ test("the last listed replica cannot be removed in the dialog", async () => {
   stub("deployment", async () => multiNodeDeployment());
   await openDetail();
   fireEvent.click(screen.getByRole("button", { name: locale.replica.editUnits }));
-  const modal = (await screen.findByText(locale.replica.unitsTitle)).closest(".ant-modal") as HTMLElement;
+  const modal = (await screen.findByText(locale.replica.unitsTitle)).closest('[role="dialog"]') as HTMLElement;
   assert.ok((within(modal).getByRole("button", { name: "Remove replica 1" }) as HTMLButtonElement).disabled);
 });
 
@@ -399,7 +414,7 @@ test("removing a multi-node replica from its leader sends the list without it", 
   selectInstance("lead-b");
   const panel = screen.getByRole("group", { name: locale.detailLayout.replicaControls });
   fireEvent.click(within(panel).getByRole("button", { name: locale.replica.remove }));
-  const confirm = (await screen.findByText(/^Remove replica .*\?/i)).closest(".ant-popover") as HTMLElement;
+  const confirm = (await screen.findByText(/^Remove replica .*\?/i)).closest('[role="dialog"]') as HTMLElement;
   fireEvent.click(within(confirm).getByRole("button", { name: locale.replica.remove }));
   await waitFor(() => assert.deepEqual(scales, [{ units: [{ node_uuid: "node-a", followers: [{ node_uuid: "node-b" }] }] }]));
 });
@@ -419,7 +434,7 @@ test("a suggested multi-node replica is appended for the operator to check, and 
   stub("scaleReplicas", async (_id: number, body: unknown) => { scales.push(body); return multiNodeDeployment({ replicas: 2 }); });
   await openDetail();
   fireEvent.click(screen.getByRole("button", { name: locale.replica.editUnits }));
-  const modal = (await screen.findByText(locale.replica.unitsTitle)).closest(".ant-modal") as HTMLElement;
+  const modal = (await screen.findByText(locale.replica.unitsTitle)).closest('[role="dialog"]') as HTMLElement;
   fireEvent.click(within(modal).getByRole("button", { name: locale.replica.suggestUnit }));
   await within(modal).findByText(i18n.t("replica.suggest.added", { network: "ib", arch: "nvidia/ampere", nodes: "Node C, Node D" }));
   // The rows listed so far go with the request, so their leaders and cards count.
@@ -435,7 +450,7 @@ test("a suggested multi-node replica is appended for the operator to check, and 
   answer = { unit: null, reason: { code: "unit_no_fit", params: { node: "Node C", first_reason: { code: "no_free_gpu" } } } };
   await openDetail();
   fireEvent.click(screen.getByRole("button", { name: locale.replica.editUnits }));
-  const again = (await screen.findByText(locale.replica.unitsTitle)).closest(".ant-modal") as HTMLElement;
+  const again = (await screen.findByText(locale.replica.unitsTitle)).closest('[role="dialog"]') as HTMLElement;
   fireEvent.click(within(again).getByRole("button", { name: locale.replica.suggestUnit }));
   await within(again).findByText(i18n.t("replica.suggest.noFit", { node: "Node C", reason: i18n.t("deploy:schedule.no_free_gpu") }));
   assert.equal(within(again).queryByText("Replica 2"), null, "nothing is appended when nothing fits");
@@ -445,7 +460,7 @@ test("a suggested multi-node replica is appended for the operator to check, and 
   answer = { unit: null, reason: { code: "unit_none", params: { ranks: 2, per_rank: 4, nodes: 6, unmet: 0, cordoned: 1, offline: 0, busy: 3, no_network: 0, largest: 1 } } };
   await openDetail();
   fireEvent.click(screen.getByRole("button", { name: locale.replica.editUnits }));
-  const none = (await screen.findByText(locale.replica.unitsTitle)).closest(".ant-modal") as HTMLElement;
+  const none = (await screen.findByText(locale.replica.unitsTitle)).closest('[role="dialog"]') as HTMLElement;
   fireEvent.click(within(none).getByRole("button", { name: locale.replica.suggestUnit }));
   await within(none).findByText("No group of 2 nodes can take another replica (of 6 nodes): 1 cordoned · 3 lack 4 free GPU(s) · largest group sharing a network and GPU architecture: 1");
   assert.equal(within(none).queryByText("Replica 2"), null);
@@ -540,7 +555,7 @@ test("original transfer details and reported startup stages are separate from se
   assert.ok(!overview.contains(timeline));
   assert.ok(within(timeline.closest("details")!).getByText("model"));
   assert.equal(within(timeline.closest("details")!).queryByText("old-node-model"), null);
-  assert.ok(within(timeline).getByText("image verified on node"));
+  await within(timeline).findByText("image verified on node");
   assert.equal(within(timeline).queryByText("checking image"), null);
   await waitFor(() => assert.deepEqual(within(timeline).getAllByRole("listitem").map(row => row.dataset.status), ["done", "done", "active"]));
   assert.ok(within(timeline).getByText(new RegExp(locale.instance.phase.image_pull_retry)));

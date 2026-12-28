@@ -15,6 +15,7 @@ import (
 // Each vendor's definition is in the file of its name (nvidia.go, ...) and
 // is listed once in vendorSpecs.
 type vendorSpec struct {
+	crossHost *CrossHostTransport
 	// Identity.
 
 	// id is the canonical name used on the wire.
@@ -64,7 +65,9 @@ type vendorSpec struct {
 	// pciID and pci say how its cards are recognized on a PCI bus; pci is
 	// nil for a vendor whose cards are not on one.
 	pciID uint32
-	pci   *pciVendor
+	// pciAliases lists device IDs recognized under shared PCI vendor IDs.
+	pciAliases map[uint32]map[uint32][]PCISubsystem
+	pci        *pciVendor
 	// pciModels names the cards upstream pci.ids has never listed, so that
 	// one whose tool cannot answer is still shown by its model (PCIModels).
 	// An entry is added only when it was read off real hardware and says
@@ -88,6 +91,8 @@ type vendorSpec struct {
 	// scheduling, so a vendor that lists none carries no workload: its
 	// cards are found and monitored only.
 	runtimes []string
+	// nativeVF restricts preallocated hardware functions independently of whole cards.
+	nativeVF *nativeVFPolicy
 	// hostOS and hostArch are the operating system and architecture its
 	// host must have; empty for a vendor that runs on any. A vendor that
 	// requires either is refused on a node that has not reported its
@@ -104,11 +109,16 @@ type vendorSpec struct {
 	// workloads; nil for a vendor whose cards are given out whole.
 	partition Backend
 	// gpuPlugins names, per runtime driver, the plugin that driver needs to
-	// give a container this vendor's cards (RuntimeGPUPlugin). gpuFallback:
-	// a node may fall back to a runtime that needs none (RuntimeGPUFallback).
-	gpuPlugins      map[string]string
-	gpuFallback     bool
-	runtimeFeatures map[RuntimeFeature][]string
+	// give a container this vendor's cards (RuntimeGPUPlugin).
+	// optionalGPUPlugins names a plugin the agent prefers when configured on
+	// the host while falling back to direct device passthrough when absent
+	// (OptionalRuntimeGPUPlugin), so the runtime is not blocked without it.
+	// gpuFallback: a node may fall back to a runtime that needs none
+	// (RuntimeGPUFallback).
+	gpuPlugins         map[string]string
+	optionalGPUPlugins map[string]string
+	gpuFallback        bool
+	runtimeFeatures    map[RuntimeFeature][]string
 	// collectiveInterface: its collective runtime needs a real host
 	// interface once more than one device or node takes part.
 	collectiveInterface bool
@@ -121,6 +131,8 @@ type vendorSpec struct {
 	// sleepPoolOnHostMemory and sharedByMemory: see the functions of the
 	// same names.
 	sleepPoolOnHostMemory bool
+	// engramInHostByDefault: see EngramInHostByDefault.
+	engramInHostByDefault bool
 	sharedByMemory        bool
 	// runtimeEnv are the environment keys its container runtime or runtime
 	// library reads to pick devices or change what it mounts (RuntimeEnvOf,
@@ -278,4 +290,20 @@ func PCIModels() []PCIModel {
 		}
 	}
 	return models
+}
+
+// CrossHostTransport declares host resources used by a distributed collective.
+type CrossHostTransport struct {
+	Device        string
+	NICsEnv       string
+	NeedsHostRDMA bool
+}
+
+// CrossHostTransportOf returns the vendor's additional cross-host requirements.
+func CrossHostTransportOf(vendor string) (CrossHostTransport, bool) {
+	spec, ok := vendorSpecOf(vendor)
+	if !ok || spec.crossHost == nil {
+		return CrossHostTransport{}, false
+	}
+	return *spec.crossHost, true
 }

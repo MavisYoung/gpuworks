@@ -2,6 +2,7 @@ package conn
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/agent/gpu"
@@ -36,7 +37,7 @@ func TestHelloCapabilitiesReflectVendor(t *testing.T) {
 		if terminal.Supported() {
 			want = append(want, proto.CapWebterm)
 		}
-		want = append(want, "state.update.network", proto.CapBench, proto.CapBenchWarmup, proto.CapBenchArrival, proto.CapBenchInteractivity, proto.CapBenchEvidence, proto.CapBenchRequestTimeout, proto.CapImagePullCandidates, "storage.files", proto.CapCardChecks, "launch.name_verbatim", "launch.peers_file", proto.CapStorageRemount, "launch.health_probe_responds", proto.CapAccessAddress, proto.CapSleepOrderGen)
+		want = append(want, "state.update.network", proto.CapBench, proto.CapBenchWarmup, proto.CapBenchArrival, proto.CapBenchInteractivity, proto.CapBenchEvidence, proto.CapBenchRequestTimeout, proto.CapImagePullCandidates, "storage.files", "storage.remove.bound", "storage.remove.target-bound", "storage.node-file-removal.observe-bound-root", "storage.node-file-removal.verify-bound-root", "storage.node-file-removal.retry-bound-root", proto.CapCardChecks, "launch.name_verbatim", "launch.peers_file", proto.CapStorageRemount, "launch.health_probe_responds", proto.CapAccessAddress, proto.CapSleepOrderGen)
 		if upgradeSupported() {
 			want = append(want, proto.CapUpgradePush)
 		}
@@ -59,7 +60,7 @@ func TestHelloCapabilitiesNilProber(t *testing.T) {
 	if terminal.Supported() {
 		want = append(want, proto.CapWebterm)
 	}
-	want = append(want, "state.update.network", proto.CapBench, proto.CapBenchWarmup, proto.CapBenchArrival, proto.CapBenchInteractivity, proto.CapBenchEvidence, proto.CapBenchRequestTimeout, proto.CapImagePullCandidates, "storage.files", proto.CapCardChecks, "launch.name_verbatim", "launch.peers_file", proto.CapStorageRemount, "launch.health_probe_responds", proto.CapAccessAddress, proto.CapSleepOrderGen)
+	want = append(want, "state.update.network", proto.CapBench, proto.CapBenchWarmup, proto.CapBenchArrival, proto.CapBenchInteractivity, proto.CapBenchEvidence, proto.CapBenchRequestTimeout, proto.CapImagePullCandidates, "storage.files", "storage.remove.bound", "storage.remove.target-bound", "storage.node-file-removal.observe-bound-root", "storage.node-file-removal.verify-bound-root", "storage.node-file-removal.retry-bound-root", proto.CapCardChecks, "launch.name_verbatim", "launch.peers_file", proto.CapStorageRemount, "launch.health_probe_responds", proto.CapAccessAddress, proto.CapSleepOrderGen)
 	if upgradeSupported() {
 		want = append(want, proto.CapUpgradePush)
 	}
@@ -89,5 +90,22 @@ func TestValidatedContainerCapsAreRuntimeSpecific(t *testing.T) {
 	}
 	if got := validatedContainerCaps("udocker", all); len(got) != 1 || got[0] != proto.CapWebtermContainerUdocker {
 		t.Fatalf("udocker caps=%v", got)
+	}
+}
+
+func TestVFPoolRequiresManagerAndHost(t *testing.T) {
+	p := &gpu.KunlunProber{}
+	for _, tc := range []struct {
+		p      gpu.Prober
+		driver string
+		want   bool
+	}{
+		{capabilityProber{vendor: "kunlunxin"}, "docker", false},
+		{p, "kube", false},
+		{p, "docker", p.VFPoolSupported("docker")},
+	} {
+		if slices.Contains(helloCapabilitiesForRuntime(tc.p, tc.driver), proto.CapVFPool) != tc.want {
+			t.Fatal(tc.driver)
+		}
 	}
 }

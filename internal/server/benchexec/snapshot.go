@@ -2,12 +2,24 @@
 // server-origin ones, only on the leader and only within its term (ADR 0124
 // decision 6). It owns the target snapshot both a create and an admission
 // take.
+//
+// It also holds the use cases of canceling and of deleting a run (Canceler,
+// Deleter), which run on whichever member answers the request, in its
+// tenant, and the rules a new run's request is checked by before anything is
+// asked of its endpoint or written (CheckDataset, CheckLoad, ConflictPolicy)
+// and, once its load node is known, against that node (CheckLoadSupport).
+// Targets resolves the managed target of a new run, and CheckPriorityClass
+// checks the class it names against it; the credential a run through the
+// gateway is sent with is passed in as a function. A refusal carries a Kind,
+// which the API maps onto an HTTP status.
 package benchexec
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
+	"gpuworks.ai/gpuworks/internal/commandlog"
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/deploy"
 	"gpuworks.ai/gpuworks/internal/server/planning"
@@ -114,26 +126,18 @@ type SnapshotGPU struct {
 	NodeName string `json:"node_name,omitempty"`
 }
 
-var benchmarkSensitiveEnvSuffixes = []string{
-	"TOKEN", "PASSWORD", "SECRET", "API_KEY", "ACCESS_KEY", "PRIVATE_KEY", "CREDENTIAL", "CREDENTIALS",
-}
-
 func redactBenchmarkEnv(env map[string]string) map[string]string {
 	if len(env) == 0 {
 		return nil
 	}
-	out := make(map[string]string, len(env))
-	for key, value := range env {
-		upper := strings.ToUpper(strings.TrimSpace(key))
-		for _, suffix := range benchmarkSensitiveEnvSuffixes {
-			if strings.HasSuffix(upper, suffix) {
-				value = "<redacted>"
-				break
-			}
-		}
-		out[key] = value
+	return commandlog.RedactEnv(env)
+}
+
+func redactBenchmarkBaseURL(raw string) string {
+	if idx := strings.IndexByte(raw, '#'); idx >= 0 && strings.Contains(raw[:idx], "://") {
+		raw = raw[:idx]
 	}
-	return out
+	return commandlog.Redact(raw)
 }
 
 // benchmarkTensorParallel reads the deployment's tensor-parallel degree out of
@@ -179,11 +183,27 @@ type SnapshotReader interface {
 	NodeByID(id uint) (*store.Node, error)
 }
 
+// TargetSnapshotContext is TargetSnapshot with its reads bounded by ctx, a
+// request's, so that waiting for them stays inside its admission wait.
+func TargetSnapshotContext(ctx context.Context, rows TargetRows, in SnapshotInput) (string, error) {
+	return TargetSnapshot(boundRows{ctx: ctx, rows: rows}, in)
+}
+
+// boundRows is a SnapshotReader whose reads end with ctx.
+type boundRows struct {
+	ctx  context.Context
+	rows TargetRows
+}
+
+func (r boundRows) GetModel(id uint) (*store.Model, error) { return r.rows.GetModelContext(r.ctx, id) }
+
+func (r boundRows) NodeByID(id uint) (*store.Node, error) { return r.rows.NodeByIDContext(r.ctx, id) }
+
 // TargetSnapshot takes the snapshot of a resolved target, as JSON.
 func TargetSnapshot(st SnapshotReader, in SnapshotInput) (string, error) {
 	targetKind, entry, baseURL, model, loadOrigin, numGPUs := in.TargetKind, in.Entry, in.BaseURL, in.Model, in.LoadOrigin, in.NumGPUs
 	dep, leader, instances := in.Deployment, in.Leader, in.Instances
-	snapshot := Snapshot{TargetKind: targetKind, Entry: entry, BaseURL: baseURL, Model: model, LoadOrigin: loadOrigin, NumGPUs: numGPUs}
+	snapshot := Snapshot{TargetKind: targetKind, Entry: entry, BaseURL: redactBenchmarkBaseURL(baseURL), Model: model, LoadOrigin: loadOrigin, NumGPUs: numGPUs}
 	if entry == EntryInstance && leader != nil {
 		snapshot.Role = leader.Role
 	}
@@ -223,10 +243,10 @@ func TargetSnapshot(st SnapshotReader, in SnapshotInput) (string, error) {
 	snapshot.PriorityScheduling = &scheduling
 	snapshot.Image = spec.Image
 	snapshot.CommandMode = spec.CommandMode
-	snapshot.Entrypoint = append([]string(nil), spec.Entrypoint...)
-	snapshot.Argv = append([]string(nil), spec.Argv...)
+	snapshot.Entrypoint = commandlog.RedactLaunchArgv(spec.Entrypoint)
+	snapshot.Argv = commandlog.RedactLaunchArgv(spec.Argv)
 	snapshot.Env = redactBenchmarkEnv(spec.Env)
-	snapshot.DockerArgs = append([]string(nil), spec.DockerArgs...)
+	snapshot.DockerArgs = commandlog.RedactLaunchArgv(spec.DockerArgs)
 	snapshot.ContainerLimits = launchContainerLimits(spec)
 	snapshot.GPUIndexes = append([]int(nil), spec.GPUIndexes...)
 	snapshot.TensorParallel = benchmarkTensorParallel(spec.Engine, spec.Argv, numGPUs)

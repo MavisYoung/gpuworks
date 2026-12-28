@@ -12,7 +12,12 @@ import (
 // prepareDistributed settles a multi-node draft: its inline preflight, its
 // nodes in rank order and the parallelism that takes effect.
 func (r *evaluateState) prepareDistributed() bool {
-	if r.req.NNodes <= 0 {
+	if r.req.NNodes < 0 {
+		r.errs.add("nnodes", productError(messages.ErrorFieldInvalid, "nnodes must be non-negative", map[string]any{"field": "nnodes", "detail": "nnodes must be non-negative"}))
+		r.writeFieldErrors()
+		return false
+	}
+	if r.req.NNodes == 0 {
 		r.req.NNodes = 1
 	}
 	// A multi-node draft gets the structural preflight inline, computed before
@@ -37,9 +42,10 @@ func (r *evaluateState) prepareDistributed() bool {
 		// An invalid rank command still needs the engine draft that corrects
 		// it. The command error is attached once those ranks are previewed.
 		if recommend && checkManualCommandRanks(r.req) == nil {
-			nodes, err = r.s.recommendDistributed(r.ctx, &normalized, dp, r.eng, r.launch, r.selection, r.model)
+			nodes, r.rankVariables, err = r.s.recommendDistributed(r.ctx, &normalized, dp, r.eng, r.launch, r.selection, r.model)
 		} else {
-			nodes, err = r.s.PrepareDistributedEdit(&normalized, dp, r.excludeDeployment)
+			draft := distributedLaunch{engine: r.eng, launch: r.launch, selection: r.selection, model: r.model, editing: r.excludeDeployment}
+			nodes, r.rankVariables, err = r.s.prepareDistributedTemplateRequest(r.ctx, &normalized, dp, draft)
 		}
 		if err != nil {
 			field := distributedErrorField(err, r.placement)
@@ -51,12 +57,7 @@ func (r *evaluateState) prepareDistributed() bool {
 			r.parallelInvalid = true
 			// The form keeps what the deployer typed: form_values echoes the
 			// stated degrees, since a key missing from it clears the field.
-			if r.placement.TP > 0 {
-				r.resp.FormValues["tp"] = r.placement.TP
-			}
-			if r.placement.PP > 0 {
-				r.resp.FormValues["pp"] = r.placement.PP
-			}
+			keepEvaluationParallelism(r.resp.FormValues, r.placement)
 			// Rank zero is the node the acquisition facts describe.
 			if len(r.req.NodeUUIDs) > 0 {
 				r.req.NodeUUID = r.req.NodeUUIDs[0]

@@ -20,6 +20,8 @@ package api
 // every kind they look up, and fails on any send; each route of effect read
 // is here or excluded there with its reason (read_route_exclusions_test.go).
 var readRoutes = map[string]bool{
+	"GET /api/v1/community/copies":                            true,
+	"POST /api/v1/community/imports/resolve-link":             true,
 	"GET /api/v1/accelerator-vendors":                         true,
 	"GET /api/v1/agent/rejects":                               true,
 	"GET /api/v1/agent/upgrade-errors":                        true,
@@ -46,7 +48,6 @@ var readRoutes = map[string]bool{
 	"GET /api/v1/deployments":                                 true,
 	"GET /api/v1/deployments/{id}":                            true,
 	"GET /api/v1/deployments/{id}/candidates":                 true,
-	"GET /api/v1/deployments/{id}/draft":                      true,
 	"GET /api/v1/deployments/{id}/events":                     true,
 	"GET /api/v1/deployments/{id}/example":                    true,
 	"GET /api/v1/deployments/{id}/schedule":                   true,
@@ -131,11 +132,13 @@ var readRoutes = map[string]bool{
 	"GET /api/v1/scheduling/yield-policies":                   true,
 	"GET /api/v1/security/settings":                           true,
 	"GET /api/v1/server/listen":                               true,
+	"GET /api/v1/server/template-repository":                  true,
 	"GET /api/v1/server/outbound-policy":                      true,
 	"GET /api/v1/settings":                                    true,
 	"GET /api/v1/slurm/clusters":                              true,
 	"GET /api/v1/slurm/clusters/{uuid}/script":                true,
 	"GET /api/v1/slurm/defaults":                              true,
+	"GET /api/v1/ssh-keys":                                    true,
 	"GET /api/v1/storages":                                    true,
 	"GET /api/v1/storages/usage":                              true,
 	"GET /api/v1/storages/{id}":                               true,
@@ -149,6 +152,14 @@ var readRoutes = map[string]bool{
 	"GET /api/v1/usage-report":                                true,
 	"GET /api/v1/users":                                       true,
 	"GET /api/v1/users/{id}/identities":                       true,
+	"GET /api/v1/users/{id}/compute-container-quota":          true,
+	"GET /api/v1/compute-container-policy":                    true,
+	"GET /api/v1/compute-container-shared-dirs":               true,
+	"GET /api/v1/compute-container-volumes":                   true,
+	"GET /api/v1/compute-containers":                          true,
+	"GET /api/v1/compute-containers/offers":                   true,
+	"GET /api/v1/compute-containers/{id}":                     true,
+	"GET /api/v1/compute-containers/{id}/logs":                true,
 	"POST /api/v1/auth/activity":                              true,
 	"POST /api/v1/deployments/{id}/units/suggest":             true,
 	"POST /api/v1/evaluate":                                   true,
@@ -160,7 +171,7 @@ var readRoutes = map[string]bool{
 	"POST /api/v1/server/outbound-policy/check":               true,
 }
 
-// ledgerCompleteRoutes are the write routes whose every COMMIT, every node
+// ledgerCompleteRoutes are the other routes whose every COMMIT, every node
 // RPC that may change something and every outbound call that is not a read
 // reaches the place that marks it on the request's own context: an empty
 // ledger then proves that nothing was sent. A route whose store methods
@@ -168,11 +179,19 @@ var readRoutes = map[string]bool{
 // (a file on the server's own disk), cannot be listed.
 // TestLedgerCompleteRoutesMarkEverySend fails on a send whose context does
 // not carry the request's ledger.
+//
+// A deployment's edit draft is a GET, but its effect is not read
+// (credentialReads), so it is not a read route; it sends nothing at all,
+// which the same test holds it to.
 var ledgerCompleteRoutes = map[string]bool{
 	"DELETE /api/v1/deployments/{id}":     true,
 	"DELETE /api/v1/platform-tokens/{id}": true,
+	"GET /api/v1/deployments/{id}/draft":  true,
 	"POST /api/v1/benchmarks":             true,
 	"POST /api/v1/platform-tokens":        true,
+	// Served on the enrollment listener: one transaction, on the request's
+	// context.
+	"POST /api/v1/cluster/invitations": true,
 }
 
 // refusalsBeforeWork are (route, code) pairs a route answers before any
@@ -204,8 +223,8 @@ var refusalsBeforeWork = map[string]map[string]bool{
 	"POST /api/v1/benchmarks/models":                            {"NODE_SESSION_RECONNECTING": true},
 	"POST /api/v1/benchmarks/probe":                             {"BENCHMARK_AGENT_RPC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true},
 	"POST /api/v1/benchmarks/tokenizers/import":                 {"BENCHMARK_ARTIFACT_DIR_UNAVAILABLE": true},
-	"POST /api/v1/cluster/enrollment/certificate":               {"CLUSTER_UNAVAILABLE": true},
-	"POST /api/v1/cluster/enrollment/certificate/recover":       {"CLUSTER_UNAVAILABLE": true},
+	"POST /api/v1/cluster/enrollment/certificate":               {"CLUSTER_DATABASE_BUSY": true, "CLUSTER_UNAVAILABLE": true},
+	"POST /api/v1/cluster/enrollment/certificate/recover":       {"CLUSTER_DATABASE_BUSY": true, "CLUSTER_UNAVAILABLE": true},
 	"POST /api/v1/cluster/invitations":                          {"CLUSTER_UNAVAILABLE": true},
 	"GET /api/v1/cluster/members":                               {"CLUSTER_MEMBERSHIP_UNAVAILABLE": true},
 	"POST /api/v1/cluster/members/remove":                       {"CLUSTER_MEMBERSHIP_UNAVAILABLE": true},
@@ -238,7 +257,7 @@ var refusalsBeforeWork = map[string]map[string]bool{
 	"POST /api/v1/models/local":                                 {"NODE_RPC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true, "NODE_RECONNECTING": true},
 	"POST /api/v1/models/local/preview":                         {"NODE_RPC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true, "NODE_RECONNECTING": true},
 	"POST /api/v1/models/{id}/copy":                             {"MODEL_SYNC_UNAVAILABLE": true},
-	"DELETE /api/v1/models/{id}/nodes/{uuid}":                   {"NODE_RECONNECTING": true},
+	"DELETE /api/v1/models/{id}/nodes/{uuid}":                   {"NODE_RECONNECTING": true, "NODE_RPC_UNAVAILABLE": true},
 	"POST /api/v1/models/{id}/nodes/{uuid}/sync":                {"MODEL_SYNC_UNAVAILABLE": true},
 	"POST /api/v1/models/{id}/nodes/{uuid}/sync/cancel":         {"MODEL_SYNC_UNAVAILABLE": true},
 	"POST /api/v1/models/{id}/nodes/{uuid}/sync/probe":          {"MODEL_SYNC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true},
@@ -249,10 +268,12 @@ var refusalsBeforeWork = map[string]map[string]bool{
 	"POST /api/v1/nodes/{uuid}/doctor":                          {"NODE_RPC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true},
 	"GET /api/v1/nodes/{uuid}/fs":                               {"NODE_RPC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true, "NODE_RECONNECTING": true},
 	"POST /api/v1/nodes/{uuid}/gpus/recheck":                    {"NODE_RPC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true},
+	"POST /api/v1/nodes/{uuid}/gpus/vf-pool":                    {"NODE_RPC_UNAVAILABLE": true},
 	"GET /api/v1/nodes/{uuid}/health-checks/detail":             {"NODE_SESSION_RECONNECTING": true},
 	"POST /api/v1/nodes/{uuid}/recovery/probe":                  {"NODE_RECOVERY_UNAVAILABLE": true},
 	"PATCH /api/v1/nodes/{uuid}/runtime":                        {"NODE_RPC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true},
 	"GET /api/v1/nodes/{uuid}/terminal":                         {"NODE_SESSION_RECONNECTING": true, "SERVICE_UNAVAILABLE": true},
+	"GET /api/v1/compute-containers/{id}/terminal":              {"NODE_SESSION_RECONNECTING": true, "SERVICE_UNAVAILABLE": true},
 	"POST /api/v1/nodes/{uuid}/upgrade":                         {"NODE_RPC_UNAVAILABLE": true, "NODE_SESSION_RECONNECTING": true},
 	"GET /api/v1/peer-transfers":                                {"PEER_TRANSFER_OBSERVATION_UNAVAILABLE": true},
 	"GET /api/v1/plugins":                                       {"PLUGINS_UNAVAILABLE": true},

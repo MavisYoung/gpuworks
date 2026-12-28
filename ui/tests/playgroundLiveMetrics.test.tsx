@@ -72,10 +72,10 @@ test("stream options show in the parameters panel and can be switched off", asyn
   const user = await renderChat(chatCatalog());
   await user.click(screen.getByRole("button", { name: new RegExp(pane.parameters) }));
   const section = screen.getByText(parameters.streamOptions).closest(".playground-field") as HTMLElement;
-  const usage = within(section).getByRole("checkbox", { name: /include_usage/ }) as HTMLInputElement;
-  const continuous = within(section).getByRole("checkbox", { name: /continuous_usage_stats/ }) as HTMLInputElement;
-  assert.equal(usage.checked, true);
-  assert.equal(continuous.checked, true);
+  const usage = within(section).getByRole("checkbox", { name: /include_usage/ });
+  const continuous = within(section).getByRole("checkbox", { name: /continuous_usage_stats/ });
+  assert.equal(usage.getAttribute("aria-checked"), "true");
+  assert.equal(continuous.getAttribute("aria-checked"), "true");
 
   await user.click(continuous);
   await sendPrompt(user, "first");
@@ -89,8 +89,8 @@ test("stream options show in the parameters panel and can be switched off", asyn
   // off and disabled, and the request carries no stream_options at all.
   await user.click(continuous);
   await user.click(usage);
-  assert.equal(continuous.checked, false);
-  assert.equal(continuous.disabled, true);
+  assert.equal(continuous.getAttribute("aria-checked"), "false");
+  assert.equal(continuous.getAttribute("aria-disabled"), "true");
   await sendPrompt(user, "second");
   await waitFor(() => assert.equal(bodies.length, 2));
   assert.equal("stream_options" in bodies[1], false);
@@ -107,4 +107,20 @@ test("a conversation saved before stream options existed sends the defaults", as
   assert.deepEqual(bodies[0].stream_options, { include_usage: true, continuous_usage_stats: true });
   assert.deepEqual(bodies[0].messages, [{ role: "user", content: "earlier" }, { role: "assistant", content: "reply" }, { role: "user", content: "hi" }]);
   stream.end();
+});
+
+test("a callable deployment sends only its supported stream options", async () => {
+  const stream = controllableSSE();
+  const bodies = serveStreams([stream]);
+  const catalog = chatCatalog();
+  catalog.models[0].unsupported_stream_options = ["continuous_usage_stats"];
+  const user = await renderChat(catalog);
+  await user.click(screen.getByRole("button", { name: new RegExp(pane.parameters) }));
+  assert.equal(screen.queryByRole("checkbox", { name: /continuous_usage_stats/ }) === null, true);
+  await sendPrompt(user, "count");
+  await waitFor(() => assert.equal(bodies.length, 1));
+  assert.deepEqual(bodies[0].stream_options, { include_usage: true });
+  stream.push("ok");
+  stream.end();
+  await screen.findByRole("button", { name: pane.copyReply });
 });

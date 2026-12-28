@@ -145,6 +145,8 @@ func count(summary *dto.OverviewSummary, state planning.CardState) {
 		summary.Unhealthy++
 	case planning.CardHeldOutside:
 		summary.HeldOutside++
+	case planning.CardComputeContainer:
+		summary.ComputeContainer++
 	case planning.CardAwake:
 		summary.Awake++
 	case planning.CardAsleep:
@@ -179,8 +181,8 @@ func (a *apiHandlers) overviewPressure(now time.Time) (overviewPressure, error) 
 		p.waiting[in.DeploymentID] = true
 		p.waitingOn[in.NodeID]++
 	}
-	if a.d.WakeHeld != nil {
-		for id, n := range a.d.WakeHeld() {
+	if a.d.Gateway.WakeHeld != nil {
+		for id, n := range a.d.Gateway.WakeHeld() {
 			if n > 0 {
 				p.held[id] = n
 				p.heldTotal += n

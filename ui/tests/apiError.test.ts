@@ -119,3 +119,60 @@ test("argument text refusals word their reason in the reader's language", async 
     assert.ok(other.includes("placement mode is required"), `another field's reason was read as argument text: ${other}`);
   }
 });
+
+test("a deployment profile that requires an explicit name is localized", async () => {
+  const { createInstance } = await import("i18next");
+  const fs = await import("node:fs");
+  const error = await apiResponseError(new Response(JSON.stringify({
+    code: "TEMPLATE_SPEC_NAME_REQUIRED",
+    error: "English fallback",
+    params: { gpu: "P800 PCIe", field: "template_spec_name" },
+  }), { status: 400 }), "request failed");
+  for (const [lang, expected] of [
+    ["en", "Select a deployment profile for GPU “P800 PCIe” and set template_spec_name."],
+    ["zh", "请为 GPU“P800 PCIe”选择部署档位并设置 template_spec_name。"],
+  ]) {
+    const read = (ns: string) => JSON.parse(fs.readFileSync(new URL(`../src/i18n/locales/${lang}/${ns}.json`, import.meta.url), "utf8"));
+    const i18n = createInstance();
+    await i18n.init({ lng: lang, resources: { [lang]: { common: read("common"), deploy: read("deploy") } }, defaultNS: "common", interpolation: { escapeValue: false } });
+    assert.equal(apiErrorText((key, options) => i18n.t(key, options), error), expected);
+  }
+});
+
+test("template marketplace timeout is distinguished from generic unavailability", async () => {
+  const { createInstance } = await import("i18next");
+  const fs = await import("node:fs");
+  const timedOut = await apiResponseError(new Response(JSON.stringify({
+    code: "COMMUNITY_UNAVAILABLE",
+    error: "template marketplace request timed out",
+    params: { reason: "timeout" },
+  }), { status: 500 }), "request failed");
+  const unavailable = await apiResponseError(new Response(JSON.stringify({
+    code: "COMMUNITY_UNAVAILABLE",
+    error: "template marketplace unavailable",
+  }), { status: 500 }), "request failed");
+  for (const [lang, wantTimeout, wantGeneric] of [
+    [
+      "en",
+      "The template marketplace request timed out. Retry or check the cluster’s marketplace settings and network connection.",
+      "The template marketplace is unavailable. Retry or check the cluster’s marketplace settings and network connection.",
+    ],
+    [
+      "zh",
+      "访问模板市场超时。请重试，或检查集群的市场配置和网络连接。",
+      "暂时无法访问模板市场。请重试，或检查集群的市场配置和网络连接。",
+    ],
+  ]) {
+    const read = (ns: string) => JSON.parse(fs.readFileSync(new URL(`../src/i18n/locales/${lang}/${ns}.json`, import.meta.url), "utf8"));
+    const i18n = createInstance();
+    await i18n.init({
+      lng: lang,
+      resources: { [lang]: { common: read("common"), inferenceTemplates: read("inferenceTemplates") } },
+      defaultNS: "common",
+      interpolation: { escapeValue: false },
+    });
+    const t = (key: string, options: Record<string, unknown>) => i18n.t(key, options);
+    assert.equal(apiErrorText(t, timedOut), wantTimeout);
+    assert.equal(apiErrorText(t, unavailable), wantGeneric);
+  }
+});

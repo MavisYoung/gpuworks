@@ -116,8 +116,53 @@ func QueryVendorCLIStdout(ctx context.Context, name string, args ...string) (str
 	return out, err
 }
 
+// InvalidateVendorCLI drops cached read-only query entries for name so the
+// next QueryVendorCLI or QueryVendorCLIStdout call cannot serve output
+// captured before a state-changing operation (such as an SR-IOV VF split).
+// Any in-flight query keeps running to release its binary slot, but its
+// result is detached from the cache.
+func InvalidateVendorCLI(name string) {
+	if strings.TrimSpace(name) == "" {
+		return
+	}
+	target := binaryKey(name)
+	vendorQueries.Lock()
+	defer vendorQueries.Unlock()
+	for key := range vendorQueries.byKey {
+		entry := strings.TrimPrefix(key, "stdout\x00")
+		cmdName, _, _ := strings.Cut(entry, "\x00")
+		if binaryKey(cmdName) == target {
+			delete(vendorQueries.byKey, key)
+		}
+	}
+}
+
 func queryVendorCLI(ctx context.Context, name string, args ...string) (out string, began, at time.Time, err error) {
 	return queryVendorCLIOutput(ctx, false, name, args...)
+}
+
+func vendorBinaryLocked(name string) *vendorBinary {
+	b := vendorQueries.binaries[binaryKey(name)]
+	if b == nil {
+		b = &vendorBinary{slot: make(chan struct{}, 1)}
+		vendorQueries.binaries[binaryKey(name)] = b
+	}
+	return b
+}
+
+// optionalVendorRead never queues behind required reads, serves cached data or
+// leaves a background query running after its caller's budget expires.
+func optionalVendorRead(ctx context.Context, name string, args ...string) (string, error) {
+	vendorQueries.Lock()
+	b := vendorBinaryLocked(name)
+	vendorQueries.Unlock()
+	select {
+	case b.slot <- struct{}{}:
+		defer func() { <-b.slot }()
+		return RunVendorCLI(ctx, nil, name, args...)
+	default:
+		return "", ErrNoTurn
+	}
 }
 
 // queryVendorCLIOutput also returns when the run that produced the answer
@@ -134,11 +179,7 @@ func queryVendorCLIOutput(ctx context.Context, stdoutOnly bool, name string, arg
 		q = &vendorQuery{}
 		vendorQueries.byKey[key] = q
 	}
-	b := vendorQueries.binaries[binaryKey(name)]
-	if b == nil {
-		b = &vendorBinary{slot: make(chan struct{}, 1)}
-		vendorQueries.binaries[binaryKey(name)] = b
-	}
+	b := vendorBinaryLocked(name)
 	if q.running == nil {
 		q.running = make(chan struct{})
 		go runVendorQuery(q, b, q.running, name, args, stdoutOnly)

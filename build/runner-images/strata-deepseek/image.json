@@ -1,0 +1,24 @@
+{
+  "id": "cuda13.0-strata0.1.59-deepseek41-amd64",
+  "revision": "r6",
+  "engine": "callable",
+  "engine_version": "0.1.59",
+  "framework": "cuda",
+  "framework_version": "13.0",
+  "architecture": "amd64",
+  "callable_family": "strata-deepseek41",
+  "strata_commit": "d2f096475817d4666c364c820b0ca830f751cfc5",
+  "cuda_architectures": [
+    "75-real",
+    "86-real",
+    "89-real",
+    "89-virtual"
+  ],
+  "input_modalities": [
+    "text"
+  ],
+  "model_manifest": "/opt/gpuworks/strata-deepseek/model-manifest.json",
+  "source_project_version": "0.1.59",
+  "external_model_components": 7,
+  "strata_release": "0.2.13"
+}

@@ -24,7 +24,18 @@ import (
 // that predates the call is asked to upgrade: registration decides from the
 // findings only that call returns.
 func (a *apiHandlers) inspectModelDir(ctx context.Context, nodeUUID, dir string, storageID uint) (modelmetadata.DirInspection, error) {
+	return a.inspectDir(ctx, nodeUUID, dir, storageID, false)
+}
+
+func (a *apiHandlers) inspectLocalModelDir(ctx context.Context, nodeUUID, dir string, storageID uint) (modelmetadata.DirInspection, error) {
+	return a.inspectDir(ctx, nodeUUID, dir, storageID, true)
+}
+
+func (a *apiHandlers) inspectDir(ctx context.Context, nodeUUID, dir string, storageID uint, localRegistration bool) (modelmetadata.DirInspection, error) {
 	params := map[string]any{"path": dir}
+	if localRegistration {
+		params["local_registration"] = true
+	}
 	if storageID != 0 {
 		params["storage_id"] = storageID
 	}
@@ -32,12 +43,18 @@ func (a *apiHandlers) inspectModelDir(ctx context.Context, nodeUUID, dir string,
 	if errors.Is(err, proto.ErrRPCUnknownMethod) {
 		return modelmetadata.DirInspection{}, messages.WrapProductError(messages.ErrorAgentUpgradeRequired, "upgrade the agent on this node to inspect a model directory", nil, err)
 	}
+	if localRegistration && errors.Is(err, &proto.RPCError{Code: proto.ErrorModelFileSharedMount}) {
+		return modelmetadata.DirInspection{}, messages.NewProductError(messages.ErrorModelFileSharedMount, "use the shared storage to manage this directory", nil)
+	}
 	if err != nil {
 		return modelmetadata.DirInspection{}, err
 	}
 	var out modelmetadata.DirInspection
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return modelmetadata.DirInspection{}, fmt.Errorf("decode model directory inspection: %w", err)
+	}
+	if localRegistration && storageID != 0 && out.StorageID != storageID {
+		return modelmetadata.DirInspection{}, messages.NewProductError(messages.ErrorAgentUpgradeRequired, "upgrade the agent to verify this model in the selected storage", nil)
 	}
 	if out.Path == "" {
 		out.Path = dir
@@ -49,8 +66,7 @@ func (a *apiHandlers) inspectModelDir(ctx context.Context, nodeUUID, dir string,
 type admissionMode int
 
 const (
-	// admitStrict admits only a complete directory: one complete model entry
-	// and whole bytes.
+	// admitStrict requires one entry, its declared files and a finished download.
 	admitStrict admissionMode = iota
 	// admitForced admits any directory whose findings are all off
 	// forceRefuses: the operator's way past the recognizer being wrong.
@@ -76,6 +92,37 @@ var forceRefuses = map[string]bool{
 	// A leftover .part is the operator's to delete, a live download's to
 	// finish; registering past it would adopt half-written files.
 	modelmetadata.CheckUnfinishedDownload: true,
+	// A known component is owned by another model in this directory tree.
+	modelmetadata.CheckModelComponent: true,
+}
+
+const checkAgentUpgradeRecommended = "agent_upgrade_recommended"
+
+// Older inspectors may reject a pipeline setting before producing an entry,
+// or stop at an unfamiliar class before checking its index. Never infer the
+// cause from the node's English detail.
+// compat: until v26.12 move to v26.13 when that line is registered on master
+func missingDeclarationCheck(in modelmetadata.DirInspection) bool {
+	if in.ChecksComponentDeclarations {
+		return false
+	}
+	if len(in.Report.Entries) == 0 {
+		return slices.ContainsFunc(in.Findings, modelmetadata.Finding.UnreadablePipelineManifest)
+	}
+	if len(in.Report.Entries) != 1 || !in.Report.Entries[0].Incomplete {
+		return false
+	}
+	unverified := false
+	for _, finding := range in.Findings {
+		switch finding.Check {
+		case modelmetadata.CheckUnverifiedComponent, modelmetadata.CheckContractFileMissing:
+			unverified = true
+		case "unknown_task":
+		default:
+			return false
+		}
+	}
+	return unverified
 }
 
 // admitModelDir decides whether an inspected directory may be registered in
@@ -84,8 +131,14 @@ var forceRefuses = map[string]bool{
 // MODEL_DIRECTORY_REJECTED error whose params list every finding, those that
 // refused it with status fail, and say whether forcing would admit it.
 func admitModelDir(in modelmetadata.DirInspection, mode admissionMode) ([]dto.ModelDirFinding, error) {
-	if in.Complete() {
-		return nil, nil
+	if in.HasDeclaredFiles() {
+		// Unknown task alone is advisory. Only an actual override should
+		// keep old metadata and show registration warnings.
+		if mode == admitStrict || in.Report.Recognized() || !slices.ContainsFunc(in.Findings, func(f modelmetadata.Finding) bool {
+			return f.Check != "unknown_task"
+		}) {
+			return nil, nil
+		}
 	}
 	forced := modelDirFindings(in.Findings, func(f modelmetadata.Finding) string {
 		if forceRefuses[f.Check] {
@@ -100,11 +153,17 @@ func admitModelDir(in modelmetadata.DirInspection, mode admissionMode) ([]dto.Mo
 		return forced, nil
 	}
 	findings := forced
+	detail := modelmetadata.FindingsText(in.Findings)
 	if mode == admitStrict {
 		findings = modelDirFindings(in.Findings, func(modelmetadata.Finding) string { return proto.CheckFail })
+		if forceable && missingDeclarationCheck(in) {
+			const hint = "Upgrade the node agent to check the files declared by the model, then retry."
+			findings = append(findings, dto.ModelDirFinding{Check: checkAgentUpgradeRecommended, Status: proto.CheckWarn, Detail: hint})
+			detail += "\n" + hint
+		}
 	}
 	return nil, messages.NewProductError(messages.ErrorModelDirectoryRejected,
-		"the directory cannot be registered as a model:\n"+modelmetadata.FindingsText(in.Findings),
+		"the directory cannot be registered as a model:\n"+detail,
 		map[string]any{"findings": findings, "forceable": mode == admitStrict && forceable})
 }
 

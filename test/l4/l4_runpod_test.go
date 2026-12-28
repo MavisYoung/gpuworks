@@ -16,6 +16,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/partitioncap"
+	"gpuworks.ai/gpuworks/internal/server/planning"
 	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/testenv"
 	"gpuworks.ai/gpuworks/internal/testenv/apiwire"
@@ -152,7 +153,7 @@ func deployRunpodModel(t *testing.T, env *cloudTestEnv, model *store.Model, engi
 	}
 	deploymentID := uint(created["id"].(float64))
 	instance := waitDeploymentInstance(t, env, deploymentID, timeout)
-	key, err := env.Control.Store().InTenant(store.DefaultTenantID).CreateAPIKey("l4", 0)
+	key, err := env.Control.Store().InTenant(store.DefaultTenantID).CreateAPIKey(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), "l4", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +408,7 @@ func testRunpodHAMi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ready := partitioncap.ReadyBackendIDs(node)
+	ready := partitioncap.ReadyBackendIDs(planning.PartitionNode(node))
 	if len(ready) != 1 || ready[0] != accelerator.BackendNVIDIALogical {
 		t.Fatalf("ready partition backends=%v, want %s", ready, accelerator.BackendNVIDIALogical)
 	}

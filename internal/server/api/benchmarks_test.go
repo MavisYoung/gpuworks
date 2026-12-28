@@ -466,7 +466,7 @@ func TestCancelAgentBenchmarkRequiresExecutionAcknowledgement(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer st.Close()
-			run, err := st.InTenant(store.DefaultTenantID).CreateBenchmarkRun(&store.BenchmarkRun{Name: tc.name, LoadOrigin: "agent-1", State: "running"}, store.BenchmarkConflictStart)
+			run, err := st.InTenant(store.DefaultTenantID).CreateBenchmarkRun(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), &store.BenchmarkRun{Name: tc.name, LoadOrigin: "agent-1", State: "running"}, store.BenchmarkConflictStart)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -529,7 +529,7 @@ func TestBenchmarkListIncludesOnlyPersistedBestPointSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	run, err := st.InTenant(store.DefaultTenantID).CreateBenchmarkRun(&store.BenchmarkRun{
+	run, err := st.InTenant(store.DefaultTenantID).CreateBenchmarkRun(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), &store.BenchmarkRun{
 		Name: "grid summary", LoadOrigin: "server", State: "done", Mode: "grid",
 		Verdict: `{"kind":"grid_done","best_point_seq":2}`,
 	}, store.BenchmarkConflictStart)
@@ -570,15 +570,6 @@ func TestBenchmarkPointDTOExposesPeakThroughputAndTiming(t *testing.T) {
 	dto := benchmarkPointDTOFromEntity(store.BenchmarkPoint{MaxOutputTput: 42.5, MaxTotalTput: 84.5, StartedAt: &started, EndedAt: &ended})
 	if dto.MaxOutputTput != 42.5 || dto.MaxTotalTput != 84.5 || dto.StartedAt == nil || !dto.StartedAt.Equal(started) || dto.EndedAt == nil || !dto.EndedAt.Equal(ended) {
 		t.Fatalf("dto = %+v", dto)
-	}
-}
-
-func TestInstanceGPUCountUsesPersistedIndexesAndSpecFallback(t *testing.T) {
-	if got := instanceGPUCount(store.Instance{GPUIndexes: `[0,2]`}); got != 2 {
-		t.Fatalf("persisted GPU count=%d, want 2", got)
-	}
-	if got := instanceGPUCount(store.Instance{DesiredStateJSON: `{"gpu_indexes":[1,3,5]}`}); got != 3 {
-		t.Fatalf("spec GPU count=%d, want 3", got)
 	}
 }
 
@@ -769,13 +760,13 @@ func TestDeleteBenchmarkRemovesArtifactAndRejectsActiveRun(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	done, _ := st.InTenant(store.DefaultTenantID).CreateBenchmarkRun(&store.BenchmarkRun{LoadOrigin: "server", State: "done"}, store.BenchmarkConflictStart)
+	done, _ := st.InTenant(store.DefaultTenantID).CreateBenchmarkRun(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), &store.BenchmarkRun{LoadOrigin: "server", State: "done"}, store.BenchmarkConflictStart)
 	artifact := filepath.Join(dir, fmt.Sprintf("run-%d-point-1.jsonl.gz", done.ID))
 	if err := os.WriteFile(artifact, []byte("detail"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.InTenant(store.DefaultTenantID).UpsertBenchmarkPoint(&store.BenchmarkPoint{RunID: done.ID, Seq: 1, DetailPath: artifact})
-	active, _ := st.InTenant(store.DefaultTenantID).CreateBenchmarkRun(&store.BenchmarkRun{LoadOrigin: "server", State: "running"}, store.BenchmarkConflictStart)
+	active, _ := st.InTenant(store.DefaultTenantID).CreateBenchmarkRun(store.SystemAudit(store.AuditSourceSeed, "tests.prepare"), &store.BenchmarkRun{LoadOrigin: "server", State: "running"}, store.BenchmarkConflictStart)
 	signer, _ := auth.NewTokenSigner("benchmark-delete-api", time.Hour)
 	token, _ := managementSessionTestToken(t, st, signer, auth.Claims{UserID: 1, Username: "admin", Role: "admin"})
 	h := Router(Deps{Outside: OutsideSources{AllowPrivateHosts: []string{"127.0.0.1"}}, Store: st, Bus: bus.New(), AuthSigner: signer, Benchmarks: BenchmarkHooks{ArtifactDir: dir}})

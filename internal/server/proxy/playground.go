@@ -2,7 +2,9 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -13,10 +15,57 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/inferenceapi"
-	"gpuworks.ai/gpuworks/internal/server/store"
+	"gpuworks.ai/gpuworks/internal/server/proxy/plane"
 	"gpuworks.ai/gpuworks/internal/server/uxrecord"
 	"gpuworks.ai/gpuworks/pkg/bench/loadgen"
 )
+
+// PlaygroundFilter returns a per-request filter of replicas that can serve in
+// the Playground catalog. Node reachability lookups are cached across all
+// deployments inspected during that catalog request; distributed replicas need
+// every rank of the same generation reachable.
+func (p *Proxy) PlaygroundFilter() func(depID uint, nnodes int, instances []plane.Instance) []plane.Instance {
+	onlineByID := make(map[uint]bool)
+	online := func(id uint) bool {
+		if reachable, ok := onlineByID[id]; ok {
+			return reachable
+		}
+		if p.store == nil || p.hub == nil {
+			onlineByID[id] = false
+			return false
+		}
+		node, err := p.store.NodeByID(id)
+		reachable := err == nil && node != nil && node.UUID != "" && p.hub.Online(node.UUID)
+		onlineByID[id] = reachable
+		return reachable
+	}
+	return func(depID uint, nnodes int, instances []plane.Instance) []plane.Instance {
+		draining := p.hold.drainingOf(depID)
+		if nnodes > 1 {
+			if len(draining) != 0 {
+				return nil
+			}
+			ready := distributedLeaderReadiness(instances, nnodes, online)
+			var available []plane.Instance
+			for i := range instances {
+				if ready(&instances[i]) {
+					available = append(available, instances[i])
+				}
+			}
+			return available
+		}
+		if len(draining) == 0 {
+			return instances
+		}
+		available := make([]plane.Instance, 0, len(instances))
+		for _, in := range instances {
+			if !draining[in.UUID] {
+				available = append(available, in)
+			}
+		}
+		return available
+	}
+}
 
 // PlaygroundHandler routes deployed models through the normal internal data
 // plane and namespaced external models through encrypted AI endpoint configs.
@@ -101,7 +150,7 @@ func (p *Proxy) PlaygroundHandler(box *auth.Secretbox) http.HandlerFunc {
 // deploymentIDOrZero returns dep.ID, or 0 when dep is nil (a model that never
 // resolved to any deployment at all — accounting attributes that under
 // deployment 0, per the proxy metrics contract).
-func deploymentIDOrZero(dep *store.Deployment) uint {
+func deploymentIDOrZero(dep *plane.Deployment) uint {
 	if dep == nil {
 		return 0
 	}
@@ -109,6 +158,12 @@ func deploymentIDOrZero(dep *store.Deployment) uint {
 }
 
 func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected string, box *auth.Secretbox) {
+	// External AI configs are platform-configured providers and keys, visible
+	// and callable only in the default tenant.
+	if requestTenant(r.Context()) != plane.DefaultTenantID {
+		writeAPIError(w, r, ErrorExternalModelNotFound, nil)
+		return
+	}
 	tail := strings.TrimPrefix(r.URL.Path, "/api/v1/playground/v1")
 	if tail != "/chat/completions" {
 		writeAPIError(w, r, ErrorExternalRouteUnsupported, nil)
@@ -129,7 +184,7 @@ func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected s
 		writeAPIError(w, r, ErrorGatewayInternal, map[string]any{"detail": err.Error()})
 		return
 	}
-	var config *store.AIConfig
+	var config *plane.AIConfig
 	for i := range configs {
 		if uint64(configs[i].ID) == id {
 			config = &configs[i]
@@ -163,6 +218,9 @@ func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected s
 	}
 	r.Body = io.NopCloser(bytes.NewReader(encoded))
 	r.ContentLength = int64(len(encoded))
+	reqCtx, leaveCutoff := p.cutoff.enter(r.Context())
+	defer leaveCutoff()
+	origW := w
 	rp := &httputil.ReverseProxy{
 		Director: func(out *http.Request) {
 			out.URL.Scheme = base.Scheme
@@ -175,12 +233,53 @@ func (p *Proxy) serveExternal(w http.ResponseWriter, r *http.Request, selected s
 			out.Header.Set("Authorization", "Bearer "+key)
 			out.Header.Set("Content-Type", "application/json")
 		},
-		FlushInterval:  -1,
-		ModifyResponse: boundUpstreamError,
+		FlushInterval: -1,
+		ModifyResponse: func(resp *http.Response) error {
+			if err := boundUpstreamError(resp); err != nil {
+				return err
+			}
+			if resp.Body != nil {
+				resp.Body = &externalShutdownBody{
+					ReadCloser: resp.Body,
+					isStopping: func() bool {
+						return errors.Is(context.Cause(reqCtx), errServerStopping) || p.cutoff.stopping()
+					},
+					onShutdown: func() { noteServerShutdown(origW) },
+				}
+			}
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(context.Cause(r.Context()), errServerStopping) || p.cutoff.stopping() {
+				p.log.Warn("external playground request ended by server shutdown", "err", err)
+				noteServerShutdown(origW)
+				writeRefusal(w, r, refuseRetryable(ErrorServerRestarting, nil, restartRetryAfter, "stopping"))
+				flushResponseWriter(w)
+				return
+			}
+			if errors.Is(r.Context().Err(), context.Canceled) {
+				p.log.Debug("external playground client closed before response", "err", err)
+				return
+			}
 			p.log.Warn("external playground upstream error", "err", err)
 			writeAPIError(w, r, ErrorExternalUpstreamUnavailable, map[string]any{"detail": err.Error()})
 		},
 	}
-	rp.ServeHTTP(w, r)
+	rp.ServeHTTP(w, r.WithContext(reqCtx))
+}
+
+type externalShutdownBody struct {
+	io.ReadCloser
+	isStopping func() bool
+	onShutdown func()
+	noted      bool
+}
+
+func (b *externalShutdownBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) && !b.noted && b.isStopping() {
+		b.noted = true
+		b.onShutdown()
+	}
+	return n, err
 }

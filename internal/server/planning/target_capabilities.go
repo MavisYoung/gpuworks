@@ -141,6 +141,12 @@ func targetCardRequestRefusals(node *store.Node, gpu store.GPU, request TargetRe
 
 	var refusals []scheduler.Reason
 	for _, feature := range request.Features {
+		if gpu.PhysicalFunctionBDF != "" {
+			switch feature {
+			case accelerator.FeatureMultiNode, accelerator.FeaturePipelineParallel, accelerator.FeatureDataParallel:
+				return []scheduler.Reason{*nativeShapeReason()}
+			}
+		}
 		if !accelerator.Supports(vendor, feature) {
 			refusals = append(refusals, scheduler.UnsupportedFeature(vendor, feature))
 		}
@@ -404,11 +410,16 @@ func targetRefusalFor(dep *store.Deployment, reqs map[string][]string, model *st
 	// hardware shape, so a fleet of identical nodes is judged once per scan
 	// instead of validating every card of every node.
 	byShape := map[string]*scheduler.Reason{}
-	pinned := len(req.Placement.GPUIndexes) > 0
+	pinnedUUID, _ := PinnedNode(reqs)
+	originalNodes := dep.NodeIDList()
 	return func(node *store.Node) *scheduler.Reason {
 		if !targetNodeParticipates(node, online) {
 			return nil
 		}
+		candidate := req
+		candidate.Node = node
+		candidate.Placement = req.Placement.onLaunchNode(node, pinnedUUID, dep.NNodes, originalNodes)
+		pinned := len(candidate.Placement.GPUIndexes) > 0
 		shape := ""
 		if !pinned {
 			shape = HardwareShape(node, true)
@@ -416,10 +427,8 @@ func targetRefusalFor(dep *store.Deployment, reqs map[string][]string, model *st
 				return verdict
 			}
 		}
-		candidate := req
-		candidate.Node = node
 		requests, _ := targetRequestsFor(candidate, validator, cache, resolve)
-		refusal, e := targetCandidateRefusal(node, req.Placement.GPUIndexes, validator, requests)
+		refusal, e := targetCandidateRefusal(node, candidate.Placement.GPUIndexes, validator, requests)
 		if e != nil {
 			refusal = &scheduler.Reason{Code: scheduler.ReasonPlacementRejected, Params: map[string]any{"detail": e.Error()}}
 		}
@@ -430,7 +439,23 @@ func targetRefusalFor(dep *store.Deployment, reqs map[string][]string, model *st
 	}, nil
 }
 
+// The agent grants one native VF to one single-node engine. Check the
+// requested shape before per-card feature resolution narrows the indexes.
+func nativeShapeRefusal(card store.GPU, indexes []int, parallel ParallelismSpec) *scheduler.Reason {
+	if card.PhysicalFunctionBDF == "" || (len(indexes) <= 1 && parallel.TP <= 1 && parallel.MinimumGPUs() == 1 && parallel.NNodes <= 1) {
+		return nil
+	}
+	return nativeShapeReason()
+}
+
+func nativeShapeReason() *scheduler.Reason {
+	return &scheduler.Reason{Code: scheduler.ReasonPlacementRejected, Params: map[string]any{"detail": "native VFs require a single-device, single-node launch"}}
+}
+
 func targetInputRefusal(node *store.Node, card store.GPU, in Input) *scheduler.Reason {
+	if refusal := nativeShapeRefusal(card, in.GPUIndexes, in.Parallel); refusal != nil {
+		return refusal
+	}
 	if facts, ok := in.TargetRequests[card.Index]; ok {
 		if facts.Refusal != nil {
 			return facts.Refusal
@@ -470,6 +495,10 @@ func targetRequestsFor(req LaunchRequest, validator func(store.GPU) error, cache
 			continue
 		}
 		if validator != nil && validator(gpu) != nil {
+			continue
+		}
+		if refusal := nativeShapeRefusal(gpu, req.Placement.GPUIndexes, req.Placement.Parallelism(req.Topology.NNodes)); refusal != nil {
+			out[gpu.Index] = TargetCardRequest{Refusal: refusal}
 			continue
 		}
 		key := nodeShape + "|target:" + fmt.Sprintf("%s/%s/%s/%s", req.Node.VendorOf(gpu), accelerator.NormalizeGPUName(gpu.Name), gpu.ArchID, gpu.ComputeCapability)

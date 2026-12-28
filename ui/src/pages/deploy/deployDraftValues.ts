@@ -25,10 +25,10 @@ const isObject = (value: unknown): value is Obj =>
 function requirementsToControls(
   requirements: unknown,
   poolable: boolean,
-): { system_conditions?: string[]; node_labels?: Record<string, string>; pool_nodes?: string[] } {
+): { system_conditions?: string[]; node_labels?: string[]; pool_nodes?: string[] } {
   if (!isObject(requirements)) return {};
   const conditions: string[] = [];
-  const labels: Record<string, string> = {};
+  const labels: string[] = [];
   let pool: string[] | undefined;
   for (const [key, raw] of Object.entries(requirements)) {
     const values = Array.isArray(raw) ? raw.map(String) : [];
@@ -36,11 +36,11 @@ function requirementsToControls(
     if (key === NODE_KEY && poolable) pool = values;
     else if (key.startsWith(SYSTEM_PREFIX) || values.length > 1)
       conditions.push(...values.map((value) => `${key}=${value}`));
-    else labels[key] = values[0];
+    else labels.push(`${key}=${values[0]}`);
   }
   return {
     ...(conditions.length ? { system_conditions: conditions } : {}),
-    ...(Object.keys(labels).length ? { node_labels: labels } : {}),
+    ...(labels.length ? { node_labels: labels } : {}),
     ...(pool ? { pool_nodes: pool } : {}),
   };
 }
@@ -115,7 +115,8 @@ export function draftToFormValues(
   request: Obj,
   profile?: EngineProfile,
   modalities: string[] = [],
-  sources: Pick<DeploymentDraft, "template_param_keys" | "extra_arg_param_keys"> = {},
+  sources: Pick<DeploymentDraft, "template_param_keys" | "extra_arg_param_keys" | "gpu_selection"> = {},
+  cloning = false,
 ): Obj {
   const placement = isObject(request.placement) ? request.placement : {};
   const pd = isObject(placement.pd) ? placement.pd : undefined;
@@ -181,9 +182,13 @@ export function draftToFormValues(
   if (!pd) {
     if (placement.tp != null) values.tp = placement.tp;
     if (placement.pp != null) values.pp = placement.pp;
-    // An automatic draft names no GPUs: the scheduler picks them again.
-    if (Array.isArray(placement.gpus) && placement.gpus.length && (multi || manual))
+    const selection = sources.gpu_selection;
+    if (selection) {
+      if (selection.indexes?.length && (!cloning || selection.cloneable)) values.gpu_indexes = selection.indexes;
+    } else if ((multi || manual) && Array.isArray(placement.gpus) && placement.gpus.length) {
+      // Compatibility with drafts from servers predating gpu_selection.
       values.gpu_indexes = placement.gpus;
+    }
   }
   Object.assign(
     values,

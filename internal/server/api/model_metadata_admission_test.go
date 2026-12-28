@@ -17,6 +17,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/bus"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/store"
+	"gpuworks.ai/gpuworks/internal/testenv/memdb"
 	"gpuworks.ai/gpuworks/pkg/model/modelmetadata"
 )
 
@@ -68,7 +69,7 @@ func TestLocalRegistrationRejectsKnownMissingShard(t *testing.T) {
 	if err != nil || len(report.Entries) != 1 || !report.Entries[0].Incomplete {
 		t.Fatalf("bad fixture %+v %v", report, err)
 	}
-	st, err := store.Open(filepath.Join(t.TempDir(), "db"), bus.New())
+	st, err := store.Open(memdb.DSN(t, "admission"), bus.New())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestImportAdmissionAcrossEntrypoints(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, entrance := range []string{"local", "storage"} {
 				t.Run(entrance, func(t *testing.T) {
-					st, err := store.Open(filepath.Join(t.TempDir(), "db"), bus.New())
+					st, err := store.Open(memdb.DSN(t, "admission"), bus.New())
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -139,7 +140,14 @@ func TestImportAdmissionAcrossEntrypoints(t *testing.T) {
 					}
 					root := t.TempDir()
 					modelPath := filepath.Join(root, "model")
-					shared, err := st.CreateStorage(&store.Storage{Name: "shared", Type: proto.StorageNFS, Enabled: true, AllNodes: true, Path: root, Export: "example:/models"}, nil)
+					// A local adoption and a shared-library import use distinct
+					// roots. The local fixture must represent a directory the agent
+					// can actually inspect through the local RPC.
+					sharedRoot := root
+					if entrance == "local" {
+						sharedRoot = t.TempDir()
+					}
+					shared, err := st.CreateStorage(&store.Storage{Name: "shared", Type: proto.StorageNFS, Enabled: true, AllNodes: true, Path: sharedRoot, Export: "example:/models"}, nil)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -158,7 +166,7 @@ func TestImportAdmissionAcrossEntrypoints(t *testing.T) {
 							if len(p) != 2 || p["storage_id"] != shared.ID {
 								t.Fatalf("unexpected storage scope: %v", p)
 							}
-						} else if len(p) != 1 {
+						} else if len(p) != 2 || p["local_registration"] != true {
 							t.Fatalf("unexpected local inspection params: %v", p)
 						}
 						if tc.report == nil {
@@ -173,7 +181,7 @@ func TestImportAdmissionAcrossEntrypoints(t *testing.T) {
 					}
 					var findings []dto.ModelDirFinding
 					if entrance == "local" {
-						_, _, previewErr := h.buildLocalModelPreview(context.Background(), node.UUID, modelPath, admitStrict)
+						_, _, previewErr := h.buildLocalModelPreview(context.Background(), node.UUID, modelPath, admitStrict, 0)
 						if (previewErr == nil) != accepted {
 							t.Fatalf("preview error=%v accepted=%v", previewErr, accepted)
 						}

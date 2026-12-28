@@ -24,7 +24,7 @@ register(pathToFileURL(new URL("./deploySleepableCssHook.mjs", import.meta.url).
 const closeChannels = trackMessageChannels();
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
 for (const name of [
-  "window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "SVGElement",
+  "window", "document", "navigator", "HTMLElement", "NodeFilter", "KeyboardEvent", "Document", "AbortController", "AbortSignal", "ShadowRoot", "HTMLInputElement", "HTMLTextAreaElement", "SVGElement",
   "Element", "Node", "MutationObserver", "ShadowRoot", "KeyboardEvent", "Document", "HTMLBodyElement",
 ] as const) {
   Object.defineProperty(globalThis, name, { value: dom.window[name], configurable: true });
@@ -54,9 +54,9 @@ await i18n.use(initReactI18next).init({
   defaultNS: "common", interpolation: { escapeValue: false },
 });
 const { cleanup, render, screen, waitFor, within, act } = await import("@testing-library/react");
-const { MemoryRouter, Route, Routes, useLocation } = await import("react-router-dom");
+const { Link, MemoryRouter, Route, Routes, useLocation } = await import("react-router-dom");
 const { default: userEvent } = await import("@testing-library/user-event");
-const { ConfigProvider, message } = await import("antd");
+const { message, FeedbackHost } = await import("../src/ui-kit/feedback/index.tsx");
 const { api } = await import("../src/api.ts");
 const { APIError } = await import("../src/apiError.ts");
 const { default: DeployPage } = await import("../src/pages/DeployPage.tsx");
@@ -180,14 +180,14 @@ async function open(url: string) {
   const user = userEvent.setup({ document: dom.window.document });
   render(
     <MemoryRouter initialEntries={[url]}>
-      <I18nextProvider i18n={i18n}>
+      <I18nextProvider i18n={i18n}><FeedbackHost />
         {/* jsdom fires no transitionend, so a leaving dialog would never leave */}
-        <ConfigProvider theme={{ token: { motion: false } }}>
+        <>
           <Routes>
-            <Route path="/deploy" element={<DeployPage />} />
+            <Route path="/deploy" element={<><Link to="/deploy?edit=5&focus=gpu_indexes">Focus cards</Link><DeployPage /></>} />
             <Route path="*" element={<Probe />} />
           </Routes>
-        </ConfigProvider>
+        </>
       </I18nextProvider>
     </MemoryRouter>,
   );
@@ -206,7 +206,54 @@ async function loaded(url = "/deploy?edit=5") {
 }
 
 const prefixPosition = (label = "Prefix caching") =>
-  (screen.getAllByLabelText(label)[0].closest(".ant-select") as HTMLElement).querySelector(".ant-select-selection-item")?.textContent;
+  screen.getAllByLabelText(label)[0].textContent;
+
+test("following the GPU link on the mounted editor keeps unsaved edits", async () => {
+  const user = await loaded();
+  await user.clear(replicasInput());
+  await user.type(replicasInput(), "3");
+  await user.click(screen.getByRole("link", { name: "Focus cards" }));
+  const tab = await screen.findByRole("tab", { name: deployLocale.page.step.resource });
+  assert.equal(tab.getAttribute("aria-selected"), "true");
+  assert.equal(replicasInput().value, "3");
+});
+
+test("the GPU selection link opens the existing editor on its resource tab", async () => {
+  await loaded("/deploy?edit=5&focus=gpu_indexes");
+  const tab = await screen.findByRole("tab", { name: deployLocale.page.step.resource });
+  assert.equal(tab.getAttribute("aria-selected"), "true");
+  const picker = screen.getByRole("combobox", { name: deployLocale.resource.gpuSelection });
+  assert.equal(picker.id, "gpu_indexes");
+  assert.equal(calls.saves.length, 0);
+});
+
+test("the resource editor shows a plan pin and submits the same cards for preview and save", async () => {
+  const original = draft();
+  const placement = { tp: 1, gpus: [0] };
+  draftAnswer = async () => ({ ...original, gpu_selection: { indexes: [0], editable: true, cloneable: false }, deployment: { ...original.deployment, placement: { tp: 1, gpu_indexes: [0] } } });
+  const user = await loaded("/deploy?edit=5&focus=gpu_indexes");
+  const resources = await screen.findByRole("tabpanel", { name: deployLocale.page.step.resource });
+  await within(resources).findByRole("combobox", { name: deployLocale.resource.gpuSelection });
+  await within(resources).findByText(/^GPU 0 · /);
+  await waitFor(() => assert.deepEqual(calls.evaluate.at(-1)?.placement, placement));
+  await user.clear(replicasInput());
+  await user.type(replicasInput(), "3");
+  await waitFor(() => assert.equal(reviewButton().disabled, false));
+  await user.click(reviewButton());
+  const dialog = await screen.findByRole("dialog");
+  assert.deepEqual(calls.dryRuns.at(-1)?.body.deployment.placement, placement);
+  await user.click(within(dialog).getByRole("button", { name: deployLocale.edit.ok.save }));
+  await waitFor(() => assert.equal(calls.saves.length, 1));
+  assert.deepEqual(calls.saves[0].body.deployment.placement, placement);
+});
+
+test("clone and modify does not turn a source deployment's plan pin into manual consent", async () => {
+  const source = draft();
+  draftAnswer = async () => ({ ...source, gpu_selection: { indexes: [0], editable: true, cloneable: false }, deployment: { ...source.deployment, placement: { tp: 1, gpu_indexes: [0] } } });
+  await loaded("/deploy?from=5");
+  await waitFor(() => assert.ok(calls.evaluate.length > 0));
+  assert.deepEqual(calls.evaluate.at(-1)?.placement, { tp: 1 });
+});
 
 test("a refused save stays in the dialog beside the choice that met it", async () => {
   const user = await loaded();
@@ -239,7 +286,7 @@ test("a deployment changed under the editor reloads and keeps the deployer's own
   draftAnswer = async () => newer;
   planAnswer = async () => plan({ changes: [{ field: "replicas", layer: "live", from: "2", to: "5" }], revision: "rev-2" });
   await user.click(within(dialog).getByRole("button", { name: deployLocale.edit.confirm.reload }));
-  await waitFor(() => assert.ok(screen.queryByRole("dialog") === null, `the dialog closes: dryRuns=${calls.dryRuns.length} drafts=${calls.drafts} text=${document.querySelector(".ant-modal-root")?.textContent}`));
+  await waitFor(() => assert.ok(screen.queryByRole("dialog") === null, `the dialog closes: dryRuns=${calls.dryRuns.length} drafts=${calls.drafts} text=${document.querySelector("[role=dialog]-root")?.textContent}`));
   assert.equal(calls.drafts, 2);
   assert.equal(replicasInput().value, "5", "the deployer's edit survives the reload");
 
@@ -268,7 +315,7 @@ test("the review button and the dialog work from the keyboard", async () => {
   rolling.focus();
   await user.keyboard("{ArrowDown}");
   const all = within(dialog).getByRole("radio", { name: new RegExp(deployLocale.edit.apply.all.label) }) as HTMLInputElement;
-  assert.equal(all.checked, true);
+  assert.equal(all.getAttribute("aria-checked") === "true", true);
   const cancel = within(dialog).getByRole("button", { name: deployLocale.edit.confirm.cancel });
   cancel.focus();
   await user.keyboard("{Enter}");
@@ -303,6 +350,31 @@ test("clone and modify fills the same form, locks nothing and creates a new depl
   assert.equal(calls.creates[0].replicas, 2);
   assert.equal(calls.saves.length, 0);
   assert.equal(calls.dryRuns.length, 0);
+});
+
+test("the clone page blocks deployment until the incompatible task flag is confirmed", async () => {
+  const source = draft();
+  source.deployment.image = "vllm/vllm-openai:v0.9.0";
+  source.deployment.extra_args = "--runner pooling";
+  draftAnswer = async () => source;
+  const evaluate = api.evaluate;
+  // PoolingTaskWarnings reports the flag name only, leaving evaluation OK.
+  stub("evaluate", async (...args: Parameters<typeof api.evaluate>) => ({
+    ...await evaluate(...args),
+    image: source.deployment.image,
+    warnings: [{ code: "POOLING_TASK_INCOMPATIBLE", severity: "error", params: { engine: "vllm", flag: "--runner" } }],
+  }));
+  const user = await loaded("/deploy?from=5");
+  const keep = await screen.findByRole("checkbox", { name: /--runner/ });
+  const deploy = () => screen.getByRole("button", { name: deployLocale.page.deploy }) as HTMLButtonElement;
+  assert.equal(deploy().disabled, true, "unconfirmed flag");
+  await user.click(deploy());
+  assert.equal(calls.creates.length, 0, "no deployment before confirmation");
+  await user.click(keep);
+  await waitFor(() => assert.equal(deploy().disabled, false, "confirmed flag"));
+  await user.click(deploy());
+  await waitFor(() => assert.equal(calls.creates.length, 1));
+  assert.equal(calls.creates[0].extra_args, source.deployment.extra_args);
 });
 
 const customMtpArgs = `--block-size 1024 --speculative-config '{"method":"mtp","num_speculative_tokens":3}'`;

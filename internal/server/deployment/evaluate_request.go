@@ -2,8 +2,10 @@ package deployment
 
 import (
 	"errors"
+	"strings"
 
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
+	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/planning"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
@@ -14,7 +16,14 @@ import (
 // edited is the stored deployment the draft edits (editedDeployment), nil
 // for a new one.
 func (s *Service) collectEvaluationRequestErrors(req *dto.DeployRequest, edited *store.Deployment, errs *evaluateFieldErrors) map[string][]string {
-	errs.add("replicas", ValidateEditedReplicaShape(req, edited))
+	if err := ValidateEditedReplicaShape(req, edited); err != nil {
+		field := "replicas"
+		var pe *messages.ProductError
+		if errors.As(err, &pe) && pe.Params()["field"] == "nnodes" {
+			field = "nnodes"
+		}
+		errs.add(field, err)
+	}
 	errs.add("start_timeout_sec", ValidateStartTimeout(req))
 	errs.add("container_resources", ValidateContainerResources(req))
 	errs.add("health_check_threshold_sec", ValidateHealthCheckThreshold(req))
@@ -67,4 +76,46 @@ func evaluationLaunchRequest(env evaluatePlanEnv, node *store.Node) planning.Lau
 		RuntimeImageCached: env.nodeImageCached, APIContract: selection.APIContract,
 		ModelRules: store.SourceRules{Pinned: store.StoragePins(req.NodeRequirements)},
 	}
+}
+
+// evaluateTemplateSelection resolves the template for the preview. A placement
+// the server refused still previews form facts: an unnamed spec keeps its
+// candidate predicates for the node list, and a named spec resolves without a
+// partial hardware pin.
+func (s *Service) evaluateTemplateSelection(req *dto.DeployRequest, hardware templateHardware, placementFailed bool) (templateSelection, error) {
+	if !placementFailed || req.TemplateID == 0 {
+		sel, err := s.applyTemplateDefaults(req, hardware)
+		sel.previewWeights = true
+		return sel, err
+	}
+	if strings.TrimSpace(req.TemplateSpecName) != "" {
+		// The named contract resolves independently of a partial pin.
+		sel, err := s.applyTemplateDefaults(req, templateHardware{})
+		sel.previewWeights = true
+		return sel, err
+	}
+	model, err := s.loadTemplateModel(req.TemplateID)
+	if err != nil {
+		return templateSelection{}, err
+	}
+	if _, err := decodeUnsupported(*model); err != nil {
+		return templateSelection{}, err
+	}
+	_, candidates, _, err := matchingSpecCandidates(*model, req.TemplateSpecSource, "", req.Engine, req.Scenario, 0)
+	if err != nil {
+		return templateSelection{}, err
+	}
+	return templateSelection{Model: model, CandidateSpecs: candidates}, nil
+}
+
+// featurePreviewModel is the model identity the preview reads without
+// registering artifacts: a refused placement must never persist weights.
+func (s *Service) featurePreviewModel(id uint, selection templateSelection) (*store.Model, error) {
+	if id != 0 {
+		return s.d.Store.GetModel(id)
+	}
+	if selection.Model != nil {
+		return &store.Model{Arch: selection.Model.Architecture}, nil
+	}
+	return nil, store.ErrNotFound
 }

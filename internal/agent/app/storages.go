@@ -33,8 +33,10 @@ var errStorageReadOnly = errors.New("storage is read-only on this node")
 // their last state. A storage is made usable in the background, so a slow or
 // hanging NFS mount never holds up the control connection.
 type storageRuntime struct {
-	log     *slog.Logger
-	manager *storagemount.Manager
+	log      *slog.Logger
+	stateDir string
+	manager  *storagemount.Manager
+	eviction storageModelEviction
 	// timeouts bound the calls into a share (storageDo); a test shortens its
 	// own runtime's.
 	timeouts storageTimeouts
@@ -50,6 +52,9 @@ type storageRuntime struct {
 	// gates are the mount points a remount closes to new users
 	// (storages_remount.go).
 	gates mountGates
+	// compute are the directories compute containers have bound
+	// (storage_compute_containers.go).
+	compute *computeContainerDirs
 
 	mu        sync.RWMutex
 	tasks     map[uint]proto.StorageTask
@@ -79,13 +84,15 @@ type storageRuntime struct {
 
 // runner and nodeRoot are set together, for an agent that mounts on its node
 // from a pod (storagemount.Options.NodeRoot).
-func newStorageRuntime(log *slog.Logger, stateDir string, busy func(string) bool, users []func(dir string) bool, runner storagemount.Runner, nodeRoot string) *storageRuntime {
+func newStorageRuntime(log *slog.Logger, stateDir string, busy func(string) bool, users []func(dir string) bool, runner storagemount.Runner, nodeRoot string, eviction storageModelEviction) *storageRuntime {
 	s := &storageRuntime{
-		log: log, timeouts: defaultStorageTimeouts(), users: users,
+		log: log, stateDir: stateDir, timeouts: defaultStorageTimeouts(), users: users,
 		tasks: map[uint]proto.StorageTask{}, statuses: map[uint]storagemount.Status{},
 		heartbeat: map[uint]time.Time{}, hbInvalid: map[uint]bool{}, waiting: map[string]proto.ModelFileTask{},
 		writerWaiting: map[string]proto.ModelFileTask{}, incomingSwept: map[uint]bool{}, trigger: make(chan bool, 1),
 	}
+	eviction.storage, eviction.stateDir = s, stateDir
+	s.eviction = eviction
 	s.manager = storagemount.New(storagemount.Options{
 		StateFile: filepath.Join(stateDir, "storage-mounts.json"),
 		// A probe answers through a control RPC with a time limit of its
@@ -113,15 +120,19 @@ func newStorageRuntime(log *slog.Logger, stateDir string, busy func(string) bool
 // from the mount manager this owner built.
 func (n *NodeRuntime) storageWork() *storageRuntime { return n.storage }
 
-// mountBusy reports whether a running instance mounts something under path,
-// so a storage is never unmounted from under a live container.
-func mountBusy(eng func() *engine.Engine) func(string) bool {
+// mountBusy reports whether a running instance or compute container mounts
+// something under path, so a storage is never unmounted from under a live
+// container.
+func mountBusy(eng func() *engine.Engine, compute *computeContainerDirs) func(string) bool {
 	return func(path string) bool {
+		clean := filepath.Clean(path)
+		if compute.within(clean, true) {
+			return true
+		}
 		e := eng()
 		if e == nil {
 			return false
 		}
-		clean := filepath.Clean(path)
 		for _, spec := range e.RunningSpecs() {
 			if spec.ModelPath != "" && pathWithin(clean, filepath.Clean(spec.ModelPath)) {
 				return true

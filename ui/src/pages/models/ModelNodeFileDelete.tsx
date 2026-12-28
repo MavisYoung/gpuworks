@@ -1,18 +1,23 @@
-import { Button, Popconfirm, Tooltip, message } from "antd";
-import { DeleteOutlined } from "@ant-design/icons";
+import { TableAction } from "@/components/resourceTable/TableAction";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { message as feedback } from "../../ui-kit/feedback";
+import { ConfirmPopover } from "../../ui-kit/ConfirmPopover";
+import { DisabledReason } from "../../ui-kit/DisabledReason";
+import { message } from "../../ui-kit/feedback";
 import { api } from "../../api";
 import { nodeRowName } from "../../nodeDisplay";
 import { storageErrorText } from "../../storageDisplay";
 
 /**
  * Deletes one model's files on one node (or, for a cache row, the node's cache
- * of it). The button is there only for admins (the callers decide) and is
+ * of it). The caller checks models.delete. The button is
  * disabled with the storage's name when the storage cannot be changed now.
  */
-export function ModelNodeFileDelete({ modelId, nodeUuid, nodeName, storageId, storageName, cache, writable, label, onDone }: {
+export function ModelNodeFileDelete({ modelId, fileId, path, deleteRoot, nodeUuid, nodeName, storageId, storageName, cache, writable, label, onDone }: {
   modelId: number;
+  fileId?: number;
+  path: string;
+  deleteRoot?: string;
   nodeUuid: string;
   nodeName?: string;
   /** Absent for rows from before storages existed. */
@@ -28,29 +33,34 @@ export function ModelNodeFileDelete({ modelId, nodeUuid, nodeName, storageId, st
 }) {
   const { t } = useTranslation("models");
   const buttonLabel = label ?? t("files.deleteOnNode");
+  const [confirmed, setConfirmed] = useState<{ modelId: number; nodeUuid: string; storageId?: number; file: { id: number; path: string; root?: string } }>();
+  const canDelete = writable && !!fileId;
   const remove = async () => {
+    if (!confirmed) return;
     try {
-      const result = await api.deleteModelOnNode(modelId, nodeUuid, storageId);
-      if (result?.files_kept) feedback.warning(t("files.filesKept"), 8);
+      const result = await api.deleteModelOnNode(confirmed.modelId, confirmed.nodeUuid, confirmed.storageId, confirmed.file);
+      if (result?.files_kept) message.warning(t("files.filesKept"), 8);
       else message.success(t("files.nodeDeleted"));
       onDone();
     } catch (e) {
       message.error(storageErrorText(t, e));
     }
   };
+  const button = <TableAction icon="delete" label={buttonLabel} disabled={!canDelete} hint={writable && !fileId ? t("files.noIdentifier") : undefined}
+    // What is asked about is what the row showed when the question opened; a refresh behind it changes nothing.
+    onClick={() => setConfirmed(fileId ? { modelId, nodeUuid, storageId, file: { id: fileId, path, ...(deleteRoot && { root: deleteRoot }) } } : undefined)} />;
+  if (!writable) return <DisabledReason reason={t("storageDelete.readOnly", { storage: storageName })}>{button}</DisabledReason>;
+  const shown = confirmed?.file ?? { path, root: deleteRoot };
   return (
-    <Popconfirm
+    <ConfirmPopover
+      destructive
       title={t("files.deleteOnNodeConfirm", { node: nodeRowName({ node_name: nodeName, node_uuid: nodeUuid }) })}
-      description={t(cache ? "files.deleteCacheDescription" : "files.deleteOnNodeDescription")}
-      okText={t("action.delete")}
+      confirmText={t("action.delete")}
       cancelText={t("action.cancel")}
-      okButtonProps={{ danger: true }}
-      disabled={!writable}
-      onConfirm={() => void remove()}
+      onConfirm={remove}
+      trigger={button}
     >
-      <Tooltip title={writable ? buttonLabel : t("storageDelete.readOnly", { storage: storageName })}>
-        <Button danger type="text" size="small" icon={<DeleteOutlined />} aria-label={buttonLabel} disabled={!writable} />
-      </Tooltip>
-    </Popconfirm>
+      <div className="text-label text-fg-muted [overflow-wrap:anywhere]">{t(cache ? "files.deleteCacheDescription" : "files.deleteOnNodeDescription")} <code>{shown.root ? `${shown.root.replace(/\/$/, "")}/${shown.path}` : shown.path}</code></div>
+    </ConfirmPopover>
   );
 }

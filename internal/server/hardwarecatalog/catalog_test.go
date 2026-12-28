@@ -87,7 +87,7 @@ func TestCatalogVendorsAreKnownAcceleratorVendors(t *testing.T) {
 }
 
 func TestCatalogIncludesAMDWithoutNVIDIAComputeCapability(t *testing.T) {
-	want := map[string]string{"AMD Instinct MI300X": CategoryDataCenter, "AMD Radeon 8060S (AMD395)": CategoryWorkstation, "AMD Radeon PRO W7900": CategoryWorkstation}
+	want := map[string]string{"AMD Instinct MI300X": CategoryDataCenter, "AMD Radeon 8060S (AMD395)": CategoryWorkstation, "AMD Radeon PRO W7900": CategoryWorkstation, "AMD Radeon AI PRO R9700": CategoryWorkstation}
 	for _, gpu := range List() {
 		category, ok := want[gpu.Name]
 		if !ok {
@@ -95,6 +95,9 @@ func TestCatalogIncludesAMDWithoutNVIDIAComputeCapability(t *testing.T) {
 		}
 		if gpu.Name == "AMD Radeon PRO W7900" && gpu.ArchID != "gfx1100" {
 			t.Fatalf("W7900 architecture ID = %q", gpu.ArchID)
+		}
+		if gpu.Name == "AMD Radeon AI PRO R9700" && (gpu.ArchID != "gfx1201" || gpu.Architecture != "RDNA 4") {
+			t.Fatalf("R9700 = %q %q", gpu.Architecture, gpu.ArchID)
 		}
 		if gpu.Vendor != accelerator.VendorAMD || gpu.CC != 0 || gpu.Category != category || gpu.Architecture == "" {
 			t.Fatalf("AMD choice = %+v", gpu)
@@ -107,15 +110,18 @@ func TestCatalogIncludesAMDWithoutNVIDIAComputeCapability(t *testing.T) {
 }
 
 func TestKunlunCatalogArchitecture(t *testing.T) {
-	for _, gpu := range List() {
-		if gpu.Name == "Kunlunxin P800 PCIe" {
-			if gpu.Architecture != "KL3" {
-				t.Fatalf("architecture = %q", gpu.Architecture)
-			}
-			return
-		}
+	vendor := accelerator.VendorKunlunxin
+	pcie, ok := LookupByNameOrAliasForVendor(vendor, "P800")
+	if !ok || pcie.Vendor != vendor || pcie.Name != "Kunlunxin P800 PCIe" || pcie.Category != CategoryDomestic || pcie.Architecture != "KL3" || pcie.ArchID != "" {
+		t.Fatalf("generic P800 resolved to %+v, found=%v", pcie, ok)
 	}
-	t.Fatal("Kunlunxin P800 PCIe missing")
+	oam, ok := LookupByNameOrAliasForVendor(vendor, "P800 OAM")
+	if !ok || oam.Vendor != vendor || oam.Name != "Kunlunxin P800 OAM" || oam.Category != CategoryDomestic || oam.Architecture != "KL3" || oam.ArchID != "kl3" {
+		t.Fatalf("P800 OAM resolved to %+v, found=%v", oam, ok)
+	}
+	if detectedKey := ChipKey(vendor, "P800 OAM", "", "kl3"); oam.Key != detectedKey || oam.Key == pcie.Key {
+		t.Fatalf("P800 OAM key = %q, detected = %q, PCIe = %q", oam.Key, detectedKey, pcie.Key)
+	}
 }
 
 func TestCatalogEntriesHaveValidKeysAndMatchFieldInvariants(t *testing.T) {
@@ -196,6 +202,7 @@ func TestLookupByNameOrAliasAndVendorHintBehavior(t *testing.T) {
 		"6000D":           {accelerator.VendorNVIDIA, "NVIDIA RTX 6000D"},
 		"M890":            {accelerator.VendorPPU, "PPU M890"},
 		"M890P":           {accelerator.VendorPPU, "PPU M890P"},
+		"MXC550":          {accelerator.VendorMetaX, "MetaX MXC550"},
 		"P800":            {accelerator.VendorKunlunxin, "Kunlunxin P800 PCIe"},
 		"Ascend910B":      {accelerator.VendorAscend, "Ascend 910B"},
 		"K100AI":          {accelerator.VendorHygon, "Hygon K100_AI"},

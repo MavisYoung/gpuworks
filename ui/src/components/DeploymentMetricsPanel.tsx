@@ -1,5 +1,5 @@
 import { Alert } from "../pages/DeploymentControls";
-import { Select, SelectContent, SelectTrigger, SelectItem } from "./ui/select";
+import { Select, SelectContent, SelectTrigger, SelectItem } from "../ui-kit/Select";
 import { useMemo, type ComponentProps } from "react";
 import { api, usePolling, type Instance, type MetricPoint, type MetricSeries, type MonitorDeploymentSignals } from "../api";
 import TimeSeriesChart, { autoValueFmt } from "./TimeSeriesChart";
@@ -104,7 +104,7 @@ export default function DeploymentMetricsPanel({ instances, deploymentId, onSele
       )}
       {gatewayOnly && <EngineMetricsNotice deploymentId={deploymentId} kind="gatewayOnly" />}
       <div className="deployment-metrics-summary" role="region" aria-label={t("detail.metrics")} tabIndex={0}>
-        <MetricStat title={t("metrics.runningInstances")} value={liveInstances.length} />
+        <MetricStat title={t("metrics.runningInstances")} value={liveInstances.filter((inst) => inst.state === "running").length} />
         <MetricStat title={t("metrics.runningRequests")} value={runningNow} />
         <MetricStat title={t("metrics.waitingRequests")} value={waitingNow} />
         <MetricStat title={t("metrics.peakCache")} value={cachePeak} suffix="%" />

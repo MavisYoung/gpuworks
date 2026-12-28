@@ -70,7 +70,6 @@
   },
   "page": {
     "title": "模型仓库",
-    "description": "浏览、筛选并管理用于推理服务的模型资源",
     "platformBreadcrumb": "AI 算力平台"
   },
   "type": {
@@ -120,8 +119,8 @@
   },
   "delete": {
     "confirm": "删除模型“{{name}}”？",
-    "listDescription": "节点副本记录也会一并清理；若有部署在使用该模型，会列出是哪些。",
-    "tileDescription": "若有部署在使用该模型，会列出是哪些。"
+    "listDescription": "节点文件会保留。要释放空间，请先在存储的“模型文件”中删除对应目录。",
+    "tileDescription": "节点文件会保留。要释放空间，请先在存储的“模型文件”中删除对应目录。"
   },
   "view": {
     "aria": "模型展示方式",
@@ -131,9 +130,7 @@
   "filter": {
     "typeAria": "按模型类型筛选",
     "operationAria": "按能力筛选",
-    "aria": "筛选模型",
     "searchPlaceholder": "搜索名称或来源 ID",
-    "searchAria": "搜索模型",
     "sourceAria": "按来源筛选",
     "allSources": "全部来源"
   },
@@ -214,6 +211,7 @@
       "multiple_model_entries": "识别出多个模型，请选择其中一个模型的目录",
       "declared_file_missing": "模型自身文件列出的文件缺失",
       "contract_file_missing": "未找到 GPUWorks 识别规则要求的文件",
+      "agent_upgrade_recommended": "请升级节点 Agent 后重试，以便按模型声明检查文件",
       "incomplete_entry": "模型文件不完整",
       "unfinished_download": "目录中有未完成的下载；确认是残留文件的话，删除 .part 文件后重试",
       "empty_model_directory": "目录中没有模型文件",
@@ -227,6 +225,7 @@
     "relativePath": "模型目录（相对于存储根目录）",
     "chooseSource": "请选择仓库",
     "sourceRequired": "请选择要从哪个仓库下载",
+    "chooseAnotherID": "架构不同，请更换模型 ID。",
     "parsePreview": "解析预览",
     "confirm": "确认注册",
     "localPath": "计算节点本地路径",
@@ -350,6 +349,7 @@
     "hoursMinutes": "剩余约 {{hours}} 小时 {{minutes}} 分钟"
   },
   "files": {
+    "noIdentifier": "缺少文件 ID",
     "completed": "已完成",
     "fromNode": "来自 {{node}}",
     "fromHost": "来自 {{host}}",
@@ -441,7 +441,7 @@
     "delete": "删除 {{count}} 个模型",
     "confirmSelected": "删除所选的 {{count}} 个模型？",
     "confirmFiltered": "删除当前筛选结果中的全部 {{count}} 个模型？",
-    "confirmBody": "节点副本记录一并清理；被部署引用的模型会保留，结果里列出原因。",
+    "confirmBody": "磁盘文件会保留。结果会列出被部署占用的模型。",
     "confirmAction": "删除 {{count}} 个模型",
     "summary": "已删除 {{deleted}} 个，已不存在 {{notFound}} 个，未删除 {{failed}} 个",
     "resultTitle": "批量删除结果",

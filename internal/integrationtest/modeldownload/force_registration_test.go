@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +75,39 @@ func TestForceRegistrationThroughRealAgent(t *testing.T) {
 		}
 	}
 
+	remove := func(t *testing.T, id float64, dir string, status int) map[string]any {
+		t.Helper()
+		modelURL := fmt.Sprintf("/api/v1/models/%.0f", id)
+		detailResponse, err := api.Get(modelURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var detail struct {
+			Nodes []struct {
+				FileID   uint   `json:"file_id"`
+				NodeUUID string `json:"node_uuid"`
+				Path     string `json:"path"`
+			} `json:"nodes"`
+		}
+		err = json.NewDecoder(detailResponse.Body).Decode(&detail)
+		detailResponse.Body.Close()
+		if err != nil || detailResponse.StatusCode != http.StatusOK || len(detail.Nodes) != 1 ||
+			detail.Nodes[0].FileID == 0 || detail.Nodes[0].NodeUUID != node.UUID || detail.Nodes[0].Path != dir {
+			t.Fatalf("registered parent: status=%d detail=%+v err=%v", detailResponse.StatusCode, detail, err)
+		}
+		file := detail.Nodes[0]
+		response, err := api.Delete(fmt.Sprintf("%s/nodes/%s?file_id=%d&expected_path=%s", modelURL, file.NodeUUID, file.FileID, url.QueryEscape(file.Path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		var body map[string]any
+		if err := json.NewDecoder(response.Body).Decode(&body); err != nil || response.StatusCode != status {
+			t.Fatalf("delete: status=%d want=%d body=%v err=%v", response.StatusCode, status, body, err)
+		}
+		return body
+	}
+
 	// GPUWorks has no contract for two component classes this pipeline uses.
 	pipeline := map[string]string{
 		"model_index.json":                                `{"_class_name":"QwenImagePipeline","scheduler":["diffusers","FlowMatchEulerDiscreteScheduler"],"transformer":["diffusers","QwenImageTransformer2DModel"],"vae":["diffusers","AutoencoderKLQwenImage"],"processor":["transformers","Qwen3VLProcessor"],"text_encoder":["transformers","Qwen3VLForConditionalGeneration"]}`,
@@ -85,15 +120,11 @@ func TestForceRegistrationThroughRealAgent(t *testing.T) {
 		"text_encoder/config.json":                        `{"model_type":"qwen3_vl"}`,
 		"text_encoder/model.safetensors":                  "weights",
 	}
-	t.Run("rules only", func(t *testing.T) {
+	t.Run("unknown component classes", func(t *testing.T) {
 		dir, size := write(t, "pipeline", pipeline)
-		refusal := post(t, dir, false, http.StatusBadRequest)
-		if refusal["code"] != "MODEL_DIRECTORY_REJECTED" {
-			t.Fatalf("ordinary refusal: %v", refusal)
-		}
-		result := post(t, dir, true, http.StatusCreated)
-		if !strings.Contains(fmt.Sprint(result["registration_findings"]), "unverified_component") {
-			t.Fatalf("findings lost: %v", result)
+		result := post(t, dir, false, http.StatusCreated)
+		if _, forced := result["registration_findings"]; forced {
+			t.Fatalf("ordinary registration reported forced findings: %v", result)
 		}
 		id := result["id"].(float64)
 		response, err := api.Get(fmt.Sprintf("/api/v1/models/%.0f", id))
@@ -116,6 +147,28 @@ func TestForceRegistrationThroughRealAgent(t *testing.T) {
 			t.Fatal("duplicate model")
 		}
 		unchanged(t, dir, pipeline)
+		if body := remove(t, id, dir, http.StatusOK); body["files_kept"] != true {
+			t.Fatalf("unverified layout became eligible for deletion: %v", body)
+		}
+		unchanged(t, dir, pipeline)
+	})
+
+	t.Run("unknown component with an indexed shard missing", func(t *testing.T) {
+		files := maps.Clone(pipeline)
+		files["text_encoder/model.safetensors.index.json"] = `{"weight_map":{"x":"part.safetensors"}}`
+		dir, _ := write(t, "pipeline", files)
+		refusal := post(t, dir, false, http.StatusBadRequest)
+		params, _ := refusal["params"].(map[string]any)
+		if refusal["code"] != "MODEL_DIRECTORY_REJECTED" || params["forceable"] != true || !strings.Contains(fmt.Sprint(params["findings"]), "text_encoder/part.safetensors") {
+			t.Fatalf("missing shard not reported: %v", refusal)
+		}
+		result := post(t, dir, true, http.StatusCreated)
+		for _, check := range []string{"unverified_component", "declared_file_missing"} {
+			if !strings.Contains(fmt.Sprint(result["registration_findings"]), "check:"+check) {
+				t.Fatalf("forced registration lost %s: %v", check, result)
+			}
+		}
+		unchanged(t, dir, files)
 	})
 
 	t.Run("deleting a forced parent registration preserves both models", func(t *testing.T) {
@@ -136,19 +189,18 @@ func TestForceRegistrationThroughRealAgent(t *testing.T) {
 		if !ok || id <= 0 {
 			t.Fatalf("missing model id: %v", result)
 		}
-		response, err := api.Delete(fmt.Sprintf("/api/v1/models/%.0f/nodes/%s", id, node.UUID))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer response.Body.Close()
-		var body map[string]any
-		if err := json.NewDecoder(response.Body).Decode(&body); err != nil || response.StatusCode != http.StatusOK || body["files_kept"] != true {
-			t.Fatalf("delete: status=%d body=%v err=%v", response.StatusCode, body, err)
+		if body := remove(t, id, dir, http.StatusOK); body["files_kept"] != true {
+			t.Fatalf("expected files_kept for the parent: %v", body)
 		}
 		unchanged(t, dir, files)
 		for _, child := range []string{"qwen", "llama"} {
-			post(t, filepath.Join(dir, child), false, http.StatusCreated)
+			childDir := filepath.Join(dir, child)
+			registered := post(t, childDir, false, http.StatusCreated)
+			if body := remove(t, registered["id"].(float64), childDir, http.StatusConflict); body["code"] != "MODEL_FILE_CHANGED" {
+				t.Fatalf("expected deletion outside the storage to be refused: %v", body)
+			}
 		}
+		unchanged(t, dir, files)
 	})
 
 	for name, c := range map[string]struct {

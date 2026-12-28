@@ -9,6 +9,10 @@ type Reason struct {
 	// ManualGPUSelection means choosing this group of whole cards explicitly
 	// would turn the estimated shortfall into a warning.
 	ManualGPUSelection bool `json:"-"`
+
+	// cardsTaken preserves the live capacity refusal when its explanation
+	// names a different way to make room, for controller retry decisions.
+	cardsTaken bool
 }
 
 // Stable reason codes are part of the server/frontend wire contract. Product
@@ -114,13 +118,14 @@ const (
 	// ReasonTenantDisabled: the deployment's tenant is disabled (ADR 0100
 	// decision 5); nothing was started or reserved, and the replica waits
 	// until the tenant is enabled. What runs is never stopped.
-	ReasonTenantDisabled = "tenant_disabled"
-	ReasonTopologyNVLink = "topology_nvlink"
-	ReasonTopologyNUMA   = "topology_numa"
-	ReasonTopologyCross  = "topology_cross"
-	ReasonTopologySingle = "topology_single"
-	ReasonPacking        = "packing"
-	ReasonTightFit       = "tight_fit"
+	ReasonTenantDisabled  = "tenant_disabled"
+	ReasonTopologyNVLink  = "topology_nvlink"
+	ReasonTopologyNUMA    = "topology_numa"
+	ReasonTopologySameCPU = "topology_same_cpu"
+	ReasonTopologyCross   = "topology_cross"
+	ReasonTopologySingle  = "topology_single"
+	ReasonPacking         = "packing"
+	ReasonTightFit        = "tight_fit"
 	// ReasonPlacementPreference: the catalog's placement contract ranked this
 	// candidate above the others it accepted ({preference}, {count}). Emitted
 	// only when the contract stated a non-zero preference.
@@ -221,8 +226,11 @@ const (
 // memory left, or the card a whole-card grant took. Cards given back by an
 // instance that leaves the node can lift it; nothing else about the node
 // changes.
-func CardsTaken(code string) bool {
-	switch code {
+func CardsTaken(reason Reason) bool {
+	if reason.cardsTaken {
+		return true
+	}
+	switch reason.Code {
 	case ReasonNoFreeGPU, ReasonNoFit, ReasonInsufficientEmptyGPUs, ReasonInsufficientSharedGPUs, ReasonGPUWholeAllocated:
 		return true
 	}

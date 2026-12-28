@@ -74,10 +74,17 @@ export interface ConsoleManifest {
   // manage tenants and a tenant can be created now or one besides the
   // default exists. Absent hides the menu entry and the page.
   tenants_available?: boolean;
+  // Present (true) when the server offers the viewer the accounts page: they
+  // may read accounts and multi-tenancy, an IAM/sign-in extension, or more
+  // than one account is active. Absent hides the menu entry and the page.
+  accounts_available?: boolean;
   // Present (true) when the server has the console name the viewer's
   // tenant (the account menu): they are outside the default tenant, or a
   // tenant can be created now, or one besides the default exists.
   tenant_shown?: boolean;
+  // Present (true) while the server has the console raise the latest
+  // control-plane leader change (LeaderChangeNotice); never on a single server.
+  leader_change_notice?: boolean;
   // Server-computed prefill addresses by listener function when access_address
   // is set (ADR 0153 decision 7); absent when unset.
   default_addresses?: DefaultAddresses;

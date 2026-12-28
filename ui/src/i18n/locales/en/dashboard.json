@@ -11,7 +11,6 @@
   },
   "description": "Monitor cluster capacity, GPU utilization, temperature, power, and service health in real time",
   "overview": {
-    "description": "Whether anything needs you, how services and tasks run, and whether the GPUs suffice",
     "refreshIncomplete": "Some data could not be refreshed. Try again.",
     "unavailable": "Some overview data is temporarily unavailable",
     "platformSummary": "Platform resources",
@@ -126,9 +125,10 @@
     "cardsCenter": "cards",
     "cardsAria": "{{total}} cards by state",
     "cardState": {
-      "awake": "Serving",
+      "awake": "In use",
       "asleep": "Asleep",
       "free": "Free",
+      "compute_container": "Compute container",
       "held_outside": "Held outside the platform",
       "unhealthy": "Faulty",
       "offline": "Node offline"
@@ -136,7 +136,7 @@
     "yieldsLastHour": "Yields in the last hour",
     "yieldsUnit": "{{count}}",
     "allocationRate": "Allocation",
-    "allocationTip": "Cards taken by inference services (serving or asleep) ÷ all cards, the same count as Card occupancy.",
+    "allocationTip": "Cards in use or asleep ÷ all cards. In use includes cards claimed by instances that are still starting.",
     "cardsOf": "{{used}} / {{total}} cards",
     "gpuUtilization": "GPU utilization",
     "gpuUtilizationTip": "Average compute utilization of the platform's cards on online nodes.",

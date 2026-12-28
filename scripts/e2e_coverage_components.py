@@ -334,14 +334,17 @@ def _image_select_options(source: str, name: str) -> list:
     return re.findall(option, declaration[1])
 
 
-def _select_options(source: str, name: str) -> list:
-    form = re.search(r'<Form\.Item\b[^>]*\bname="' + re.escape(name) + r'"[^>]*>(.*?)</Form.Item>', source, re.S)
-    if not form:
+def _radio_options(source: str, name: str) -> list:
+    field = re.search(r'<FormField\b[^>]*\bname="' + re.escape(name) + r'"[^>]*>(.*?)</FormField>', source, re.S)
+    if not field:
         return []
-    options = re.search(r"options=\{\[(.*?)\]\}", form[1], re.S)
-    if not options:
+    # The group maps a literal array to one RadioGroupItem per entry; any other
+    # shape leaves the full set unknown instead of guessing it.
+    option = r'\{\s*value:\s*"([^"]+)",\s*label:\s*t\("[^"]+"\)\s*\}'
+    mapped = re.search(r'<RadioGroup\b.*?\{\[(.*?)\]\.map\(\s*\(?option\)?\s*=>.*?<RadioGroupItem\b[^>]*\bvalue=\{option\.value\}', field[1], re.S)
+    if not mapped or not re.fullmatch(r'\s*(?:' + option + r'\s*,\s*)*' + option + r'\s*,?\s*', mapped[1]):
         return []
-    return re.findall(r'value:\s*"([^"]+)"', options[1])
+    return re.findall(option, mapped[1])
 
 
 def _metric(group, suffix, name, universe, selected, basis, assertions, dimension="enum", contract_map=None):
@@ -403,7 +406,7 @@ def _token_enums(root, group):
         return []
     ui_file = "ui/src/pages/apikeys/PlatformTokensCard.tsx"
     ui = _text(root, ui_file)
-    scopes = _select_options(ui, "scope")
+    scopes = _radio_options(ui, "scope")
     days_match = re.search(r"\bconst\s+EXPIRY_DAYS\s*=\s*(\[[^;]+\])", ui)
     try:
         days = ast.literal_eval(days_match[1]) if days_match else []
@@ -451,10 +454,14 @@ def _network_enums(root, group):
     roles, types = go_array("Roles"), go_array("Types")
     # This adapter intentionally recognizes only the current pure dictionary shape.
     restriction = re.search(r"if IsAccelerator\(t\) \{\s*return \[\]string\{(\w+)\}\s*\}\s*return append\(\[\]string\(nil\), Roles\.\.\.\)", product)
-    accelerator = re.search(r"func IsAccelerator\(t string\) bool \{\s*return ([^\n]+)\n\}", product)
-    restricted = {constants.get(name) for name in re.findall(r"\b(Type\w+)\b", accelerator[1])} if accelerator else set()
-    product_roles = {kind: ([constants.get(restriction[1])] if kind in restricted else roles)
-                     for kind in types} if restriction and accelerator else {}
+    fabrics_file = "internal/server/netplan/fabric.go"
+    lookup = re.search(r"func IsAccelerator\(t string\) bool \{\s*_, ok := cardFabrics\[t\]\s*return ok\s*\}", product)
+    registry = re.search(r"var cardFabrics = map\[string\]cardFabric\{(.*?)\n\}", _text(root, fabrics_file), re.S)
+    keys = re.findall(r"^\s*(\w+):\s*\{", registry[1], re.M) if registry else []
+    restricted = {constants.get(key) for key in keys}
+    product_roles = {}
+    if restriction and lookup and restricted and None not in restricted and restricted <= set(types):
+        product_roles = {kind: ([constants.get(restriction[1])] if kind in restricted else roles) for kind in types}
     literals = _literal_assignments(test)
     role_assignment = _assignment(_parse(test), "TYPE_ROLES")
     test_roles = {}
@@ -469,7 +476,7 @@ def _network_enums(root, group):
              product_roles == dictionary.get("type_roles") == test_roles and literals.get("ROLES") == roles and literals.get("TYPES") == types)
     markers = ["COMBINATIONS[key]", "created = mutate(", "actual = persisted(", "to_be_checked(checked=role in roles)"]
     valid = valid and all(marker in test for marker in markers) and _source_flow(test, "network")
-    basis = f"分母来自 {product_file} Roles/Types/TypeRoles 的全部合法非空子集；manifest dictionary 与产品/测试字典须一致，分子绑定实际叶合同及精确 POST、GET、刷新选中态断言。仅网络定义覆盖，不代表流量。"
+    basis = f"分母来自 {product_file} Roles/Types/TypeRoles 和 {fabrics_file} 注册的卡网络类型的全部合法非空角色子集；manifest dictionary 与产品/测试字典须一致，分子绑定实际叶合同及精确 POST、GET、刷新选中态断言。仅网络定义覆盖，不代表流量。"
     rows = []
     for kind, allowed in dictionary.get("type_roles", {}).items():
         if not isinstance(allowed, list):

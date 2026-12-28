@@ -14,7 +14,6 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/featuregate"
 	"gpuworks.ai/gpuworks/internal/server/messages"
-	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
 // The reducing writes are a closed list (ADR 0091): these routes and no
@@ -26,8 +25,10 @@ func TestReducingWritesAreTheDecidedOnes(t *testing.T) {
 	}
 	slices.Sort(got)
 	want := []string{
+		"DELETE /api/v1/compute-containers/{id}",
 		"DELETE /api/v1/deployments/{id}",
 		"DELETE /api/v1/nodes/{uuid}",
+		"POST /api/v1/compute-containers/{id}/stop",
 		"POST /api/v1/deployments/{id}/stop",
 		"PUT /api/v1/deployments/{id}/replicas",
 		"PUT /api/v1/nodes/{uuid}/gpus/scheduling",
@@ -57,6 +58,11 @@ func TestReducingWritesAreTheDecidedOnes(t *testing.T) {
 		"POST /api/v1/nodes",
 		"POST /api/v1/nodes/install",
 		"POST /api/v1/nodes/{uuid}/evict",
+		"POST /api/v1/compute-containers",
+		"POST /api/v1/compute-containers/{id}/start",
+		"POST /api/v1/compute-containers/{id}/restart",
+		"POST /api/v1/compute-containers/{id}/images",
+		"DELETE /api/v1/compute-container-volumes/{id}",
 	} {
 		method, pattern, _ := strings.Cut(key, " ")
 		if class, _ := classifyPlatformRoute(method, pattern, pattern, ""); class != platformChange {
@@ -122,7 +128,8 @@ func TestReducingJudgesReadTheBodyAndFailClosed(t *testing.T) {
 			t.Errorf("%s %s reduces = %t, want %t", tc.route, tc.body, got, tc.reduces)
 		}
 	}
-	for _, route := range []string{"POST /api/v1/deployments/{id}/stop", "DELETE /api/v1/deployments/{id}", "DELETE /api/v1/nodes/{uuid}"} {
+	for _, route := range []string{"POST /api/v1/deployments/{id}/stop", "DELETE /api/v1/deployments/{id}", "DELETE /api/v1/nodes/{uuid}",
+		"POST /api/v1/compute-containers/{id}/stop", "DELETE /api/v1/compute-containers/{id}"} {
 		if platformReducingWrites[route] != nil {
 			t.Errorf("%s reduces whatever its body says, but names a judge", route)
 		}
@@ -180,33 +187,6 @@ func TestServedAsReducingPutsTheBodyBack(t *testing.T) {
 	stop.Body = failingBody{strings.NewReader("")}
 	if _, ok := servedAsReducing(stop, "POST /api/v1/deployments/{id}/stop", refusal); !ok {
 		t.Fatal("a stop was refused")
-	}
-}
-
-// A single-node deployment shrinks only to a count below the one it wants
-// now and at least one; a multi-node deployment's scaling is never counted
-// as a shrink.
-func TestReplicasShrink(t *testing.T) {
-	count := func(n int) *int { return &n }
-	single := &store.Deployment{Replicas: 3, NNodes: 1}
-	for _, tc := range []struct {
-		dep    *store.Deployment
-		req    replicasRequest
-		shrink bool
-	}{
-		{single, replicasRequest{Replicas: count(2)}, true},
-		{single, replicasRequest{Replicas: count(1), Remove: []string{"a", "b"}}, true},
-		{single, replicasRequest{Replicas: count(3)}, false},
-		{single, replicasRequest{Replicas: count(4)}, false},
-		{single, replicasRequest{Replicas: count(0)}, false},
-		{single, replicasRequest{}, false},
-		{single, replicasRequest{Replicas: count(2), PlaceOn: []string{"n1"}}, false},
-		{&store.Deployment{Replicas: 0, NNodes: 1}, replicasRequest{Replicas: count(1)}, false},
-		{&store.Deployment{Replicas: 3, NNodes: 2}, replicasRequest{Replicas: count(1)}, false},
-	} {
-		if got := replicasShrink(tc.dep, tc.req); got != tc.shrink {
-			t.Errorf("%+v to %+v: shrink %t, want %t", *tc.dep, tc.req, got, tc.shrink)
-		}
 	}
 }
 

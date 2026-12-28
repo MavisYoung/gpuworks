@@ -1,8 +1,9 @@
 import { Badge, type BadgeColor } from "../../components/ui/badge";
 import { Tooltip } from "../../components/ui/tooltip";
-import { ExclamationCircleFilled } from "@ant-design/icons";
+import AlertCircle from "@hugeicons/core-free-icons/AlertCircleIcon";
+import { createHugeIcon } from "@/lib/huge-icon";
 import { useTranslation } from "react-i18next";
-import type { Network, NetworkRail, NetworkRole, NetworkTestRun, NetworkType, NetworkWarning } from "../../networkTypes";
+import type { AcceleratorPort, Network, NetworkRail, NetworkRole, NetworkTestRun, NetworkType, NetworkWarning } from "../../networkTypes";
 
 const roleColors: Record<string, BadgeColor> = { storage_sync: "blue", compute: "purple", serving: "cyan" };
 
@@ -28,17 +29,19 @@ export function isHostRDMA(type: NetworkType) {
 
 /** The accelerator cards' own ports carry the traffic. */
 export function isAcceleratorRDMA(type: NetworkType) {
-  return type === "accelerator_rdma" || type === "accelerator_hccs";
+  return acceleratorFabric(type) !== undefined;
 }
 
 /** Each accelerator network consumes only its own family of on-card addresses. */
 export function acceleratorFabric(type?: NetworkType) {
+  if (type === "accelerator_ub") return "UB";
   if (type === "accelerator_hccs") return "HCCS";
   if (type === "accelerator_rdma") return "RoCE";
 }
 
 export function railAddressTitle(t: (key: string, params?: Record<string, unknown>) => string, type: NetworkType) {
   const fabric = acceleratorFabric(type);
+  if (fabric === "UB") return t("nodeTable.ubCards");
   return fabric ? t("nodeTable.cardAddresses", { fabric }) : t("nodeTable.hcaIPs");
 }
 
@@ -75,6 +78,9 @@ export function warningText(t: (key: string, options?: Record<string, unknown>) 
     params.role = t(`role.${params.role}`, { defaultValue: params.role });
   }
   const fabric = acceleratorFabric(type);
+  if (fabric === "UB" && (warning.code === "rdma_no_hca" || warning.code === "hca_unusable")) {
+    return t(`ubWarning.${warning.code}`, params);
+  }
   if (fabric) {
     if (warning.code === "override_missing" && params.kind === "hca") params.kind = t("node.card.name");
     if (warning.code === "rdma_no_hca" || warning.code === "hca_unusable" || warning.code === "hca_mismatch") {
@@ -87,22 +93,25 @@ export function warningText(t: (key: string, options?: Record<string, unknown>) 
   return t(`warning.${warning.code}`, params);
 }
 
+const AlertIcon = createHugeIcon(AlertCircle);
+
+/** The orange exclamation of a warning, with its reason on hover and focus. */
+export function WarningIcon({ text, className }: { text: string; className?: string }) {
+  return (
+    <Tooltip content={<span className="whitespace-pre-line">{text}</span>}>
+      <span role="img" aria-label={text} tabIndex={0} className={`inline-flex cursor-help rounded-full align-middle${className ? ` ${className}` : ""}`} style={{ color: "var(--warning)" }}>
+        <AlertIcon size={16} strokeWidth={2} aria-hidden="true" />
+      </span>
+    </Tooltip>
+  );
+}
+
 /** Orange exclamation with the reasons in a tooltip; renders nothing without warnings. */
 export function WarningMark({ warnings, summary, type }: { warnings?: NetworkWarning[]; summary?: string; type?: NetworkType }) {
   const { t } = useTranslation("networks");
   const text = summary ?? (warnings ?? []).map((w) => warningText(t, w, type)).join("\n");
   if (!text) return null;
-  return (
-    <Tooltip content={<span style={{ whiteSpace: "pre-line" }}>{text}</span>}>
-      <ExclamationCircleFilled
-        role="img"
-        aria-label={text}
-        tabIndex={0}
-        className="ml-1.5 cursor-help"
-        style={{ color: "var(--warning)" }}
-      />
-    </Tooltip>
-  );
+  return <WarningIcon text={text} className="ml-1.5" />;
 }
 
 /** Network traffic reads in bits per second, like link speeds. */
@@ -142,11 +151,30 @@ export function LinkLayerTag({ layer }: { layer?: string }) {
   return layer ? <Badge size="sm" className="ml-1.5">{t(`linkLayer.${layer}`, { defaultValue: layer })}</Badge> : null;
 }
 
+type T = (key: string, options?: Record<string, unknown>) => string;
+
+/** Why a port cannot carry RDMA traffic, in the viewer's language. */
+export function railGapText(t: T, gap?: string, type?: NetworkType) {
+  const fabric = acceleratorFabric(type);
+  if (gap === "unknown" && fabric === "UB") return t("rail.gap.ubUnknown");
+  if (gap === "no_ipv4" && fabric) return t("rail.cardMissingIP", { fabric });
+  return gap ? t(`rail.gap.${gap}`, { defaultValue: gap }) : "";
+}
+
+/** Even when the domain is unknown, the agent can report the physical link. */
+export function hasUBPort(p: AcceleratorPort) {
+  return Boolean(p.ub_domain || p.ub_state || p.ub_gap);
+}
+
+export function railAddress(rail: NetworkRail) {
+  return rail.ip || (rail.link_layer === "ub" ? "UB" : "—");
+}
+
 /** A compact read-only list of rails ("mlx5_0:1, … mlx5_7:1 (8)") with each address in the tooltip. */
 export function HCAList({ hcas, linkLayer }: { hcas: NetworkRail[]; linkLayer?: string }) {
   if (hcas.length === 0) return <span className="text-fg-muted">—</span>;
   const names = hcas.map((h) => h.name);
   const shown = names.length > 3 ? `${names.slice(0, 2).join(", ")} … ${names[names.length - 1]} (${names.length})` : names.join(", ");
-  const detail = hcas.map((h) => `${h.name} ${h.ip || "—"}`).join("\n");
+  const detail = hcas.map((h) => `${h.name} ${railAddress(h)}`).join("\n");
   return <span><Tooltip content={<span style={{ whiteSpace: "pre-line" }}>{detail}</span>}><code className="font-mono">{shown}</code></Tooltip><LinkLayerTag layer={linkLayer} /></span>;
 }

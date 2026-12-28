@@ -23,7 +23,6 @@ import (
 	"gpuworks.ai/gpuworks/internal/agent/gpu"
 	"gpuworks.ai/gpuworks/internal/agent/hostsim"
 	"gpuworks.ai/gpuworks/internal/agent/kubeboot"
-	"gpuworks.ai/gpuworks/internal/agent/netinfo"
 	"gpuworks.ai/gpuworks/internal/agent/sysinfo"
 	"gpuworks.ai/gpuworks/internal/agent/terminal"
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -148,6 +147,8 @@ type Conn struct {
 	onReg    OnRegistered
 	handlers Handlers
 	prober   gpu.Prober
+	// compute containers serves the node's compute containers; nil: it has none.
+	computeContainers ComputeContainers
 
 	ysess               *yamux.Session
 	ctrl                io.ReadWriteCloser
@@ -273,7 +274,6 @@ func helloCapabilities(prober gpu.Prober) []string {
 // container terminal bits are appended by handshake from the handler's
 // PTYExecer implementation and are validated against the runtime name below.
 func helloCapabilitiesForRuntime(prober gpu.Prober, runtimeDriver string) []string {
-	_ = runtimeDriver // runtime-specific container bits come from the handler
 	caps := []string{"sysinfo", proto.CapConnectionDiagnostics, proto.CapPeerRelayV1}
 	// Terminal support is platform-gated rather than GPU-gated, so it is
 	// advertised independently of the prober. The server greys out the terminal
@@ -285,7 +285,7 @@ func helloCapabilitiesForRuntime(prober gpu.Prober, runtimeDriver string) []stri
 		// name; the handler must provide the concrete PTY implementation.
 	}
 	caps = append(caps, proto.CapNetworkUpdate, proto.CapBench, proto.CapBenchWarmup, proto.CapBenchArrival, proto.CapBenchInteractivity, proto.CapBenchEvidence, proto.CapBenchRequestTimeout, proto.CapImagePullCandidates,
-		proto.CapStorageFiles, proto.CapCardChecks, proto.CapLaunchNameVerbatim, proto.CapPeersFile, proto.CapStorageRemount, proto.CapHealthProbeResponds, proto.CapAccessAddress, proto.CapSleepOrderGen)
+		proto.CapStorageFiles, proto.CapStorageRemoveConfirmed, proto.CapStorageRemovalTarget, proto.CapNodeFileRemovalPrepare, proto.CapNodeFileRemovalMount, proto.CapNodeFileRemovalBoundRetry, proto.CapCardChecks, proto.CapLaunchNameVerbatim, proto.CapPeersFile, proto.CapStorageRemount, proto.CapHealthProbeResponds, proto.CapAccessAddress, proto.CapSleepOrderGen)
 	if upgradeSupported() {
 		caps = append(caps, proto.CapUpgradePush)
 		if kubeboot.Running() {
@@ -294,6 +294,9 @@ func helloCapabilitiesForRuntime(prober gpu.Prober, runtimeDriver string) []stri
 	}
 	if prober == nil {
 		return caps
+	}
+	if manager, ok := prober.(gpu.VFPoolManager); ok && manager.VFPoolSupported(runtimeDriver) {
+		caps = append(caps, proto.CapVFPool)
 	}
 	vendor := strings.ToLower(strings.TrimSpace(prober.Vendor()))
 	backend := map[string]string{
@@ -497,34 +500,7 @@ func (c *Conn) reportStatus(ctx context.Context) {
 		// optional callback uses the runtime's current catalog snapshot.
 		images, pathUsage = h.StatusSnapshot(ctx, nil)
 	}
-	// Hermetic agents simulate node addresses, so they may supply their own
-	// network inventory instead of the test host's.
-	var network proto.NetInventory
-	if h, ok := c.handlers.(interface{ NetworkInventory() proto.NetInventory }); ok {
-		network = h.NetworkInventory()
-		if c.creds.Simulated.Simulated() {
-			network.EnginePortListeners = c.enginePortListeners()
-		}
-		// The range is the agent's own configuration (--engine-ports), not a
-		// fact of the host, so a supplied inventory carries it too.
-		network.EnginePortRange = c.creds.EnginePorts
-	} else {
-		network = netinfo.Collect()
-		// A simulated inventory brings its own management address; the
-		// test host's route must not leak into it.
-		network.Management = c.management(network)
-		// The runtime knows about the ib_write_bw embedded in the agent,
-		// which a PATH lookup cannot see. Only a node with RDMA ports needs
-		// it, so others never extract or probe it.
-		if h, ok := c.handlers.(interface{ NetworkTools() []string }); ok && len(network.RDMAPorts) > 0 {
-			network.Tools = h.NetworkTools()
-		}
-		network.EnginePortListeners = c.enginePortListeners()
-		network.EnginePortRange = c.creds.EnginePorts
-		if p, ok := c.prober.(gpu.AcceleratorPortProber); ok && cliAnswered {
-			network.AcceleratorPorts = p.AcceleratorPorts(ctx)
-		}
-	}
+	network := c.statusNetwork(ctx, cliAnswered)
 	st := proto.NodeStatus{Sys: sys, GPUs: gpus, GPUProbeOK: &probeOK, GPUProbeError: probeError, Images: images, PathUsage: pathUsage, Network: &network}
 	st.GPUProbeTimedOut = !probeOK && gpu.IsCLIUnresponsive(probeErr)
 	if cliAnswered {
@@ -565,6 +541,7 @@ func (c *Conn) handleInbound(env proto.Envelope) {
 			c.log.Warn("bad state.sync", "err", safeConnectionError(err))
 			return
 		}
+		c.syncComputeContainers(ctx, ds)
 		c.handlers.OnStateSync(ctx, ds)
 		c.setEnginePorts(ctx, ds.Network.EnginePorts)
 	case proto.TStateUpdate:
@@ -573,6 +550,7 @@ func (c *Conn) handleInbound(env proto.Envelope) {
 			c.log.Warn("bad state.update", "err", safeConnectionError(err))
 			return
 		}
+		c.updateComputeContainers(ctx, su)
 		imageRefsChanged := c.handlers.OnStateUpdate(ctx, su)
 		if su.Network != nil {
 			c.setEnginePorts(ctx, su.Network.EnginePorts)

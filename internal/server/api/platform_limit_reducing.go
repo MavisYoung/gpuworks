@@ -32,9 +32,13 @@ var platformReducingWrites = map[string]platformReducingJudge{
 	// is gone with its instances.
 	"POST /api/v1/deployments/{id}/stop": nil,
 	"DELETE /api/v1/deployments/{id}":    nil,
+	// The same for a compute container: a stopped one holds no card, a
+	// deleted one is gone, and its data volume stays.
+	"POST /api/v1/compute-containers/{id}/stop": nil,
+	"DELETE /api/v1/compute-containers/{id}":    nil,
 	// Fewer replicas: a count below the one wanted now. The body says it
-	// is a count; the handler compares it with the stored count inside the
-	// same compare-and-set that writes it (scaleReplicas).
+	// is a count; the use case compares it with the stored count inside the
+	// same compare-and-set that writes it (deployment.ReplicaChange.Apply).
 	"PUT /api/v1/deployments/{id}/replicas": judgeReplicaCount,
 	// A node leaves the server; the handler refuses while anything still
 	// runs there.
@@ -105,7 +109,7 @@ func onlyFieldsSet(req any, allowed []string) bool {
 // judgeReplicaCount: the body is a count (scaleReplicas' replicasRequest),
 // optionally naming the replicas that go, and nothing else: no units and no
 // nodes for new replicas. Whether the count is below the deployment's is
-// the handler's to compare, at the write.
+// the use case's to compare, at the write.
 func judgeReplicaCount(body []byte) bool {
 	var req replicasRequest
 	return decodeJudged(body, &req) && onlyFieldsSet(req, replicasReducingFields) && req.Replicas != nil

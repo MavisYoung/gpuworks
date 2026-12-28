@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/bus"
 	"gpuworks.ai/gpuworks/internal/server/cluster"
 	"gpuworks.ai/gpuworks/internal/server/hub"
+	"gpuworks.ai/gpuworks/internal/server/materials"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
@@ -190,24 +192,20 @@ func (g *hubGeneration) Wait(ctx context.Context) error {
 	}
 }
 
-// The member's real stop: its caller cancels Run. The member runs its proof
-// worker, whose stop withdraws the business generation (materialEligibility's
-// Stop, closeProofStopped, closeBusinessAdmission, BeginStop), and the agent
-// is connected through the member's own listener, as agents are, so Run's
-// shutdown closes its connection (closeConns). Both follow the caller's
-// cancel; the mark comes before either, and the node stays online.
-func TestAMemberStoppedByItsCallerMarksBeforeItsGenerationDrains(t *testing.T) {
-	f := newMemberStopFixture(t)
+// runMember runs a closed member with runtime over the fixture's generation
+// until cancel or its own end, which done reports.
+func (f *memberStopFixture) runMember(t *testing.T, runtime *memberRuntime) (a *App, g *hubGeneration, cancel context.CancelFunc, done chan error) {
+	t.Helper()
 	f.hub.StartSessions()
 	enrollment, _ := enrollmentListener(t, "127.0.0.1:0", http.NotFoundHandler())
 	// Material already received: the member has nothing to assemble.
-	enrollment.materialReceiver = &materialReceiver{root: t.TempDir(), memberID: 7}
-	a := &App{
+	enrollment.materialReceiver = materials.NewRawReceiver(t.TempDir(), 7)
+	a = &App{
 		cfg:         Config{Addr: "127.0.0.1:0"},
 		log:         slog.New(slog.DiscardHandler),
 		store:       f.st,
 		http:        &http.Server{Handler: http.HandlerFunc(f.hub.ServeWS)},
-		ha:          &memberRuntime{},
+		ha:          runtime,
 		memberState: memberState{joinedClosed: true, enrollment: enrollment},
 	}
 	a.materialEligibility = newMaterialEligibility(time.Now, func(context.Context) (bool, error) { return true, nil }, time.Hour)
@@ -216,13 +214,13 @@ func TestAMemberStoppedByItsCallerMarksBeforeItsGenerationDrains(t *testing.T) {
 	if ready, err := a.materialEligibility.Reprove(t.Context()); !ready || err != nil {
 		t.Fatalf("the proof = %t, %v", ready, err)
 	}
-	g := &hubGeneration{f: f, done: make(chan struct{})}
+	g = &hubGeneration{f: f, done: make(chan struct{})}
 	if err := a.retainClosedBusiness(g); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	done := make(chan error, 1)
+	t.Cleanup(cancel)
+	done = make(chan error, 1)
 	go func() { done <- a.Run(ctx) }()
 	opsEventually(t, "the member's listener", func() bool {
 		select {
@@ -232,6 +230,18 @@ func TestAMemberStoppedByItsCallerMarksBeforeItsGenerationDrains(t *testing.T) {
 		}
 		return a.Addr() != "127.0.0.1:0"
 	})
+	return a, g, cancel, done
+}
+
+// The member's real stop: its caller cancels Run. The member runs its proof
+// worker, whose stop withdraws the business generation (materialEligibility's
+// Stop, closeProofStopped, closeBusinessAdmission, BeginStop), and the agent
+// is connected through the member's own listener, as agents are, so Run's
+// shutdown closes its connection (closeConns). Both follow the caller's
+// cancel; the mark comes before either, and the node stays online.
+func TestAMemberStoppedByItsCallerMarksBeforeItsGenerationDrains(t *testing.T) {
+	f := newMemberStopFixture(t)
+	a, g, cancel, done := f.runMember(t, &memberRuntime{})
 	f.connect(t, "http://"+a.Addr())
 	if g.began.Load() {
 		t.Fatal("the generation was withdrawn before the stop")
@@ -250,6 +260,58 @@ func TestAMemberStoppedByItsCallerMarksBeforeItsGenerationDrains(t *testing.T) {
 	}
 	if got := f.nodeAfterEnd(t); got != store.NodeStateOnline {
 		t.Fatalf("node state after the member's stop = %s, want online", got)
+	}
+}
+
+// A leading member tells the others that it stops only when it was asked to:
+// one that ends because its public listener failed did not stop as planned,
+// and the new leader must not say so.
+func TestOnlyAMemberStoppedByItsCallerAnnouncesItsStop(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		end  func(a *App, cancel context.CancelFunc)
+		want []string
+		fail bool
+	}{
+		{name: "stopped by its caller", end: func(_ *App, cancel context.CancelFunc) { cancel() },
+			want: []string{`{"member":1,"term":5,"code":"CLUSTER_LEADERSHIP_HANDED_OVER"}`}},
+		{name: "its listener fails", fail: true, end: func(a *App, _ context.CancelFunc) {
+			a.lnMu.RLock()
+			defer a.lnMu.RUnlock()
+			_ = a.lns[0].Close()
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMemberStopFixture(t)
+			changes := cluster.NewLeaderChangesForTest("event=state old=CANDIDATE new=LEADER term=5 id=1 address=192.0.2.1:9443")
+			told := make(chan string, 4)
+			changes.TellThrough(func(_ context.Context, _ uint64, note []byte) error { told <- string(note); return nil })
+			runtime := &memberRuntime{}
+			runtime.changes.Store(changes)
+			a, _, cancel, done := f.runMember(t, runtime)
+			tc.end(a, cancel)
+			select {
+			case err := <-done:
+				if (err != nil) != tc.fail {
+					t.Fatalf("Run = %v", err)
+				}
+			case <-time.After(memberBusinessStopTimeoutFor(cluster.ProcessStorageTier()) + 10*time.Second):
+				t.Fatal("Run did not return")
+			}
+			var got []string
+			for wait := time.After(time.Second); ; {
+				select {
+				case note := <-told:
+					got = append(got, note)
+					continue
+				case <-wait:
+				}
+				break
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("told %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -291,5 +353,97 @@ func TestCancelAfterEndsItsContextOnlyOnceFirstReturned(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if ran.Load() {
 		t.Fatal("first ran after the context's own cancel")
+	}
+}
+
+// A leading member delivers its stop handover note after marking the server
+// stopping and before closeBusinessAdmission forgets confirmed membership or
+// begins draining the business generation and member route.
+func TestAMemberStoppedByItsCallerAnnouncesStopBeforeGenerationDrains(t *testing.T) {
+	f := newMemberStopFixture(t)
+	changes := cluster.NewLeaderChangesForTest("event=state old=CANDIDATE new=LEADER term=5 id=1 address=192.0.2.1:9443")
+	runtime := &memberRuntime{}
+	runtime.changes.Store(changes)
+	var (
+		delivered     atomic.Bool
+		markedFirst   atomic.Bool
+		drainedBefore atomic.Bool
+	)
+	_, g, cancel, done := f.runMember(t, runtime)
+	changes.TellThrough(func(_ context.Context, _ uint64, _ []byte) error {
+		time.Sleep(50 * time.Millisecond)
+		markedFirst.Store(runtime.stopping.Load())
+		drainedBefore.Store(g.began.Load())
+		delivered.Store(true)
+		return nil
+	})
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run = %v", err)
+		}
+	case <-time.After(memberBusinessStopTimeoutFor(cluster.ProcessStorageTier()) + 10*time.Second):
+		t.Fatal("Run did not return")
+	}
+	if !delivered.Load() {
+		t.Fatal("stop handover note was never delivered")
+	}
+	if !markedFirst.Load() {
+		t.Fatal("server was not marked stopping before the stop handover note ran")
+	}
+	if drainedBefore.Load() {
+		t.Fatal("business generation began draining before AnnounceStop finished delivering the stop note")
+	}
+}
+
+// A single-member runtime that runs via App.Run announces its stop on planned
+// shutdown (ctx cancellation), and stays silent when Run ends on a failure.
+func TestSingleMemberStopRunAnnouncesPlannedStopOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		planned bool
+		want    []string
+	}{
+		{"planned stop", true, []string{`{"member":1,"term":5,"code":"CLUSTER_LEADERSHIP_HANDED_OVER"}`}},
+		{"listener failure", false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMemberStopFixture(t)
+			changes := cluster.NewLeaderChangesForTest("event=state old=CANDIDATE new=LEADER term=5 id=1 address=192.0.2.1:9443")
+			var mu sync.Mutex
+			var got []string
+			changes.TellThrough(func(_ context.Context, _ uint64, note []byte) error {
+				mu.Lock()
+				got = append(got, string(note))
+				mu.Unlock()
+				return nil
+			})
+			runtime := &memberRuntime{}
+			runtime.changes.Store(changes)
+			closed := make(chan struct{})
+			close(closed)
+			a := &App{
+				log:  slog.New(slog.DiscardHandler),
+				hub:  f.hub,
+				http: &http.Server{},
+				ha:   runtime,
+			}
+			workers := &businessWorkers{
+				app:           a,
+				acctCancel:    func() {},
+				acctDone:      closed,
+				metricsCancel: func() {},
+				metricsDone:   closed,
+				logsCancel:    func() {},
+				logsDone:      closed,
+			}
+			a.stopRun(nil, func() {}, workers, tc.planned)
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("told %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

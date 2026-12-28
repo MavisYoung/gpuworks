@@ -28,12 +28,16 @@ var rpcRules = map[string]rule{
 	proto.RPCModelDownloadStop:         allow, // stops a task by key/attempt; no host filesystem or network access
 	// Eviction stays under the storage roots, which on a simulated node are
 	// its models directory alone (ConfineState drops the rest).
-	proto.RPCModelEvict:      allow,
-	proto.RPCCacheEvict:      allow,
-	proto.RPCAcceleratorPing: allow,
+	proto.RPCModelEvict:              allow,
+	proto.RPCCacheEvict:              allow,
+	proto.RPCNodeFileRemovalPrepare:  allow,
+	proto.RPCNodeFileRemovalVerify:   allow,
+	proto.RPCNodeFileRemoveConfirmed: allow,
+	proto.RPCAcceleratorPing:         allow,
 	// Answered from the agent's memory; a simulated node has no runtime
 	// check, so a recheck says the host cannot be asked.
 	proto.RPCNodeCardCheckDetail: allow,
+	proto.RPCNodeVFPool:          refuse,
 	proto.RPCNodeCardRecheck:     allow,
 	proto.RPCBenchCancel:         allow,
 	proto.RPCImagePull:           allow, // answered without a registry (PullsImages)
@@ -89,10 +93,19 @@ var rpcRules = map[string]rule{
 	proto.RPCStorageRemove:       refuse,
 	proto.RPCStorageRemount:      refuse, // unmounts and mounts on the real host
 	proto.RPCSourceProbe:         refuse,
+
+	proto.RPCStorageRemoveConfirmed: refuse,
+	proto.RPCStorageRemoveTarget:    refuse,
+	proto.RPCStorageRemovalPrepare:  refuse,
+	proto.RPCStorageRemovalVerify:   refuse,
+
 	// A simulated node is never a Kubernetes node: these reach the
 	// cluster's API server.
 	proto.RPCKubeNodeExists:    refuse,
 	proto.RPCKubeNodesSelected: refuse,
+
+	// A compute container is a real one, with a network on the host.
+	proto.RPCComputeContainerVolumeFiles: refuse,
 }
 
 // streamRules classifies every stream kind (TestEveryStreamIsClassified): a
@@ -110,22 +123,24 @@ var streamRules = map[string]rule{
 	// The server retiring a data lane: it touches nothing of the host.
 	proto.StreamLaneRetire: allow,
 
-	proto.StreamPeerRelaySend:    refuse,
-	proto.StreamPeerRelayReceive: refuse,
-	proto.StreamModelRead:        refuse,
-	proto.StreamModelWrite:       refuse,
-	proto.StreamImageRead:        refuse,
-	proto.StreamImageWrite:       refuse,
-	proto.StreamTerminal:         refuse,
-	proto.StreamAgentUpgrade:     refuse,
-	proto.StreamStorageUpload:    refuse,
-	proto.StreamStorageDownload:  refuse,
+	proto.StreamPeerRelaySend:          refuse,
+	proto.StreamPeerRelayReceive:       refuse,
+	proto.StreamModelRead:              refuse,
+	proto.StreamModelWrite:             refuse,
+	proto.StreamImageRead:              refuse,
+	proto.StreamImageWrite:             refuse,
+	proto.StreamTerminal:               refuse,
+	proto.StreamComputeContainerTunnel: refuse,
+	proto.StreamAgentUpgrade:           refuse,
+	proto.StreamStorageUpload:          refuse,
+	proto.StreamStorageDownload:        refuse,
 }
 
 // refusedCaps are the capabilities of what a simulated node refuses.
 var refusedCaps = map[string]bool{
 	proto.CapPeerRelayV1:             true,
 	proto.CapWebterm:                 true,
+	proto.CapComputeContainers:       true,
 	proto.CapWebtermContainer:        true,
 	proto.CapWebtermContainerUdocker: true,
 	proto.CapUpgradePush:             true,
@@ -137,4 +152,5 @@ var refusedCaps = map[string]bool{
 	proto.CapBenchInteractivity:      true,
 	proto.CapBenchEvidence:           true,
 	proto.CapBenchRequestTimeout:     true,
+	proto.CapVFPool:                  true,
 }
