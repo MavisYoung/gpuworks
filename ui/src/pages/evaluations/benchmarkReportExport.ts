@@ -1,5 +1,7 @@
 import { getInstanceByDom } from "echarts/core";
 import { saveBlob } from "../../apiFiles";
+import { withLightMode } from "../../theme/colorMode";
+import { themeTokens } from "../../theme/themeTokens";
 
 export type BenchmarkVisualFormat = "png" | "html";
 
@@ -63,7 +65,7 @@ async function captureBenchmarkReport(root: HTMLElement, format: BenchmarkVisual
 	clone.style.margin = "0";
 	clone.style.width = `${width}px`;
 	clone.style.height = `${height}px`;
-	clone.style.background = "#f5f7fa";
+	clone.style.background = themeTokens.light["surface-base"];
 	clone.style.position = "relative";
 	clone.style.inset = "auto";
 	// Refuse missing images rather than producing an incomplete offline report.
@@ -77,7 +79,8 @@ async function captureBenchmarkReport(root: HTMLElement, format: BenchmarkVisual
 }
 
 export async function renderBenchmarkReport(root: HTMLElement, format: BenchmarkVisualFormat): Promise<Blob> {
-	const { clone, width, height } = await captureBenchmarkReport(root, format);
+	// A report is a document for others: it is light whatever theme its author works in.
+	const { clone, width, height } = await withLightMode(() => captureBenchmarkReport(root, format));
 	const doc = root.ownerDocument;
 	const view = doc.defaultView!;
 	if (format === "html") {
@@ -102,7 +105,7 @@ export async function renderBenchmarkReport(root: HTMLElement, format: Benchmark
 		const stylesheet = report.createElement("style");
 		stylesheet.textContent = [...styles].map(([css, name]) => `.${name}{${css}}`).join("\n");
 		report.head.append(stylesheet);
-		report.body.style.cssText = "margin:0;padding:24px;background:#f5f7fa;";
+		report.body.style.cssText = `margin:0;padding:24px;background:${themeTokens.light["surface-base"]};`;
 		report.body.append(clone);
 		return new Blob(["<!doctype html>", report.documentElement.outerHTML], { type: "text/html;charset=utf-8" });
 	}

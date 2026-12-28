@@ -7,6 +7,7 @@ import consoleI18n, { consoleLanguageReady } from "./i18n";
 import { registerExtensionLocales } from "./extensions";
 import { provideFixedDarkSelection } from "./theme/terminalTheme";
 import "./app.css";
+import "./theme/palette.generated.css";
 import "./theme/layers.css";
 import "./pages/models/discovery/discovery.css";
 // Export-only overrides, scoped to .benchmark-report-export; unlayered.

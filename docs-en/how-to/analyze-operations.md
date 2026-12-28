@@ -20,7 +20,7 @@ The page has four tabs:
 - **GPU hours**: Shows the number of cards held by each deployment multiplied by hours (dGPUs are weighted by their allocated share of GPU memory), average and maximum replica counts, and **GPU hours per million output tokens**, calculated using tokens from the same period. GPU hours do not include prices.
   The card time here is in the statistics database `stats.db`, for analysis, and can be switched off in the data retention settings. The main database keeps a second copy of card time, recorded under the tenant the deployment is in and the deployment's owner account, as a metering fact ([ADR 0103](../adr/0103-metering-facts.md)); that switch does not affect it, and it is included in backups. Both copies come from the same once-a-minute sample, and both are precise to one minute: a sample counts the cards held at that moment as held for the whole previous minute; a minute whose sample cannot be read is not counted, and nothing is sampled while the server is not running. In a cluster only the scheduling leader samples for metering.
 
-Periods backfilled from before the upgrade appear with a light background in charts. Backfill uses per-request records, which were sampled under high traffic and are estimated using their weights. At that time, the gateway did not recognize usage from `/v1/messages` or `/v1/responses`, so those requests have no token counts.
+Periods backfilled from before the upgrade appear with a shaded background in charts. Backfill uses per-request records, which were sampled under high traffic and are estimated using their weights. At that time, the gateway did not recognize usage from `/v1/messages` or `/v1/responses`, so those requests have no token counts.
 
 CSV exports use the current range and filters and include a total row. Token usage exports one row per selected key, deployment, or model group, without repeating its expanded children; each group's hit rate uses only input whose cache usage was reported. GPU utilization totals use the range's overall statistics, rather than averaging group means. The total row leaves memory percentages, deployment ownership, and the low-load flag blank across cards.
 
@@ -36,7 +36,7 @@ Under **Settings → Data retention**, configure hourly and daily retention sepa
 
 <!-- translation-source-sha256: d4a2cc2f3aa2b764d12baeb1a01e1402aa4ec08b45e3b713b2cfa3e1545cb4e2 # View Usage Analytics -->
 
-<!-- translation-source-sha256: 9c2eee6e22592a29338cbc2b1f38a5a412fca14dc789615114071fa14143b289 ## 1. Open the Page -->
+<!-- translation-source-sha256: a226d5365c361281141998c2c9db047230952d0bffe061cd49712973dde08eb8 ## 1. Open the Page -->
 
 <!-- translation-source-sha256: 7aca1a287c098397c0bf1999a944114ac3f68dd00aa9b4ad439218d9d7c057f0 ## 2. View Each Key's Usage on the API Tokens Page -->
 

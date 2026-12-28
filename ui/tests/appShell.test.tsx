@@ -293,7 +293,7 @@ test("every top bar control has a name, and the language and notice menus open f
   const account = await within(banner).findByRole("button", { name: i18n.t("header.account", { name: "admin" }) });
   const names = within(banner).getAllByRole("button").map((button) => computeAccessibleName(button));
   assert.ok(names.every((name) => name.trim() !== ""), `unnamed top bar button among ${JSON.stringify(names)}`);
-  assert.deepEqual(names, [common.notices.title, locale.ai.title, common.language.switch, account.getAttribute("aria-label")]);
+  assert.deepEqual(names, [common.notices.title, locale.ai.title, locale.colorMode.switch, common.language.switch, account.getAttribute("aria-label")]);
   assert.ok(within(banner).queryByRole("button", { name: common.header.updateAvailable }) === null, "a failed update check says nothing");
 
   const language = within(banner).getByRole("button", { name: common.language.switch });
