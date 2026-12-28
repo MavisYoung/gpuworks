@@ -101,7 +101,6 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 		a.computeContainerRoutes(r)
 		r.With(a.managementAuth, sessionOnly).Post("/auth/activity", a.activity)
 		r.With(a.managementAuth, sessionOnly).Post("/auth/password", a.changePassword)
-		r.With(a.managementAuth, sessionOnly).Put("/auth/display-name", a.setOwnDisplayName)
 		// Accounts and external identities (ADR 0085): users.read and
 		// users.manage, an administrator's, from a login session, like
 		// platform tokens.

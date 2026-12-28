@@ -562,7 +562,6 @@ PUT /*
 PUT /api/v1/access-address [action=server.configure]
 PUT /api/v1/apikeys/{prefix}/priority [action=priority_classes.assign]
 PUT /api/v1/apikeys/{prefix}/scope [action=apikeys.manage]
-PUT /api/v1/auth/display-name
 PUT /api/v1/compute-container-policy [action=compute_containers.configure]
 PUT /api/v1/compute-container-shared-dirs/{id} [action=compute_containers.configure]
 PUT /api/v1/data-retention [action=settings.manage]

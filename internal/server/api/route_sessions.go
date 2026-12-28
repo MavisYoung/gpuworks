@@ -519,7 +519,6 @@ var routeSessionClasses = map[string]sessionClass{
 	"PUT /*":                                                     routeControlPlane,
 	"PUT /api/v1/apikeys/{prefix}/priority":                      routeControlPlane,
 	"PUT /api/v1/apikeys/{prefix}/scope":                         routeControlPlane,
-	"PUT /api/v1/auth/display-name":                              routeControlPlane,
 	"PUT /api/v1/data-retention":                                 routeControlPlane,
 	"PUT /api/v1/deployments/{id}":                               routeSession,
 	"PUT /api/v1/deployments/{id}/dgpu":                          routeSession,

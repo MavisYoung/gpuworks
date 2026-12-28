@@ -295,7 +295,6 @@ served PUT /*
 served PUT /api/v1/access-address
 served PUT /api/v1/apikeys/{prefix}/priority
 served PUT /api/v1/apikeys/{prefix}/scope
-served PUT /api/v1/auth/display-name
 served PUT /api/v1/compute-container-policy
 served PUT /api/v1/compute-container-shared-dirs/{id}
 served PUT /api/v1/data-retention
