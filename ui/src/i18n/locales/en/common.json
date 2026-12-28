@@ -79,6 +79,7 @@
     "COMPUTE_CONTAINER_DEVICES_FAILED": "The GPUs could not be given to the container.",
     "COMPUTE_CONTAINER_EXITED": "The container exited by itself. Its files are kept; start it again.",
     "COMPUTE_CONTAINER_REBIND_FAILED": "The GPUs could not be changed. The container is kept as it was.",
+    "COMPUTE_CONTAINER_MOVE_FAILED": "The files did not reach the new node. The old container and its files are kept. Choose Start to try again.",
     "COMPUTE_CONTAINER_RUNTIME_UNSUPPORTED": "The node's container runtime cannot run compute containers.",
     "COMPUTE_CONTAINER_IMAGE_PULL_FAILED": "The image could not be pulled.",
     "COMPUTE_CONTAINER_MOUNT_FAILED": "A directory could not be mounted.",

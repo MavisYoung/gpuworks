@@ -17,6 +17,8 @@
   },
   "nodeReason": {
     "closed": "管理员没有向算力容器开放合适的节点",
+    "same": "容器已经在这个节点上",
+    "image": "保存的镜像不在合适的节点上",
     "offline": "合适的节点都离线",
     "agent": "合适节点的 agent 或容器运行时不支持算力容器",
     "batch": "合适节点的 GPU 由 Slurm 分配，不能用于算力容器",
@@ -47,6 +49,7 @@
     "sshKeys": "SSH 密钥"
   },
   "state": {
+    "moving": "搬迁中",
     "waiting": "排队中",
     "pending": "等待启动",
     "pulling": "拉取镜像",
@@ -106,6 +109,7 @@
     "restart": "重启",
     "delete": "删除",
     "saveImage": "保存为镜像",
+    "move": "搬到其他机器",
     "terminal": "终端",
     "keep": "保持运行",
     "failed": "操作失败"
@@ -124,6 +128,21 @@
   },
   "start": {
     "title": "启动容器 {{name}}"
+  },
+  "move": {
+    "title": "搬迁容器 {{name}}",
+    "submit": "开始搬迁",
+    "body": "在另一台机器上新建一个容器，把系统盘复制过去后启动。原来的容器会保留。",
+    "bodyVolume": "在另一台机器上新建一个容器，把系统盘和数据卷复制过去后启动。原来的容器和数据卷会保留。",
+    "name": "新容器名称",
+    "namePlaceholder": "自动编号",
+    "queued": "等待开始复制文件",
+    "saving": "正在保存系统盘",
+    "system_disk": "正在复制系统盘：{{progress}}",
+    "volume": "正在复制数据卷：{{progress}}",
+    "of": "{{done}} / 约 {{total}}",
+    "keepStopped": "完成后自动启动。删除这个容器可以取消搬迁。",
+    "source": "正在把文件复制到另一台机器，完成前不能启动或删除。"
   },
   "startOptions": {
     "title": "现在没有足够的空闲 GPU",

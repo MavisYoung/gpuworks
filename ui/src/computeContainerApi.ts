@@ -4,11 +4,11 @@
 import { getJSON, listQueryString, sendJSON, type List, type ListPage, type ListQuery } from "./api";
 
 export type ComputeContainerState =
-  | "waiting" | "pending" | "pulling" | "starting" | "running"
+  | "moving" | "waiting" | "pending" | "pulling" | "starting" | "running"
   | "stopping" | "stopped" | "failed" | "snapshotting" | "deleting";
 
 export type ComputeContainerAction =
-  | "start" | "stop" | "restart" | "delete" | "save_image"
+  | "start" | "stop" | "restart" | "delete" | "save_image" | "move"
   | "edit_ports" | "keep" | "connect" | "logs" | "open_port";
 
 export type PortProtocol = "http" | "tcp";
@@ -53,7 +53,7 @@ export interface ComputeContainerVolume {
   created_at: string;
 }
 
-/** An image saved from a container; only the node that saved it holds it. */
+/** An image saved from a container; `node` is the one that saved it, another has it once a container was moved there. */
 export interface ComputeContainerSavedImage {
   id: number;
   name: string;
@@ -91,6 +91,10 @@ export interface ComputeContainer {
   volume: ComputeContainerVolume | null;
   mounts: { kind: "model" | "shared"; id: number; target: string }[];
   ports: ComputeContainerPort[];
+  /** Another container's files are being copied to this one, or that failed. */
+  move: ComputeContainerMove | null;
+  /** The container this one's files are being copied to. */
+  moving_to?: string;
   snapshot: { name: string; state: string; code?: string; message?: string; size_bytes: number } | null;
   /** Empty while the site has no SSH gateway. */
   ssh_command: string;
@@ -107,6 +111,21 @@ export interface ComputeContainer {
   created_at: string;
   started_at: string | null;
   stopped_at: string | null;
+}
+
+export interface ComputeContainerMove {
+  from: string;
+  /** Empty while it waits for a node or for its turn. */
+  step: "" | "saving" | "system_disk" | "volume";
+  bytes_done: number;
+  /** About; null when it is not known. */
+  bytes_total: number | null;
+}
+
+export interface ComputeContainerMoveRequest {
+  name?: string;
+  gpu?: GPURequest;
+  size?: Partial<ComputeContainerSize>;
 }
 
 /** CPU and memory; 0 or left out in a request is the site's own. */
@@ -324,6 +343,8 @@ export const computeContainerApi = {
   restart: (id: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/restart`),
   remove: (id: string) => sendJSON<void>("DELETE", one(containers, id)),
   saveImage: (id: string, name: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/images`, { name }),
+  /** Answers the new container, on the other node. */
+  move: (id: string, request: ComputeContainerMoveRequest) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/move`, request),
   keep: (id: string, hours: number) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/keep`, { hours }),
   addPort: (id: string, request: PortRequest) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/ports`, request),
   setPortVisibility: (id: string, port: number, visibility: PortVisibility) =>

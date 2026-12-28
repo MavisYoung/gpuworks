@@ -197,6 +197,49 @@ test("saving as an image asks for a name and sends it", async () => {
   await waitFor(() => assert.deepEqual(calls.filter((call) => call[0] === "save"), [["save", "cc-0123456789ab", "my-env"]]));
 });
 
+test("a stopped container is moved to another node, and the new one is shown", async () => {
+  const old = container({ state: "stopped", actions: ["start", "move", "delete"], volume: volume({ shared: false }) });
+  const moved = container({ id: "cc-ba9876543210", name: "train-b", state: "moving", node_uuid: "node-2", node: "gpu-02", actions: ["delete"],
+    move: { from: old.id, step: "system_disk", bytes_done: 2 * 1024 ** 3, bytes_total: 5 * 1024 ** 3 } });
+  serve([old, moved]);
+  computeContainerApi.offers = async () => offers({ items: [offer({ nodes: [...offer().nodes, { uuid: "node-2", name: "gpu-02", gpus_by_memory: 4, gpus: [{ index: 0, free: true }] }] })] });
+  computeContainerApi.move = async (id, request) => { calls.push(["move", id, request]); return moved; };
+  const user = mount(`/compute-containers?detail=${old.id}`);
+  await user.click(await screen.findByRole("button", { name: t.action.move }));
+  const dialog = await screen.findByRole("dialog", { name: fill(t.move.title, { name: old.name }) });
+  assert.ok(within(dialog).getByText(t.move.bodyVolume));
+  within(dialog).getByRole("combobox", { name: t.create.node }).focus();
+  await user.keyboard("{Enter}");
+  assert.equal(screen.queryByRole("option", { name: /gpu-01/ }), null, "the node it is on");
+  (await screen.findByRole("option", { name: /gpu-02/ })).focus();
+  await user.keyboard("{Enter}");
+  assert.equal(within(dialog).queryByLabelText(t.create.gpus), null, "no card is held before the files are there");
+  await user.type(within(dialog).getByLabelText(t.move.name), "train-b");
+  await user.click(within(dialog).getByRole("button", { name: t.move.submit }));
+  await screen.findByText(fill(t.move.system_disk, { progress: fill(t.move.of, { done: "2.0 GiB", total: "5.0 GiB" }) }));
+  assert.deepEqual(calls.filter(([name]) => name === "move"), [["move", old.id,
+    { name: "train-b", gpu: { vendor: "nvidia", model: "RTX 4090", count: 2, node_uuid: "node-2" }, size: {} }]]);
+});
+
+test("a move under way and one that failed say what is going on", async () => {
+  const rest = { bytes_done: 0, bytes_total: null };
+  serve([
+    container({ state: "moving", actions: ["delete"], move: { from: "cc-1", step: "saving", ...rest } }),
+    container({ id: "cc-1", state: "stopped", actions: [], moving_to: "cc-0123456789ab" }),
+    container({ id: "cc-2", state: "failed", code: "COMPUTE_CONTAINER_MOVE_FAILED", message: "no space left on device", actions: ["start", "delete"], move: { from: "cc-3", step: "", ...rest } }),
+  ]);
+  mount("/compute-containers?detail=cc-0123456789ab");
+  await screen.findByText(t.move.saving);
+  assert.ok(screen.getByText(t.move.keepStopped));
+  cleanup();
+  mount("/compute-containers?detail=cc-1");
+  await screen.findByText(t.move.source);
+  cleanup();
+  mount("/compute-containers?detail=cc-2");
+  await screen.findByText("no space left on device");
+  assert.ok(screen.getByRole("button", { name: t.action.start }));
+});
+
 test("a data volume is resized in GiB, and 0 is no limit", async () => {
   computeContainerApi.resizeVolume = async (id, limit) => { calls.push(["resize", id, limit]); return volume({ id }); };
   const user = mount("/compute-containers?tab=volumes");

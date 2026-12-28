@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { TFunction } from "i18next";
-import type { ComputeContainer, ComputeContainerCreateRequest, ComputeContainerOffer, ComputeContainerOffers, ComputeContainerStartRequest, OfficialImage } from "../../computeContainerApi";
+import type { ComputeContainer, ComputeContainerCreateRequest, ComputeContainerMoveRequest, ComputeContainerOffer, ComputeContainerOffers, ComputeContainerStartRequest, OfficialImage } from "../../computeContainerApi";
 import { portRequest, type PortDraft } from "./PortFields";
 import { GIB } from "./volumeDisplay";
 import { limitRequest } from "./VolumeLimitFields";
@@ -48,13 +48,23 @@ export function startDefaults(container: ComputeContainer, offers: ComputeContai
   return { ...createDefaults(container.image), name: container.name, model: offered ? offerKey(gpu) : "", count: gpu.count, volumeMode: "none" };
 }
 
+type Need = (path: keyof CreateValues, message: string) => void;
+
+const schemaOf = (check: (values: CreateValues, need: Need) => void) =>
+  z.custom<CreateValues>().superRefine((values, ctx) => check(values, (path, message) => ctx.addIssue({ code: "custom", path: [path], message })));
+
+const needModel = (t: TFunction<"computeContainers">, values: CreateValues, need: Need) => {
+  if (values.count !== 0 && !values.model) need("model", t("create.modelRequired"));
+};
+
+export const moveSchema = (t: TFunction<"computeContainers">) => schemaOf((values, need) => needModel(t, values, need));
+
 /** Only what the form cannot be sent without; every rule about the values is the server's. */
 export function createSchema(t: TFunction<"computeContainers">) {
-  return z.custom<CreateValues>().superRefine((values, ctx) => {
-    const need = (path: keyof CreateValues, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  return schemaOf((values, need) => {
     if (!values.name.trim()) need("name", t("create.nameRequired"));
     if (!values.image.trim()) need("image", t("create.imageRequired"));
-    if (values.count !== 0 && !values.model) need("model", t("create.modelRequired"));
+    needModel(t, values, need);
     if (values.volumeMode === "new" && !values.storageId) need("storageId", t("create.storageRequired"));
     if (values.volumeMode === "existing" && !values.volumeId) need("volumeId", t("create.volumeRequired"));
   });
@@ -84,6 +94,14 @@ function sizeRequest({ cpuCores, memoryGiB }: CreateValues): ComputeContainerCre
 /** Names the size also when it is left empty: that is the site's own, not the one the container had. */
 export const startRequest = (values: CreateValues, offers: ComputeContainerOffer[]): ComputeContainerStartRequest =>
   ({ gpu: gpuRequest(values, offers), size: sizeRequest(values) ?? {} });
+
+/** What a move may choose from: the site without the node the container is on. */
+export const elsewhere = (site: ComputeContainerOffers, node: string): ComputeContainerOffers =>
+  ({ ...site, items: site.items.map((offer) => ({ ...offer, nodes: offer.nodes.filter((item) => item.uuid !== node) })) });
+
+/** An empty name lets the server number the old one. */
+export const moveRequest = (values: CreateValues, offers: ComputeContainerOffer[]): ComputeContainerMoveRequest =>
+  ({ ...startRequest(values, offers), ...(values.name.trim() ? { name: values.name.trim() } : {}) });
 
 export function createRequest(values: CreateValues, site: Pick<ComputeContainerOffers, "items" | "images">): ComputeContainerCreateRequest {
   const volume: ComputeContainerCreateRequest["volume"] = values.volumeMode === "existing"

@@ -17,6 +17,8 @@
   },
   "nodeReason": {
     "closed": "the administrator has not opened a suitable node to compute containers",
+    "same": "the container is on this node already",
+    "image": "the saved image is not on a suitable node",
     "offline": "the suitable nodes are offline",
     "agent": "the agent or container runtime of the suitable nodes does not support compute containers",
     "batch": "Slurm hands out the GPUs of the suitable nodes, so compute containers cannot use them",
@@ -47,6 +49,7 @@
     "sshKeys": "SSH keys"
   },
   "state": {
+    "moving": "Moving",
     "waiting": "Waiting",
     "pending": "Pending",
     "pulling": "Pulling image",
@@ -106,6 +109,7 @@
     "restart": "Restart",
     "delete": "Delete",
     "saveImage": "Save as image",
+    "move": "Move to another node",
     "terminal": "Terminal",
     "keep": "Keep running",
     "failed": "The action failed"
@@ -124,6 +128,21 @@
   },
   "start": {
     "title": "Start {{name}}"
+  },
+  "move": {
+    "title": "Move container {{name}}",
+    "submit": "Start the move",
+    "body": "Makes a container on another node, copies the system disk there and starts it. The old container is kept.",
+    "bodyVolume": "Makes a container on another node, copies the system disk and data volume there and starts it. The old ones are kept.",
+    "name": "Name of the new container",
+    "namePlaceholder": "Numbered automatically",
+    "queued": "Waiting to copy the files",
+    "saving": "Saving the system disk",
+    "system_disk": "Copying the system disk: {{progress}}",
+    "volume": "Copying the data volume: {{progress}}",
+    "of": "{{done}} of about {{total}}",
+    "keepStopped": "It starts when everything is there. Delete it to cancel the move.",
+    "source": "The files are being copied to another node. Starting and deleting are off until that ends."
   },
   "startOptions": {
     "title": "Not enough free GPUs right now",
