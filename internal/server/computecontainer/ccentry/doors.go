@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -64,7 +65,9 @@ type Doors struct {
 	Config
 	containers Containers
 	keys       *portgateway.Keys
-	now        atomic.Pointer[doorway]
+	// looking keeps two readers of the settings from each making doors.
+	looking sync.Mutex
+	now     atomic.Pointer[doorway]
 }
 
 var _ computecontainer.Entry = (*Doors)(nil)
@@ -154,8 +157,10 @@ func (d *Doors) Check(settings serverconfig.ComputeContainers) error {
 	return settings.Validate(d.ServerPorts())
 }
 
-// State is what became of the settings on this server.
+// State is what became of the settings on this server, by the settings as they
+// are now: whoever just changed them must not be told of the last ones.
 func (d *Doors) State() dto.ComputeContainerEntryState {
+	d.look()
 	out := dto.ComputeContainerEntryState{FromFile: !d.File.Empty(), SuggestedSSHListen: suggestedSSHListen, SuggestedHTTPListen: suggestedHTTPListen}
 	at := d.now.Load()
 	if at.ssh != nil {
@@ -217,6 +222,8 @@ func (d *Doors) Serve(ctx context.Context) {
 
 // look reads the settings again.
 func (d *Doors) look() {
+	d.looking.Lock()
+	defer d.looking.Unlock()
 	at := d.now.Load()
 	if settings := d.settings(); !reflect.DeepEqual(settings, at.asked) {
 		d.now.Store(d.doorway(at, settings))

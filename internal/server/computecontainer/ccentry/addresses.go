@@ -1,6 +1,7 @@
 package ccentry
 
 import (
+	"cmp"
 	"fmt"
 	"net"
 	"net/url"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"gpuworks.ai/gpuworks/internal/proto"
+	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/portgateway"
@@ -26,11 +28,8 @@ type Addresses struct {
 }
 
 // gatewayUser is what the commands name for the gateway, which looks at the
-// key alone; loginUser is the account inside the container.
-const (
-	gatewayUser = "gw"
-	loginUser   = "root"
-)
+// key alone.
+const gatewayUser = "gw"
 
 // SSH is the command that logs in to cc and the ssh_config lines for editors.
 func (a Addresses) SSH(cc ccrow.ComputeContainer) (command, config string) {
@@ -42,8 +41,9 @@ func (a Addresses) SSH(cc ccrow.ComputeContainer) (command, config string) {
 		host = "[" + host + "]"
 	}
 	jump := fmt.Sprintf("%s@%s:%s", gatewayUser, host, a.SSHPort)
-	return fmt.Sprintf("ssh -J %s %s@%s", jump, loginUser, cc.ID),
-		fmt.Sprintf("Host %s\n  HostName %s\n  User %s\n  ProxyJump %s\n", cc.ID, cc.ID, loginUser, jump)
+	user := cmp.Or(cc.SSHUser, computecontainer.DefaultSSHUser)
+	return fmt.Sprintf("ssh -J %s %s@%s", jump, user, cc.ID),
+		fmt.Sprintf("Host %s\n  HostName %s\n  User %s\n  ProxyJump %s\n", cc.ID, cc.ID, user, jump)
 }
 
 // Port is the URL of an HTTP port of a running compute container. Other ports are not

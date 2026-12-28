@@ -4,7 +4,7 @@ import React from "react";
 import { I18nextProvider } from "react-i18next";
 import { createI18n, dom } from "./helpers/dom.ts";
 import { trackMessageChannels } from "./helpers/trackedMessageChannels.ts";
-import { container, offers, savedImage, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
+import { container, offer, offers, savedImage, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
 
 // The compute containers page: the list's states, the controls the server's
 // actions allow, a start refused for lack of cards, creating a container by
@@ -374,4 +374,32 @@ test("keeping a container running names the site's limit", async () => {
   await userEvent.type(within(dialog).getByLabelText(new RegExp(t.keep.hours)), "8");
   await userEvent.click(within(dialog).getByRole("button", { name: t.action.keep }));
   await waitFor(() => assert.deepEqual(kept, [["cc-0123456789ab", 8]]));
+});
+
+test("with no node open the dialog says so, and only an administrator gets the way to open one", async () => {
+  computeContainerApi.offers = async () => offers({ items: [], usable_nodes: 0 });
+  serve([]);
+  for (const configure of [true, false]) {
+    await grant(["compute_containers.read", "compute_containers.create", ...(configure ? ["compute_containers.configure"] : [])]);
+    mount();
+    await userEvent.click((await screen.findAllByRole("button", { name: t.action.create }))[0]);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(t.create.noNodes);
+    assert.equal(within(dialog).queryByText(t.create.noOffers), null);
+    assert.equal(within(dialog).queryByRole("link", { name: t.create.openNodes })?.getAttribute("href") ?? null, configure ? "/settings#compute-containers" : null);
+    assert.equal(within(dialog).queryByText(t.create.askToOpen) !== null, !configure);
+    cleanup();
+  }
+});
+
+test("the only GPU model is chosen at first, and one of several is left to the user", async () => {
+  serve([]);
+  for (const [items, chosen] of [[[offer()], true], [[offer(), offer({ model: "H200" })], false]] as const) {
+    computeContainerApi.offers = async () => offers({ items: [...items] });
+    mount();
+    await userEvent.click((await screen.findAllByRole("button", { name: t.action.create }))[0]);
+    const model = await within(await screen.findByRole("dialog")).findByRole("combobox", { name: new RegExp(`^${t.create.model}`) });
+    await waitFor(() => assert.equal(model.textContent?.includes(offer().model), chosen));
+    cleanup();
+  }
 });

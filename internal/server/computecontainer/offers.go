@@ -22,11 +22,14 @@ func (s *Service) Offers(ctx context.Context) (dto.ComputeContainerOffers, error
 		return dto.ComputeContainerOffers{}, err
 	}
 	p := s.Store.ComputeContainerPolicy()
-	return dto.ComputeContainerOffers{Items: offers(p, nodes, waiting), PublicPorts: p.PublicPorts, MaxKeepHours: p.MaxKeepHours,
+	items, usable := offers(p, nodes, waiting)
+	return dto.ComputeContainerOffers{Items: items, UsableNodes: usable, PublicPorts: p.PublicPorts, MaxKeepHours: p.MaxKeepHours,
 		CPUOnly: showSize(defaultSize(p, 0, 0)), MaxCPUOnly: showSize(maxSize(p, defaultSize(p, 0, 0)))}, nil
 }
 
-func offers(p ccrow.Policy, nodes []Node, waiting []ccrow.ComputeContainer) []dto.ComputeContainerOffer {
+// offers also counts the nodes that could take a compute container, with cards
+// or without.
+func offers(p ccrow.Policy, nodes []Node, waiting []ccrow.ComputeContainer) (items []dto.ComputeContainerOffer, usableNodes int) {
 	type kind struct{ vendor, model string }
 	byKind := map[kind]*dto.ComputeContainerOffer{}
 	for _, n := range nodes {
@@ -34,6 +37,7 @@ func offers(p ccrow.Policy, nodes []Node, waiting []ccrow.ComputeContainer) []dt
 		if refuse(p, n, ccrow.Want{}, func(uint) bool { return true }) != "" {
 			continue
 		}
+		usableNodes++
 		for _, c := range n.Cards {
 			k := kind{c.Vendor, c.Model}
 			if byKind[k] == nil {
@@ -75,5 +79,5 @@ func offers(p ccrow.Policy, nodes []Node, waiting []ccrow.ComputeContainer) []dt
 	slices.SortFunc(out, func(a, b dto.ComputeContainerOffer) int {
 		return cmp.Or(cmp.Compare(a.Vendor, b.Vendor), cmp.Compare(a.Model, b.Model))
 	})
-	return out
+	return out, usableNodes
 }

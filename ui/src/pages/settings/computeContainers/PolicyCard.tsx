@@ -48,7 +48,7 @@ export default function PolicyCard<T extends FieldValues>({ title, description, 
   };
   return (
     <SettingsSection title={title} headingId={`${id}-title`} extra={!locked && <Button type="submit" form={id} loading={saving} disabled={!form.formState.isDirty}>{t("common.save")}</Button>}>
-      <form id={id} ref={ref} noValidate className="flex flex-col gap-4" style={{ maxWidth: 720 }} onSubmit={formSubmit(form, () => ref.current, submit)}>
+      <form id={id} ref={ref} noValidate className="relative flex flex-col gap-4" style={{ maxWidth: 720 }} onSubmit={formSubmit(form, () => ref.current, submit)}>
         {description && <span className="text-fg-muted">{description}</span>}
         {children}
         {error && <Notice tone="danger" role="alert" title={error} />}

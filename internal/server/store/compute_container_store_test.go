@@ -170,6 +170,11 @@ func TestComputeContainerLifecycleAndStaleReports(t *testing.T) {
 	if running.State != proto.ComputeContainerRunning || !running.Created || running.StartedAt == nil {
 		t.Fatalf("running = %+v", running)
 	}
+	f.apply(t, reportOf(w, proto.ComputeContainerSnapshotting))
+	f.apply(t, reportOf(w, proto.ComputeContainerRunning))
+	if got := f.get(t, w.ID); got.State != proto.ComputeContainerRunning || !got.StartedAt.Equal(*running.StartedAt) {
+		t.Fatalf("after an image was saved: %s since %v, started %v", got.State, got.StartedAt, running.StartedAt)
+	}
 	restarted, err := ten.RestartComputeContainer(w.ID)
 	if err != nil || restarted.Start != w.Start+1 {
 		t.Fatalf("restart = %+v, %v", restarted, err)

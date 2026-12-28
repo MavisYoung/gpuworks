@@ -38,7 +38,7 @@ export function offer(overrides: Partial<ComputeContainerOffer> = {}): ComputeCo
 }
 
 export const offers = (overrides: Partial<ComputeContainerOffers> = {}): ComputeContainerOffers => ({
-  items: [offer()], cpu_only: { cpu_millis: 2000, memory_bytes: 8 * 1024 ** 3 }, max_cpu_only: { cpu_millis: 4000, memory_bytes: 16 * 1024 ** 3 }, public_ports: true, max_keep_hours: 24, ...overrides,
+  items: [offer()], usable_nodes: 1, cpu_only: { cpu_millis: 2000, memory_bytes: 8 * 1024 ** 3 }, max_cpu_only: { cpu_millis: 4000, memory_bytes: 16 * 1024 ** 3 }, public_ports: true, max_keep_hours: 24, ...overrides,
 });
 
 export const sshKey = (overrides: Partial<SSHKey> = {}): SSHKey => ({

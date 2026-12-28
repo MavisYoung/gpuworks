@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -64,6 +65,9 @@ func TestTheDoorsFollowTheSettings(t *testing.T) {
 	if command, _ := d.SSH(ccrow.ComputeContainer{ID: "cc-1"}); command != "ssh -J gw@127.0.0.1:"+strconv.Itoa(sshPort)+" root@cc-1" {
 		t.Fatalf("command = %q", command)
 	}
+	if command, config := d.SSH(ccrow.ComputeContainer{ID: "cc-1", SSHUser: "ubuntu"}); !strings.HasSuffix(command, " ubuntu@cc-1") || !strings.Contains(config, "User ubuntu\n") {
+		t.Fatalf("another user: %q, %q", command, config)
+	}
 	conn, err := net.Dial("tcp", loop(sshPort))
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +101,12 @@ func TestTheDoorsFollowTheSettings(t *testing.T) {
 			}
 			break
 		}
+	}
+
+	// Without the bus: who asks right after a change is told of the change.
+	settings.Store(&serverconfig.ComputeContainers{SSHListen: []string{loop(sshPort)}, SSHAddress: "gpu.example.com:2200", HTTPListen: loop(second)})
+	if st := d.State(); st.SSH == nil || st.SSH.Host != "gpu.example.com" || st.SSH.Port != "2200" || !st.SSH.Listening {
+		t.Fatalf("after the public address changed: %+v", st.SSH)
 	}
 
 	set(serverconfig.ComputeContainers{})

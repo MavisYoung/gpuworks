@@ -13,7 +13,7 @@ import { formSubmit } from "../../ui-kit/form/submit";
 import { Notice } from "../../ui-kit/Notice";
 import { Spinner } from "../../ui-kit/Spinner";
 import { SuggestInput } from "../../ui-kit/SuggestInput";
-import { createDefaults, createRequest, createSchema, type CreateValues } from "./createForm";
+import { createDefaults, createRequest, createSchema, offerKey, type CreateValues } from "./createForm";
 import ExtraFields from "./ExtraFields";
 import GpuFields from "./GpuFields";
 import StartOptionButtons from "./StartOptionButtons";
@@ -36,12 +36,14 @@ function CreateForm({ image, onClose, onCreated }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<{ text: string; options: StartOption[] } | null>(null);
 
-  // The storage the server marks as the default is chosen at first; without one the user chooses.
+  // Chosen at first: the storage the server marks as the default, and the GPU model where there is only one.
   useEffect(() => {
     if (!options) return;
     const storage = options.storages.find((item) => item.is_default);
     if (storage && !form.getValues("storageId")) form.setValue("storageId", String(storage.id));
-    if (options.offers.items.length === 0) form.setValue("count", 0);
+    const offers = options.offers.items;
+    if (offers.length === 0) form.setValue("count", 0);
+    if (offers.length === 1 && !form.getValues("model")) form.setValue("model", offerKey(offers[0]));
   }, [options, form]);
 
   const send = async (request: ComputeContainerCreateRequest) => {

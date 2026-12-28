@@ -1,5 +1,7 @@
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { manifestGrants, useConsoleActions } from "../../extensions/featureAccess";
 import type { ComputeContainerOffers } from "../../computeContainerApi";
 import { FormField } from "../../ui-kit/form/FormField";
 import { MultiSelect } from "../../ui-kit/MultiSelect";
@@ -11,6 +13,19 @@ import { offerKey, type CreateValues } from "./createForm";
 import SizeFields from "./SizeFields";
 
 const AUTO = "auto";
+
+/** No node takes a container now, with cards or without. */
+function NoNodes() {
+  const { t } = useTranslation("computeContainers");
+  const { manifest } = useConsoleActions();
+  return (
+    <Notice tone="warning" title={t("create.noNodes")}>
+      {manifestGrants(manifest, "compute_containers.configure")
+        ? <Link to="/settings#compute-containers" className="text-fg-brand underline underline-offset-2">{t("create.openNodes")}</Link>
+        : t("create.askToOpen")}
+    </Notice>
+  );
+}
 
 export default function GpuFields({ form, site }: { form: UseFormReturn<CreateValues>; site: ComputeContainerOffers }) {
   const { t } = useTranslation("computeContainers");
@@ -25,7 +40,7 @@ export default function GpuFields({ form, site }: { form: UseFormReturn<CreateVa
 
   return (
     <>
-      {offers.length === 0 && <Notice tone="info" title={t("create.noOffers")} />}
+      {site.usable_nodes === 0 ? <NoNodes /> : offers.length === 0 && <Notice tone="info" title={t("create.noOffers")} />}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
         {count !== 0 ? (
           <FormField control={form.control} name="model" label={t("create.model")} required

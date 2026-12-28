@@ -253,6 +253,9 @@ type ComputeContainerStartOption struct {
 // the site lets every compute container do.
 type ComputeContainerOffers struct {
 	Items []ComputeContainerOffer `json:"items"`
+	// UsableNodes is how many nodes could take a compute container now, with
+	// cards or without.
+	UsableNodes int `json:"usable_nodes"`
 	// CPUOnly is the size of a compute container without cards.
 	CPUOnly ComputeContainerSize `json:"cpu_only"`
 	// MaxCPUOnly is the most a request without cards may ask for.

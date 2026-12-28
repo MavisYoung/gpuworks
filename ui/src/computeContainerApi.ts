@@ -186,6 +186,8 @@ export interface ComputeContainerOffer {
 /** The cards a caller can ask for now, and what the site lets every container do. */
 export interface ComputeContainerOffers {
   items: ComputeContainerOffer[];
+  /** How many nodes could take a container now, with cards or without. */
+  usable_nodes: number;
   /** The size of a container without cards. */
   cpu_only: ComputeContainerSize;
   max_cpu_only: ComputeContainerSize;
