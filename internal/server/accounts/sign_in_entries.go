@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -11,17 +12,31 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/messages"
 )
 
+// ownerName validates module namespaces in entry paths (matches single-char
+// unit-test owners as well as [a-z][a-z0-9_]{1,31}; API/SyncSources also
+// enforce the 2..32 char module grammar).
+var (
+	ownerName      = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	simpleParamSeg = regexp.MustCompile(`^\{[A-Za-z_][A-Za-z0-9_]*\}$`)
+)
+
 // registryState is an immutable snapshot of source ownership, offered sign-in
-// entries, and per-source tenant page scopes. Readers load it lock-free;
-// writers build a fresh snapshot under Registry.mu and swap it atomically.
+// entries, per-source tenant page scopes, and modules opted into dynamic
+// sign-in updates. Readers load it lock-free; writers build a fresh snapshot
+// under Registry.mu and swap it atomically.
 type registryState struct {
 	owner   map[string]string
 	entries []Offered
 	pages   map[string][]string
+	dynamic map[string]bool
 }
 
 func emptyRegistryState() *registryState {
-	return &registryState{owner: map[string]string{}, pages: map[string][]string{}}
+	return &registryState{
+		owner:   map[string]string{},
+		pages:   map[string][]string{},
+		dynamic: map[string]bool{},
+	}
 }
 
 func (r *Registry) loadState() *registryState {
@@ -72,9 +87,9 @@ func (o SignInOutcome) Err() error { return o.err }
 // Entry is a sign-in entry an extension offers on the sign-in page: a button
 // that sends the browser through the core's /api/v1/auth/sign-in/start to
 // Start, one of the extension's AccessPublic GET routes marked SignIn. When
-// StartPattern is empty (a static entry), Start is itself the mounted route
-// pattern. When StartPattern is set (a dynamic entry), StartPattern is the
-// parameterized AccessPublic GET route marked SignIn (such as
+// StartPattern is empty (a static entry), Start is itself the mounted concrete
+// route pattern. When StartPattern is set (a dynamic entry), StartPattern is
+// the parameterized AccessPublic GET route marked SignIn (such as
 // /x/sso/{source}/start) and Start is the concrete path under /x/<owner>/
 // matching StartPattern. The routes its identity source calls back are the
 // extension's AccessPublic routes marked SignIn too: a platform limit keeps
@@ -94,68 +109,9 @@ type Offered struct {
 	Module string
 }
 
-// ClaimSource claims source for owner at runtime. Claiming a source owned by
-// another extension is IDENTITY_SOURCE_CONFLICT.
-func (r *Registry) ClaimSource(owner, source string) error {
-	return r.Declare(owner, source)
-}
-
-// ReleaseSource releases source if owner owns it, removing any offered entry
-// and page narrowing for that source. Another owner's source is untouched.
-func (r *Registry) ReleaseSource(owner, source string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	cur := r.loadState()
-	if cur.owner[source] != owner {
-		return
-	}
-	nextOwner := maps.Clone(cur.owner)
-	delete(nextOwner, source)
-	var nextEntries []Offered
-	for _, prev := range cur.entries {
-		if prev.Module == owner && prev.Source == source {
-			continue
-		}
-		nextEntries = append(nextEntries, prev)
-	}
-	nextPages := maps.Clone(cur.pages)
-	delete(nextPages, source)
-	r.state.Store(&registryState{owner: nextOwner, entries: nextEntries, pages: nextPages})
-}
-
-// SetSources replaces all identity sources owned by owner atomically, keeping
-// other owners' sources intact. Any source owned by another extension is
-// refused with IDENTITY_SOURCE_CONFLICT and leaves state unchanged. Entries
-// and page scopes of sources removed from owner are dropped.
-func (r *Registry) SetSources(owner string, sources []string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	cur := r.loadState()
-	nextOwner, err := buildOwnerSet(cur.owner, owner, sources)
-	if err != nil {
-		return err
-	}
-	var nextEntries []Offered
-	for _, prev := range cur.entries {
-		if prev.Module == owner && nextOwner[prev.Source] != owner {
-			continue
-		}
-		nextEntries = append(nextEntries, prev)
-	}
-	nextPages := make(map[string][]string, len(cur.pages))
-	for src, slugs := range cur.pages {
-		if cur.owner[src] == owner && nextOwner[src] != owner {
-			continue
-		}
-		nextPages[src] = slugs
-	}
-	r.state.Store(&registryState{owner: nextOwner, entries: nextEntries, pages: nextPages})
-	return nil
-}
-
 // Offer records owner's sign-in entry. Its source must be one owner declared,
-// its label 1-64 characters, and Start a safe path under /x/<owner>; a source
-// has at most one entry.
+// its label 1-64 characters, and Start a safe concrete path under /x/<owner>;
+// a source has at most one entry.
 func (r *Registry) Offer(owner string, e Entry) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -169,35 +125,26 @@ func (r *Registry) Offer(owner string, e Entry) error {
 		}
 	}
 	nextEntries := append(slices.Clone(cur.entries), Offered{Entry: e, Module: owner})
-	r.state.Store(&registryState{owner: cur.owner, entries: nextEntries, pages: cur.pages})
-	return nil
-}
-
-// SetEntries replaces all sign-in entries owned by owner atomically, leaving
-// other owners' entries untouched. Every entry is validated for ownership,
-// label, safe start path, route pattern (if a route checker is wired), and
-// uniqueness of source names across all modules.
-func (r *Registry) SetEntries(owner string, entries []Entry) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	cur := r.loadState()
-	nextEntries, err := r.buildEntrySet(cur.entries, cur.owner, owner, entries)
-	if err != nil {
-		return err
-	}
-	r.state.Store(&registryState{owner: cur.owner, entries: nextEntries, pages: cur.pages})
+	r.state.Store(&registryState{owner: cur.owner, entries: nextEntries, pages: cur.pages, dynamic: cur.dynamic})
 	return nil
 }
 
 // SyncSources atomically replaces owner's owned identity sources, offered
 // sign-in entries, and per-source tenant page scopes without touching any
-// other extension's state. A source in tenants narrows that source's entry to
-// those tenant slugs (an empty slice puts it on no page); a source absent from
-// tenants appears on every tenant's sign-in page.
+// other extension's state. owner must have opted in via EnableDynamicSignIn
+// during Init. A source in tenants narrows that source's entry to those tenant
+// slugs (an empty slice puts it on no page); a source absent from tenants
+// appears on every tenant's sign-in page.
 func (r *Registry) SyncSources(owner string, sources []string, entries []Entry, tenants map[string][]string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	cur := r.loadState()
+	if !cur.dynamic[owner] {
+		return fmt.Errorf("extension %s: dynamic sign-in is not enabled; call EnableDynamicSignIn during Init", owner)
+	}
+	if !sourceName.MatchString(owner) {
+		return fmt.Errorf("extension %q: invalid module name", owner)
+	}
 	nextOwner, err := buildOwnerSet(cur.owner, owner, sources)
 	if err != nil {
 		return err
@@ -222,7 +169,7 @@ func (r *Registry) SyncSources(owner string, sources []string, entries []Entry, 
 	for src, slugs := range tenants {
 		nextPages[src] = slices.Clone(slugs)
 	}
-	r.state.Store(&registryState{owner: nextOwner, entries: nextEntries, pages: nextPages})
+	r.state.Store(&registryState{owner: nextOwner, entries: nextEntries, pages: nextPages, dynamic: cur.dynamic})
 	return nil
 }
 
@@ -281,17 +228,14 @@ func (r *Registry) validateEntry(owner string, e Entry, owners map[string]string
 	}
 	pattern := e.Start
 	if e.StartPattern == "" {
-		if !validEntryPath(owner, e.Start, true) {
-			return fmt.Errorf("extension %s: sign-in entry %s starts at %q, outside /x/%s", owner, e.Source, e.Start, owner)
+		if !ValidSignInStartPath(owner, e.Start, true) {
+			return fmt.Errorf("extension %s: sign-in entry %s starts at %q, outside /x/%s or not a clean concrete path", owner, e.Source, e.Start, owner)
 		}
 	} else {
-		if !validEntryPath(owner, e.StartPattern, true) {
-			return fmt.Errorf("extension %s: sign-in entry %s pattern %q is outside /x/%s", owner, e.Source, e.StartPattern, owner)
+		if !ValidSignInStartPattern(owner, e.StartPattern, true) {
+			return fmt.Errorf("extension %s: sign-in entry %s pattern %q is not a valid route pattern under /x/%s", owner, e.Source, e.StartPattern, owner)
 		}
-		if !validEntryPath(owner, e.Start, false) {
-			return fmt.Errorf("extension %s: sign-in entry %s starts at %q, outside /x/%s/", owner, e.Source, e.Start, owner)
-		}
-		if !startMatchesPattern(e.Start, e.StartPattern) {
+		if !SignInStartMatchesPattern(owner, e.Start, e.StartPattern) {
 			return fmt.Errorf("extension %s: sign-in entry %s start %q does not match pattern %q", owner, e.Source, e.Start, e.StartPattern)
 		}
 		pattern = e.StartPattern
@@ -302,10 +246,69 @@ func (r *Registry) validateEntry(owner string, e Entry, owners map[string]string
 	return nil
 }
 
-func validEntryPath(owner, p string, allowRoot bool) bool {
-	if p == "" || strings.ContainsAny(p, "?#\\") {
+// ValidSignInStartPath reports whether p is a clean concrete path under
+// /x/<module>/ (or /x/<module> when allowRoot is true), rejecting placeholders,
+// wildcards, percent-encoding, queries, fragments, backslashes, control chars,
+// and non-clean segments.
+func ValidSignInStartPath(module, p string, allowRoot bool) bool {
+	if !ownerName.MatchString(module) || p == "" || strings.ContainsAny(p, "{}*%?#\\") {
 		return false
 	}
+	if !isCleanPathUnderModule(module, p, allowRoot) {
+		return false
+	}
+	return true
+}
+
+// ValidSignInStartPattern reports whether p is a clean route pattern under
+// /x/<module>/ (or /x/<module> when allowRoot is true), rejecting wildcards,
+// percent-encoding, queries, fragments, backslashes, control chars, and
+// allowing only simple parameter placeholder segments {name}.
+func ValidSignInStartPattern(module, p string, allowRoot bool) bool {
+	if !ownerName.MatchString(module) || p == "" || strings.ContainsAny(p, "*%?#\\") {
+		return false
+	}
+	if !isCleanPathUnderModule(module, p, allowRoot) {
+		return false
+	}
+	for _, seg := range strings.Split(p, "/")[1:] {
+		if strings.ContainsAny(seg, "{}") && !simpleParamSeg.MatchString(seg) {
+			return false
+		}
+	}
+	return true
+}
+
+// SignInStartMatchesPattern validates that start is a clean concrete path
+// under module's namespace and, when pattern is non-empty, that pattern is a
+// valid route pattern under module's namespace whose segments match start.
+func SignInStartMatchesPattern(module, start, pattern string) bool {
+	if pattern == "" {
+		return ValidSignInStartPath(module, start, true)
+	}
+	if !ValidSignInStartPattern(module, pattern, true) || !ValidSignInStartPath(module, start, false) {
+		return false
+	}
+	sSegs := strings.Split(start, "/")
+	pSegs := strings.Split(pattern, "/")
+	if len(sSegs) != len(pSegs) {
+		return false
+	}
+	for i, ps := range pSegs {
+		if simpleParamSeg.MatchString(ps) {
+			if sSegs[i] == "" {
+				return false
+			}
+			continue
+		}
+		if sSegs[i] != ps {
+			return false
+		}
+	}
+	return true
+}
+
+func isCleanPathUnderModule(module, p string, allowRoot bool) bool {
 	for i := 0; i < len(p); i++ {
 		if p[i] <= 0x20 || p[i] == 0x7f {
 			return false
@@ -314,29 +317,8 @@ func validEntryPath(owner, p string, allowRoot bool) bool {
 	if path.Clean(p) != p {
 		return false
 	}
-	prefix := "/x/" + owner
+	prefix := "/x/" + module
 	return strings.HasPrefix(p, prefix+"/") || (allowRoot && p == prefix)
-}
-
-func startMatchesPattern(start, pattern string) bool {
-	sSegs := strings.Split(start, "/")
-	pSegs := strings.Split(pattern, "/")
-	if len(sSegs) != len(pSegs) {
-		return false
-	}
-	for i, ps := range pSegs {
-		ss := sSegs[i]
-		if strings.HasPrefix(ps, "{") && strings.HasSuffix(ps, "}") && len(ps) > 2 {
-			if ss == "" || strings.ContainsAny(ss, "{}") {
-				return false
-			}
-			continue
-		}
-		if ss != ps {
-			return false
-		}
-	}
-	return true
 }
 
 // Entries are the offered entries in the order they were offered.
@@ -387,15 +369,19 @@ func (r *Registry) SetSignInTenants(owner, source string, slugs ...string) error
 	}
 	nextPages := maps.Clone(cur.pages)
 	nextPages[source] = slices.Clone(slugs)
-	r.state.Store(&registryState{owner: cur.owner, entries: cur.entries, pages: nextPages})
+	r.state.Store(&registryState{owner: cur.owner, entries: cur.entries, pages: nextPages, dynamic: cur.dynamic})
 	return nil
 }
 
 // OnPage reports whether source's entry is on the sign-in page of the tenant
-// with slug (the default tenant's slug for /login): on every page until
-// SetSignInTenants or SyncSources narrows it.
+// with slug (the default tenant's slug for /login): false when source is no
+// longer owned by any module, otherwise on every page until SetSignInTenants
+// or SyncSources narrows it.
 func (r *Registry) OnPage(source, slug string) bool {
 	cur := r.loadState()
+	if _, owned := cur.owner[source]; !owned {
+		return false
+	}
 	slugs, narrowed := cur.pages[source]
 	return !narrowed || slices.Contains(slugs, slug)
 }

@@ -134,16 +134,15 @@ var sourceName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 // Registry records which extension owns each identity source
 // (user_identities.source) and hands each extension its Accounts. Static
 // sources are declared while extensions start; modules opting into dynamic
-// sign-in may also add, update, and remove their own sources, entries, and
-// tenant page scopes at runtime. Reads load an immutable atomic snapshot;
-// writes serialize under mu.
+// sign-in via EnableDynamicSignIn may also add, update, and remove their own
+// sources, entries, and tenant page scopes at runtime. Reads load an immutable
+// atomic snapshot; writes serialize under mu.
 type Registry struct {
 	st          Store
 	provision   string
 	provisionFn func() string
 	mu          sync.Mutex
 	state       atomic.Pointer[registryState]
-	dynamic     atomic.Bool
 	routeCheck  atomic.Pointer[func(module, pattern string) bool]
 	log         *slog.Logger
 }
@@ -177,17 +176,27 @@ func (r *Registry) currentProvision() string {
 	return r.provision
 }
 
-// EnableDynamicSignIn records that at least one module updates its identity
+// EnableDynamicSignIn records that owner opted into updating its identity
 // sources and sign-in entries at runtime, so the server wires sign-in support
 // even when no static sources are declared at Init.
-func (r *Registry) EnableDynamicSignIn() { r.dynamic.Store(true) }
+func (r *Registry) EnableDynamicSignIn(owner string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cur := r.loadState()
+	nextDynamic := maps.Clone(cur.dynamic)
+	nextDynamic[owner] = true
+	r.state.Store(&registryState{owner: cur.owner, entries: cur.entries, pages: cur.pages, dynamic: nextDynamic})
+}
 
 // DynamicSignInEnabled reports whether any module opted into dynamic sign-in.
-func (r *Registry) DynamicSignInEnabled() bool { return r.dynamic.Load() }
+func (r *Registry) DynamicSignInEnabled() bool { return len(r.loadState().dynamic) > 0 }
 
 // SignInEnabled reports whether the server should wire external sign-in
 // support: either at least one source was declared or dynamic sign-in is on.
-func (r *Registry) SignInEnabled() bool { return r.Declared() || r.dynamic.Load() }
+func (r *Registry) SignInEnabled() bool {
+	s := r.loadState()
+	return len(s.owner) > 0 || len(s.dynamic) > 0
+}
 
 // SetRouteChecker wires the router's mounted SignIn route verifier so runtime
 // updates refuse entries whose start pattern is not a mounted AccessPublic GET
@@ -219,7 +228,7 @@ func (r *Registry) Declare(owner string, sources ...string) error {
 	for _, s := range sources {
 		nextOwner[s] = owner
 	}
-	r.state.Store(&registryState{owner: nextOwner, entries: cur.entries, pages: cur.pages})
+	r.state.Store(&registryState{owner: nextOwner, entries: cur.entries, pages: cur.pages, dynamic: cur.dynamic})
 	return nil
 }
 

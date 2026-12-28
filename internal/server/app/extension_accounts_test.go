@@ -46,12 +46,23 @@ func TestHostDynamicSignInAndAccessAddress(t *testing.T) {
 	reg := accounts.NewRegistry(a.store.AccountsStore(), "", nil)
 	set := &extensionSet{accounts: reg}
 	h := &Host{name: "sso", st: a.store, reg: set}
+	other := &Host{name: "other_mod", st: a.store, reg: set}
+
+	// SyncSignInSources is refused before EnableDynamicSignIn is called.
+	if err := h.SyncSignInSources([]string{"dingtalk_hq"}, nil, nil); err == nil {
+		t.Fatal("SyncSignInSources succeeded without EnableDynamicSignIn")
+	}
 
 	h.EnableDynamicSignIn()
 	if !reg.DynamicSignInEnabled() || !reg.SignInEnabled() {
 		t.Fatal("EnableDynamicSignIn did not enable dynamic sign-in")
 	}
 	set.closed = true
+
+	// Another module that did not opt in is still refused.
+	if err := other.SyncSignInSources([]string{"beta"}, nil, nil); err == nil {
+		t.Fatal("SyncSignInSources succeeded for a module that did not call EnableDynamicSignIn")
+	}
 
 	// EnableDynamicSignIn after Init panics with ErrHostClosed.
 	var panicked string

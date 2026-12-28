@@ -8,10 +8,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"path"
 	"strings"
 	"time"
 
+	"gpuworks.ai/gpuworks/internal/server/accounts"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/featuregate"
@@ -99,61 +99,20 @@ func (a *apiHandlers) signInEntries() []SignInOption {
 	return a.d.Extensions.SignIns
 }
 
-func validCleanSignInPath(module, p string, allowRoot bool) bool {
-	if module == "" || p == "" || strings.ContainsAny(p, "?#\\") {
-		return false
-	}
-	for i := 0; i < len(p); i++ {
-		if p[i] <= 0x20 || p[i] == 0x7f {
-			return false
-		}
-	}
-	if path.Clean(p) != p {
-		return false
-	}
-	prefix := "/x/" + module
-	return strings.HasPrefix(p, prefix+"/") || (allowRoot && p == prefix)
-}
-
-func signInStartMatchesPattern(start, pattern string) bool {
-	sSegs := strings.Split(start, "/")
-	pSegs := strings.Split(pattern, "/")
-	if len(sSegs) != len(pSegs) {
-		return false
-	}
-	for i, ps := range pSegs {
-		ss := sSegs[i]
-		if strings.HasPrefix(ps, "{") && strings.HasSuffix(ps, "}") && len(ps) > 2 {
-			if ss == "" || strings.ContainsAny(ss, "{}") {
-				return false
-			}
-			continue
-		}
-		if ss != ps {
-			return false
-		}
-	}
-	return true
-}
-
 // signInRouteSpec resolves o's mounted AccessPublic GET SignIn route, failing
-// closed if Start/StartPattern leave o.Module's namespace, contain unsafe
-// path components, do not match each other, or do not name a mounted SignIn
-// route.
+// closed if Module is invalid, Start/StartPattern leave o.Module's namespace,
+// contain unsafe or non-concrete path components, do not match each other, or
+// do not name a mounted SignIn route.
 func (a *apiHandlers) signInRouteSpec(o SignInOption) (RouteSpec, bool) {
+	if !extensionNamePattern.MatchString(o.Module) {
+		return RouteSpec{}, false
+	}
+	if !accounts.SignInStartMatchesPattern(o.Module, o.Start, o.StartPattern) {
+		return RouteSpec{}, false
+	}
 	pattern := o.StartPattern
 	if pattern == "" {
-		if !validCleanSignInPath(o.Module, o.Start, true) {
-			return RouteSpec{}, false
-		}
 		pattern = o.Start
-	} else {
-		if !validCleanSignInPath(o.Module, pattern, true) || !validCleanSignInPath(o.Module, o.Start, false) {
-			return RouteSpec{}, false
-		}
-		if !signInStartMatchesPattern(o.Start, pattern) {
-			return RouteSpec{}, false
-		}
 	}
 	spec, ok := a.publicRoutes[http.MethodGet+" /api/v1"+pattern]
 	if !ok || !spec.SignIn {

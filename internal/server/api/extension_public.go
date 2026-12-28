@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"gpuworks.ai/gpuworks/internal/server/accounts"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 )
 
@@ -50,7 +51,7 @@ func (a *apiHandlers) publicLimit(key string, perMinute, burst int, h http.Handl
 // hasSignInRoute reports whether module mounted an AccessPublic GET route
 // marked SignIn at pattern.
 func (a *apiHandlers) hasSignInRoute(module, pattern string) bool {
-	if module == "" || !validCleanSignInPath(module, pattern, true) {
+	if !extensionNamePattern.MatchString(module) || !accounts.ValidSignInStartPattern(module, pattern, true) {
 		return false
 	}
 	spec, ok := a.publicRoutes[http.MethodGet+" /api/v1"+pattern]
@@ -74,14 +75,14 @@ func (a *apiHandlers) checkSignIns() {
 			pattern = o.Start
 		}
 		spec, ok := a.publicRoutes[http.MethodGet+" /api/v1"+pattern]
-		if !ok || !validCleanSignInPath(o.Module, pattern, true) {
+		if !ok || !extensionNamePattern.MatchString(o.Module) || !accounts.ValidSignInStartPattern(o.Module, pattern, true) {
 			panic(fmt.Sprintf("api: extension %s: the sign-in entry of %s starts at %s, which is not one of its AccessPublic GET routes", o.Module, o.Source, pattern))
 		}
 		if !spec.SignIn {
 			panic(fmt.Sprintf("api: extension %s: the sign-in entry of %s starts at %s, which is not marked SignIn", o.Module, o.Source, pattern))
 		}
-		if o.StartPattern != "" && (!validCleanSignInPath(o.Module, o.Start, false) || !signInStartMatchesPattern(o.Start, o.StartPattern)) {
-			panic(fmt.Sprintf("api: extension %s: the sign-in entry of %s starts at %s, which does not match pattern %s", o.Module, o.Source, o.Start, o.StartPattern))
+		if !accounts.SignInStartMatchesPattern(o.Module, o.Start, o.StartPattern) {
+			panic(fmt.Sprintf("api: extension %s: the sign-in entry of %s starts at %s, which is not a valid concrete path for %s", o.Module, o.Source, o.Start, pattern))
 		}
 	}
 	if (len(a.d.Extensions.SignIns) > 0 || a.d.Extensions.SignInsFunc != nil) && a.d.Extensions.Accounts == nil {

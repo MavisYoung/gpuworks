@@ -137,7 +137,7 @@ func (h *Host) SetSignInTenants(source string, slugs ...string) error {
 // EnableDynamicSignIn opts this module into runtime sign-in source updates.
 func (h *Host) EnableDynamicSignIn() {
 	h.mustBeOpen("EnableDynamicSignIn")
-	h.reg.accounts.EnableDynamicSignIn()
+	h.reg.accounts.EnableDynamicSignIn(h.name)
 }
 
 // SyncSignInSources atomically replaces this module's sources, entries, and tenant pages.
