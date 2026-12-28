@@ -111,7 +111,7 @@ func (f diskVolumes) abandon(storageID uint, id string) error {
 	mount := proto.ComputeContainerMount{StorageID: storageID, Rel: proto.ComputeContainerVolumeRel(id)}
 	at, err := f.at(mount)
 	if err != nil || f.m.volumes.held(id) {
-		return nil // no disk was ever attached, or its holder detaches it
+		return nil //nolint:nilerr // No disk was ever attached, or its holder detaches it.
 	}
 	if on, err := f.m.cfg.Disks.Attached(at); err != nil || !on {
 		return err
@@ -124,7 +124,7 @@ func (f diskVolumes) abandon(storageID uint, id string) error {
 func (f diskVolumes) close(ctx context.Context, mount proto.ComputeContainerMount) error {
 	at, err := f.at(mount)
 	if err != nil {
-		return nil // never opened
+		return nil //nolint:nilerr // It was never opened.
 	}
 	if err := f.m.cfg.Disks.Detach(ctx, at); err != nil {
 		return err

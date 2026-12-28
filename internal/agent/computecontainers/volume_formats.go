@@ -67,7 +67,7 @@ func (m *Manager) closeVolume(ctx context.Context, spec proto.ComputeContainer) 
 	}
 	format, err := m.volumeFormat(*mount)
 	if err != nil {
-		return nil // never opened
+		return nil //nolint:nilerr // It was never opened.
 	}
 	if id, err := volumeID(*mount); err == nil && m.volumes.held(id) {
 		return nil // by a copy, which closes it when it ends
