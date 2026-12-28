@@ -22,7 +22,7 @@ export function parseNumbers(raw?: string): ParsedNumberList {
 	const invalid: string[] = [];
 	for (const token of splitTokens(raw)) {
 		const n = Number(token);
-		if (Number.isInteger(n) && n > 0) values.push(n);
+		if (Number.isSafeInteger(n) && n > 0) values.push(n);
 		else invalid.push(token);
 	}
 	return { values, invalid };

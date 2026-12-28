@@ -271,3 +271,25 @@ test("buildPayload and deployDraftPayload handle raw placement label picks and r
     assert.equal(deployDraftPayload({ model_id: 1, engine: "vllm", nnodes: 1, node_labels: bad }, []), null, JSON.stringify(bad));
   }
 });
+
+test("Object.prototype label keys stay own data properties in parseNodeLabelPicks and buildPayload", async () => {
+  const { parseNodeLabelPicks } = await import("../src/nodes/nodeRequirements.ts");
+  const picks = ["__proto__=1", "constructor=1", "toString=1"];
+  const parsed = parseNodeLabelPicks(picks);
+  assert.deepEqual(parsed.invalid, []);
+  assert.deepEqual(parsed.duplicateKeys, []);
+  assert.equal(Object.hasOwn(parsed.labels, "__proto__"), true);
+  assert.equal(Object.getOwnPropertyDescriptor(parsed.labels, "__proto__")?.value, "1");
+  assert.equal(Object.getPrototypeOf(parsed.labels), Object.prototype);
+  assert.equal(parsed.labels.constructor, "1");
+  assert.equal(parsed.labels.toString, "1");
+
+  const { payload } = buildPayload({ model_id: 1, engine: "vllm", nnodes: 1, node_labels: picks });
+  const reqs = payload.node_requirements as Record<string, string[]>;
+  assert.equal(Object.hasOwn(reqs, "__proto__"), true);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(reqs, "__proto__")?.value, ["1"]);
+  assert.equal(Object.getPrototypeOf(reqs), Object.prototype);
+  assert.deepEqual(reqs.constructor, ["1"]);
+  assert.deepEqual(reqs.toString, ["1"]);
+  assert.equal(Object.hasOwn(Object.prototype, "1"), false);
+});
