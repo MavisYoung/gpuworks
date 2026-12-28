@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -25,17 +26,21 @@ import (
 // gets a ticket bound to that handle and sends the browser back to the core,
 // which redeems the ticket only in the browser that holds the binding.
 
-// SignInOption is a sign-in entry an extension offers (app.Host.OfferSignIn):
-// Start is one of its AccessPublic GET routes marked SignIn, relative to
-// /api/v1, and the entry follows that route's feature. The module marks the
-// routes its identity source calls back SignIn too; those are what a platform
-// limit keeps serving (RouteSpec.SignIn).
+// SignInOption is a sign-in entry an extension offers (app.Host.OfferSignIn or
+// app.Host.SyncSignInSources): Start is relative to /api/v1; when StartPattern
+// is empty, Start itself is the extension's AccessPublic GET route marked
+// SignIn, and when StartPattern is set, StartPattern is that parameterized
+// route (e.g. /x/sso/{source}/start) and Start is the concrete path under
+// /x/<Module>/ matching it. The entry follows that route's feature. The module
+// marks the routes its identity source calls back SignIn too; those are what a
+// platform limit keeps serving (RouteSpec.SignIn).
 type SignInOption struct {
-	Source string
-	Label  string
-	Icon   string
-	Start  string
-	Module string
+	Source       string
+	Label        string
+	Icon         string
+	Start        string
+	StartPattern string
+	Module       string
 }
 
 // SignInRedeemer redeems a sign-in ticket for its account, spends one that
@@ -85,11 +90,86 @@ func (a *apiHandlers) signInRoutes(mux interface {
 	mux.Get("/auth/complete", a.publicLimit("core GET /auth/complete", 0, 0, http.HandlerFunc(a.signInComplete)).ServeHTTP)
 }
 
-// signInAvailable reports whether o's start route's feature is available
-// (full or read-only); a locked or hidden feature offers no sign-in. Every
-// option's start route is a public GET (checkSignIns).
+// signInEntries returns the current sign-in entries: from SignInsFunc when a
+// module enabled runtime updates, otherwise the static SignIns slice.
+func (a *apiHandlers) signInEntries() []SignInOption {
+	if a.d.Extensions.SignInsFunc != nil {
+		return a.d.Extensions.SignInsFunc()
+	}
+	return a.d.Extensions.SignIns
+}
+
+func validCleanSignInPath(module, p string, allowRoot bool) bool {
+	if module == "" || p == "" || strings.ContainsAny(p, "?#\\") {
+		return false
+	}
+	for i := 0; i < len(p); i++ {
+		if p[i] <= 0x20 || p[i] == 0x7f {
+			return false
+		}
+	}
+	if path.Clean(p) != p {
+		return false
+	}
+	prefix := "/x/" + module
+	return strings.HasPrefix(p, prefix+"/") || (allowRoot && p == prefix)
+}
+
+func signInStartMatchesPattern(start, pattern string) bool {
+	sSegs := strings.Split(start, "/")
+	pSegs := strings.Split(pattern, "/")
+	if len(sSegs) != len(pSegs) {
+		return false
+	}
+	for i, ps := range pSegs {
+		ss := sSegs[i]
+		if strings.HasPrefix(ps, "{") && strings.HasSuffix(ps, "}") && len(ps) > 2 {
+			if ss == "" || strings.ContainsAny(ss, "{}") {
+				return false
+			}
+			continue
+		}
+		if ss != ps {
+			return false
+		}
+	}
+	return true
+}
+
+// signInRouteSpec resolves o's mounted AccessPublic GET SignIn route, failing
+// closed if Start/StartPattern leave o.Module's namespace, contain unsafe
+// path components, do not match each other, or do not name a mounted SignIn
+// route.
+func (a *apiHandlers) signInRouteSpec(o SignInOption) (RouteSpec, bool) {
+	pattern := o.StartPattern
+	if pattern == "" {
+		if !validCleanSignInPath(o.Module, o.Start, true) {
+			return RouteSpec{}, false
+		}
+		pattern = o.Start
+	} else {
+		if !validCleanSignInPath(o.Module, pattern, true) || !validCleanSignInPath(o.Module, o.Start, false) {
+			return RouteSpec{}, false
+		}
+		if !signInStartMatchesPattern(o.Start, pattern) {
+			return RouteSpec{}, false
+		}
+	}
+	spec, ok := a.publicRoutes[http.MethodGet+" /api/v1"+pattern]
+	if !ok || !spec.SignIn {
+		return RouteSpec{}, false
+	}
+	return spec, true
+}
+
+// signInAvailable reports whether o has a valid mounted SignIn start route
+// whose feature is available (full or read-only); an unmounted route, invalid
+// path, or locked/hidden feature offers no sign-in (fail closed).
 func (a *apiHandlers) signInAvailable(o SignInOption) bool {
-	spec := a.publicRoutes[http.MethodGet+" /api/v1"+o.Start]
+	spec, ok := a.signInRouteSpec(o)
+	if !ok {
+		return false
+	}
 	if spec.Feature == "" {
 		return true
 	}
@@ -99,7 +179,7 @@ func (a *apiHandlers) signInAvailable(o SignInOption) bool {
 
 // signInEntry is source's option while it is available.
 func (a *apiHandlers) signInEntry(source string) (SignInOption, bool) {
-	for _, o := range a.d.Extensions.SignIns {
+	for _, o := range a.signInEntries() {
 		if o.Source == source {
 			return o, a.signInAvailable(o)
 		}
@@ -136,8 +216,14 @@ func (a *apiHandlers) signInOptions(w http.ResponseWriter, r *http.Request) {
 	if page.tenant.ID != store.DefaultTenantID {
 		hint = "&tenant=" + url.QueryEscape(page.tenant.Slug)
 	}
+	entries := a.signInEntries()
 	offered := 0 // on this page, available now or not
-	for _, o := range a.d.Extensions.SignIns {
+	elsewhere := false
+	for _, o := range entries {
+		if _, valid := a.signInRouteSpec(o); !valid {
+			continue
+		}
+		elsewhere = true
 		if !a.signInOnPage(o.Source, page.tenant) {
 			continue
 		}
@@ -163,7 +249,7 @@ func (a *apiHandlers) signInOptions(w http.ResponseWriter, r *http.Request) {
 			out.PasswordForm = passwordFormFolded
 		}
 		if len(out.Entries) == 0 {
-			out.Notice = noSourceNotice(offered > 0, len(a.d.Extensions.SignIns) > 0)
+			out.Notice = noSourceNotice(offered > 0, elsewhere)
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -395,12 +481,13 @@ func (a *apiHandlers) signInFault(fail func(string, map[string]any), step, sourc
 	fail(messages.ErrorServiceUnavailable, nil)
 }
 
-// signInSourceKnown reports whether some extension offers a sign-in through
-// source, available or not.
+// signInSourceKnown reports whether some extension offers a valid sign-in
+// through source, available or not.
 func (a *apiHandlers) signInSourceKnown(source string) bool {
-	for _, o := range a.d.Extensions.SignIns {
+	for _, o := range a.signInEntries() {
 		if o.Source == source {
-			return true
+			_, ok := a.signInRouteSpec(o)
+			return ok
 		}
 	}
 	return false
