@@ -193,6 +193,7 @@ type Conn struct {
 	accessAddr         *AccessAddressMigration
 	regAccessAddr      *proto.AccessAddress
 	serverCtrlLiveness bool
+	termPolicy         *terminal.Policy
 	smokeClient        *http.Client
 }
 
@@ -354,6 +355,10 @@ func (c *Conn) serve(ctx context.Context) error {
 
 	go c.heartbeatLoop(ctx)
 	go c.statusLoop(ctx)
+	if c.termPolicy != nil {
+		unsub := c.termPolicy.OnChange(func() { c.sendCapsUpdate() })
+		defer unsub()
+	}
 
 	// Inbound reader. Errors here (server closed, network drop) end the session.
 	readErr := make(chan error, 1)

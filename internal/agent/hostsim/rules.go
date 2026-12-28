@@ -140,6 +140,9 @@ var streamRules = map[string]rule{
 var refusedCaps = map[string]bool{
 	proto.CapPeerRelayV1:             true,
 	proto.CapWebterm:                 true,
+	proto.CapWebtermPolicy:           true,
+	proto.CapWebtermHost:             true,
+	proto.CapWebtermContainerAllow:   true,
 	proto.CapComputeContainers:       true,
 	proto.CapWebtermContainer:        true,
 	proto.CapWebtermContainerUdocker: true,
