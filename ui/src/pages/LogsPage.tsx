@@ -6,7 +6,6 @@ import { useSearchParams } from "react-router-dom";
 import { api, type LogsBucket, type LogEntry, type LogsFilter, type MemberCoverage } from "../api";
 import { createHugeIcon } from "../lib/huge-icon";
 import { Button } from "../components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../components/ui/input-group";
 import { Switch } from "../ui-kit/Switch";
 import { ConsoleIcon } from "../ui-kit/consoleIcons";
@@ -15,7 +14,6 @@ import { OptionSelect } from "../ui-kit/OptionSelect";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "../components/ui/combobox";
 import { keepChoiceOnEscape, selectOnTab } from "../ui-kit/comboboxKeys";
-import { logSurfaceStyle } from "../theme/terminalTheme";
 import NodePicker from "../nodes/NodePicker";
 import PageHeader from "../components/PageHeader";
 import { MemberCoverageNotice } from "../components/MemberCoverageNotice";
@@ -39,6 +37,10 @@ const PAGE_SIZE = 500;
 
 function shortId(uuid: string): string {
   return uuid ? uuid.slice(0, 8) : "--------";
+}
+
+function isSameAnchor(a: LogEntry, b: LogEntry): boolean {
+  return a.id === b.id && a.time_ms === b.time_ms && a.member === b.member;
 }
 
 /** How many instances one search offers; typing narrows the list on the server. */
@@ -83,7 +85,13 @@ export default function LogsPage() {
   // Context window: anchored on one hit, grep -C style, N is user-adjustable.
   const [context, setContext] = useState<{ anchor: LogEntry; count: number; rows: LogEntry[]; matchIndex: number } | null>(null);
   const [contextN, setContextN] = useState<number | undefined>(5);
-  const [contextLoading, setContextLoading] = useState(false);
+  const [contextLoading, setContextLoading] = useState<LogEntry | null>(null);
+  const contextSeqRef = useRef(0);
+  const logRowsRef = useRef<HTMLDivElement>(null);
+  const activeRowRef = useRef<HTMLDivElement>(null);
+  const contextPanelRef = useRef<HTMLDivElement>(null);
+  const contextRowsRef = useRef<HTMLDivElement>(null);
+  const contextMatchRef = useRef<HTMLDivElement>(null);
   const [expandedBlocks, setExpandedBlocks] = useState<Set<string>>(new Set());
 
   // The next page's cursor, as the server gave it (where the page left each
@@ -128,6 +136,9 @@ export default function LogsPage() {
         fromRef.current = f.from;
         const page = await api.logsSearch(f);
         setEntries((prev) => (append ? [...prev, ...page.items] : page.items));
+        if (!append) {
+          setContext((prev) => (prev && page.items.some((item) => isSameAnchor(item, prev.anchor)) ? prev : null));
+        }
         cursorRef.current = page.cursor;
         setHasMore(!!page.cursor);
         setCoverage((prev) => ({ ...prev, search: page }));
@@ -213,26 +224,56 @@ export default function LogsPage() {
 
   const loadContext = async (anchor: LogEntry, n: number | undefined) => {
     if (!n) return;
-    setContextLoading(true);
+    const seq = ++contextSeqRef.current;
+    setContextLoading(anchor);
     try {
       // Agent/server rows carry no instance: scope the window by node instead.
       // A line is a row of the member that keeps it: its window comes from there.
       const win = await api.logsContext(anchor.instance, anchor.node, anchor.time_ms, anchor.id, n, n, anchor.member);
+      if (seq !== contextSeqRef.current) return;
       setContext({ anchor, count: n, rows: win.items, matchIndex: win.match_index });
     } catch {
+      if (seq !== contextSeqRef.current) return;
       setContext(null);
     } finally {
-      setContextLoading(false);
+      if (seq === contextSeqRef.current) setContextLoading(null);
     }
   };
 
   const toggleContext = (anchor: LogEntry) => {
-    if (context && context.anchor.id === anchor.id && context.anchor.time_ms === anchor.time_ms && context.anchor.member === anchor.member) {
+    if (context && isSameAnchor(context.anchor, anchor)) {
+      contextSeqRef.current += 1;
+      setContextLoading(null);
       setContext(null);
       return;
     }
     void loadContext(anchor, contextN ?? 5);
   };
+
+  // Keep the clicked log row anchored in view while centering the matched line
+  // inside its inline context viewport, without scrolling the outer page.
+  useEffect(() => {
+    if (!context) return;
+    const ctxBox = contextRowsRef.current;
+    const matchRow = contextMatchRef.current;
+    if (ctxBox && matchRow && ctxBox.clientHeight > 0) {
+      ctxBox.scrollTop = Math.max(0, matchRow.offsetTop - (ctxBox.clientHeight - matchRow.clientHeight) / 2);
+    }
+    const listBox = logRowsRef.current;
+    const rowEl = activeRowRef.current;
+    const panelEl = contextPanelRef.current;
+    if (listBox && rowEl && panelEl && listBox.clientHeight > 0) {
+      const listRect = listBox.getBoundingClientRect();
+      const rowRect = rowEl.getBoundingClientRect();
+      const panelRect = panelEl.getBoundingClientRect();
+      if (panelRect.bottom > listRect.bottom) {
+        const needed = panelRect.bottom - listRect.bottom + 8;
+        const maxShift = Math.max(0, rowRect.top - listRect.top - 8);
+        const shift = Math.min(needed, maxShift);
+        if (shift > 0) listBox.scrollTop += shift;
+      }
+    }
+  }, [context]);
 
   const toggleBlock = (key: string) => {
     setExpandedBlocks((prev) => {
@@ -255,10 +296,9 @@ export default function LogsPage() {
 
   return (
     <div>
-      <PageHeader title={t("title")} />
-      <section aria-labelledby="logs-search-title">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="logs-search-title" className="platform-block-title mb-0">{t("search.title")}</h2>
+      <PageHeader
+        title={t("title")}
+        extra={
           <div className="flex flex-wrap items-center justify-end gap-3">
             {total !== undefined && (
               <span className="text-label text-fg-subtle">
@@ -278,10 +318,11 @@ export default function LogsPage() {
               <span className="text-label text-fg-subtle">{t("search.updated", { time: updatedAt.toLocaleTimeString() })}</span>
             )}
           </div>
-        </div>
-        <div className="flex flex-col gap-3 pt-3">
-          <MemberCoverageNotice coverages={[coverage.search, coverage.histogram]} />
-          <LogsHistogram buckets={histogram} onPick={pickBucket} />
+        }
+      />
+      <div className="flex flex-col gap-3">
+        <MemberCoverageNotice coverages={[coverage.search, coverage.histogram]} />
+        <LogsHistogram buckets={histogram} onPick={pickBucket} />
           <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void runSearch(false); }}>
             <InputGroup className="flex-1">
               <InputGroupInput
@@ -398,64 +439,24 @@ export default function LogsPage() {
             })}
           </div>
           {error && <p role="alert" className="m-0 text-body text-fg-danger">{t("search.error")}: {error.message}</p>}
-          {context && (
-            <Card className="border border-border-subtle">
-              <CardHeader className="items-center gap-2 border-b border-border-subtle px-3 pt-3 pb-2">
-                <CardTitle>{t("search.contextTitle", { count: context.count })}</CardTitle>
-                <CardAction className="self-center">
-                  <Button variant="tertiary" size="sm" onClick={() => setContext(null)}>{t("search.contextClose")}</Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent className="px-3 pt-3">
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <span className="text-label text-fg-subtle">{t("search.contextLines")}</span>
-                  <OptionSelect
-                    size="sm"
-                    className="w-[90px]"
-                    aria-label={t("search.contextLines")}
-                    value={[5, 10, 20, 50, 100].includes(contextN ?? 0) ? String(contextN) : undefined}
-                    placeholder={t("search.contextCustom")}
-                    onChange={(v) => { const n = Number(v); setContextN(n); void loadContext(context.anchor, n); }}
-                    options={[5, 10, 20, 50, 100].map((n) => ({ value: String(n), label: `± ${n}` }))}
-                  />
-                  <NumberInput
-                    size="sm"
-                    className="w-24"
-                    aria-label={t("search.contextCustom")}
-                    min={1}
-                    max={1000}
-                    value={contextN ?? null}
-                    onChange={(v) => {
-                      const n = typeof v === "number" ? v : undefined;
-                      if (n != null && (n < 1 || n > 1000)) return;
-                      setContextN(n);
-                      if (n) void loadContext(context.anchor, n);
-                    }}
-                  />
-                </div>
-                <div className="dark" style={logSurfaceStyle}>
-                  {context.rows.map((e, i) => (
-                    <div
-                      key={`${e.member ?? ""}-${e.time_ms}-${e.id}`}
-                      className={`flex gap-3 border-l-[3px] px-2 py-0.5 whitespace-pre-wrap break-all ${i === context.matchIndex ? "border-warning-border bg-warning-surface-subtle" : "border-transparent"}`}
-                    >
-                      <span className="flex-none text-fg-subtle">{formatTimeSec(e.time_ms)}</span>
-                      <span style={{ color: levelColor(e.level) || undefined }}>
-                        <HighlightedLine line={e.line} tokens={i === context.matchIndex ? tokens : []} />
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-          <div data-testid="log-rows" style={logSurfaceStyle} className="dark max-h-[560px] overflow-auto rounded-lg border border-border">
+          <div
+            ref={logRowsRef}
+            data-testid="log-rows"
+            className="max-h-[560px] overflow-auto rounded-lg border border-border bg-surface-floating font-mono text-body text-fg-default"
+            style={{ lineHeight: "var(--line-height-code)" }}
+          >
             {entries.length === 0 && !loading && <div className="p-8 text-center text-fg-subtle">{t("search.empty")}</div>}
             {blocks.map(({ entry: e, block }) => {
               const key = `${e.member ?? ""}-${e.instance}-${e.time_ms}-${e.id}`;
+              const isContextOpen = !!context && isSameAnchor(context.anchor, e);
               return (
                 <div key={key}>
-                  <div data-testid="log-row" className="flex items-baseline gap-3 border-b border-border-subtle px-3 py-[3px] font-mono text-body whitespace-nowrap">
+                  <div
+                    ref={isContextOpen ? activeRowRef : undefined}
+                    data-testid="log-row"
+                    data-context-open={isContextOpen ? "true" : undefined}
+                    className={`flex items-baseline gap-3 border-b border-border-subtle px-3 py-1 font-mono text-body whitespace-nowrap ${isContextOpen ? "border-l-2 border-l-brand bg-surface-base pl-2.5" : ""}`}
+                  >
                     <span className="flex-none text-fg-subtle">{formatTimeSec(e.time_ms)}</span>
                     <button
                       type="button"
@@ -489,7 +490,8 @@ export default function LogsPage() {
                           variant="link"
                           className="ml-auto flex-none"
                           data-testid="context-button"
-                          loading={contextLoading && context?.anchor.id === e.id && context?.anchor.member === e.member}
+                          aria-expanded={isContextOpen}
+                          loading={!!contextLoading && isSameAnchor(contextLoading, e)}
                           onClick={() => toggleContext(e)}
                         >
                           {t("search.context")}
@@ -497,8 +499,68 @@ export default function LogsPage() {
                       </span>
                     )}
                   </div>
+                  {isContextOpen && context && (
+                    <div
+                      ref={contextPanelRef}
+                      data-testid="log-context-panel"
+                      className="border-b border-border border-l-2 border-l-brand bg-surface-base px-3 py-2.5 font-sans"
+                    >
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-label font-medium text-fg-default">
+                            {t("search.contextTitle", { count: context.count })}
+                          </span>
+                          <span className="text-label text-fg-subtle">{t("search.contextLines")}</span>
+                          <OptionSelect
+                            size="sm"
+                            className="w-[90px]"
+                            aria-label={t("search.contextLines")}
+                            value={[5, 10, 20, 50, 100].includes(contextN ?? 0) ? String(contextN) : undefined}
+                            placeholder={t("search.contextCustom")}
+                            onChange={(v) => { const n = Number(v); setContextN(n); void loadContext(context.anchor, n); }}
+                            options={[5, 10, 20, 50, 100].map((n) => ({ value: String(n), label: `± ${n}` }))}
+                          />
+                          <NumberInput
+                            size="sm"
+                            className="w-24"
+                            aria-label={t("search.contextCustom")}
+                            min={1}
+                            max={1000}
+                            value={contextN ?? null}
+                            onChange={(v) => {
+                              const n = typeof v === "number" ? v : undefined;
+                              if (n != null && (n < 1 || n > 1000)) return;
+                              setContextN(n);
+                              if (n) void loadContext(context.anchor, n);
+                            }}
+                          />
+                        </div>
+                        <Button variant="tertiary" size="sm" onClick={() => setContext(null)}>{t("search.contextClose")}</Button>
+                      </div>
+                      <div
+                        ref={contextRowsRef}
+                        data-testid="log-context-rows"
+                        className="max-h-[320px] overflow-auto rounded-md border border-border bg-surface-floating font-mono text-body text-fg-default"
+                        style={{ lineHeight: "var(--line-height-code)" }}
+                      >
+                        {context.rows.map((row, i) => (
+                          <div
+                            key={`${row.member ?? ""}-${row.time_ms}-${row.id}`}
+                            ref={i === context.matchIndex ? contextMatchRef : undefined}
+                            data-testid={i === context.matchIndex ? "log-context-match" : undefined}
+                            className={`flex gap-3 border-b border-border-subtle border-l-[3px] px-2 py-0.5 whitespace-pre-wrap break-all last:border-b-0 ${i === context.matchIndex ? "border-l-warning-border bg-warning-surface-subtle" : "border-l-transparent"}`}
+                          >
+                            <span className="flex-none text-fg-subtle">{formatTimeSec(row.time_ms)}</span>
+                            <span style={{ color: levelColor(row.level) || undefined }}>
+                              <HighlightedLine line={row.line} tokens={i === context.matchIndex ? tokens : []} />
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {block && expandedBlocks.has(key) && (
-                    <div className="border-b border-border-subtle py-1 pr-3 pb-1.5 pl-[60px] font-mono text-body">
+                    <div className="border-b border-border-subtle bg-danger-surface-subtle py-1 pr-3 pb-1.5 pl-[60px] font-mono text-body">
                       {block.frames.map((f) => (
                         <div key={`${f.member ?? ""}-${f.time_ms}-${f.id}`} className="whitespace-pre-wrap break-all" style={{ color: levelColor("error") }}>
                           {f.line}
@@ -516,8 +578,7 @@ export default function LogsPage() {
               <Button variant="tertiary" size="sm" onClick={() => runSearch(true)} loading={loading}>{t("search.loadMore")}</Button>
             )}
           </div>
-        </div>
-      </section>
+      </div>
     </div>
   );
 }
