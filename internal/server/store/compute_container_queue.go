@@ -114,7 +114,7 @@ func (f *passFacts) readRefused(db *gorm.DB, rows []ComputeContainer) error {
 		var owners []User
 		err := acrossTenants(db).db.Select(accountStateColumns).Where("id IN ?", chunk).Find(&owners).Error
 		for i := range owners {
-			f.refused[owners[i].ID] = AccountRefusal(&owners[i], AccountUseAPIKey, time.Now())
+			f.refused[owners[i].ID] = AccountRefusal(&owners[i], AccountUseAPIKey, time.Now().UTC())
 		}
 		return err
 	})

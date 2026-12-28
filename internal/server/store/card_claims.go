@@ -100,7 +100,7 @@ func takenCards(db *gorm.DB, scope func(*gorm.DB) *gorm.DB, self string) (map[ca
 	if err := heldClaims(db).Scopes(scope).Find(&held).Error; err != nil {
 		return nil, err
 	}
-	crashed, err := crashedLately(db, insts, time.Now())
+	crashed, err := crashedLately(db, insts, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}

@@ -117,7 +117,7 @@ func (f txClaimFacts) refusesOwner(row *ComputeContainer) error {
 	if err != nil {
 		return err
 	}
-	return AccountRefusal(&owner, AccountUseAPIKey, time.Now())
+	return AccountRefusal(&owner, AccountUseAPIKey, time.Now().UTC())
 }
 
 func (f txClaimFacts) used(row *ComputeContainer) (int, error) {
