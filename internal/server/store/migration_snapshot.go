@@ -31,9 +31,10 @@ type schemaRecords struct {
 }
 
 type schemaRecord struct {
-	once  sync.Once
-	stmts []string
-	err   error
+	once   sync.Once
+	stmts  []string
+	script string
+	err    error
 }
 
 var migratedSchemas = schemaRecords{list: coreMigrations}
@@ -41,14 +42,29 @@ var migratedSchemas = schemaRecords{list: coreMigrations}
 // statements returns the record of the builds with or without audit events,
 // made on its first use.
 func (r *schemaRecords) statements(audit bool) ([]string, error) {
+	record := r.load(audit)
+	return record.stmts, record.err
+}
+
+// script returns the statements of the builds with or without audit events
+// joined into one multi-statement SQL script, made on its first use.
+func (r *schemaRecords) script(audit bool) (string, error) {
+	record := r.load(audit)
+	return record.script, record.err
+}
+
+func (r *schemaRecords) load(audit bool) *schemaRecord {
 	record := &r.without
 	if audit {
 		record = &r.with
 	}
 	record.once.Do(func() {
 		record.stmts, record.err = recordMigratedSchema(r.list(audit))
+		if record.err == nil {
+			record.script = joinSchemaStatements(record.stmts)
+		}
 	})
-	return record.stmts, record.err
+	return record
 }
 
 // migrateInMemory brings an in-memory database up to the current schema.
@@ -60,22 +76,28 @@ func (s *Store) migrateInMemory() error {
 	if !empty {
 		return s.migrate()
 	}
-	stmts, err := migratedSchemas.statements(s.keepsAudit())
+	script, err := migratedSchemas.script(s.keepsAudit())
 	if err != nil {
 		return err
 	}
 	// The replay is the migrations' result: like them, it runs before the
 	// tenant check of ADR 0094 decision 5 applies.
 	return uncheckedDB(s.db).Transaction(func(tx *gorm.DB) error {
-		return replayMigratedSchema(tx, stmts, time.Now().UTC())
+		return replayMigratedScript(tx, script, time.Now().UTC())
 	})
 }
 
 // replayMigratedSchema runs the record on an empty database as if the chain
 // ran at now.
 func replayMigratedSchema(tx *gorm.DB, stmts []string, now time.Time) error {
-	for _, stmt := range stmts {
-		if err := tx.Exec(stmt).Error; err != nil {
+	return replayMigratedScript(tx, joinSchemaStatements(stmts), now)
+}
+
+// replayMigratedScript executes a pre-joined schema script in one roundtrip
+// and re-stamps the time-dependent metering anchor.
+func replayMigratedScript(tx *gorm.DB, script string, now time.Time) error {
+	if script != "" {
+		if err := tx.Exec(script).Error; err != nil {
 			return fmt.Errorf("replay migrated schema: %w", err)
 		}
 	}
@@ -84,6 +106,47 @@ func replayMigratedSchema(tx *gorm.DB, stmts []string, now time.Time) error {
 		return fmt.Errorf("replay migrated schema: %w", err)
 	}
 	return nil
+}
+
+// joinSchemaStatements combines statements into a single SQLite script,
+// coalescing consecutive single-row INSERT statements that share the same
+// target table and column list into multi-row INSERTs.
+func joinSchemaStatements(stmts []string) string {
+	var b strings.Builder
+	var pendingPrefix string
+	flushInsert := func() {
+		if pendingPrefix != "" {
+			b.WriteString(";\n")
+			pendingPrefix = ""
+		}
+	}
+	for _, stmt := range stmts {
+		stmt = strings.TrimSpace(stmt)
+		if stmt == "" {
+			continue
+		}
+		if strings.HasPrefix(stmt, "INSERT INTO ") {
+			if prefix, values, ok := strings.Cut(stmt, ") VALUES ("); ok {
+				insertPrefix := prefix + ") VALUES "
+				rowTuple := "(" + values
+				if insertPrefix == pendingPrefix {
+					b.WriteString(",\n")
+					b.WriteString(rowTuple)
+					continue
+				}
+				flushInsert()
+				pendingPrefix = insertPrefix
+				b.WriteString(insertPrefix)
+				b.WriteString(rowTuple)
+				continue
+			}
+		}
+		flushInsert()
+		b.WriteString(stmt)
+		b.WriteString(";\n")
+	}
+	flushInsert()
+	return b.String()
 }
 
 // recordMigratedSchema runs migrationList on a fresh private in-memory
