@@ -2706,26 +2706,29 @@ specs:
       mode: stream
 # Ascend 910C (Atlas A3, 8 x 64 GiB HBM3e dies across 2 nodes x 4 dies or 1 node x 8 dies):
 # DP=2 x TP=4 x EP=8 + DSpark K=5 + MegaMoe shared-expert fusion (enable_fused_mc2=3 +
-# enable_shared_expert_dp=true) + FRACTAL_NZ (weight_nz_mode=2) + 1M context on
-# cann9.3-a3-vllm0.34.0rc1-r3 (HcPre v3.1, Indexer int32 + npu_dynamic_quant,
-# RmsNormDQ fusion, direct wo_b matmul(out=), A3 Triton D2N fusion, async AI_CPU
-# metadata overlap, TP-aligned FULL_DECODE_ONLY ACLGraphs).
+# enable_shared_expert_dp=true) + FRACTAL_NZ (weight_nz_mode=2) + enable_static_kernel=true +
+# 1M context on cann9.3-a3-vllm0.34.0rc1-r4 (all r3 AscendC/Triton/async-AICPU patches plus
+# #15-#21: PrivateUse1 custom_op pure-AIV HcPre+RmsNorm [M<=24, 1.81x] & HcPost [M<=12, 1.40x],
+# int32 bitshift slot_mapping, Indexer DQ reuse, QSLI data_ptr dedup [4x->1x], lm_head NZ).
+# Note: enable_super_kernel stays false (triggers CANN AclskOptimize error 500001 on 9.3.0.P257),
+# and DP8xTP1xEP8 exceeds 64 GiB/die (-0.05 GiB KV at 0.94 util), making DP2xTP4xEP8 HBM-optimal.
 # Verified on 8x Ascend 910C (2 nodes x 4 dies, HDK 25.2.3, CANN 9.3.0.P257):
-#   - Phase 1 (gpuworks-agent bench, 1,734/1,734, 0 err): multiturn C=128 1,978.7 out tok/s,
-#     random C=128 1,753.3 out / 9,132.3 total tok/s, agentic-10k C=16 470.2 out / 21,582.8 total tok/s,
-#     agentic-80k C=8 142.2 out / 52,823.6 total tok/s
-#   - Pure decode: C=1 91.3 out tok/s (11.0ms TPOT), C=256 6,024.6 out tok/s
-#   - Prefill: 8-card Dual-64K 18,536 tok/s; single-DP 128K->910K cold/warm HIT 100% PASS
-#   - Phase 2: Math 5/5, Tool Call, single/cross-DP Mixed, 16x Race (unique=1), 8x Cancel, 0.0% leak
-#   - PMU roofline: 55K prefill 99.53% NPU busy (93.0% compute, 0.47% free); C=1 decode 96.2% kernel busy
+#   - Decode PMU (C=1): 30.48 ms/step (97.7% NPU busy, Free micro-gaps cut 4.1x to 0.70 ms)
+#   - Standard no-cache random 1024/256 (gpuworks-agent bench, 1,000/1,000, 0 err):
+#     C=1 63.79 (66.08 tok/s/user, TPOT 15.13ms), C=32 890.03 (+21.1% vs r1),
+#     C=64 1,209.47 (TPOT 40.42ms), C=128 1,640.61, C=256 2,022.72 out / 10,535 total tok/s
+#   - Real /v1/chat/completions 512-tok Python code (T=0): 31.70-31.90 ms/step, bit-exact across DP0/DP1
+#   - Prefill: 8-card Dual-4x8K 18,900 / Dual-64K 18,536 tok/s; 55K PMU 99.53% NPU busy (93.0% compute);
+#     single-DP 128K->916K cold/warm HIT (0.80s, 178.7x) 100% needle PASS
+#   - Phase 2: Math 5/5, Tool Call, Cross-DP 16x Race (unique=1), 8x Cancel + 16x Math, 0.0% leak
 - name: w4a8-vllm-ascend-910c-dp2-tp4-dspark
   display_name_zh_cn: 昇腾 910C · W4A8 · 8 卡 DP2×TP4 · DSPARK · 1M
   display_name_en: Ascend 910C · W4A8 · 8 dies DP2×TP4 · DSPARK · 1M
   scenario: balanced
   engine: vllm
-  image: gpuworks/gpuworks-runner:cann9.3-a3-vllm0.34.0rc1-r3@sha256:e9af258437f8d77635d9fe366ce22e94b41f3138def0c4e517f8582048eea2b3
+  image: gpuworks/gpuworks-runner:cann9.3-a3-vllm0.34.0rc1-r4@sha256:ffe5aade558d11d2f34bfee95ca0c80b992b41de5a55399c9960bd23756af5fc
   image_sources:
-  - swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:cann9.3-a3-vllm0.34.0rc1-r3@sha256:e9af258437f8d77635d9fe366ce22e94b41f3138def0c4e517f8582048eea2b3
+  - swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:cann9.3-a3-vllm0.34.0rc1-r4@sha256:ffe5aade558d11d2f34bfee95ca0c80b992b41de5a55399c9960bd23756af5fc
   weights:
     quantization: w4a8
     sources:
@@ -2740,8 +2743,11 @@ specs:
   memlock_unlimited: true
   start_timeout_sec: 3600
   pre_start_script: |-
-    for _irsh in /usr/local/Ascend/cann-*/share/info/ascendnpu-ir/bin/set_env.sh; do
-      [ -f "$_irsh" ] && . "$_irsh" || true
+    for _irsh in /usr/local/Ascend/cann/share/info/ascendnpu-ir/bin/set_env.sh /usr/local/Ascend/cann-*/share/info/ascendnpu-ir/bin/set_env.sh; do
+      if [ -f "$_irsh" ]; then
+        . "$_irsh" || true
+        break
+      fi
     done
     if [ "$(getconf PAGESIZE 2>/dev/null || echo 4096)" = 4096 ]; then
       for jemalloc in /usr/local/Ascend/ascend-toolkit/latest/*/lib64/libjemalloc.so /usr/local/Ascend/cann-*/aarch64-linux/lib64/libjemalloc.so; do
@@ -2794,7 +2800,7 @@ specs:
   - --engram-config
   - '{"cpu_offload":true,"use_thp":true,"dp_shared_memory":false}'
   - --additional-config
-  - '{"ascend_compilation_config":{"enable_npugraph_ex":true,"enable_static_kernel":false,"enable_super_kernel":false},"enable_cpu_binding":true,"enable_fused_mc2":3,"enable_shared_expert_dp":true,"weight_nz_mode":2,"enable_flashcomm1":true,"multistream_engram_overlap":false}'
+  - '{"ascend_compilation_config":{"enable_npugraph_ex":true,"enable_static_kernel":true,"enable_super_kernel":false},"enable_cpu_binding":true,"enable_fused_mc2":3,"enable_shared_expert_dp":true,"weight_nz_mode":2,"enable_flashcomm1":true,"multistream_engram_overlap":false}'
   env:
     VLLM_ALLOW_LONG_MAX_MODEL_LEN: '1'
     VLLM_USE_FASTOKENS: '1'
