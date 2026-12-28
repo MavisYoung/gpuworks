@@ -8,6 +8,7 @@ import { message } from "../ui-kit/feedback";
 import { api, unreadableSetting } from "../api";
 import { defaultTerminalSettings, type TerminalSettings } from "../terminal";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription } from "@/components/ui/field";
 import { NavMenu } from "@/components/ui/nav-menu";
 import { NavItem, NavItemContent, NavItemLabel, NavItemTrailing, NavItemTrigger } from "@/components/ui/nav-item";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from "@/ui-kit/Select";
@@ -426,7 +427,7 @@ function TerminalCard() {
           <HelpTip content={t("terminal.auditHelp")} />
         </p>
         <div className="flex flex-col gap-3">
-          <div className="inline-flex items-center gap-1.5">
+          <Field>
             <Switch
               id="terminal-enabled"
               label={t("terminal.enabled")}
@@ -434,8 +435,8 @@ function TerminalCard() {
               checked={cfg.enabled}
               onCheckedChange={(enabled) => setCfg((c) => ({ ...c, enabled }))}
             />
-            <HelpTip content={t("terminal.enabledHelp")} />
-          </div>
+            <FieldDescription>{t("terminal.enabledHint")} <HelpTip content={t("terminal.enabledHelp")} /></FieldDescription>
+          </Field>
           <TerminalNumberField
             label={t("terminal.idle")}
             help={t("terminal.idleHelp")}

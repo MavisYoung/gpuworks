@@ -8,6 +8,7 @@ import {
   type AccessAddressStatus,
 } from "../../api";
 import { APIError, apiErrorText } from "../../apiError";
+import CopyButton from "../../components/CopyButton";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -179,6 +180,10 @@ export default function AccessAddressCard() {
             }
           >
             {t("accessAddress.httpsStayFix")}
+            <span className="flex items-center gap-1">
+              <code>{t("accessAddress.httpsStayCommand")}</code>
+              <CopyButton size="small" text={t("accessAddress.httpsStayCommand")} label={tCommon("copy.code")} />
+            </span>
           </Notice>
         )}
 
