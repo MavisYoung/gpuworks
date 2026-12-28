@@ -17,12 +17,12 @@ import (
 //
 // Both enabling and disabling scheduling persist until the operator changes
 // their decision. Reports keep health and outside-use facts current without
-// revoking that decision. Ownership remains a hard boundary.
+// revoking that decision. Ownership and device grant failures take priority.
 
-// ErrInvalidCardScheduling, ErrCardNotOwned and ErrCardRuntimeRefused are
-// the refusals of SetCardScheduling.
+// SetCardScheduling refuses invalid actions and cards the node cannot grant.
 var (
 	ErrInvalidCardScheduling = errors.New("card scheduling is not one of stopped, schedulable")
+	ErrCardGrantBlocked      = errors.New("a hardware fault prevents the agent from granting the card")
 	ErrCardNotOwned          = errors.New("the card is not this node's to use")
 	// ErrCardRuntimeRefused is wrapped, with a *messages.ProductError naming
 	// ACCELERATOR_RUNTIME_UNSUPPORTED or ACCELERATOR_RUNTIME_UNREPORTED, by
@@ -87,6 +87,9 @@ func (s *Store) setCardScheduling(ctx context.Context, audit *Audit, nodeUUID, i
 			if !accelerator.CardUsable(card.Ownership) {
 				return ErrCardNotOwned
 			}
+			if card.grantBlocked() {
+				return ErrCardGrantBlocked
+			}
 			if mismatch := node.CardRuntimeRefusal(card); mismatch != nil {
 				return fmt.Errorf("%w: %w", ErrCardRuntimeRefused, cardRuntimeRefusalError(mismatch))
 			}
@@ -126,8 +129,8 @@ func (s *Store) setCardScheduling(ctx context.Context, audit *Audit, nodeUUID, i
 
 // SchedulingActions are what an operator may do to the card now: stop it
 // (unless they already have), or make it schedulable (when they stopped it,
-// or the platform's verdict keeps work off it) unless a card holder holds
-// it. The server answers this so a client never works it out (frontend
+// or the platform's verdict keeps work off it) unless a holder or a device
+// fault blocks it. The server answers this so a client never works it out (frontend
 // makes no business decisions). A reader that holds the node asks
 // Node.CardSchedulingActions, which also accounts for the host's runtime.
 func (g GPU) SchedulingActions() []string {
@@ -138,7 +141,7 @@ func (g GPU) SchedulingActions() []string {
 	if !g.SchedulingStopped {
 		actions = append(actions, string(CardSchedulingStopped))
 	}
-	if !g.HeldByHolder() && (g.SchedulingStopped || !g.CanTakeWork()) {
+	if !g.HeldByHolder() && !g.grantBlocked() && (g.SchedulingStopped || !g.CanTakeWork()) {
 		actions = append(actions, string(CardSchedulingSchedulable))
 	}
 	return actions

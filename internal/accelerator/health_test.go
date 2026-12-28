@@ -220,3 +220,24 @@ func TestMetaXHealthGuidesUseGlobalInventoryRecheck(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceGrantBlocked(t *testing.T) {
+	for _, tc := range []struct {
+		vendor  string
+		code    string
+		blocked bool
+	}{
+		{VendorKunlunxin, HealthVendorFault, true},
+		{VendorKunlunxin, HealthMemoryUncorrectable, true},
+		{VendorKunlunxin, HealthInventoryInvalid, true},
+		{VendorKunlunxin, HealthRuntimeUnusable, false},
+		{VendorKunlunxin, HealthTelemetryUnavailable, false},
+		{VendorKunlunxin, "", false},
+		{VendorAscend, HealthVendorFault, false},
+		{"", HealthVendorFault, false},
+	} {
+		if got := DeviceGrantBlocked(tc.vendor, tc.code); got != tc.blocked {
+			t.Errorf("DeviceGrantBlocked(%q, %q) = %v, want %v", tc.vendor, tc.code, got, tc.blocked)
+		}
+	}
+}
