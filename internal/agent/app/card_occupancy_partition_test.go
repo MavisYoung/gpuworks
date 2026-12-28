@@ -125,7 +125,9 @@ func TestPartitionGPUWorkersBelongToOneContainer(t *testing.T) {
 	cards := twoOwnedCards()
 	prober := &occupiedProber{FixedProber: gpu.FixedProber{VendorName: "nvidia", GPUs: cards}}
 	available := false
+	lookups := 0
 	driver := &partitionRootDriver{Driver: recording.New(filepath.Join(t.TempDir(), "calls")), lookup: func(_ context.Context, container string) (int, error) {
+		lookups++
 		if container != "gpuworks-speech" || !available {
 			return 0, errors.New("container root unavailable")
 		}
@@ -147,6 +149,13 @@ func TestPartitionGPUWorkersBelongToOneContainer(t *testing.T) {
 	stage0 := gpu.ComputeProcess{PID: partitionWorker(t), PCIeBDF: cards[0].PCIeBDF, Name: "python", MemoryBytes: 8 << 30}
 	stage1 := gpu.ComputeProcess{PID: partitionWorker(t), PCIeBDF: cards[0].PCIeBDF, Name: "python", MemoryBytes: 6 << 30}
 	external := gpu.ComputeProcess{PID: os.Getppid(), PCIeBDF: cards[0].PCIeBDF, Name: "python", MemoryBytes: 1 << 30}
+	// A partial list for the node can still identify both workers on this
+	// card. Starting here avoids relying on a previous complete reading.
+	available, prober.partial = true, true
+	if got := read(stage0, stage1); len(got) != 0 || lookups == 0 {
+		t.Fatalf("fresh partial list: outside = %+v, root lookups = %d", got, lookups)
+	}
+	available, prober.partial = false, false
 	read(stage0)
 	if got := read(stage0, stage1); len(got) != 1 || got[0].PID != stage1.PID {
 		t.Fatalf("without container roots, expected the existing conservative report, got %+v", got)
@@ -164,6 +173,14 @@ func TestPartitionGPUWorkersBelongToOneContainer(t *testing.T) {
 	available = false
 	if got := read(stage0, stage1, external); len(got) != 2 {
 		t.Fatalf("lost ownership evidence: expected only one worker slot, got %+v", got)
+	}
+	// Current container roots are not evidence about a cached list.
+	previous := lookups
+	available, prober.partial = true, true
+	prober.began = time.Now().Add(-time.Minute)
+	read(stage0, stage1)
+	if lookups != previous {
+		t.Fatal("looked up current roots for a stale partial list")
 	}
 }
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/accelerator"
@@ -173,10 +174,10 @@ func TestPartialProcessListProtectsSharedPartition(t *testing.T) {
 	o := &n.cards.occupancy
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if got := o.own[ident][7001]; got != "vllm" {
-		t.Fatalf("partial shared partition own engine = %q, want vllm", got)
+	if !o.byCard[ident].own[processID{7001, "vllm"}] {
+		t.Fatalf("lost confirmed engine: %v", o.byCard[ident].own)
 	}
-	if !o.shared[ident] {
+	if !o.byCard[ident].shared {
 		t.Fatal("partial shared partition shared flag = false, want true")
 	}
 }
@@ -203,10 +204,10 @@ func TestPartialProcessListAddsExternalOnIdentifiedSleepingCard(t *testing.T) {
 	o := &n.cards.occupancy
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if got := len(o.own[ident]); got != 0 {
+	if got := len(o.byCard[ident].own); got != 0 {
 		t.Fatalf("partial sleeping card own engines = %d, want 0", got)
 	}
-	if o.shared[ident] {
+	if o.byCard[ident].shared {
 		t.Fatal("partial sleeping card shared flag = true, want false")
 	}
 }
@@ -265,7 +266,58 @@ func TestPartialProcessListKeepsLeavingEngines(t *testing.T) {
 	o := &n.cards.occupancy
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if got := o.engines[ident][7001]; got != "vllm" {
-		t.Fatalf("leaving engine = %q, want it retained by a partial result", got)
+	if !o.byCard[ident].engines[processID{7001, "vllm"}] {
+		t.Fatalf("lost departing engine: %v", o.byCard[ident].engines)
+	}
+}
+
+// The runtime can annotate a report after the process decision. Neither
+// that annotation nor a missing card on a partial poll may edit the prior
+// decision or consume one of the complete idle readings needed for release.
+func TestPartialPollDoesNotLoseAnUnlistedCard(t *testing.T) {
+	_, job := sharedCardProcesses()
+	n := occupancyNode(t, twoOwnedCards(), []gpu.ComputeProcess{job}, nil)
+	charge := proto.CardProcess{PID: job.PID, Name: job.Name, MemoryBytes: job.MemoryBytes}
+	cards := readCards(n)
+	if len(cards[0].ForeignProcesses) != 1 {
+		t.Fatal("expected one initial process")
+	}
+	cards[0].ForeignProcesses[0].PID = 1234
+	p := n.prober.(*occupiedProber)
+	p.procs = nil
+	checkCharge(t, n, charge)
+	p.partial = true
+	n.CardHealthFindings(t.Context(), twoOwnedCards()[1:], true)
+	checkCharge(t, n, charge)
+	p.partial = false
+	for i := 1; i < occupancyReleaseRounds-1; i++ {
+		checkCharge(t, n, charge)
+	}
+	checkCharge(t, n)
+}
+
+func TestPartialProcessIdentityAndMemory(t *testing.T) {
+	known := proto.CardProcess{PID: 42, Name: "trainer", MemoryBytes: 2 << 30}
+	larger := known
+	larger.MemoryBytes = 5 << 30
+	unknown := known
+	unknown.MemoryBytes = 0
+	reused := known
+	reused.Name = "worker"
+	for _, tc := range []struct {
+		name       string
+		rows, want []proto.CardProcess
+	}{
+		{"duplicate", []proto.CardProcess{larger, known}, []proto.CardProcess{larger}},
+		{"unknown wins", []proto.CardProcess{unknown, larger}, []proto.CardProcess{unknown}},
+		{"reused PID", []proto.CardProcess{reused}, []proto.CardProcess{known, reused}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prior := []proto.CardProcess{known}
+			got := mergePartialProcesses(prior, tc.rows)
+			if !slices.Equal(got, tc.want) || prior[0] != known {
+				t.Fatalf("merge = %+v, want %+v, prior = %+v", got, tc.want, prior)
+			}
+		})
 	}
 }

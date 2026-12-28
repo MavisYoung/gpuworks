@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"gpuworks.ai/gpuworks/internal/agent/gpu"
 	"gpuworks.ai/gpuworks/internal/uninstallcheck"
 )
 
@@ -179,5 +180,40 @@ esac
 	}
 	if data, err := os.ReadFile(pidFile); err != nil || string(data) != "invalid-pid" {
 		t.Fatalf("preview changed persisted PID record: %v", err)
+	}
+}
+
+type processObservation struct {
+	rows []gpu.ComputeProcess
+	err  error
+}
+
+func (p processObservation) ComputeProcesses(context.Context) ([]gpu.ComputeProcess, error) {
+	return p.rows, p.err
+}
+
+func TestGPUProcessObservationCoverage(t *testing.T) {
+	rows := []gpu.ComputeProcess{{PID: 4242, PCIeBDF: "0000:01:00.0"}}
+	for _, tc := range []struct {
+		name            string
+		list            processObservation
+		status, summary string
+		details         int
+	}{
+		{"complete empty", processObservation{}, uninstallcheck.Warn, "Vendor compute-process observation", 0},
+		{"unavailable", processObservation{nil, context.DeadlineExceeded}, uninstallcheck.Unknown, "unavailable", 0},
+		{"partial empty", processObservation{nil, gpu.ErrPartialProcessList}, uninstallcheck.Unknown, "Partial", 0},
+		{"partial with rows", processObservation{rows, fmt.Errorf("list: %w", gpu.ErrPartialProcessList)}, uninstallcheck.Warn, "Partial", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := uninstallcheck.Item{Status: uninstallcheck.Unknown, Summary: "unavailable"}
+			observeGPUProcesses(context.Background(), tc.list, &item)
+			if item.Status != tc.status || !strings.HasPrefix(item.Summary, tc.summary) || len(item.Details) != tc.details {
+				t.Fatalf("check = %+v, want %s, %q and %d details", item, tc.status, tc.summary, tc.details)
+			}
+			if tc.details > 0 && item.Details[0] != "PID 4242; device 0000:01:00.0; GPU memory unknown" {
+				t.Fatalf("detail = %q", item.Details[0])
+			}
+		})
 	}
 }
