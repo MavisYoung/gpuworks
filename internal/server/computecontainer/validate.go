@@ -1,9 +1,6 @@
 package computecontainer
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"regexp"
 	"slices"
 	"sort"
@@ -14,6 +11,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
+	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 )
@@ -256,11 +254,5 @@ func webPassword(password string) (string, error) {
 	case len(password) > maxWebPassword:
 		return "", invalid("web_password", ReasonTooLong)
 	}
-	raw := make([]byte, 16)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	salt := hex.EncodeToString(raw)
-	sum := sha256.Sum256([]byte(password + salt))
-	return "sha256:" + salt + ":" + hex.EncodeToString(sum[:]), nil
+	return auth.HashPassword(password)
 }

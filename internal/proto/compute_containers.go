@@ -191,8 +191,9 @@ const ComputeContainerAccessDir = "/etc/gpuworks/access"
 // ComputeContainerAccess is what lets the user in.
 type ComputeContainerAccess struct {
 	AuthorizedKeys []string `json:"authorized_keys,omitempty"`
-	// WebPasswordHash is the web interface's login password as
-	// "sha256:<hex salt>:<hex sha256(password+salt)>", empty for none.
+	// WebPasswordHash is the web interface's login password as an encoded
+	// argon2id hash ("$argon2id$v=…"), which JupyterLab and code-server both
+	// check, empty for none.
 	WebPasswordHash string `json:"web_password_hash,omitempty"`
 }
 
