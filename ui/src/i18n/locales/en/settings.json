@@ -58,14 +58,14 @@
   },
   "outboundPolicy": {
     "title": "Outbound access policy",
-    "description": "The management node may reach private hosts; strict mode limits it to the allowlist.",
+    "description": "Strict mode adds an allowlist to otherwise open HTTP access from the management node to private and loopback hosts.",
     "permanent": "Cloud metadata, link-local and other reserved addresses are always blocked.",
     "adminOnly": "Administrator permission is required to view or change the outbound policy.",
     "loading": "Loading outbound policy…",
     "restrict": "Restrict access to private hosts",
     "hosts": "Allowed private hosts",
     "hostsHint": "Enter one hostname, IP or CIDR per line without wildcards.",
-    "readOnly": "Cannot save. Ask an admin to make server.yaml writable and retry.",
+    "readOnly": "Cannot save. Start the server with a writable configuration file.",
     "retry": "Retry",
     "reload": "Reload and discard draft",
     "failed": "The outbound policy could not be loaded or saved. Retry without changing the draft.",
@@ -127,7 +127,7 @@
     "title": "Version and updates",
     "check": "Check for updates",
     "unavailable": "Updates cannot be checked right now",
-    "unavailableHint": "Check that the server can reach the internet, and set HTTPS_PROXY on it if it needs a proxy. Offline, upload the catalog files and upgrade package here.", "checking": "Checking…", "unpublished": "Nothing has been published on the {{channel}} channel yet", "unpublishedHint": "Switch channels or wait for a release. You can still upload both catalogs.", "invalidIndex": "The sources answered with something that did not pass signature verification", "invalidIndexHint": "A gateway or proxy requiring sign-in may have intercepted the request. Check the server’s proxy settings or upload files to update.", "noChannelFix": "No online updates. Use a server archive and upload image and template catalogs.",
+    "unavailableHint": "Check server connectivity and set HTTPS_PROXY if needed. Offline, upload both catalogs and see the server row for upgrade options.", "checking": "Checking…", "unpublished": "Nothing has been published on the {{channel}} channel yet", "unpublishedHint": "Switch channels or wait for a release. You can still upload both catalogs.", "invalidIndex": "The sources answered with something that did not pass signature verification", "invalidIndexHint": "A gateway or proxy requiring sign-in may have intercepted the request. Check the server’s proxy settings or upload files to update.", "noChannelFix": "No online updates. Use a server archive and upload image and template catalogs.",
     "item": "Item",
     "current": "Current",
     "latest": "Latest",
@@ -266,7 +266,7 @@
     "title": "Branding",
     "adminOnly": "Only administrators can change the branding.",
     "logo": "Logo",
-    "logoHint": "Shown in the top bar and on the sign-in page. PNG, JPEG, WebP or SVG.", "logoHelp": "The logo fits within 160 × 24 px without stretching. You can crop it after upload. Raster images are reduced to at most 256 px on the longest side.",
+    "logoHint": "Shown in the top bar and on the sign-in page. PNG, JPEG, WebP or SVG.", "logoHelp": "The logo scales to fit 160 × 24 px in the top bar and 240 × 36 px on the sign-in page. You can crop it after upload. Raster images are reduced to at most 256 px on the longest side.",
     "uploadLogo": "Upload image",
     "restoreDefault": "Restore default",
     "productName": "Product name",
@@ -362,7 +362,7 @@
       "countUnknown": "The number of matching nodes is unavailable right now."
     },
     "rules": {
-      "intro": "Rules match from top to bottom; if no alternative address works, the original is used.",
+      "intro": "Try alternatives in rule order, then the original address if allowed.",
       "introHelp": "The original address is used last, unless a rule turns that off. An image download moves on after a failure or 3 minutes without new bytes. For a model, an address that errors is skipped at once (and cooled for 30 minutes on that node); a connection that receives no data for 5 minutes counts as a stall, and two stalls in a row at the same address move on to the next. Image rules match registries; model site rules match an http(s) site root. Without a rule, the node probes each registry and orders them by reachability and latency.",
       "new": "New rule",
       "tableLabel": "Source rules",
@@ -444,7 +444,7 @@
       "saved": "Sync group saved"
     },
     "credentials": {
-      "intro": "One credential per host, used by nodes to pull images and models.", "introHelp": "Enter a user name and password for an image registry, or a token for a model site. It is handed to a node only while it pulls and removed afterwards; the node's own Docker configuration is not changed. Passwords and tokens are not shown again after saving.",
+      "intro": "Each host’s credentials sync to compute nodes even when no pulls are pending.", "introHelp": "Enter a username and password for a registry or a token for a model site. Agents keep credentials in memory and refresh them on each sync without changing the node’s Docker configuration. Saved passwords and tokens are never displayed.",
       "new": "Add credential",
       "tableLabel": "Credentials",
       "empty": "No credentials. Nodes pull anonymously.",
@@ -461,7 +461,7 @@
       "username": "Username",
       "usernameRequired": "A registry login needs a user name.",
       "secret": "Password",
-      "secretHint": "Passwords and access tokens are stored encrypted and shown as dots.",
+      "secretHint": "Passwords and access tokens are encrypted and hidden after saving.",
       "secretKeepHelp": "Leave empty to keep the stored password.",
       "token": "Token",
       "tokenHelp": "The site's access token. It is stored encrypted and shown as dots after saving.",
@@ -531,19 +531,19 @@
       "previewFailed": "Cannot preview: {{detail}}"
     }
   },
-  "sshKey": { "title": "SSH Key", "description": "The SSH key pair the platform signs in to nodes with. Authorize it once per node.", "descriptionHelp": "Used for adding nodes, prechecks and out-of-band recovery. The private key is stored encrypted and never shown.", "publicKey": "Public key", "fingerprint": "Fingerprint", "createdAt": "Created", "authorizeCommand": "Authorize command", "import": "Import key", "importTitle": "Import an existing private key", "importHint": "An unencrypted OpenSSH or PKCS#8 private key replaces the current key on import.", "privateKey": "Private key", "imported": "Platform SSH key imported", "importFailed": "Import failed: {{detail}}", "rotate": "Regenerate", "rotateConfirm": "Regenerate the platform SSH key?", "rotateWarning": "Nodes that only authorized the current public key will stop accepting the server, and their out-of-band recovery fails until they authorize the new one.", "rotated": "Platform SSH key regenerated", "rotateFailed": "Regenerating failed: {{detail}}", "loadFailed": "Could not load the platform SSH key: {{detail}}" },
-  "deployment": {"title": "Deployment", "saved": "Deployment settings saved", "description": "Defaults for all deployments; each can set its own under Runtime Environment.", "startTimeout": "Start timeout (default)", "startTimeoutInvalid": "Enter a whole number between {{min}} and {{max}} seconds.", "startTimeoutHint": "Startup fails and is retried if health checks don’t pass in time. {{min}}–{{max}} s.", "startTimeoutHelp": "Changes affect only future starts. A deployment timeout takes precedence over a template timeout. Without a deployment override, a vLLM readiness deadline can extend the timeout.", "seconds": "s", "foreignHeadroom": "Headroom beside outside processes", "foreignHeadroomHint": "Extra GPU memory reserved on cards shared with external processes.", "foreignHeadroomHelp": "The larger of the share of the card and the minimum.\nThe memory of processes outside the platform is read once a minute; when it grows, the headroom keeps them and the instances on the card from running out of memory.\nA change applies to placements made afterwards.", "foreignHeadroomTipLabel": "About the headroom", "warning": {"noForeignHeadroom": "With no headroom, growth of an outside process can make it and the instances on its card run out of memory. Use only when those processes hold a fixed amount."}, "foreignHeadroomPct": "Share of card", "foreignHeadroomMin": "Minimum", "foreignHeadroomInvalid": "Enter a whole share from 0 to {{pctMax}} and a minimum from 0 to {{gibMax}} GiB."},
+  "sshKey": { "title": "SSH Key", "description": "The SSH key pair the platform signs in to nodes with. Authorize it once per node.", "descriptionHelp": "Used for adding nodes, prechecks and out-of-band recovery. The private key is stored encrypted and never shown.", "publicKey": "Public key", "fingerprint": "Fingerprint", "createdAt": "Created", "authorizeCommand": "Authorize command", "import": "Import key", "importTitle": "Import an existing private key", "importHint": "Importing an unencrypted SSH private key replaces the current key.", "privateKey": "Private key", "imported": "Platform SSH key imported", "importFailed": "Import failed: {{detail}}", "rotate": "Regenerate", "rotateConfirm": "Regenerate the platform SSH key?", "rotateWarning": "Nodes that only authorized the current public key will stop accepting the server, and their out-of-band recovery fails until they authorize the new one.", "rotated": "Platform SSH key regenerated", "rotateFailed": "Regenerating failed: {{detail}}", "loadFailed": "Could not load the platform SSH key: {{detail}}" },
+  "deployment": {"title": "Deployment", "saved": "Deployment settings saved", "description": "Defaults for all deployments; each can set its own under Runtime Environment.", "startTimeout": "Start timeout (default)", "startTimeoutInvalid": "Enter a whole number between {{min}} and {{max}} seconds.", "startTimeoutHint": "{{min}}–{{max}} s. Startup fails on health check timeout. Retry policy applies.", "startTimeoutHelp": "Changes affect only future starts. A deployment timeout takes precedence over a template timeout. Without a deployment override, a vLLM readiness deadline can extend the timeout.", "seconds": "s", "foreignHeadroom": "Headroom beside outside processes", "foreignHeadroomHint": "Extra GPU memory reserved on cards shared with external processes.", "foreignHeadroomHelp": "The larger of the share of the card and the minimum.\nThe memory of processes outside the platform is read once a minute; when it grows, the headroom keeps them and the instances on the card from running out of memory.\nA change applies to placements made afterwards.", "foreignHeadroomTipLabel": "About the headroom", "warning": {"noForeignHeadroom": "With no headroom, growth of an outside process can make it and the instances on its card run out of memory. Use only when those processes hold a fixed amount."}, "foreignHeadroomPct": "Share of card", "foreignHeadroomMin": "Minimum", "foreignHeadroomInvalid": "Enter a whole share from 0 to {{pctMax}} and a minimum from 0 to {{gibMax}} GiB."},
   "terminal": { "title": "Web Terminal", "saved": "Web terminal settings saved", "description": "Opens a node's host shell in the browser, for administrators only.", "auditHelp": "Auditing records metadata only: operator, node, duration and transferred bytes.", "privacy": "No terminal input or output content is recorded.", "enabled": "Enable Web Terminal", "enabledHelp": "When disabled, terminal entry points on all nodes stop working immediately and existing sessions are denied reconnection.", "idle": "Idle Timeout (minutes)", "idleHelp": "Only operator input counts as activity; continuously producing commands such as watch nvidia-smi do not renew the timeout.", "grace": "Process Cleanup Grace Period (seconds)", "graceHelp": "Closing a session sends SIGTERM first. If the process does not exit within this period, the entire session receives SIGKILL to prevent leftover processes from occupying VRAM.", "nodeLimit": "Per-node Concurrency Limit", "nodeLimitHelp": "New terminal requests return 429 after this limit is reached.", "globalLimit": "Platform Concurrency Limit", "globalLimitHelp": "Must not be lower than the per-node limit." },
-  "orphanCleanup": { "title": "Orphan Container Cleanup", "description": "Automatically removes gpuworks containers on nodes that belong to no deployment.", "enabled": "Enable orphan container cleanup" },
-  "security": { "title": "Security", "previewNetwork": "Allow playground HTML previews to make network requests", "previewNetworkRisk": "When on, pages a model generates can reach intranet services and this console's address.", "previewNetworkHelp": "When off, a preview can only load scripts, styles and images from HTTPS sites; other network requests are blocked.\nA preview never gets the console's login session, on or off.", "inferenceOpenAccess": "Accept /v1 inference requests without a token", "inferenceOpenAccessRisk": "When on, anyone who can reach this server can call the deployed models and use their GPUs.", "inferenceOpenAccessHelp": "When off, a request without an inference token is refused.\nWhen on, a request that carries a token is still verified.", "containerHostAccess": "Allow deployments' container options to take host access", "containerHostAccessRisk": "When on, anyone who can create a deployment can get root on the node.", "containerHostAccessHelp": "When off, a deployment's own docker arguments cannot use --privileged, host namespaces, added capabilities, loosened security profiles or host devices, or mount system directories such as /etc and /var/run.\nOptions a template brings still apply, and running deployments are unaffected.", "adminOnly": "Only administrators can change security settings.", "saved": "Security settings saved" },
+  "orphanCleanup": { "title": "Orphan Container Cleanup", "description": "Agents sharing a runtime may delete each other’s running gpuworks-* containers.", "enabled": "Enable orphan container cleanup" },
+  "security": { "title": "Security", "previewNetwork": "Allow playground HTML previews to make network requests", "previewNetworkRisk": "When on, pages a model generates can reach intranet services and this console's address.", "previewNetworkHelp": "When off, previews can still load scripts, styles, images, fonts and media over HTTPS, but fetch requests and WebSocket connections are blocked.\nPreviews never receive the console login session.", "inferenceOpenAccess": "Accept /v1 inference requests without a token", "inferenceOpenAccessRisk": "When on, anyone who can reach this server can call the deployed models and use their GPUs.", "inferenceOpenAccessHelp": "When off, a request without an inference token is refused.\nWhen on, a request that carries a token is still verified.", "containerHostAccess": "Allow deployments' container options to take host access", "containerHostAccessRisk": "When on, anyone who can create a deployment can get root on the node.", "containerHostAccessHelp": "When off, a deployment's own docker arguments cannot use --privileged, host namespaces, added capabilities, loosened security profiles or host devices, or mount system directories such as /etc and /var/run.\nOptions a template brings still apply, and running deployments are unaffected.", "adminOnly": "Only administrators can change security settings.", "saved": "Security settings saved" },
   "telemetry": {"title": "Request trace export (OpenTelemetry)", "description": "Sends traces of gateway requests to an OpenTelemetry Collector, without prompts or replies.", "descriptionHelp": "The collector forwards the spans to Jaeger, Tempo, Grafana Cloud, Datadog or another tracing backend. When the upstream gateway sends a traceparent, the platform's span joins its trace. Spans carry the model, tokens, cache hits, the time of each phase (queue, prefill, reasoning, answer) and the result.", "adminOnly": "Only administrators can change the export settings.", "settingError": "The saved export settings cannot be applied, so export is stopped. Save the settings again to recover.", "enabled": "Export", "endpoint": "Collector address", "endpointHint": "The server must reach this URL. A missing /v1/traces suffix is added.", "headers": "Headers", "headersHint": "Header values are encrypted. Leave saved fields blank to keep them.", "headerName": "Name of header {{n}}", "headerValue": "Value", "headerValueOf": "Value of header {{n}}", "headerKept": "Saved; leave empty to keep", "removeHeader": "Remove header {{n}}", "addHeader": "Add header", "sampleRatio": "Sample ratio", "sampleRatioHint": "Applies only to traces started by the gateway.", "sampleRatioHelp": "Upstream sampling decisions are preserved. The platform’s request view is unaffected.", "traceLink": "Trace link", "traceLinkHint": "Optional URL with {trace_id} for opening a trace from request details.", "test": "Send a test span", "testHint": "Send a test span with the current settings without saving them.", "testOK": "The collector accepted the test span", "testFailed": "Test failed", "testTrace": "Search the tracing backend for this trace id:", "status": "Status (since the server started)", "sendingTo": "Sending to", "notSending": "Not exporting", "counts": "Counts", "countsText": "exported {{exported}} · dropped {{dropped}} · failed {{failed}} · queued {{queued}}", "lastExport": "Last success", "lastError": "Last error", "saved": "Export settings saved", "state": {"on": "Exporting", "off": "Off", "failing": "Failing", "broken": "Settings unusable"}},
-  "mcp": {"title": "MCP service", "on": "On", "off": "Off", "switch": "Turn on the MCP service", "turnedOn": "MCP service turned on", "turnedOff": "MCP service turned off", "description": "Lets AI tools such as Claude Code and Cursor access this platform over MCP.", "descriptionHelp": "Covers the cluster overview, the platform API, the metric catalog and GPU topology. Tools act with the token owner's permissions and redact credentials; a token whose scope allows changes can also change the platform.", "adminOnly": "Only an administrator can turn it on or off.", "endpoint": "Endpoint", "auth": "Authentication", "authText": "Send a platform API token (read is enough): Authorization: Bearer gwp_…", "createToken": "Create a token", "tools": "Tools", "claudeCode": "Claude Code", "otherClients": "Other clients with HTTP transport", "dataNotice": "Platform data is sent to the model your MCP client uses, not to the platform's AI service."},
+  "mcp": {"title": "MCP service", "on": "On", "off": "Off", "switch": "Turn on the MCP service", "turnedOn": "MCP service turned on", "turnedOff": "MCP service turned off", "description": "MCP clients can change the platform if their token permits writes.", "descriptionHelp": "Tools such as Claude Code and Cursor can query the cluster overview, platform API, metric catalog and GPU topology. The token owner’s permissions apply. Credentials are redacted in results.", "adminOnly": "Only an administrator can turn it on or off.", "endpoint": "Endpoint", "auth": "Authentication", "authText": "A read-only token suffices for queries. Use Authorization: Bearer gwp_…", "createToken": "Create a token", "tools": "Tools", "claudeCode": "Claude Code", "otherClients": "Other clients with HTTP transport", "dataNotice": "Platform data is sent to the model your MCP client uses, not to the platform's AI service."},
   "listen": {
     "title": "Listen addresses",
     "description": "The addresses this server binds on this host, stored in server.yaml.",
     "descriptionHelp": "127.0.0.1 is bound as well, for local tools. These only decide where this server answers; nodes, users and API clients choose the address they use to reach it, and a domain, reverse proxy or NAT forwarding to these works as well.",
     "console": "Console address",
-    "consoleHint": "Enter local IP:port pairs separated by commas.", "consoleHelp": "Node connections and the inference API use these addresses unless configured separately.",
+    "consoleHint": "Nodes and inference clients use this address by default and may lose access.", "consoleHelp": "Enter local IP:port pairs separated by commas. For services without separate addresses, update client addresses or forwarding rules when you change this setting.",
     "consoleRequired": "Enter at least one IP:port",
     "advanced": "Advanced",
     "agent": "Node connection address",
@@ -632,7 +632,7 @@
       },
       "stats": {
         "title": "Service quality / GPU utilization / GPU hours / scheduling activity",
-        "description": "All four share a retention period. You can stop collecting the first three."
+        "description": "All share a retention period. Data expires even if you disable the first three."
       },
       "zone": {
         "title": "Statistics time zone",
@@ -657,7 +657,7 @@
     "adminOnly": "Only administrators can start debug collection and collect diagnostics.",
     "bundle": {
       "title": "Collect diagnostics",
-      "description": "Packs the logs and related records of a time range for technical support.",
+      "description": "Check the archive before sharing. Debug logs may contain prompts and replies.",
       "descriptionHelp": "Archives are kept for {{days}} days. Includes the server log, the related nodes' agent logs and diagnosis reports, instance logs, debug collection records, and the related nodes, deployments, events, images, model files, storages, settings and request records. Credentials keep only their first 8 characters; prompts and replies are not included (except in requests a debug collection recorded).",
       "window": "Time range",
       "lastHours_one": "Last {{count}} hour",
@@ -673,7 +673,7 @@
       "nodesHelp": "Collects these nodes' agent logs; at most {{max}}.",
       "useSuggested": "Use suggested deployments and nodes",
       "clearScope": "Clear selection",
-      "suggestedFailedHint": "Priority goes to failed deployments and related nodes (now or past {{hours}}h).",
+      "suggestedFailedHint": "Failed deployments and their nodes get priority (now or past {{hours}}h).",
       "suggestedActiveHint": "Preselected deployments and nodes active now or in the past {{hours}} hours.",
       "start": "Start collecting",
       "startConfirm": "Start collecting diagnostics?",
@@ -705,8 +705,8 @@
     },
     "debug": {
       "title": "Debug collection",
-      "description": "Records debug logs and the chosen deployments' full requests until time or space runs out.",
-      "descriptionHelp": "Debug logs go to separate files; regular log levels stay as they are. A recorded request holds the request, every frame the engine returned, every frame the client received and how it ended. Collecting diagnostics picks up debug collections that overlap its time range.",
+      "description": "Capture debug logs and selected deployments’ requests up to time or size limits.",
+      "descriptionHelp": "Debug logs use separate files without changing normal log levels. Records can include the raw request, frames sent by the engine and received by the client, and how the request ended. Records exceeding the per-request size limit are truncated. Diagnostic archives include debug sessions that match the selected scope and overlap the time range.",
       "collecting": "Collecting",
       "last": "Last debug collection",
       "startedAt": "Started",
@@ -733,14 +733,14 @@
         "offline": "Node offline",
         "unsupported": "The node's agent version does not support it"
       },
-      "contentWarning": "Prompts and replies of the selected deployments are recorded in full. They stay on the server and nodes and are deleted after {{days}} days.",
+      "contentWarning": "Debug capture logs prompts and replies for selected deployments. The server and nodes delete the logs after {{days}} days.",
       "duration": "Duration",
       "durationHelp": "At most {{max}} minutes.",
       "minutes": "minutes",
       "size": "Total size limit",
       "sizeHint": "Server logs and request records share a limit of {{max}} GiB.", "sizeHelp": "Agent logs have a separate limit of {{node}} per node. Each request records up to {{request}}.",
       "deployments": "Deployments",
-      "deploymentsHint": "Record full requests and enable agent debug logs on the hosting nodes.",
+      "deploymentsHint": "Record raw requests and enable agent debug logs on the hosting nodes.",
       "nodes": "Nodes",
       "nodesHelp": "Turns on agent debug logs on these nodes.",
       "start": "Start debug collection",
@@ -751,5 +751,5 @@
       "stopped": "Debug collection stopped."
     }
   },
-  "priority": {"title": "Request priority", "help": "A priority class decides the priority the gateway gives a request: larger values are more important. Deployments with request priority on queue requests by it in the engine; an API key may be bound to a class, and clients choose within what the key allows with the X-GPUWorks-Priority-Class request header. Keys bound to no class and requests without a key run at the default class; the playground, evaluations and batches run at the class chosen on the page. Built-in classes keep their names and values and cannot be deleted.", "helpLabel": "About request priority", "create": "New class", "createTitle": "New priority class", "editTitle": "Edit priority class {{name}}", "class": "Class", "name": "Name", "nameHint": "Start with a letter and use up to 32 lowercase letters, digits or hyphens.", "displayName": "Display name", "value": "Value", "valueHint": "From {{min}} to {{max}}, with higher values taking priority.", "valueHelp": "With SGLang’s default threshold, a request can preempt a running request if its priority is more than 10 points higher.", "builtinValue": "A built-in class keeps its value", "description": "Description", "default": "Default", "builtin": "Built-in", "makeDefault": "Make default", "defaultSet": "{{name}} is now the default class", "deleteConfirm": "Delete priority class {{name}}?", "deleted": "Priority class deleted", "saved": "Priority class saved", "adminOnly": "Only administrators can change priority classes.", "save": "Save", "delete": "Delete", "edit": "Edit"}
+  "priority": {"title": "Request priority", "help": "A priority class decides the priority the gateway gives a request: larger values are more important. Deployments with request priority on queue requests by it in the engine; an API key may be bound to a class, and clients choose within what the key allows with the X-GPUWorks-Priority-Class request header. Keys bound to no class and requests without a key run at the default class; the playground, evaluations and batches run at the class chosen on the page. Built-in classes keep their names and values and cannot be deleted.", "helpLabel": "About request priority", "create": "New class", "createTitle": "New priority class", "editTitle": "Edit priority class {{name}}", "class": "Class", "name": "Name", "nameHint": "Start with a letter and use up to 32 lowercase letters, digits or hyphens.", "displayName": "Display name", "value": "Value", "valueHint": "{{min}}–{{max}}. Higher values take priority and may preempt running requests.", "valueHelp": "With SGLang’s default threshold, a request can preempt a running request if its priority is more than 10 points higher.", "builtinValue": "A built-in class keeps its value", "description": "Description", "default": "Default", "builtin": "Built-in", "makeDefault": "Make default", "defaultSet": "{{name}} is now the default class", "deleteConfirm": "Delete priority class {{name}}?", "deleted": "Priority class deleted", "saved": "Priority class saved", "adminOnly": "Only administrators can change priority classes.", "save": "Save", "delete": "Delete", "edit": "Edit"}
 }

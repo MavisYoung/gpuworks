@@ -100,7 +100,7 @@ test("the settings card lists the classes, and an administrator adds one, makes 
   within(bound).getByRole("button", { name: "Make default" });
 
   await user.click(await screen.findByRole("button", { name: "New class" }));
-  await checkSettingsHelp(user, i18n.t("settings:priority.valueHint", { min: -100, max: 100 }), i18n.t("settings:priority.valueHelp"));
+  await checkSettingsHelp(user, i18n.t("common:helpTip.label"), i18n.t("settings:priority.valueHint", { min: -100, max: 100 }), i18n.t("settings:priority.valueHelp"));
   await user.type(screen.getByLabelText("Name"), "silver");
   await user.type(screen.getByLabelText("Display name"), "Silver");
   const value = screen.getByLabelText("Value");

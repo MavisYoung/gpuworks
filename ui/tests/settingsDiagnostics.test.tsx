@@ -97,13 +97,13 @@ test("an admin starts a debug collection with the server's defaults and the chos
   const duration = (await screen.findByRole("spinbutton", { name: d.debug.duration })) as HTMLInputElement;
   await waitFor(() => assert.equal(duration.value, "10"));
   assert.equal((screen.getByRole("spinbutton", { name: d.debug.size }) as HTMLInputElement).value, "10");
-  await checkSettingsHelp(user, d.debug.sizeHint.replace("{{max}}", "50"), d.debug.sizeHelp.replace("{{node}}", "200.0 MiB").replace("{{request}}", "16.0 MiB"));
+  await checkSettingsHelp(user, i18n.t("common:helpTip.label"), d.debug.sizeHint.replace("{{max}}", "50"), d.debug.sizeHelp.replace("{{node}}", "200.0 MiB").replace("{{request}}", "16.0 MiB"));
   for (const input of screen.getAllByRole("spinbutton")) {
     await user.clear(input);
     await user.tab();
     assert.equal((input as HTMLInputElement).value, "10");
   }
-  assert.ok(screen.getByText("Prompts and replies of the selected deployments are recorded in full. They stay on the server and nodes and are deleted after 7 days."));
+  assert.ok(screen.getByText("Debug capture logs prompts and replies for selected deployments. The server and nodes delete the logs after 7 days."));
   await user.click(screen.getByRole("combobox", { name: d.debug.deployments }));
   await user.click(await screen.findByText("qwen-chat"));
   assert.equal(screen.getByRole("combobox", { name: d.debug.deployments }).getAttribute("aria-expanded"), "true");
@@ -173,7 +173,7 @@ test("collecting diagnostics sends the window and lists the archive to download"
   const api = stub({ bundles: () => list });
   const user = renderWith(<DiagnosticsBundleCard />);
   assert.ok(await screen.findByText(d.bundle.empty));
-  await checkSettingsHelp(user, d.bundle.deploymentsHint, d.bundle.deploymentsHelp);
+  await checkSettingsHelp(user, i18n.t("common:helpTip.label"), d.bundle.deploymentsHint, d.bundle.deploymentsHelp);
   await user.click(screen.getByRole("switch", { name: d.bundle.doctor }));
   await user.click(screen.getByRole("button", { name: d.bundle.start }));
   await confirm(user);
@@ -297,7 +297,7 @@ test("each card states what it does in one line and keeps the details behind the
     [<DiagnosticsBundleCard />, d.bundle.description, d.bundle.descriptionHelp.replace("{{days}}", "7")],
   ] as const) {
     const user = renderWith(card);
-    await checkSettingsHelp(user, description, help);
+    await checkSettingsHelp(user, i18n.t("common:helpTip.label"), description, help);
     cleanup();
   }
 });

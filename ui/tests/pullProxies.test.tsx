@@ -91,9 +91,9 @@ test("creating an entry sends the drawer's fields with the password and defaults
   await user.click(screen.getByRole("button", { name: text.new }));
   const drawer = await screen.findByRole("dialog");
   assert.equal(Boolean(within(drawer).queryByText("Filter by node labels; leave empty for every node.")), false);
-  await checkSettingsHelp(user, text.noProxyHint, text.noProxyHelp);
-  await checkSettingsHelp(user, text.controlPlaneHint, text.controlPlaneHelp);
-  await checkSettingsHelp(user, i18n.t("settings:pull.selector.semantics"), i18n.t("settings:pull.selector.semanticsHelp"));
+  await checkSettingsHelp(user, i18n.t("common:helpTip.label"), text.noProxyHint, text.noProxyHelp);
+  await checkSettingsHelp(user, i18n.t("common:helpTip.label"), text.controlPlaneHint, text.controlPlaneHelp);
+  await checkSettingsHelp(user, i18n.t("common:helpTip.label"), i18n.t("settings:pull.selector.semantics"), i18n.t("settings:pull.selector.semanticsHelp"));
   assert.equal(checked(checkbox(drawer, text.controlPlaneLabel)), true, "a new entry without node requirements serves the management node");
   await user.type(within(drawer).getByLabelText(text.httpProxy), "http://proxy.corp:3128");
   await user.type(within(drawer).getByLabelText(text.noProxy), "localhost,.corp");

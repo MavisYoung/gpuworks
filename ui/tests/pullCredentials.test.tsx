@@ -195,7 +195,7 @@ test("a model site token is created with only a host and a token, and an empty u
   await user.click(within(drawer).getByRole("radio", { name: text.typeSite }));
   assert.equal(within(drawer).queryByLabelText(text.username), null, "a token has no user name field");
   assert.ok(within(drawer).getByText(text.typeSiteHint));
-  await checkSettingsHelp(user, text.typeSiteHint, text.typeSiteHelp);
+  await checkSettingsHelp(user, i18n.t("common:helpTip.label"), text.typeSiteHint, text.typeSiteHelp);
   const host = within(drawer).getByLabelText(text.host) as HTMLInputElement;
   assert.equal(host.placeholder, text.hostPlaceholderSite);
   await user.type(host, " huggingface.co ");

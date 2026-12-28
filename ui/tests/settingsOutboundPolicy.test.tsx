@@ -90,7 +90,7 @@ test("read-only configuration displays saved values and disables mutations", asy
   assert.equal(toggle.hasAttribute("data-disabled"), true);
   assert.equal((screen.getByRole("textbox") as HTMLTextAreaElement).disabled, true);
   assert.equal((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled, true);
-  assert.ok(screen.getByText(/make server.yaml writable and retry/));
+  assert.ok(screen.getByText("Cannot save. Start the server with a writable configuration file."));
   assert.equal(calls.length, 1);
 });
 
@@ -134,7 +134,7 @@ test("the card explains defaults and permanent bans in Chinese", async () => {
   render(<I18nextProvider i18n={chinese.i18n}><Card /></I18nextProvider>);
   const toggle = await screen.findByRole("switch", { name: "限制私网主机访问" });
   assert.equal(toggle.getAttribute("aria-checked"), "false");
-  assert.ok(screen.getByText(/默认允许管理节点访问内网主机/));
+  assert.ok(screen.getByText("管理节点默认可通过 HTTP 访问私网和回环地址，严格模式下仅限白名单。"));
   assert.ok(screen.getByText(/云元数据、链路本地等保留地址始终禁止访问/));
   assert.ok(screen.getByRole("textbox", { name: "允许访问的私网主机" }));
 });

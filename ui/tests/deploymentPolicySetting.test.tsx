@@ -78,7 +78,7 @@ test("shows the stored start timeout and saves only that field", async () => {
     await waitFor(() => assert.equal(card.input().value, "1800"));
 
     const user = userEvent.setup({ document: dom.window.document });
-    await checkSettingsHelp(user, text("startTimeoutHint").replace("{{min}}", "60").replace("{{max}}", "86400"), text("startTimeoutHelp"));
+    await checkSettingsHelp(user, i18n.t("common:helpTip.label"), text("startTimeoutHint").replace("{{min}}", "60").replace("{{max}}", "86400"), text("startTimeoutHelp"));
     await user.clear(card.input());
     await user.type(card.input(), "3600");
     await user.click(card.save());
