@@ -112,8 +112,12 @@ export function RegisterModal({ open, onClose, onDone, manualSeed, localDirector
   // What the last reading of the directory was for has changed: its answer is no longer wanted.
   const dropPreview = () => { previewRequest.current++; setPreviewing(false); setPreview(null); setURLPreview(null); };
   const reset = () => { dropPreview(); setForce(false); setProblem(null); form.reset(initial()); setRefusal(null); setTaken(null); setRegistrationError(""); setStorageId(undefined); };
-  // Opened again it starts from what it was opened with; while open, only the user changes it.
-  useEffect(() => { if (open) reset(); }, [open]);
+  // Opened again it starts from what it was opened with; closing or unmounting drops any in-flight preview.
+  useEffect(() => {
+    if (open) reset();
+    else dropPreview();
+    return () => { previewRequest.current++; };
+  }, [open]);
   /** Fills fields in; a mark left on them by an earlier check goes. */
   const fill = (values: Values) => {
     const names = Object.keys(values) as (keyof Values)[];
@@ -160,6 +164,7 @@ export function RegisterModal({ open, onClose, onDone, manualSeed, localDirector
     setPreviewing(true);
     try {
       await outbound.authorize();
+      if (request !== previewRequest.current) return;
       const result = await api.previewURLModel(url);
       if (request !== previewRequest.current) return;
       setURLPreview(result);
