@@ -2760,7 +2760,7 @@ specs:
   - --data-parallel-size-local
   - '${DP_LOCAL}'
   - --data-parallel-start-rank
-  - '${DP_START_RANK}'
+  - '${GPUWORKS_NODE_RANK}'
   - --tensor-parallel-size
   - '4'
   - --enable-expert-parallel
@@ -2831,7 +2831,6 @@ specs:
                   "TP_SIZE": 4,
                   "SP_DEGREE": 1,
                   "DP_LOCAL": dp_local,
-                  "DP_START_RANK": "${GPUWORKS_NODE_RANK}" if gpu.nnodes == 2 else "0",
               },
           )
   api:
