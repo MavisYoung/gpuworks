@@ -26,6 +26,7 @@ type ppuWorkaroundProfile struct {
 	spec     string
 	flags    [][2]string
 	switches []string
+	absent   []string
 	env      map[string]string
 }
 
@@ -35,11 +36,13 @@ var ppuWorkaroundProfiles = []ppuWorkaroundProfile{
 		// attempt on the same revision failed. The all-graphs-disabled rung was
 		// never reached, so --disable-cuda-graph must stay out.
 		model: "qwen/qwen3-14b", spec: "fp8-sglang-ppu-no-piecewise-9a283b4a",
-		switches: []string{"--disable-piecewise-cuda-graph"},
+		switches: []string{"--disable-prefill-cuda-graph"},
+		absent:   []string{"--disable-piecewise-cuda-graph", "--disable-cuda-graph", "--disable-decode-cuda-graph"},
 	},
 	{
 		model: "qwen/qwen3-4b", spec: "fp8-sglang-ppu-no-piecewise-96b30dc1",
-		switches: []string{"--disable-piecewise-cuda-graph"},
+		switches: []string{"--disable-prefill-cuda-graph"},
+		absent:   []string{"--disable-piecewise-cuda-graph", "--disable-cuda-graph", "--disable-decode-cuda-graph"},
 	},
 	{
 		// AWQ on PPU runs on a float16 compute dtype; the vision tower also has
@@ -83,6 +86,11 @@ func TestPPUProfilesKeepTheirEvidenceBoundArguments(t *testing.T) {
 			for _, flag := range expected.switches {
 				if !slices.Contains(spec.Args, flag) {
 					t.Errorf("%s no longer passes %s: %v", spec.Name, flag, spec.Args)
+				}
+			}
+			for _, flag := range expected.absent {
+				if slices.Contains(spec.Args, flag) {
+					t.Errorf("%s unexpectedly passes %s: %v", spec.Name, flag, spec.Args)
 				}
 			}
 			for key, want := range expected.env {
