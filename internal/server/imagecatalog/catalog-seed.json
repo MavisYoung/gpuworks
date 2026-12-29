@@ -1,7 +1,7 @@
 {
   "schema_version": 10,
-  "catalog_version": "2026-12-27.a4a73714",
-  "sha256": "cdc52cea973f2681b5637b63f1622b23a31faa7001a17e665805285f1734520b",
+  "catalog_version": "2026-12-28.a1e21274",
+  "sha256": "bc94feb8728011884f48fcf20b2cd023b8034d1b87d964e77f9146902bf2e7c6",
   "series": [
     {
       "name": "Basalt · CUDA",
@@ -1031,7 +1031,7 @@
           "download_size_bytes": 9998252547,
           "registry_digest": "sha256:2bc6605febd23ee04e059289f098f85346c403fb43c674df16279ed1aeb7d9ff",
           "auto_select": "manual",
-          "notes": "上游 vllm/vllm-openai:v0.35.0 的 amd64 平台清单原样发布（摘要相同）。CUDA 13.2，torch 2.14.0+cu132， Python 3.14，驱动需 ≥ 580。0.35.0 是第一个带 DeepSeek-V4.1 A100（SM80）专用核的正式版。 只手动选用，由 DeepSeek-V4.1-Flash-1214 模板的 A100 配方固定引用。 真机证据：2026-12-22 在 8 × A100-SXM4-80GB（NV12 全互联，驱动 620.70.10）上原生运行同一镜像里的 vLLM， TP8 + DSpark，GSM8K 全量 1277/1319，思考与并行工具调用正常。",
+          "notes": "上游 vllm/vllm-openai:v0.35.0 的 amd64 平台清单原样发布（摘要相同）。CUDA 13.2，torch 2.14.0+cu132， Python 3.14，驱动需 ≥ 580。0.35.0 是第一个带 DeepSeek-V4.1 A100（SM80）专用核的正式版。 只手动选用，由 DeepSeek-V4.1-Flash-1214 模板的 A100 配方和 H200 低延迟配方固定引用。 真机证据：2026-12-22 在 8 × A100-SXM4-80GB（NV12 全互联，驱动 620.70.10）上原生运行同一镜像里的 vLLM， TP8 + DSpark，GSM8K 全量 1277/1319，思考与并行工具调用正常。2026-12-28 在 8 × H200 SXM（驱动 595.112.07） 上同样原生运行，TP8 + DSpark 自适应验证，GSM8K 98/100，思考、工具调用与图片输入正常。",
           "vllm_omni": false
         },
         {
@@ -1122,6 +1122,20 @@
           "vllm_omni": true
         },
         {
+          "name": "hggc13.0-vllm0.34.0-r2",
+          "image_ref": "gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r2",
+          "engine_version": "0.34.0",
+          "framework_version": "13.0",
+          "arch": "amd64",
+          "registry_sources": [
+            "quay.io/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r2",
+            "swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r2"
+          ],
+          "download_size_bytes": 12542714660,
+          "registry_digest": "sha256:75c80ecc486f43b03a7fce04fb0a22576c07036e1e3cc06be0db636d09c7e382",
+          "notes": "2026-12-28 真武 ZW810E，内核 4.19.90-89.20.v2401.ky10.x86_64， hggc13.0-vllm0.34.0-r2 补齐 cuMem 分配器。Qwen3-0.6B 普通启动、 一级和二级休眠唤醒后对话均通过，容器未重启。"
+        },
+        {
           "name": "hggc13.0-vllm0.34.0-r1",
           "image_ref": "swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1",
           "engine_version": "0.34.0",
@@ -1131,7 +1145,8 @@
             "quay.io/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1"
           ],
           "download_size_bytes": 12542705623,
-          "registry_digest": "sha256:7101f82edb338dbb5657d8368b3e9e6b2fc517c2bd5ec278c62531c97bb94c5f"
+          "registry_digest": "sha256:7101f82edb338dbb5657d8368b3e9e6b2fc517c2bd5ec278c62531c97bb94c5f",
+          "auto_select": "manual"
         }
       ]
     },

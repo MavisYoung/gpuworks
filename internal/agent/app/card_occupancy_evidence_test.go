@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"gpuworks.ai/gpuworks/internal/agent/engine"
 	"gpuworks.ai/gpuworks/internal/agent/gpu"
@@ -107,6 +108,234 @@ func TestPartialGuessCanBeRevisedAfterRestart(t *testing.T) {
 			}
 			checkCharge(t, n)
 		})
+	}
+}
+
+// The old worker's slot is still reserved when the first sighting of
+// its replacement is partial. There is no container root to identify it.
+func TestPartialListDuringWorkerRestart(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		restartAgent bool
+	}{{"same agent", false}, {"restarted agent", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			worker, job := sharedCardProcesses()
+			dir := t.TempDir()
+			p := sharedCardProber(worker)
+			n := startOccupancyAgent(dir, p, true)
+			checkCharge(t, n)
+
+			worker.PID++
+			p.partial, p.procs = true, []gpu.ComputeProcess{worker}
+			charge := proto.CardProcess{PID: worker.PID, Name: worker.Name, MemoryBytes: worker.MemoryBytes}
+			checkCharge(t, n, charge)
+			if tc.restartAgent {
+				n = startOccupancyAgent(dir, p, true)
+				charge.PID = 0
+			}
+			p.partial = false
+			for range occupancyReleaseRounds - 1 {
+				checkCharge(t, n, charge)
+			}
+			checkCharge(t, n)
+
+			// A visible confirmed worker leaves no room for doubt about
+			// the other process, even on a partial reading.
+			p.partial, p.procs = true, []gpu.ComputeProcess{worker, job}
+			realJob := proto.CardProcess{PID: job.PID, Name: job.Name, MemoryBytes: job.MemoryBytes}
+			checkCharge(t, n, realJob)
+			p.partial, p.procs = false, []gpu.ComputeProcess{job}
+			checkCharge(t, startOccupancyAgent(dir, p, true), realJob)
+		})
+	}
+}
+
+func TestPartialHistoryBoundsChargesAndSurvivesRestart(t *testing.T) {
+	worker, job := sharedCardProcesses()
+	p := sharedCardProber(worker)
+	dir := t.TempDir()
+	n := startOccupancyAgent(dir, p, true)
+	checkCharge(t, n)
+	p.partial = true
+	all := []gpu.ComputeProcess{worker}
+	var jobs []proto.CardProcess
+	for i := range 2 * partialProcessLimit {
+		job.PID++
+		all = append(all, job)
+		jobs = append(jobs, proto.CardProcess{PID: job.PID, Name: job.Name, MemoryBytes: job.MemoryBytes})
+		p.procs = []gpu.ComputeProcess{worker, job}
+		got := readCards(n)[0].ForeignProcesses
+		if len(jobs) <= partialProcessLimit {
+			if !slices.Equal(got, jobs) {
+				t.Fatalf("round %d lost a known holder before overflow", i+1)
+			}
+			continue
+		}
+		if len(got) != partialProcessLimit || got[len(got)-1].PID != 0 || got[len(got)-1].MemoryBytes != 0 {
+			t.Fatalf("round %d: want bounded history including an unknown holder, got %d rows", i+1, len(got))
+		}
+	}
+	restarted := startOccupancyAgent(dir, p, true)
+	p.err = context.DeadlineExceeded
+	bounded := slices.Clone(jobs[:partialProcessLimit-1])
+	bounded = append(bounded, omittedForeignProcesses())
+	checkCharge(t, restarted, bounded...)
+	p.err, p.procs = nil, nil
+	checkCharge(t, restarted, bounded...)
+	// The last job was positively identified beside the worker, but its
+	// PID did not fit in the snapshot. Its return alone cannot establish
+	// ownership, even if the worker has disappeared and the list is full.
+	p.partial, p.procs = false, []gpu.ComputeProcess{job}
+	for range occupancyReleaseRounds + 1 {
+		got := readCards(restarted)[0].ForeignProcesses
+		if !slices.Contains(got, omittedForeignProcesses()) {
+			t.Fatal("lost external identity made the card shareable")
+		}
+	}
+	p.procs = nil
+	for range occupancyReleaseRounds - 1 {
+		if len(readCards(restarted)[0].ForeignProcesses) == 0 {
+			t.Fatal("released unresolved occupancy early")
+		}
+	}
+	checkCharge(t, restarted)
+	// Complete listings share the input deduplication path. They must
+	// replace the estimate when the confirmed worker is still visible.
+	p.procs = all
+	checkCharge(t, n, jobs...)
+}
+
+func TestPartialHistoryAcrossBoots(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		boot     func(written time.Time) time.Time
+		rebooted bool
+	}{
+		{"host reboot", func(written time.Time) time.Time { return written.Add(time.Minute) }, true},
+		{"agent restart", func(written time.Time) time.Time { return written.Add(-time.Minute) }, false},
+		{"unknown boot time", func(time.Time) time.Time { return time.Time{} }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			_, job := sharedCardProcesses()
+			job.MemoryBytes = 1 << 20
+			p := sharedCardProber()
+			p.partial = true
+			for range partialProcessLimit + 1 {
+				job.PID++
+				p.procs = append(p.procs, job)
+			}
+			first := startOccupancyAgent(dir, p, false)
+			rows := readCards(first)[0].ForeignProcesses
+			if len(rows) != partialProcessLimit || rows[len(rows)-1] != omittedForeignProcesses() {
+				t.Fatal("expected the last external job to overflow the snapshot")
+			}
+			info, err := os.Stat(first.cards.occupancy.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Only the omitted PID is visible. After a reboot our worker has
+			// reused it. Otherwise the external job could still be running.
+			p.partial, p.procs = false, []gpu.ComputeProcess{job}
+			n := startOccupancyAgent(dir, p, true)
+			o := &n.cards.occupancy
+			o.bootTime = func() time.Time { return tc.boot(info.ModTime()) }
+			o.load(o.path)
+			if !tc.rebooted {
+				for range occupancyReleaseRounds + 1 {
+					if !slices.Contains(readCards(n)[0].ForeignProcesses, omittedForeignProcesses()) {
+						t.Fatal("an omitted external job could be mistaken for our worker")
+					}
+				}
+				return
+			}
+			for i := range rows {
+				rows[i].PID = 0
+			}
+			rows[len(rows)-1] = proto.CardProcess{}
+			for round := range occupancyReleaseRounds - 1 {
+				if !slices.Equal(readCards(n)[0].ForeignProcesses, rows) {
+					t.Errorf("round %d: want prior charges without process identities", round+1)
+				}
+			}
+			checkCharge(t, n)
+		})
+	}
+}
+
+func TestPartialHistoryForgetsUnchargedCandidates(t *testing.T) {
+	worker, job := sharedCardProcesses()
+	p := sharedCardProber()
+	p.partial = true
+	n := startOccupancyAgent(t.TempDir(), p, true)
+	for range 2 * partialProcessLimit {
+		worker.PID++
+		p.procs = []gpu.ComputeProcess{worker, job}
+		checkCharge(t, n, proto.CardProcess{PID: job.PID, Name: job.Name, MemoryBytes: job.MemoryBytes})
+	}
+	o := &n.cards.occupancy
+	o.mu.Lock()
+	u := o.byCard[ourFirstCard().Idents[0]]
+	o.mu.Unlock()
+	if len(u.guessed) != 1 || !u.guessed[processID{job.PID, job.Name}] {
+		t.Fatalf("retained %d guesses, want only the unresolved charge", len(u.guessed))
+	}
+}
+
+// Collapsing estimates must not manufacture a confirmed foreign identity.
+// With one worker and two candidates, only the larger charge is reported.
+func TestPartialHistoryWithOnlyEstimatesCanRelease(t *testing.T) {
+	for _, name := range []string{"python3", ""} {
+		t.Run("name="+name, func(t *testing.T) {
+			checkPartialEstimateRelease(t, name)
+		})
+	}
+}
+
+func checkPartialEstimateRelease(t *testing.T, name string) {
+	t.Helper()
+	worker, job := sharedCardProcesses()
+	job.Name = name
+	p := sharedCardProber()
+	p.partial = true
+	dir := t.TempDir()
+	n := startOccupancyAgent(dir, p, true)
+	for range 2 * partialProcessLimit {
+		job.PID++
+		p.procs = []gpu.ComputeProcess{worker, job}
+		readCards(n)
+	}
+	restarted := startOccupancyAgent(dir, p, true)
+	p.partial, p.procs = false, []gpu.ComputeProcess{worker}
+	for _, agent := range []*NodeRuntime{n, restarted} {
+		for range occupancyReleaseRounds - 1 {
+			rows := readCards(agent)[0].ForeignProcesses
+			if len(rows) != partialProcessLimit || rows[len(rows)-1].MemoryBytes != 0 {
+				t.Fatal("lost the unknown charge before the release threshold")
+			}
+		}
+		checkCharge(t, agent)
+	}
+}
+
+func TestOccupancyDistinguishesMissingCardFromEmptyCard(t *testing.T) {
+	if sameOccupancy(map[string][]proto.CardProcess{"a": nil}, map[string][]proto.CardProcess{"b": nil}) {
+		t.Fatal("empty rows on different cards compared equal")
+	}
+}
+
+func TestSleepingCardCannotOwnAnAnonymousProcess(t *testing.T) {
+	worker, job := sharedCardProcesses()
+	job.PID = 0
+	p := sharedCardProber(worker, job)
+	n := startOccupancyAgent(t.TempDir(), p, true)
+	n.cards.sleepingCards = func() map[string]map[int]bool {
+		return map[string]map[int]bool{ourFirstCard().Idents[0]: {worker.PID: true, 0: true}}
+	}
+	for _, partial := range []bool{false, true} {
+		p.partial = partial
+		checkCharge(t, n, proto.CardProcess{Name: job.Name, MemoryBytes: job.MemoryBytes})
 	}
 }
 

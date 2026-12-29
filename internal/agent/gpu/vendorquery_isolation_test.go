@@ -103,3 +103,29 @@ func TestQueryCacheSeparatesCommandEnvironments(t *testing.T) {
 	releaseSlot()
 	waitIdle(t, name)
 }
+
+// A change to a device applies to every cached view of the same CLI.
+func TestInvalidateVendorCLIIncludesCommandEnvironments(t *testing.T) {
+	queryTimings(t, time.Second, 5*time.Second, time.Minute)
+	const name = "gw-env-invalidate-smi"
+	dir, _ := countingCLI(t, name)
+	cli := vendorCLI{name: filepath.Join(dir, name), env: []string{"GW_QUERY_ENV=A"}}
+	for _, stdoutOnly := range []bool{false, true} {
+		if _, err := cli.query(t.Context(), stdoutOnly, "q"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A slow driver would serve a cached result immediately.
+	InvalidateVendorCLI(name)
+	for i, stdoutOnly := range []bool{false, true} {
+		vendorQueries.Lock()
+		vendorBinaryLocked(name).outwaited = true
+		vendorQueries.Unlock()
+		out, err := cli.query(t.Context(), stdoutOnly, "q")
+		if want := []string{"answer 3\n", "answer 4\n"}[i]; err != nil || out != want {
+			t.Errorf("stdoutOnly=%t: got %q, %v, want %q", stdoutOnly, out, err, want)
+		}
+		waitIdle(t, name)
+	}
+}

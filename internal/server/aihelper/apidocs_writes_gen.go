@@ -187,13 +187,15 @@ var writeRouteDocs = map[string]string{
 
 	"POST /api/v1/compute-container-volumes/{}/restore": "从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `COMPUTE_CONTAINER_NAME_TAKEN`，可用 `{\"name\":\"data-2\"}` 换名恢复。开始清除后不能恢复，409 `COMPUTE_CONTAINER_STATE_CONFLICT`",
 
-	"POST /api/v1/compute-containers": "新建并启动：`{\"name\":\"train\",\"image\":\"…\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2},\"volume\":{\"name\":\"data\",\"storage_id\":1},\"ports\":[{\"port\":8888}],\"wait\":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`，没有节点能运行 409 `COMPUTE_CONTAINER_NO_NODE`（`params.reason`），字段无效 400 `COMPUTE_CONTAINER_REQUEST_INVALID`（`params.field`、`params.reason`）",
+	"POST /api/v1/compute-containers": "新建并启动：`{\"name\":\"train\",\"image\":\"…\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2},\"volume\":{\"name\":\"data\",\"storage_id\":1},\"ports\":[{\"port\":8888}],\"wait\":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`，站点关闭公开端口后一律按 `private` 处理并显示。`web_password` 是模板网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；`wait` 时进入 `waiting`。超出配额 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`，没有节点能运行 409 `COMPUTE_CONTAINER_NO_NODE`（`params.reason`），字段无效 400 `COMPUTE_CONTAINER_REQUEST_INVALID`（`params.field`、`params.reason`）",
 
 	"POST /api/v1/compute-containers/{}/images": "把容器保存为镜像 `{\"name\":\"…\"}`，进度见容器的 `snapshot`",
 
 	"POST /api/v1/compute-containers/{}/keep": "推迟闲置停止 `{\"hours\":12}`，上限见策略的 `max_keep_hours`",
 
 	"POST /api/v1/compute-containers/{}/ports": "声明一个端口 `{\"port\":8888,\"name\":\"Jupyter\",\"protocol\":\"http\",\"visibility\":\"private\"}`，不用重启",
+
+	"POST /api/v1/compute-containers/{}/ports/{}/open": "从浏览器打开一个 HTTP 端口。公开端口返回 `{\"url\":…}`，直接打开；仅自己可见的返回 `{\"url\":…,\"ticket\":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING`",
 
 	"POST /api/v1/compute-containers/{}/restart": "原地重启，卡不变",
 
@@ -342,6 +344,8 @@ var writeRouteDocs = map[string]string{
 	"POST /api/v1/nodes/{}/evict": "强制驱逐：不等替代副本，把节点上每个副本立即撤下（所在副本的 leader 进入排空，follower 随之），副本在能放的地方重建，不计入重试次数；返回 `{\"evicted\": [leader UUID…]}`（202）。节点仍可调度时 409 `NODE_SCHEDULABLE`",
 
 	"POST /api/v1/nodes/{}/gpus/recheck": "立即对一张卡做一次运行时检查：`{\"pcie_bdf\":\"0000:3f:00.0\"}`（或 `uuid`）。结果像周期检查一样记到卡上，下一次上报卡的状态随之变化；返回同 `health-checks/detail` 的运行时检查详情（卡正在服务、被平台外进程占用、宿主暂时不能检查，或节点上另一项运行时检查正在进行（如这张卡超时后正在按更宽的预算复查，结论随下一次上报出现）时 `last.status` 为 `skip`，`last.code` 说明原因）。错误同上",
+
+	"POST /api/v1/nodes/{}/gpus/vf-pool": "管理员切分或恢复空闲 P800 OAM。填写父卡 `uuid`、`pcie_bdf`、当前 `from_count` 和目标 `count`。仅允许 0 与 2 或 4 之间切换。成功返回核验后的 `count`。409 时请先核对占用和实际布局",
 
 	"POST /api/v1/nodes/{}/recovery/probe": "手动触发一次离线节点恢复探测；什么都没做时 `skipped_code`（`RECOVERY_SKIPPED_*`）说明原因，失败时 `error_code` 是记在节点上的同一个码，`skipped_reason`、`error` 是英文原文",
 

@@ -162,6 +162,7 @@ download_sizes:
   hggc13.0-sglang0.5.23-r1: {linux/amd64: 11929411617}
   hggc13.0-vllm0.23.0-r2: {linux/amd64: 11969510327}
   hggc13.0-vllm0.34.0-r1: {linux/amd64: 12542705623}
+  hggc13.0-vllm0.34.0-r2: {linux/amd64: 12542714660}
   metal15.0-llama.cpp-b11617-r1: {darwin/arm64: 12158302}
   metal15.0-llama.cpp-b12631-r1: {darwin/arm64: 16601621}
   metal15.0-mlx-audio0.5.9-r1: {darwin/arm64: 299757988}
@@ -280,6 +281,20 @@ items:
     artifact: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner@sha256:48d1d92b5e2a9eb2dc1e083374fe09ba6384bdd9919728cad8f3e0fbd81621bb
     platforms: [linux/amd64]
     manual_only: true
+  # Project Maya v1.2.45 with its maya-hy4 engine (Hy4.1-Flash; vision and the
+  # DFly2.1 drafter are part of the binary), compiled for sm_70/75/80/86/89/90/120
+  # on CUDA 12.8 so that Volta and older drivers are covered; same recipe and
+  # adapter as cuda13.0-maya1.2.19 (build/maya-runner), same reason to stay out of
+  # the system image catalog.
+  - id: cuda12.8-maya1.2.45
+    revision: r1
+    backend: cuda
+    builder: prebuilt
+    catalog: false
+    registry_sources: [quay.io/gpuworks/gpuworks-runner:cuda12.8-maya1.2.45-r1]
+    artifact: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner@sha256:08654d556e0256a0742de90d6dd9e7b07fdbf3dae984e0acd1ea343dc2adc7a7
+    platforms: [linux/amd64]
+    manual_only: true
   # Upstream ggml-org/llama.cpp server-cuda (b13499, CUDA 12.8, linux/amd64)
   # mirrored to SWR for mainland pull acceleration. GGUF callable templates
   # reference it via explicit public image_sources, so it stays out of the
@@ -391,6 +406,16 @@ items:
     registry_sources: [quay.io/gpuworks/gpuworks-runner:hggc13.0-vllm0.34.0-r1]
     artifact: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner@sha256:7101f82edb338dbb5657d8368b3e9e6b2fc517c2bd5ec278c62531c97bb94c5f
     platforms: [linux/amd64]
+  - id: hggc13.0-vllm0.34.0
+    revision: r2
+    backend: hggc
+    builder: prebuilt
+    artifact: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner@sha256:75c80ecc486f43b03a7fce04fb0a22576c07036e1e3cc06be0db636d09c7e382
+    platforms: [linux/amd64]
+    note: >-
+      2026-12-28 真武 ZW810E，内核 4.19.90-89.20.v2401.ky10.x86_64，
+      hggc13.0-vllm0.34.0-r2 补齐 cuMem 分配器。Qwen3-0.6B 普通启动、
+      一级和二级休眠唤醒后对话均通过，容器未重启。
   # Upstream lmsysorg/sglang-ppu:glm-5.4 (HGGC 13.3, PPU SDK 2.2.2, SGLang 1.0.0,
   # linux/amd64) mirrored to SWR for mainland pull acceleration. GLM-5.4 PPU
   # templates reference it via explicit public image_sources, so it stays out of
@@ -450,6 +475,30 @@ items:
       "CPU Offloading is currently only supported on CUDA-alike and XPU GPUs".
       The native disk tier with OffloadingConnector and a filesystem secondary tier
       exited with status 1 on three attempts on 2026-12-11.
+
+  - id: xre5.0.21.46-vllm0.25.1
+    revision: r2
+    backend: xre
+    builder: prebuilt
+    engine: vllm
+    catalog: false
+    registry_sources: []
+    platforms: [linux/amd64]
+    artifact: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner@sha256:9a4bc028df50a8e65ab74f6bc58cc77b69c32ec5537a052e4217d91d9b528aa0
+    args: {ENGINE_VERSION: "0.25.1", FRAMEWORK_VERSION: "5.0.21.46"}
+    note: Pinned base for the P800 OAM VF sampler image.
+
+  - id: xre5.0.21.46-vllm0.25.1
+    revision: r3
+    backend: xre
+    builder: prebuilt
+    engine: vllm
+    catalog: false
+    registry_sources: []
+    platforms: [linux/amd64]
+    artifact: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner@sha256:04f52716db051578df03808f38f37a1012afbbea12579c31206777e69d9c9f3e
+    args: {ENGINE_VERSION: "0.25.1", FRAMEWORK_VERSION: "5.0.21.46"}
+    note: Opt-in P800 OAM VF profiles with seeded host filtering.
 
   # =======================================================================
   # AMD ROCm
@@ -841,9 +890,10 @@ items:
     note: >-
       上游 vllm/vllm-openai:v0.35.0 的 amd64 平台清单原样发布（摘要相同）。CUDA 13.2，torch 2.14.0+cu132，
       Python 3.14，驱动需 ≥ 580。0.35.0 是第一个带 DeepSeek-V4.1 A100（SM80）专用核的正式版。
-      只手动选用，由 DeepSeek-V4.1-Flash-1214 模板的 A100 配方固定引用。
+      只手动选用，由 DeepSeek-V4.1-Flash-1214 模板的 A100 配方和 H200 低延迟配方固定引用。
       真机证据：2026-12-22 在 8 × A100-SXM4-80GB（NV12 全互联，驱动 620.70.10）上原生运行同一镜像里的 vLLM，
-      TP8 + DSpark，GSM8K 全量 1277/1319，思考与并行工具调用正常。
+      TP8 + DSpark，GSM8K 全量 1277/1319，思考与并行工具调用正常。2026-12-28 在 8 × H200 SXM（驱动 595.112.07）
+      上同样原生运行，TP8 + DSpark 自适应验证，GSM8K 98/100，思考、工具调用与图片输入正常。
 
   - id: cuda13.0-vllm-omni0.30.0
     revision: r4

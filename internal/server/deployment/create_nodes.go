@@ -126,6 +126,9 @@ func (c *createState) resolveImage() error {
 		return invalid(productError(code, "no runtime image is available for the target node", params))
 	}
 	c.req.Image = imageResolution.Image
+	if err := planning.CheckSleepRunner(c.req.Sleepable, c.eng.Name(), c.req.Image); err != nil {
+		return invalid(err)
+	}
 	c.reqs = planning.WithNodeVendor(c.reqs, c.node)
 	warnings, err := c.checkCreateCanEverFit()
 	if err != nil {

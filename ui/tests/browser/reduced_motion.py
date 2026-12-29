@@ -7,6 +7,7 @@ no server, network fixtures or GPU are involved. This checks shared layout,
 not the management API or a complete product workflow.
 """
 
+import os
 import re
 import subprocess
 import unittest
@@ -25,12 +26,19 @@ const {DropdownMenu, DropdownTrigger, DropdownContent} = require('./src/componen
 const {MenuItem} = require('./src/components/ui/menu-item');
 const {Dialog, DialogContent, DialogTitle} = require('./src/components/ui/dialog');
 const {Popover, PopoverTrigger, PopoverContent} = require('./src/components/ui/popover');
+const {Tooltip} = require('./src/components/ui/tooltip');
 const {Calendar} = require('./src/components/ui/calendar');
 const h = React.createElement;
+const LONG_TOOLTIP_DETAIL = [
+  'Recovery blocked',
+  'The node rejected the SSH credential.',
+  "unreachable: ssh handshake failed (tried: platform key SHA256:CgS1MGKwAUOux83pNhKeYC7XU1LHovPJG2G9dqw4VJk); run on it: echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMamoz2DLMuDFXzTgahKDIMTfH8C74XqZOb/YPkHfMUm gpuworks@host' >> ~/.ssh/authorized_keys",
+].join('\\n');
 function App() {
   const [value, setValue] = React.useState('none');
   const [open, setOpen] = React.useState(false);
   const [calendar, setCalendar] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
   return h('main', {style: {margin: 100, width: 320}},
     h(OptionSelect, {id: 'model', 'aria-label': 'Model', value: value === 'flash' ? value : '',
       options: [{value: 'flash', label: 'Flash'}], onChange: setValue}),
@@ -47,6 +55,16 @@ function App() {
     h(Dialog, {open, onOpenChange: setOpen}, h(DialogContent, null,
       h(DialogTitle, null, 'Test dialog'), 'Dialog content',
       h(Button, {onClick: () => {setValue('confirmed'); setOpen(false);}}, 'OK'))),
+    h('div', {style: {marginTop: 220}},
+      h(Tooltip, {
+        delayDuration: 0,
+        content: h('div', null,
+          h('div', {style: {whiteSpace: 'pre-line'}}, LONG_TOOLTIP_DETAIL),
+          h('div', null, 'Last seen: 2026-12-23 18:39')),
+      }, h('span', {id: 'offline-badge', tabIndex: 0}, 'Offline'))),
+    h('div', {style: {marginTop: 12, display: 'flex', gap: 8}},
+      h(Button, {id: 'refresh-btn', variant: 'secondary', loading, onClick: () => setLoading(true)}, 'Refresh'),
+      h('button', {id: 'finish-refresh', type: 'button', onClick: () => setLoading(false)}, 'Finish refresh')),
     h('output', {'data-testid': 'selection'}, value));
 }
 createRoot(document.getElementById('root')).render(h(App));
@@ -86,7 +104,11 @@ class ReducedMotionPopups(unittest.TestCase):
         ).stdout
         cls.css = production_css()
         cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch()
+        chrome = os.environ.get("CHROME_PATH") or None
+        cls.browser = cls.playwright.chromium.launch(
+            executable_path=chrome,
+            channel=None if chrome else (os.environ.get("UI_BROWSER_CHANNEL") or None),
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -147,11 +169,160 @@ class ReducedMotionPopups(unittest.TestCase):
         finally:
             page.close()
 
+    def exercise_button_spinner(self, motion):
+        page = self.browser.new_page(
+            reduced_motion=motion, viewport={"width": 1317, "height": 799},
+        )
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        try:
+            page.set_content('<!doctype html><html><head></head><body><div id="root"></div></body></html>')
+            page.add_style_tag(content=self.css)
+            page.add_script_tag(content=self.bundle)
+            refresh = page.locator("#refresh-btn")
+            expect(refresh).to_be_enabled()
+            expect(refresh.locator('path[pathLength="100"]')).to_have_count(0)
+            refresh.click()
+            expect(refresh).to_be_disabled()
+            expect(refresh).to_have_attribute("aria-busy", "true")
+            spinner = refresh.locator('path[pathLength="100"]')
+            expect(spinner).to_have_count(1)
+            samples = page.evaluate("""async () => {
+              const path = document.querySelector('#refresh-btn path[pathLength="100"]');
+              const read = () => {
+                const cs = getComputedStyle(path);
+                const anims = path.getAnimations().map((a) => ({
+                  name: a.animationName || '',
+                  playState: a.playState,
+                }));
+                return {
+                  animationName: cs.animationName,
+                  animationDuration: cs.animationDuration,
+                  animationIterationCount: cs.animationIterationCount,
+                  offset: cs.strokeDashoffset,
+                  dasharray: cs.strokeDasharray,
+                  anims,
+                };
+              };
+              const out = [];
+              for (let i = 0; i < 3; i++) {
+                await new Promise((r) => setTimeout(r, 150));
+                out.push(read());
+              }
+              return out;
+            }""")
+            if motion == "no-preference":
+                self.assertEqual(len(samples[0]["anims"]), 2, samples)
+                self.assertEqual(
+                    sorted(a["name"] for a in samples[0]["anims"]),
+                    ["spinner-dash", "spinner-move"],
+                    samples,
+                )
+                self.assertTrue(
+                    all(a["playState"] == "running" for a in samples[0]["anims"]),
+                    samples,
+                )
+                offsets = {s["offset"] for s in samples}
+                dasharrays = {s["dasharray"] for s in samples}
+                self.assertGreater(len(offsets), 1, f"expected changing strokeDashoffset: {samples}")
+                self.assertGreater(len(dasharrays), 1, f"expected changing strokeDasharray: {samples}")
+            else:
+                self.assertEqual(samples[-1]["animationIterationCount"], "1", samples)
+                self.assertTrue(
+                    all(a["playState"] != "running" for a in samples[-1]["anims"]),
+                    f"expected no continuously running animation under reduced motion: {samples}",
+                )
+                self.assertEqual(len({s["offset"] for s in samples}), 1, samples)
+
+            page.locator("#finish-refresh").click()
+            expect(refresh).to_be_enabled()
+            expect(refresh).not_to_have_attribute("aria-busy", "true")
+            expect(spinner).to_have_count(0)
+            self.assertEqual(errors, [])
+        finally:
+            page.close()
+
     def test_normal_motion(self):
         self.exercise("no-preference")
 
     def test_reduced_motion(self):
         self.exercise("reduce")
+
+    def test_tooltip_wraps_long_unbroken_tokens(self):
+        for motion in ("no-preference", "reduce"):
+            with self.subTest(motion=motion):
+                page = self.browser.new_page(
+                    reduced_motion=motion, viewport={"width": 1317, "height": 799},
+                )
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                try:
+                    page.set_content('<!doctype html><html><head></head><body><div id="root"></div></body></html>')
+                    page.add_style_tag(content=self.css)
+                    page.add_script_tag(content=self.bundle)
+                    page.locator("#offline-badge").hover()
+                    tip = page.get_by_role("tooltip")
+                    expect(tip).to_be_visible()
+                    page.wait_for_function(
+                        """() => {
+                          const el = document.querySelector('[role="tooltip"]');
+                          if (!el) return false;
+                          const r = el.getBoundingClientRect();
+                          return r.width > 0 && r.height > 0 && getComputedStyle(el).opacity === '1';
+                        }""",
+                        timeout=3000,
+                    )
+                    metrics = page.evaluate("""() => {
+                      const tip = document.querySelector('[role="tooltip"]');
+                      const tipRect = tip.getBoundingClientRect();
+                      const cs = getComputedStyle(tip);
+                      const contentRight = tipRect.right
+                        - parseFloat(cs.borderRightWidth || '0')
+                        - parseFloat(cs.paddingRight || '0');
+                      let maxTextRight = -Infinity;
+                      let rectCount = 0;
+                      const lineTops = new Set();
+                      const walker = document.createTreeWalker(tip, NodeFilter.SHOW_TEXT);
+                      let node;
+                      while ((node = walker.nextNode())) {
+                        if (!node.textContent || !node.textContent.trim()) continue;
+                        const range = document.createRange();
+                        range.selectNodeContents(node);
+                        for (const rect of range.getClientRects()) {
+                          if (rect.width <= 0 || rect.height <= 0) continue;
+                          rectCount += 1;
+                          lineTops.add(Math.round(rect.top));
+                          if (rect.right > maxTextRight) maxTextRight = rect.right;
+                        }
+                      }
+                      return {
+                        overflowWrap: cs.overflowWrap,
+                        clientWidth: tip.clientWidth,
+                        scrollWidth: tip.scrollWidth,
+                        boxWidth: tipRect.width,
+                        contentRight,
+                        maxTextRight,
+                        rectCount,
+                        lineCount: lineTops.size,
+                        inViewport: tipRect.left >= 0 && tipRect.top >= 0 && tipRect.right <= innerWidth && tipRect.bottom <= innerHeight,
+                      };
+                    }""")
+                    self.assertEqual(metrics["overflowWrap"], "anywhere", metrics)
+                    self.assertGreater(metrics["rectCount"], 0, metrics)
+                    self.assertGreater(metrics["lineCount"], 4, metrics)
+                    self.assertLessEqual(metrics["scrollWidth"], metrics["clientWidth"] + 1, metrics)
+                    self.assertLessEqual(metrics["maxTextRight"], metrics["contentRight"] + 1, metrics)
+                    self.assertLessEqual(metrics["boxWidth"], 321, metrics)
+                    self.assertTrue(metrics["inViewport"], metrics)
+                    self.assertEqual(errors, [])
+                finally:
+                    page.close()
+
+    def test_button_loading_spinner_normal_motion(self):
+        self.exercise_button_spinner("no-preference")
+
+    def test_button_loading_spinner_reduced_motion(self):
+        self.exercise_button_spinner("reduce")
 
 
 if __name__ == "__main__":

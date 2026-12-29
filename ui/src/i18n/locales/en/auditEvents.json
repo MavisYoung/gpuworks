@@ -142,6 +142,7 @@
     },
     "compute_containers": {
       "configure": "Configure compute containers",
+      "connect": "Enter compute container",
       "create": "Create compute container or data volume",
       "delete": "Delete compute container or data volume",
       "operate": "Operate compute container"

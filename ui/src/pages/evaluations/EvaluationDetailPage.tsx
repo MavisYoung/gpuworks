@@ -1,6 +1,7 @@
 import { Card } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { Notice } from "../../ui-kit/Notice";
+import { APIError } from "../../apiError";
 import { Spinner } from "../../ui-kit/Spinner";
 import { Progress } from "../../ui-kit/Progress";
 import { ConfirmPopover } from "../../ui-kit/ConfirmPopover";
@@ -40,8 +41,17 @@ import { renderBenchmarkReport, downloadBenchmarkReport, type BenchmarkVisualFor
 
 const Back = createHugeIcon(ArrowLeft02Icon);
 
+function MissingEvaluation() {
+	const { t } = useTranslation("evaluations");
+	const navigate = useNavigate();
+	return <Card><Notice role="alert" tone="warning" title={t("detail.missing")}
+		action={<Button onClick={() => navigate("/evaluations")}>{t("common.back")}</Button>} /></Card>;
+}
+
 export default function EvaluationDetailPage() {
-	const id = Number(useParams().id);
+	const rawID = useParams().id ?? "";
+	const id = Number(rawID);
+	if (!/^\d+$/.test(rawID) || !Number.isSafeInteger(id) || id <= 0) return <MissingEvaluation />;
 	return <EvaluationDetail key={id} id={id} />;
 }
 
@@ -117,6 +127,7 @@ function EvaluationDetail({ id }: { id: number }) {
 		}
 	};
 
+	if (runQuery.error instanceof APIError && runQuery.error.status === 404) return <MissingEvaluation />;
 	if (runQuery.loading && !runQuery.data || metaQuery.loading && !metaQuery.data) return <Card><Spinner label={t("common:picker.loading")} /></Card>;
 	if (runQuery.error || metaQuery.error || !run || !metaQuery.data) return <Card><Notice role="alert" tone="danger" title={t("detail.loadFailed")} children={(runQuery.error || metaQuery.error)?.message || t("detail.missing")} action={<div className="flex flex-wrap items-center gap-2"><Button onClick={() => navigate("/evaluations")}>{t("common.back")}</Button><Button onClick={() => { void downloadChartReport(benchmarkReportURL(id, "html", language), {
         root: null, curveTitle: t("detail.curve"), curveMetrics, curveMetric: chartMetric, curveSeriesName, plotted: [], fullMetricsLabel: t("pointTable.showFullMetrics"),

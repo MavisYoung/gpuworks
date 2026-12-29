@@ -28,7 +28,14 @@ var (
 	vendorQueryMaxAge = 10 * time.Minute
 )
 
-// vendorQuery is one distinct query (binary and arguments).
+// Cache answers separately by command, environment and output mode.
+// Invalidation targets the binary across all of these views.
+type vendorQueryKey struct {
+	name, args, env string
+	stdoutOnly      bool
+}
+
+// vendorQuery is one distinct read-only query.
 type vendorQuery struct {
 	running chan struct{} // closed when the current run ends; nil while idle
 
@@ -60,9 +67,9 @@ type vendorBinary struct {
 
 var vendorQueries = struct {
 	sync.Mutex
-	byKey    map[string]*vendorQuery
+	byKey    map[vendorQueryKey]*vendorQuery
 	binaries map[string]*vendorBinary
-}{byKey: map[string]*vendorQuery{}, binaries: map[string]*vendorBinary{}}
+}{byKey: map[vendorQueryKey]*vendorQuery{}, binaries: map[string]*vendorBinary{}}
 
 // VendorCLISlow reports whether a CLI answers slower than callers wait: its
 // last query ran past vendorCLITimeout, the one running now has, or a caller
@@ -116,12 +123,38 @@ type vendorCLI struct {
 	env  []string
 }
 
+func (cli vendorCLI) cacheKey(stdoutOnly bool, args ...string) vendorQueryKey {
+	return vendorQueryKey{
+		name: cli.name, args: strings.Join(args, "\x00"),
+		env: strings.Join(cli.env, "\x00"), stdoutOnly: stdoutOnly,
+	}
+}
+
 func (cli vendorCLI) query(ctx context.Context, stdoutOnly bool, args ...string) (string, error) {
 	out, began, at, err := cli.output(ctx, stdoutOnly, args)
 	if err == nil {
 		RecordResultSpan(ctx, began, at)
 	}
 	return out, err
+}
+
+// InvalidateVendorCLI drops cached read-only query entries for name so the
+// next QueryVendorCLI or QueryVendorCLIStdout call cannot serve output
+// captured before a state-changing operation (such as an SR-IOV VF split).
+// Any in-flight query keeps running to release its binary slot, but its
+// result is detached from the cache.
+func InvalidateVendorCLI(name string) {
+	if strings.TrimSpace(name) == "" {
+		return
+	}
+	target := binaryKey(name)
+	vendorQueries.Lock()
+	defer vendorQueries.Unlock()
+	for key := range vendorQueries.byKey {
+		if binaryKey(key.name) == target {
+			delete(vendorQueries.byKey, key)
+		}
+	}
 }
 
 func vendorBinaryLocked(name string) *vendorBinary {
@@ -153,13 +186,7 @@ func optionalVendorRead(ctx context.Context, name string, args ...string) (strin
 // driver somewhere between the two.
 func (cli vendorCLI) output(ctx context.Context, stdoutOnly bool, args []string) (out string, began, at time.Time, err error) {
 	name := cli.name
-	key := name + "\x00" + strings.Join(args, "\x00")
-	if len(cli.env) != 0 {
-		key = "env\x00" + strings.Join(cli.env, "\x00") + "\x00" + key
-	}
-	if stdoutOnly {
-		key = "stdout\x00" + key
-	}
+	key := cli.cacheKey(stdoutOnly, args...)
 	vendorQueries.Lock()
 	q := vendorQueries.byKey[key]
 	if q == nil {

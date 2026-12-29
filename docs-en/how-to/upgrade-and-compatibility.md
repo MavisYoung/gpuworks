@@ -45,7 +45,9 @@ Run commands in the control plane host's **actual installation directory**, usin
    ./gpuworks upgrade
    ```
 
-3. Access `/healthz` on the control plane and confirm that `version` matches the target. If the command reports an error, check the logs and actual version before deciding whether to retry or [roll back](#回滚).
+3. Access `/healthz` on the control plane and confirm that `version` matches the target. The summary prints the measured `downtime` (elapsed time from stop to healthy—counting from an earlier `gpuworks stop` or `systemctl stop` if the service was already stopped beforehand) and records it in `<data>/install-history.jsonl`. If the command reports an error, check the logs and actual version before deciding whether to retry or [roll back](#回滚).
+
+If you also want a complete cold backup that includes auxiliary databases (`stats.db`, `ux.db`, etc.), pass `--cold-backup /root/gpuworks-pre-upgrade-$(date +%Y%m%d-%H%M%S).tgz` on the upgrade command: the archive is written inside the same stop window (excluding `images/` and `catalog-packages/`), avoiding an extra stop/start cycle.
 
 To change the update channel, use an internal release site, or constrain the target version, set the [CLI Options](../reference/cli.md#gpuworks-upgrade) and use the same options for both checking and upgrading. To downgrade from a release channel or replace a local build, explicitly use `--force`. Before downgrading, check [Version Compatibility](#版本不一致时会怎样) below.
 
@@ -262,7 +264,7 @@ For options and backup layout, see the [CLI Reference](../reference/cli.md#gpuwo
 
 <!-- translation-source-sha256: 96c845eb42de685c28ce3bc5de13b6212c5866b95f21776d7805b05883cc5412 ### Upgrade Through the Console -->
 
-<!-- translation-source-sha256: 339c018c525132db23cdfb29328c0c103b3cb202a0187f2e9111b00f81705053 ### Upgrade Through the Command Line -->
+<!-- translation-source-sha256: a0cd32836fe80fd12396dee33841fed6dfeb34fb3a5d0c1f3fd17ba8c506b3b1 ### Upgrade Through the Command Line -->
 
 <!-- translation-source-sha256: cf3b0d7c8b8d5435c83c056e86c28c334ef81e6ced530832cebe8414dc9020ac ### Upgrade With an Offline Package -->
 

@@ -21,7 +21,7 @@ func queryTimings(t *testing.T, wait, limit, maxAge time.Duration) {
 	vendorCLITimeout, vendorQueryLimit, vendorQueryMaxAge = wait, limit, maxAge
 	reset := func() {
 		vendorQueries.Lock()
-		vendorQueries.byKey = map[string]*vendorQuery{}
+		vendorQueries.byKey = map[vendorQueryKey]*vendorQuery{}
 		vendorQueries.binaries = map[string]*vendorBinary{}
 		vendorQueries.Unlock()
 	}
@@ -220,7 +220,7 @@ func TestQueryVendorCLIRunsOneQueryPerBinaryAndKillsAtTheLimit(t *testing.T) {
 		t.Fatalf("starts = %d, want a then b", starts())
 	}
 	vendorQueries.Lock()
-	err := vendorQueries.byKey["gw-limit-smi\x00a"].err
+	err := vendorQueries.byKey[vendorCLI{name: "gw-limit-smi"}.cacheKey(false, "a")].err
 	vendorQueries.Unlock()
 	if !IsCLIUnresponsive(err) || !strings.Contains(err.Error(), "within 500ms") {
 		t.Fatalf("killed query recorded err = %v", err)
@@ -238,7 +238,7 @@ func TestQueryVendorCLICallerCancellation(t *testing.T) {
 	}
 	waitIdle(t, "gw-cancel-smi")
 	vendorQueries.Lock()
-	q := vendorQueries.byKey["gw-cancel-smi\x00q"]
+	q := vendorQueries.byKey[vendorCLI{name: "gw-cancel-smi"}.cacheKey(false, "q")]
 	out, okAt := q.okOut, q.okAt
 	vendorQueries.Unlock()
 	if out != "answer 1\n" || okAt.IsZero() {
@@ -297,7 +297,7 @@ func TestQueryVendorCLIMarksTheCLISlowWhenACallersWaitRunsOut(t *testing.T) {
 	queryTimings(t, 200*time.Millisecond, 10*time.Second, time.Minute)
 	const name = "gw-outwaited-smi"
 	countingCLI(t, name)
-	key := name + "\x00q"
+	key := vendorCLI{name: name}.cacheKey(false, "q")
 	notStarted := make(chan struct{})
 	vendorQueries.Lock()
 	vendorQueries.byKey[key] = &vendorQuery{running: notStarted}
@@ -537,7 +537,63 @@ echo "answer $1"
 	defer vendorQueries.Unlock()
 	for key, q := range vendorQueries.byKey {
 		if strings.Contains(q.out, "answer hold") || strings.Contains(q.okOut, "answer hold") {
-			t.Fatalf("private output entered public cache entry %q", key)
+			t.Fatalf("private output entered public cache for %q", key.name)
 		}
 	}
+}
+
+func TestInvalidateVendorCLIDropsCachedAndDetachesInFlight(t *testing.T) {
+	queryTimings(t, time.Second, 10*time.Second, time.Minute)
+	dir, starts := countingCLI(t, "gw-inv-smi")
+	otherDir, _ := countingCLI(t, "gw-other-smi")
+	fullExe := filepath.Join(dir, "gw-inv-smi")
+	otherExe := filepath.Join(otherDir, "gw-other-smi")
+
+	if out, err := QueryVendorCLIStdout(t.Context(), fullExe, "-q"); err != nil || out != "answer 1\n" {
+		t.Fatalf("initial stdout query = %q err=%v", out, err)
+	}
+	if out, err := QueryVendorCLI(t.Context(), otherExe, "-q"); err != nil || out != "answer 1\n" {
+		t.Fatalf("other query = %q err=%v", out, err)
+	}
+
+	// Mark both binaries slow so cached answers would be returned immediately.
+	vendorQueries.Lock()
+	vendorBinaryLocked(fullExe).outwaited = true
+	vendorBinaryLocked(otherExe).outwaited = true
+	vendorQueries.Unlock()
+
+	// Invalidate by base name; only gw-inv-smi entries are dropped.
+	InvalidateVendorCLI("gw-inv-smi")
+
+	if out, err := QueryVendorCLI(t.Context(), otherExe, "-q"); err != nil || out != "answer 1\n" {
+		t.Fatalf("unrelated binary was invalidated: out=%q err=%v", out, err)
+	}
+	if out, err := QueryVendorCLIStdout(t.Context(), fullExe, "-q"); err != nil || out != "answer 2\n" {
+		t.Fatalf("invalidated binary served stale cache: out=%q err=%v", out, err)
+	}
+
+	// Start a slow in-flight query, invalidate while it is running, and verify
+	// a subsequent query runs fresh after the detached run releases the slot
+	// rather than reusing the pre-invalidation run's result.
+	setDelay(t, dir, "0.4")
+	inflightDone := make(chan string, 1)
+	go func() {
+		out, _ := QueryVendorCLIStdout(t.Context(), fullExe, "-q")
+		inflightDone <- out
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for starts() < 3 {
+		if time.Now().After(deadline) {
+			t.Fatalf("in-flight query never entered fake CLI (starts=%d)", starts())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	InvalidateVendorCLI(fullExe)
+	setDelay(t, dir, "0")
+	after, err := QueryVendorCLIStdout(t.Context(), fullExe, "-q")
+	before := <-inflightDone
+	if err != nil || before != "answer 3\n" || after != "answer 4\n" {
+		t.Fatalf("in-flight detachment failed: before=%q after=%q err=%v", before, after, err)
+	}
+	waitIdle(t, "")
 }
