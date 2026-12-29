@@ -243,6 +243,9 @@ func PlanLaunch(ctx context.Context, st LaunchPlanReader, networks Networks, req
 	if req.Preview && req.NeedsMetricsPort() {
 		req.MetricsPort = PreviewMetricsPort
 	}
+	if err := req.ImageKV.ValidateDiskConfig(req.Quick); err != nil {
+		return LaunchPlan{}, err
+	}
 	input, err := launchInput(st, req)
 	if err != nil {
 		return LaunchPlan{}, err
@@ -352,7 +355,7 @@ func launchParams(req LaunchRequest, gpu store.GPU, assigned int, parallel paral
 		NNodes:    req.Topology.NNodes, NodeRank: req.Topology.NodeRank,
 		DistGroup: req.Topology.Group, DistRole: req.Topology.Role, DistAttempt: req.Topology.Attempt,
 		MasterAddr: req.MasterAddr, MasterPort: req.MasterPort,
-		Headless: req.Topology.Headless, NodeAddress: req.Topology.NodeAddress,
+		Headless: req.Topology.Headless, NodeName: req.Node.DisplayName(), NodeAddress: req.Topology.NodeAddress,
 		ComputeNetwork:     req.Topology.Network,
 		Peers:              req.Topology.Peers,
 		PD:                 req.PD,

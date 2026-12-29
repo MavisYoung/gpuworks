@@ -13,8 +13,9 @@
 # URLs are rebased from https://zeron-ui.vercel.app/r to the loopback server,
 # and r/manifest.json records upstream and local hashes. After an install the
 # light-dark() values the CLI writes into ui/src/app.css are resolved to the
-# value of the block they sit in: the console supports Chrome 121, which has no
-# light-dark().
+# value of the block they sit in (Chrome 121 has no light-dark()), and
+# unreferenced @keyframes appended inside @theme are hoisted once to top level
+# so Tailwind CSS v4 emits them into production CSS.
 #
 # Environment:
 #   ZERON_CACHE_DIR     cache root for this commit
@@ -248,6 +249,11 @@ if (out !== css) { fs.writeFileSync(file, out); console.error("zeron-registry: r
 NODE
 }
 
+# Hoist unreferenced @keyframes out of @theme in app.css so Tailwind v4 emits them.
+hoist_theme_keyframes() {
+  node "$ROOT/scripts/zeron-app-css.mjs" "$UI/src/app.css"
+}
+
 # --- managed file hashes ---------------------------------------------------
 
 # The files are compared without the network, by the check CI runs too; the
@@ -288,7 +294,16 @@ case "$cmd" in
     prepare
     ensure_server
     node "$CLI" add "$@" --cwd "$UI" --yes --registry "$BASE"
-    resolve_light_dark
+    mutate_css=1
+    for arg in "$@"; do
+      case "$arg" in
+        --dry-run|-h|--help) mutate_css=0 ;;
+      esac
+    done
+    if [ "$mutate_css" -eq 1 ]; then
+      resolve_light_dark
+      hoist_theme_keyframes
+    fi
     ;;
   check)
     prepare

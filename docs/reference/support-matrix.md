@@ -7,7 +7,7 @@
 | AMD / ROCm | amdgpu sysfs、KFD | Linux amd64、Docker/nerdctl/runveil/Kubernetes 上的整卡部署；上游 vLLM ROCm 镜像已在 MI325X（gfx942）与 AMD395（gfx1151）单卡 BF16 文本推理实测，其余组合逐档待验 | amd-dgpu 显存配额（rocm-slicing-shim，用户态；已在 MI300X/gfx942 的 Docker 与 runveil、MI325X 的 Kubernetes 下实测；Docker/nerdctl/runveil/Kubernetes） | 多机与 PP 经 vLLM mp 后端运行（RCCL 读取 NCCL_* 网络变量，已在两台 MI325X 上实测 PP=2 与跨机 TP=2）；vLLM sleep/wake（L1/L2）与 PD（`vllm-nixl-ucx`，以太网 UCX TCP）已在 MI300X 上实测；这不是对所有 AMD 卡或 ROCm 组合的兼容性承诺 |
 | PPU / HGGC | ppu-smi | provider/runtime 依赖 | ppu-slicing-shim 显存配额与加权 QoS（Docker、Kubernetes） | 20/80 长负载已证明繁忙时吞吐权重，不是硬 SM 分区 |
 | 海光 / DTK | hy-smi | 由目录 spec 和 runtime 决定 | Z100 / K100_AI / BW 原生 vdev（实验性，x86_64，Docker 或 runveil/udocker） | 需可选原生 helper、宿主库和逐卡行为探针；其他型号仍只支持整卡 |
-| 沐曦 / MACA | mx-smi、PCI/sysfs | Linux amd64、Docker（显式选卡；授予 `/dev/mxcd` 与该卡唯一的 DRM render 节点，容器只看到这一张卡） | 不支持 | 单机单卡整卡部署（已在八卡 MXC550 主机上验证单卡隔离与一次真实对话）；不开放多卡、多机、PD、sleep、KV 磁盘层与 CPU 权重卸载；需配套 MACA 镜像 |
+| 沐曦 / MACA | mx-smi、PCI/sysfs | Linux amd64、Docker（显式选卡；授予 `/dev/mxcd` 与所选各卡唯一的 DRM render 节点，容器只看到所选卡） | 不支持 | 单机整卡部署（已在八卡 MXC550 主机上验证单卡隔离与真实对话，并在两卡 MXN260 主机上验证双卡选择性授予、MCCL AllReduce 与 TP=2 网关推理）；不开放多机、PP、DP、PD、sleep、KV 磁盘层与 CPU 权重卸载；需配套 MACA 镜像 |
 | Apple / Metal | sysctl、ioreg（macOS 15+，Apple silicon） | host（引擎为宿主机进程，镜像是 darwin 环境包） | 无；一台 Mac 按统一内存同时跑多个实例 | 1 张统一内存卡，显存为 Metal 工作集；不支持引擎休眠、多机、KV 磁盘层等平台功能（完整列表见下文「定义里声明的支持范围」）；见 [ADR 0044](../adr/0044-mac-engines-as-host-processes.md) |
 | 昆仑芯 / XRE | xpu-smi XML、PCI/sysfs 设备身份 | Linux amd64、Docker/nerdctl/Kubernetes、P800 PCIe / KL3、整卡 TP / PP / DP | 不支持 | TP、PP、引擎 DP；跨节点须满足通信前提；不开放 PD、sleep、runveil；镜像和模型使用显式目录 spec |
 | 天数智芯 / CoreX | `ixsmi`、`/dev/itrctl`、PCI/sysfs | Linux amd64、Docker（显式选卡并挂载宿主 `libcuda`/`libixml`，如 MR-V100） | 不支持 | 单机整卡部署；不开放多机、PD、PP、DP、sleep、KV 磁盘层与 CPU 权重卸载；需配套 CoreX 目录镜像 |
@@ -151,7 +151,7 @@ server 收到节点上报时把型号名规范化后再存（`accelerator.Normal
 | 海光 | SKU：`K100AI`、`BW`、`BW1000`；只报系列时存系列 `K100`；认不出为空 | `k100`、`z100`、`bw`、`bw1000`、`bw1100` |
 | PPU | 含 `ZW` 时取自名字（如 `ZW810E`），否则取 `ppu-smi` `architecture` 列 | `beethoven`（`ZW810E` 或 `Beethoven`），其余为空 |
 | AMD | KFD `gfx_target_version`，如 `gfx90a`、`gfx942`、`gfx1151`；缺失时为空 | 与 `arch_id` 一致（小写，如 `gfx90a`、`gfx942`、`gfx1151`） |
-| 沐曦 | `mx-smi` 上报的型号名，如 `MXC550`；缺失时为空 | `c550` 等（`MXC` 型号去掉 `MX` 前缀并转小写；认不出为空） |
+| 沐曦 | `mx-smi` 上报的型号名，如 `MXC550`、`MXN260`；缺失时为空 | `c550`、`n260` 等（`MXC`/`MXN` 型号去掉 `MX` 前缀并转小写；认不出为空） |
 | Apple | SoC 名：`M1 Max`、`M4 Pro`（`ioreg` 的 model 去掉 `Apple`） | 芯片代际 `m1`…`m6` |
 | 昆仑芯 | `kl3`（原生探测的 product_architecture 转小写） | `kl3` |
 | 天数智芯 | `ixsmi` 上报的型号名，如 `MR-V100`（缺失时为空） | 暂不推导 |
