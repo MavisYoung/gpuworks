@@ -87,13 +87,13 @@ type InstallReport struct {
 	Credentials    string
 	Adopted        bool
 	GroupHint      string
-	ReleaseID    string
-	Listen       serverconfig.Listen
-	LayoutChecks []LayoutCheckResult
-	StoppedAt    time.Time
-	StoppedPrior bool
-	Downtime     time.Duration
-	ColdBackup   string
+	ReleaseID      string
+	Listen         serverconfig.Listen
+	LayoutChecks   []LayoutCheckResult
+	StoppedAt      time.Time
+	StoppedPrior   bool
+	Downtime       time.Duration
+	ColdBackup     string
 }
 
 // Install copies this binary into place, writes server.yaml and the service
