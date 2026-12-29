@@ -1,6 +1,8 @@
 package seed
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +15,7 @@ func TestEmbeddedSpecGuidesNameRealSpecs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, model := range catalog.Models {
+		var selectors [][]string
 		for _, name := range []string{model.ReadmeZHCN, model.ReadmeEN} {
 			if name == "" {
 				continue
@@ -27,6 +30,7 @@ func TestEmbeddedSpecGuidesNameRealSpecs(t *testing.T) {
 				t.Errorf("%s: %v", file, err)
 				continue
 			}
+			selectors = append(selectors, slices.Sorted(maps.Keys(bySpec)))
 			for key, text := range bySpec {
 				found := false
 				for _, spec := range model.Specs {
@@ -42,6 +46,9 @@ func TestEmbeddedSpecGuidesNameRealSpecs(t *testing.T) {
 					t.Errorf("%s: R9700 measurements need their own workload context", file)
 				}
 			}
+		}
+		if len(selectors) == 2 && !slices.Equal(selectors[0], selectors[1]) {
+			t.Errorf("%s: guide selectors differ between zh-CN %q and en %q", model.ModelID, selectors[0], selectors[1])
 		}
 	}
 }
