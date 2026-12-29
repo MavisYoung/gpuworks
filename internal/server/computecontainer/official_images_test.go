@@ -56,6 +56,20 @@ func TestOfficialImagesAreTheOnesTheRecipeBuilds(t *testing.T) {
 	}
 }
 
+func TestEarlierBuildsOfAnOfficialImageRunTheirProgramToo(t *testing.T) {
+	for image, want := range map[string]bool{
+		officialRepository + ":desktop-r1":               true,
+		officialRepository + ":torch2.12.0-cuda12.8-r3":  true,
+		officialRepository + ":ssh-r2":                   false,
+		"example.com/team/desktop:desktop-r1":            false,
+		"example.com/" + officialRepository + ":code-r1": false,
+	} {
+		if runsByDefault(image) != want {
+			t.Errorf("%s runs its program by default: %v", image, !want)
+		}
+	}
+}
+
 // Every offered image can be pulled from the other registries under its tag;
 // nothing else is taken for one of them.
 func TestAnOfficialImageHasItsCopies(t *testing.T) {

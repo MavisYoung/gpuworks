@@ -1,6 +1,7 @@
 package computecontainer
 
 import (
+	"slices"
 	"strings"
 
 	"gpuworks.ai/gpuworks/internal/accelerator"
@@ -40,11 +41,11 @@ var officialImages = []dto.ComputeContainerOfferImage{
 // runsByDefault reports whether a container of image runs the image's program
 // when the request does not say: the web interface of an official image is what
 // it was chosen for, while the program of any other image may fill the cards.
+// Every build of an official image counts, not only the one offered now: a
+// template or a script goes on naming the build it was written with.
 func runsByDefault(image string) bool {
-	for _, official := range officialImages {
-		if official.Image == image {
-			return official.RunProgram
-		}
-	}
-	return false
+	tag, official := strings.CutPrefix(image, officialRepository+":")
+	return official && slices.ContainsFunc(officialImages, func(offered dto.ComputeContainerOfferImage) bool {
+		return offered.RunProgram && strings.HasPrefix(tag, offered.ID)
+	})
 }
