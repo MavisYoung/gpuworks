@@ -95,9 +95,9 @@ func TestDeepSeekV41Ascend910C2NodeDPLaunchAndAdmission(t *testing.T) {
 		"--data-parallel-hybrid-lb",
 	}
 	for rank := 0; rank < 2; rank++ {
-		nodeAddr := "172.20.47.20"
+		nodeAddr := "192.0.2.10"
 		if rank == 1 {
-			nodeAddr = "172.20.47.25"
+			nodeAddr = "192.0.2.11"
 		}
 		launch, err := deploy.ResolveLaunch(deploy.ResolveLaunchInput{
 			Engine:                  eng,
@@ -118,7 +118,7 @@ func TestDeepSeekV41Ascend910C2NodeDPLaunchAndAdmission(t *testing.T) {
 				NNodes:           2,
 				NodeRank:         rank,
 				Headless:         rank == 1,
-				MasterAddr:       "172.20.47.20",
+				MasterAddr:       "192.0.2.10",
 				MasterPort:       29500,
 				NodeAddress:      nodeAddr,
 				Quick:            mat.Quick,
@@ -136,7 +136,7 @@ func TestDeepSeekV41Ascend910C2NodeDPLaunchAndAdmission(t *testing.T) {
 		}
 		assertSeedFlagValue(t, rank, launch.Argv, "--distributed-executor-backend", "mp")
 		assertSeedFlagValue(t, rank, launch.Argv, "--nnodes", "2")
-		assertSeedFlagValue(t, rank, launch.Argv, "--master-addr", "172.20.47.20")
+		assertSeedFlagValue(t, rank, launch.Argv, "--master-addr", "192.0.2.10")
 		assertSeedFlagValue(t, rank, launch.Argv, "--master-port", "29500")
 		assertSeedFlagValue(t, rank, launch.Argv, "--data-parallel-size", "2")
 		assertSeedFlagValue(t, rank, launch.Argv, "--tensor-parallel-size", "4")
