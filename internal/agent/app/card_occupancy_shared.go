@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -71,15 +70,9 @@ func (r cardReading) sharedProcesses(prev cardUsage, charges map[processID]int64
 // Candidates fit ordinary worker slots first. If ownership is ambiguous,
 // charge the largest amounts to the outside, with unknown above any known
 // amount (ADR 0068). With no slots to fill, keep the usual byte order.
-func assignWorkerSlots(candidates []proto.CardProcess, free int) (workers, outside []proto.CardProcess, guessed processSet) {
+func assignWorkerSlots(candidates []proto.CardProcess, free int) (workers, outside []proto.CardProcess) {
 	if len(candidates) <= free {
-		return candidates, nil, nil
-	}
-	if free > 0 {
-		guessed = make(processSet, len(candidates))
-		for _, p := range candidates {
-			guessed[processKey(p)] = true
-		}
+		return candidates, nil
 	}
 	slices.SortStableFunc(candidates, func(a, b proto.CardProcess) int {
 		switch {
@@ -91,7 +84,7 @@ func assignWorkerSlots(candidates []proto.CardProcess, free int) (workers, outsi
 			return cmp.Compare(a.MemoryBytes, b.MemoryBytes)
 		}
 	})
-	return candidates[:free], candidates[free:], guessed
+	return candidates[:free], candidates[free:]
 }
 
 // After a restart a saved estimate has no PID. Reuse at most one anonymous
@@ -138,10 +131,24 @@ func classifyShared(prev cardUsage, r cardReading, partial bool) (foreign []prot
 				used++
 			}
 		}
+	} else if len(fresh) > 0 && used < r.slots && slices.Contains(prev.foreign, proto.CardProcess{}) {
+		// After overflow even a complete list can contain a foreign PID
+		// whose identity was discarded. Don't fill a slot by exclusion
+		// until the worker is identified or those candidates disappear.
+		used = r.slots
+		foreign = append(foreign, proto.CardProcess{})
 	}
-	workers, extra, guessed := assignWorkerSlots(fresh, max(0, r.slots-used))
-	if partial && len(guessed) > 0 {
-		prev.reuseAnonymousCharges(charges, foreign, extra)
+	workers, extra := assignWorkerSlots(fresh, max(0, r.slots-used))
+	// Reserving a missing worker's slot protects the memory budget, but
+	// cannot prove that a new PID isn't that worker after a restart.
+	if len(extra) > 0 && len(own) < r.slots {
+		guessed = make(processSet, len(fresh))
+		for _, p := range fresh {
+			guessed[processKey(p)] = true
+		}
+		if partial {
+			prev.reuseAnonymousCharges(charges, foreign, extra)
+		}
 	}
 	foreign = append(foreign, extra...)
 	if partial {
@@ -151,13 +158,6 @@ func classifyShared(prev cardUsage, r cardReading, partial bool) (foreign []prot
 			if _, charged := charges[processKey(p)]; charged {
 				foreign = append(foreign, p)
 			}
-		}
-		// Incomplete evidence must not turn a guess into a confirmed
-		// identity, including when a charge is saved across a restart.
-		if guessed == nil {
-			guessed = prev.guessed
-		} else {
-			maps.Copy(guessed, prev.guessed)
 		}
 		return foreign, prev.own, guessed
 	}

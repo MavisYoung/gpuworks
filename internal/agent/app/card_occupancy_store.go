@@ -117,8 +117,8 @@ func sameOccupancy(a, b map[string][]proto.CardProcess) bool {
 		return false
 	}
 	for id, rows := range a {
-		other := b[id]
-		if !sameProcesses(rows, other) {
+		other, ok := b[id]
+		if !ok || !sameProcesses(rows, other) {
 			return false
 		}
 		for i, p := range rows {

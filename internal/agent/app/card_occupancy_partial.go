@@ -18,6 +18,53 @@ func processKey(p proto.CardProcess) processID {
 
 type processSet map[processID]bool
 
+// Bound the history carried from poll to poll during a prolonged outage.
+// 64 typical process rows cost about 4 KiB per card in the status report.
+// A complete reading always reports every holder, regardless of this budget.
+const partialProcessLimit = 64
+
+// Keep a sample's name for an anonymous estimate, as on disk. If we
+// discarded a known outside PID, no representative name is safe for
+// matching. The empty record preserves that uncertainty across restarts.
+func (u cardUsage) overflowCharge(omitted []proto.CardProcess, previous processSet) proto.CardProcess {
+	for _, p := range omitted {
+		if p == (proto.CardProcess{}) || (p.PID > 0 && !u.unconfirmedForeign(p) && !previous[processKey(p)]) {
+			return proto.CardProcess{}
+		}
+	}
+	return proto.CardProcess{Name: omitted[0].Name}
+}
+
+// Only the accumulated history is limited. The last row on overflow has
+// neither PID nor bytes, so it blocks sharing under ADR 0068 even after a
+// restart. A complete list replaces the estimate or starts normal release.
+func (u *cardUsage) limitPartialHistory(previous processSet) {
+	if len(u.foreign) > partialProcessLimit {
+		bounded := make([]proto.CardProcess, partialProcessLimit)
+		n := copy(bounded[:partialProcessLimit-1], u.foreign)
+		bounded[n] = u.overflowCharge(u.foreign[n:], previous)
+		u.foreign = bounded
+	}
+	// A guess matters only while its worker or charge can be matched.
+	// Rebuild the set without mutating the preceding round's maps.
+	if len(previous) == 0 && len(u.guessed) == 0 {
+		return
+	}
+	kept := make(processSet)
+	keep := func(key processID) {
+		if previous[key] || u.guessed[key] {
+			kept[key] = true
+		}
+	}
+	for key := range u.own {
+		keep(key)
+	}
+	for _, p := range u.foreign {
+		keep(processKey(p))
+	}
+	u.guessed = kept
+}
+
 // Filter first: the same worker can hold memory on several devices.
 // Deduplicate before either counting worker slots or looking up ancestry.
 func cardProcesses(card proto.GPUInfo, procs []gpu.ComputeProcess) []proto.CardProcess {

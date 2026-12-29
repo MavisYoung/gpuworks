@@ -138,7 +138,7 @@ func nextCardUsage(prev cardUsage, r cardReading, partial bool, at time.Time) ca
 	case r.sleeping:
 		own := make(processSet)
 		for _, p := range r.rows {
-			if r.sleepPIDs[p.PID] {
+			if p.PID > 0 && r.sleepPIDs[p.PID] {
 				own[processKey(p)] = true
 			} else {
 				outside = append(outside, p)
@@ -191,6 +191,9 @@ func nextCardUsage(prev cardUsage, r cardReading, partial bool, at time.Time) ca
 			// still need reconsideration on the next reading.
 			next.guessed = prev.pendingCharges(next.own)
 		}
+	}
+	if partial {
+		next.limitPartialHistory(prev.guessed)
 	}
 	return next
 }
