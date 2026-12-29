@@ -131,12 +131,12 @@ func classifyShared(prev cardUsage, r cardReading, partial bool) (foreign []prot
 				used++
 			}
 		}
-	} else if len(fresh) > 0 && used < r.slots && slices.Contains(prev.foreign, proto.CardProcess{}) {
+	} else if len(fresh) > 0 && used < r.slots && slices.Contains(prev.foreign, omittedForeignProcesses()) {
 		// After overflow even a complete list can contain a foreign PID
 		// whose identity was discarded. Don't fill a slot by exclusion
 		// until the worker is identified or those candidates disappear.
 		used = r.slots
-		foreign = append(foreign, proto.CardProcess{})
+		foreign = append(foreign, omittedForeignProcesses())
 	}
 	workers, extra := assignWorkerSlots(fresh, max(0, r.slots-used))
 	// Reserving a missing worker's slot protects the memory budget, but

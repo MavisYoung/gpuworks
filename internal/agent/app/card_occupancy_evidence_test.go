@@ -177,7 +177,7 @@ func TestPartialHistoryBoundsChargesAndSurvivesRestart(t *testing.T) {
 	restarted := startOccupancyAgent(dir, p, true)
 	p.err = context.DeadlineExceeded
 	bounded := slices.Clone(jobs[:partialProcessLimit-1])
-	bounded = append(bounded, proto.CardProcess{})
+	bounded = append(bounded, omittedForeignProcesses())
 	checkCharge(t, restarted, bounded...)
 	p.err, p.procs = nil, nil
 	checkCharge(t, restarted, bounded...)
@@ -187,7 +187,7 @@ func TestPartialHistoryBoundsChargesAndSurvivesRestart(t *testing.T) {
 	p.partial, p.procs = false, []gpu.ComputeProcess{job}
 	for range occupancyReleaseRounds + 1 {
 		got := readCards(restarted)[0].ForeignProcesses
-		if !slices.Contains(got, proto.CardProcess{}) {
+		if !slices.Contains(got, omittedForeignProcesses()) {
 			t.Fatal("lost external identity made the card shareable")
 		}
 	}
@@ -226,7 +226,17 @@ func TestPartialHistoryForgetsUnchargedCandidates(t *testing.T) {
 // Collapsing estimates must not manufacture a confirmed foreign identity.
 // With one worker and two candidates, only the larger charge is reported.
 func TestPartialHistoryWithOnlyEstimatesCanRelease(t *testing.T) {
+	for _, name := range []string{"python3", ""} {
+		t.Run("name="+name, func(t *testing.T) {
+			checkPartialEstimateRelease(t, name)
+		})
+	}
+}
+
+func checkPartialEstimateRelease(t *testing.T, name string) {
+	t.Helper()
 	worker, job := sharedCardProcesses()
+	job.Name = name
 	p := sharedCardProber()
 	p.partial = true
 	dir := t.TempDir()

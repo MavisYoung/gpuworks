@@ -23,16 +23,20 @@ type processSet map[processID]bool
 // A complete reading always reports every holder, regardless of this budget.
 const partialProcessLimit = 64
 
-// Keep a sample's name for an anonymous estimate, as on disk. If we
-// discarded a known outside PID, no representative name is safe for
-// matching. The empty record preserves that uncertainty across restarts.
+// A synthetic holder for known external processes that no longer fit.
+// Keep it distinct from a wholly anonymous estimate, including on disk.
+// The ellipsis denotes omitted rows and never identifies a live PID.
+func omittedForeignProcesses() proto.CardProcess {
+	return proto.CardProcess{Name: "…"}
+}
+
 func (u cardUsage) overflowCharge(omitted []proto.CardProcess, previous processSet) proto.CardProcess {
 	for _, p := range omitted {
-		if p == (proto.CardProcess{}) || (p.PID > 0 && !u.unconfirmedForeign(p) && !previous[processKey(p)]) {
-			return proto.CardProcess{}
+		if p == omittedForeignProcesses() || (p.PID > 0 && !u.unconfirmedForeign(p) && !previous[processKey(p)]) {
+			return omittedForeignProcesses()
 		}
 	}
-	return proto.CardProcess{Name: omitted[0].Name}
+	return proto.CardProcess{}
 }
 
 // Only the accumulated history is limited. The last row on overflow has
