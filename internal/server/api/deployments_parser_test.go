@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
+	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
@@ -64,7 +65,7 @@ func TestParserWarningsUseTemplateAndSelectedImage(t *testing.T) {
 		}
 		found := false
 		for _, w := range preview.Warnings {
-			if w.Code == "IMAGE_PARSER_UNSUPPORTED" && w.Params["parser"] == "qwen4" && w.Params["image"] == tt.image {
+			if w.Code == messages.WarningImageParserUnsupported && w.Params["parser"] == "qwen4" && w.Params["image"] == tt.image {
 				found = true
 			}
 		}
@@ -76,20 +77,53 @@ func TestParserWarningsUseTemplateAndSelectedImage(t *testing.T) {
 
 func TestCustomQwen3ParserReportsTokenizerRequirement(t *testing.T) {
 	h, st := automaticPlacementFixture(t)
-	body := fmt.Sprintf(`{"name":"parser-tokens","model_id":%d,"engine":"vllm","image":"example/vllm:test","node_uuid":"auto-big","quick_params":{"max_model_len":2048,"reasoning_parser":"qwen3"}}`, automaticPlacementModel(t, st))
-	rec := httptest.NewRecorder()
-	h.evaluate(rec, httptest.NewRequest(http.MethodPost, "/api/v1/evaluate", strings.NewReader(body)))
-	var preview dto.EvaluateResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &preview); err != nil {
+	modelID := automaticPlacementModel(t, st)
+	for _, tc := range []struct{ name, fields string }{
+		{"quick_params", `"quick_params":{"max_model_len":2048,"reasoning_parser":"qwen3"}`},
+		{"extra_args", `"quick_params":{"max_model_len":2048},"extra_args":"--reasoning-parser qwen3"`},
+		{"extra_args_inline", `"quick_params":{"max_model_len":2048},"extra_args":"--reasoning_parser=qwen3"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := fmt.Sprintf(`{"name":"parser-tokens","model_id":%d,"engine":"vllm","image":"example/vllm:test","node_uuid":"auto-big",%s}`, modelID, tc.fields)
+
+			rec := httptest.NewRecorder()
+			h.evaluate(rec, httptest.NewRequest(http.MethodPost, "/api/v1/evaluate", strings.NewReader(body)))
+			var preview dto.EvaluateResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &preview); err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, w := range preview.Warnings {
+				if w.Code == messages.WarningReasoningParserTokensUnverified && w.Params["parser"] == "qwen3" {
+					found = true
+				}
+			}
+			if rec.Code != http.StatusOK || !preview.OK || !found {
+				t.Fatalf("expected a nonblocking tokenizer warning, ok=%t, errors=%+v, warnings=%v", preview.OK, preview.Errors, preview.Warnings)
+			}
+		})
+	}
+}
+
+func TestTemplateReasoningParserUsesCanonicalKey(t *testing.T) {
+	st, h, fixture, tid := templateImageFixture(t, "parser_spelling")
+	fixture.Specs[0].Args = `["--max-model-len","2048","--reasoning_parser","qwen3"]`
+	if err := st.ReconcileInferenceCatalog([]store.InferenceModel{fixture}); err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, w := range preview.Warnings {
-		if w.Code == "REASONING_PARSER_TOKENS_UNVERIFIED" && w.Params["parser"] == "qwen3" {
-			found = true
-		}
+	body := fmt.Sprintf(`{"template_id":%d,"template_spec_source":"upstream","template_spec_name":"plain","node_uuid":"parser_spelling-node","quick_params":{"reasoning_parser":"qwen3"},"placement":{}}`, tid)
+	rec := httptest.NewRecorder()
+	h.evaluate(rec, httptest.NewRequest(http.MethodPost, "/api/v1/evaluate", strings.NewReader(body)))
+	var got dto.EvaluateResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
 	}
-	if rec.Code != http.StatusOK || !preview.OK || !found {
-		t.Fatalf("expected a nonblocking tokenizer warning, ok=%t, errors=%+v, warnings=%v", preview.OK, preview.Errors, preview.Warnings)
+	if rec.Code != http.StatusOK || !got.OK || got.TemplateParams["reasoning_parser"] != "qwen3" {
+		t.Fatalf("template parser not materialized: %d %+v %v", rec.Code, got.Errors, got.TemplateParams)
+	}
+	for _, w := range got.Warnings {
+		if w.Code == messages.WarningReasoningParserTokensUnverified {
+			t.Fatalf("repeating the template parser must not warn: %v", w)
+		}
 	}
 }
