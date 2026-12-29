@@ -236,7 +236,17 @@ def _run_opc_build(gen_dir: Path, build_custom: Path, sh_glob: str, py_entry: Pa
     cmds = [["bash", str(sh), str(py_entry), str(out_dir)] for sh in scripts]
     ran = [" ".join(cmd) for cmd in cmds]
     if not dry_run:
-        workers = min(len(cmds), max(1, min(os.cpu_count() or 4, 8)))
+        max_jobs_raw = os.environ.get("GPUWORKS_OPC_JOBS", "").strip()
+        if max_jobs_raw:
+            try:
+                max_jobs = int(max_jobs_raw)
+            except ValueError as exc:
+                raise ValueError(f"Invalid GPUWORKS_OPC_JOBS={max_jobs_raw!r}: must be a positive integer") from exc
+            if max_jobs < 1:
+                raise ValueError(f"Invalid GPUWORKS_OPC_JOBS={max_jobs_raw!r}: must be >= 1")
+        else:
+            max_jobs = min(os.cpu_count() or 4, 8)
+        workers = min(len(cmds), max(1, max_jobs))
         if workers <= 1:
             for cmd in cmds:
                 subprocess.run(cmd, cwd=str(gen_dir), env=env, check=True)
@@ -265,10 +275,12 @@ def _install_optional_ascendc_op(
     headers: list[str],
     dry_run: bool,
 ) -> dict:
-    src_headers_present = all((csrc_kernel_dir / h).is_file() for h in headers)
+    present_headers = [h for h in headers if (csrc_kernel_dir / h).is_file()]
+    missing_headers = [h for h in headers if not (csrc_kernel_dir / h).is_file()]
     py_entry = build_root / "src" / op_name / py_name
+    py_present = py_entry.is_file()
     scripts_present = gen_dir.is_dir() and bool(list(gen_dir.glob(sh_glob)))
-    if not (src_headers_present and py_entry.is_file() and scripts_present):
+    if not present_headers and not py_present and not scripts_present:
         return {
             "op": op_name,
             "patch": {"patch": patch_path.name, "sha256": sha256_file(patch_path), "status": "not_present_in_workspace"},
@@ -276,6 +288,18 @@ def _install_optional_ascendc_op(
             "cmds": [],
             "installed_binaries": [],
         }
+    if missing_headers or not py_present or not scripts_present:
+        missing_parts: list[str] = []
+        if missing_headers:
+            missing_parts.append(f"headers={missing_headers} under {csrc_kernel_dir}")
+        if not py_present:
+            missing_parts.append(f"py_entry={py_entry}")
+        if not scripts_present:
+            missing_parts.append(f"scripts={sh_glob} under {gen_dir}")
+        raise FileNotFoundError(
+            f"Partial AscendC workspace/build layout detected for optional op {op_name} "
+            f"(refusing to silently skip): missing {', '.join(missing_parts)}"
+        )
 
     patch_rec = apply_strict_patch(workspace, patch_path, dry_run=dry_run)
     synced = _sync_patched_headers(

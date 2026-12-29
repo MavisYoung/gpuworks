@@ -369,7 +369,9 @@ def run_hc_post_correctness(device: torch.device) -> None:
         (130, 4, 5120, torch.float16, torch.float32),
         (130, 4, 5120, torch.float16, torch.float16),
         (130, 4, 5120, torch.float32, torch.float32),
-        (4097, 4, 5120, torch.bfloat16, torch.bfloat16),  # multi-chunk >64 tokens/core
+        (65, 4, 2049, torch.float32, torch.float32),       # unaligned D with (fp32, fp32)
+        (4097, 4, 5120, torch.bfloat16, torch.float32),    # multi-chunk >64 tokens/core (bf16, fp32)
+        (4097, 4, 5120, torch.bfloat16, torch.bfloat16),   # multi-chunk >64 tokens/core (bf16, bf16)
         (32, 2, 5120, torch.bfloat16, torch.float32),
     ]
     for bsz, hc, dim, dt1, dt2 in cases:
@@ -398,7 +400,27 @@ def run_hc_post_correctness(device: torch.device) -> None:
     outs = [torch.ops._C_ascend.npu_hc_post(hx, hr, hp, hc_t) for _ in range(32)]
     torch.npu.synchronize()
     assert all(torch.equal(o, gold) for o in outs), "HcPost async back-to-back determinism mismatch"
-    print("[PASS] HcPost v1 unsynced back-to-back determinism (32x bit-exact)", flush=True)
+    if hasattr(torch.npu, "NPUGraph"):
+        g_x = hx.clone()
+        g_r = hr.clone()
+        g_p = hp.clone()
+        g_c = hc_t.clone()
+        torch.ops._C_ascend.npu_hc_post(g_x, g_r, g_p, g_c)
+        torch.npu.synchronize()
+        graph = torch.npu.NPUGraph()
+        with torch.npu.graph(graph):
+            g_out = torch.ops._C_ascend.npu_hc_post(g_x, g_r, g_p, g_c)
+        for step in range(4):
+            g_x.copy_(torch.randn_like(g_x))
+            g_r.copy_(torch.randn_like(g_r))
+            g_p.copy_(torch.randn_like(g_p))
+            g_c.copy_(torch.randn_like(g_c))
+            graph.replay()
+            torch.npu.synchronize()
+            eager = torch.ops._C_ascend.npu_hc_post(g_x, g_r, g_p, g_c)
+            torch.npu.synchronize()
+            assert torch.equal(g_out, eager), f"HcPost ACL Graph replay mismatch at step={step}"
+    print("[PASS] HcPost v1 unsynced back-to-back determinism (32x) + ACL Graph replay parity", flush=True)
 
 
 def run_rms_norm_dq_correctness(device: torch.device) -> None:
@@ -407,27 +429,33 @@ def run_rms_norm_dq_correctness(device: torch.device) -> None:
         return
     torch.manual_seed(123)
     cases = [
-        (1, 5120, torch.bfloat16, False, False),
-        (33, 5120, torch.bfloat16, False, False),
-        (131, 16, torch.bfloat16, True, False),   # D < 64 (repsFp32 == 0) regression guard
-        (131, 32, torch.bfloat16, True, False),   # D < 64 (repsFp32 == 0) regression guard
-        (131, 48, torch.bfloat16, False, False),  # D < 64 (repsFp32 == 0) regression guard
-        (128, 5120, torch.bfloat16, True, False),
-        (512, 5120, torch.bfloat16, False, False),
-        (2048, 5120, torch.bfloat16, True, False),
-        (4097, 5120, torch.bfloat16, False, False),
-        (128, 7168, torch.bfloat16, True, False),
-        (128, 4096, torch.bfloat16, False, False),
-        (128, 2048, torch.bfloat16, True, False),
-        (64, 5120, torch.float16, False, False),
-        (64, 5120, torch.float16, True, False),
-        (64, 100, torch.bfloat16, True, False),
-        (64, 5120, torch.bfloat16, True, True),
-        (64, 5120, torch.bfloat16, False, True),
+        # (bsz, dim, dtype, use_smooth, use_beta, signed_gamma)
+        (1, 5120, torch.bfloat16, False, False, False),
+        (33, 5120, torch.bfloat16, False, False, False),
+        (131, 16, torch.bfloat16, True, False, False),    # D < 64 (repsFp32 == 0)
+        (131, 17, torch.bfloat16, True, False, False),    # non-16-aligned D < 64
+        (131, 32, torch.bfloat16, True, False, False),    # D < 64 (repsFp32 == 0)
+        (131, 48, torch.bfloat16, False, False, False),   # D < 64 (repsFp32 == 0)
+        (131, 64, torch.bfloat16, True, False, False),    # exact repsFp32 == 1, remsFp32 == 0
+        (131, 200, torch.bfloat16, True, False, False),   # repsFp32 > 1 && remsFp32 > 0
+        (131, 200, torch.bfloat16, True, False, True),    # repsFp32 > 1 && remsFp32 > 0 with signed gamma
+        (128, 5120, torch.bfloat16, True, False, False),
+        (128, 5120, torch.bfloat16, True, False, True),   # signed gamma on D=5120
+        (512, 5120, torch.bfloat16, False, False, False),
+        (2048, 5120, torch.bfloat16, True, False, False),
+        (4097, 5120, torch.bfloat16, False, False, False),
+        (128, 7168, torch.bfloat16, True, False, False),
+        (128, 4096, torch.bfloat16, False, False, False),
+        (128, 2048, torch.bfloat16, True, False, False),
+        (64, 5120, torch.float16, False, False, False),
+        (64, 5120, torch.float16, True, False, False),
+        (64, 100, torch.bfloat16, True, False, False),
+        (64, 5120, torch.bfloat16, True, True, False),
+        (64, 5120, torch.bfloat16, False, True, False),
     ]
-    for bsz, dim, dt, use_smooth, use_beta in cases:
+    for bsz, dim, dt, use_smooth, use_beta, signed_gamma in cases:
         x = torch.randn(bsz, dim, dtype=dt, device=device)
-        gamma = torch.randn(dim, dtype=dt, device=device).abs() + 0.5
+        gamma = torch.randn(dim, dtype=dt, device=device) if signed_gamma else (torch.randn(dim, dtype=dt, device=device).abs() + 0.5)
         smooth = (torch.randn(dim, dtype=dt, device=device).abs() + 0.5) if use_smooth else None
         beta = (torch.randn(dim, dtype=dt, device=device) * 0.2) if use_beta else None
         y_out, scale_out = torch.ops._C_ascend.npu_rms_norm_dynamic_quant(
