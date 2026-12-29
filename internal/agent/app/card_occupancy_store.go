@@ -75,10 +75,17 @@ func (o *cardOccupancy) load(path string) {
 	if o.bootTime == nil {
 		o.bootTime = hostBootTime
 	}
-	if boot := o.bootTime(); boot.IsZero() || info.ModTime().Before(boot) {
+	boot := o.bootTime()
+	rebooted := !boot.IsZero() && info.ModTime().Before(boot)
+	if boot.IsZero() || rebooted {
 		for _, procs := range last {
 			for i := range procs {
 				procs[i].PID = 0
+				// Only a confirmed reboot rules out a surviving omitted
+				// process. Keep its unknown charge until normal release.
+				if rebooted && procs[i] == omittedForeignProcesses() {
+					procs[i] = proto.CardProcess{}
+				}
 			}
 		}
 	}

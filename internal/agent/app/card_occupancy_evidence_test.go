@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"gpuworks.ai/gpuworks/internal/agent/engine"
 	"gpuworks.ai/gpuworks/internal/agent/gpu"
@@ -202,6 +203,65 @@ func TestPartialHistoryBoundsChargesAndSurvivesRestart(t *testing.T) {
 	// replace the estimate when the confirmed worker is still visible.
 	p.procs = all
 	checkCharge(t, n, jobs...)
+}
+
+func TestPartialHistoryAcrossBoots(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		boot     func(written time.Time) time.Time
+		rebooted bool
+	}{
+		{"host reboot", func(written time.Time) time.Time { return written.Add(time.Minute) }, true},
+		{"agent restart", func(written time.Time) time.Time { return written.Add(-time.Minute) }, false},
+		{"unknown boot time", func(time.Time) time.Time { return time.Time{} }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			_, job := sharedCardProcesses()
+			job.MemoryBytes = 1 << 20
+			p := sharedCardProber()
+			p.partial = true
+			for range partialProcessLimit + 1 {
+				job.PID++
+				p.procs = append(p.procs, job)
+			}
+			first := startOccupancyAgent(dir, p, false)
+			rows := readCards(first)[0].ForeignProcesses
+			if len(rows) != partialProcessLimit || rows[len(rows)-1] != omittedForeignProcesses() {
+				t.Fatal("expected the last external job to overflow the snapshot")
+			}
+			info, err := os.Stat(first.cards.occupancy.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Only the omitted PID is visible. After a reboot our worker has
+			// reused it. Otherwise the external job could still be running.
+			p.partial, p.procs = false, []gpu.ComputeProcess{job}
+			n := startOccupancyAgent(dir, p, true)
+			o := &n.cards.occupancy
+			o.bootTime = func() time.Time { return tc.boot(info.ModTime()) }
+			o.load(o.path)
+			if !tc.rebooted {
+				for range occupancyReleaseRounds + 1 {
+					if !slices.Contains(readCards(n)[0].ForeignProcesses, omittedForeignProcesses()) {
+						t.Fatal("an omitted external job could be mistaken for our worker")
+					}
+				}
+				return
+			}
+			for i := range rows {
+				rows[i].PID = 0
+			}
+			rows[len(rows)-1] = proto.CardProcess{}
+			for round := range occupancyReleaseRounds - 1 {
+				if !slices.Equal(readCards(n)[0].ForeignProcesses, rows) {
+					t.Errorf("round %d: want prior charges without process identities", round+1)
+				}
+			}
+			checkCharge(t, n)
+		})
+	}
 }
 
 func TestPartialHistoryForgetsUnchargedCandidates(t *testing.T) {
