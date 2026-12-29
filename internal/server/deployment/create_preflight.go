@@ -132,6 +132,18 @@ func (p *launchPreflight) setServedName(req *dto.DeployRequest, servedName strin
 	}
 }
 
+func (s *Service) attachPreflightComputeGroup(preflight *launchPreflight, distNodes []*store.Node) error {
+	if len(distNodes) < 2 {
+		return nil
+	}
+	group, err := s.ComputeGroup(distNodes)
+	if err != nil {
+		return err
+	}
+	preflight.rankChecks.computeGroup = &group
+	return nil
+}
+
 // evaluateLaunchPreflight runs the create's launch preflight on an evaluated
 // draft: the create materialization of the same request, the same placement
 // data-parallel degree, and the same nodes - the draft's node, or its ranks
@@ -166,6 +178,9 @@ func (s *Service) evaluateLaunchPreflight(ctx context.Context, eng deploy.Engine
 		return err
 	}
 	preflight.setServedName(req, servedName)
+	if err := s.attachPreflightComputeGroup(&preflight, distNodes); err != nil {
+		return err
+	}
 	preflight.rankChecks.keepMissingTransport = s.keepMissingTransportEnv(base.stored(), draft.NodeUUIDs)
 	images := make(map[string]string, len(resp.RankCommands))
 	for _, rank := range resp.RankCommands {
@@ -200,6 +215,9 @@ func (s *Service) PreflightDistributedEdit(ctx context.Context, dep *store.Deplo
 	}
 	preflight, err := s.prepareLaunchPreflight(ctx, eng, &draft, selection, launch, dp, draft.TargetVendor, nodes[0], nil)
 	if err != nil {
+		return err
+	}
+	if err := s.attachPreflightComputeGroup(&preflight, nodes); err != nil {
 		return err
 	}
 	preflight.rankChecks.keepMissingTransport = s.keepMissingTransportEnv(dep, draft.NodeUUIDs)

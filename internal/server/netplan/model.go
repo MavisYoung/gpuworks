@@ -94,7 +94,10 @@ type Resolved struct {
 	LabelValue   string
 	Interface    string
 	IP           string
-	HCAs         []string // rails: "device:port", or cards ("npu3") on an accelerator network
+	HCAs []string // rails: "device:port", or cards ("npu3") on an accelerator network
+	// RailNetDevs names each selected host rail's netdev in order when every
+	// selected rail is usable and has a non-loopback host netdev.
+	RailNetDevs []string
 	// LinkLayer is what the rails are: LinkLayerInfiniBand, LinkLayerRoCE, or
 	// LinkLayerHCCS; empty for Ethernet networks or when no port matched.
 	LinkLayer string

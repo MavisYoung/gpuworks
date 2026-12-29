@@ -7,6 +7,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/server/deploy"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/netplan"
 	"gpuworks.ai/gpuworks/internal/server/planning"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
@@ -22,6 +23,7 @@ type rankPreflightChecks struct {
 	variables            map[string]map[string]any
 	verify               func(*store.Node, deploy.ResolvedLaunch) error
 	keepMissingTransport func(envKey string) bool
+	computeGroup         *netplan.Group
 }
 
 // preflightCreateRuntimes replays the launch of every rank on its own node
@@ -91,6 +93,15 @@ func preflightCreateRuntimes(base deploy.ResolveLaunchInput, rawOverrides map[st
 		}
 		input.Params.Headless = rank > 0
 		input.Params.NodeAddress = planning.RoutableHost(node)
+		if checks != nil && checks.computeGroup != nil {
+			if resolved, ok := checks.computeGroup.Ranks[node.ID]; ok {
+				topo := planning.PreviewRankTopology(len(distNodes), rank, resolved)
+				input.Params.ComputeNetwork = topo.Network
+				if topo.NodeAddress != "" {
+					input.Params.NodeAddress = topo.NodeAddress
+				}
+			}
+		}
 		if input.Params.Headless {
 			// A headless rank serves no API and is reserved no metrics port
 			// either: it launches with both variables at zero, as it will.

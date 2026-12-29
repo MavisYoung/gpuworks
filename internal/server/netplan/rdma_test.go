@@ -188,3 +188,63 @@ func TestRailsDescribePorts(t *testing.T) {
 		t.Fatal("nil inventory")
 	}
 }
+
+func TestHostRDMARailNetDevs(t *testing.T) {
+	inv := decodeInventory(t, ascendInventory)
+	inferred := resolveOne(inv, Network{}, Attachment{})
+	if want := []string{"enp61s0f0", "enp61s0f2"}; !reflect.DeepEqual(inferred.RailNetDevs, want) {
+		t.Fatalf("inferred RailNetDevs = %v, want %v", inferred.RailNetDevs, want)
+	}
+
+	// Pinned rails preserve their stated order.
+	pinned := resolveOne(inv, Network{}, Attachment{HCAs: []string{"rocep61s0f2", "rocep61s0f0"}})
+	if want := []string{"enp61s0f2", "enp61s0f0"}; !reflect.DeepEqual(pinned.RailNetDevs, want) {
+		t.Fatalf("pinned RailNetDevs = %v, want %v", pinned.RailNetDevs, want)
+	}
+
+	// Any rail with a gap (no IPv4, inactive, unknown), missing netdev, or
+	// loopback clears RailNetDevs instead of returning a partial list.
+	for name, tc := range map[string]struct {
+		mutate func(*proto.NetInventory)
+		hcas   []string
+	}{
+		"rail with gap": {
+			hcas: []string{"rocep61s0f0", "rocep189s0f2"},
+		},
+		"missing netdev": {
+			mutate: func(inv *proto.NetInventory) {
+				inv.RDMAPorts[2].NetDev = ""
+			},
+			hcas: []string{"rocep61s0f0", "rocep61s0f2"},
+		},
+		"loopback netdev": {
+			mutate: func(inv *proto.NetInventory) {
+				inv.Interfaces = append(inv.Interfaces, proto.NetInterface{Name: "lo", State: "up", Addrs: []string{"127.0.0.1/8"}})
+				inv.RDMAPorts[2].NetDev = "lo"
+			},
+			hcas: []string{"rocep61s0f0", "rocep61s0f2"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			copyInv := decodeInventory(t, ascendInventory)
+			if tc.mutate != nil {
+				tc.mutate(copyInv)
+			}
+			got := resolveOne(copyInv, Network{}, Attachment{HCAs: tc.hcas})
+			if len(got.RailNetDevs) != 0 {
+				t.Fatalf("RailNetDevs = %v, want empty", got.RailNetDevs)
+			}
+		})
+	}
+
+	// Non-HostRDMA networks do not populate RailNetDevs.
+	eth := Node{ID: 1, Name: "n1", Inventory: inv}
+	ethRes := Resolve(Inputs{
+		Nodes:       []Node{eth},
+		Networks:    []Network{{ID: 6, Type: TypeHostEthernet, Roles: []string{RoleCompute}, CIDR: "100.64.29.0/24"}},
+		Attachments: []Attachment{{ID: 1, NetworkID: 6, NodeID: 1}},
+	})
+	if got := find(t, ethRes, 1, RoleCompute); len(got.RailNetDevs) != 0 {
+		t.Fatalf("ethernet RailNetDevs = %v, want empty", got.RailNetDevs)
+	}
+}

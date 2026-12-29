@@ -211,5 +211,16 @@ func (rank templateRank) replayTopology(node *store.Node, desired *proto.Instanc
 			top.Network.HCAs = append(top.Network.HCAs, rail.Name)
 		}
 	}
+	if top.Network.HostRDMA() && len(top.Network.RailNetDevs) == 0 {
+		var netdevs []string
+		for _, rail := range peers.Ranks[inst.NodeRank].HCAs {
+			if rail.NetDev == "" || rail.NetDev == "lo" {
+				netdevs = nil
+				break
+			}
+			netdevs = append(netdevs, rail.NetDev)
+		}
+		top.Network.RailNetDevs = netdevs
+	}
 	return top, nil
 }
