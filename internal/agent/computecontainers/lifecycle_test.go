@@ -43,7 +43,7 @@ func TestCreatedOnceWithItsNetworkLimitsAccessAndCards(t *testing.T) {
 	if cc.Labels[LabelGeneration] != "1" || cc.Labels[LabelBinding] != "1" {
 		t.Fatalf("workload = %+v", cc)
 	}
-	if len(cc.Mounts) != 2 || cc.Mounts[1].Target != proto.ComputeContainerAccessDir || !cc.Mounts[1].ReadOnly {
+	if len(cc.Mounts) != 3 || cc.Mounts[1].Target != proto.ComputeContainerAccessDir || !cc.Mounts[1].ReadOnly {
 		t.Fatalf("mounts = %+v", cc.Mounts)
 	}
 	if info, err := os.Stat(cc.Mounts[0].Source); err != nil || info.Mode().Perm() != 0o775 {

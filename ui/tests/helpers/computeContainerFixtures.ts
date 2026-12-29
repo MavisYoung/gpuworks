@@ -23,7 +23,7 @@ export function container(overrides: Partial<ComputeContainer> = {}): ComputeCon
     cpu_millis: 16000, memory_bytes: 64 * 1024 ** 3, volume: volume({ compute_container_id: "cc-0123456789ab", actions: ["resize"] }),
     mounts: [], ports: [{ port: 8888, name: "jupyter", protocol: "http", visibility: "private", url: "https://8888-cc-0123456789ab.apps.example.test/", address: "" }],
     snapshot: null, ssh_command: "ssh -J gw@gateway.example.test:2222 root@cc-0123456789ab", ssh_config: "Host cc-0123456789ab\n  HostName cc-0123456789ab\n  User root\n  ProxyJump gw@gateway.example.test:2222",
-    system_disk_bytes: 5 * 1024 ** 3, unisolated: false, queue_ahead: null, wait_deadline: null, idle_since: null, idle_stop_at: null,
+    system_disk_bytes: 5 * 1024 ** 3, unisolated: false, program_exit_code: null, queue_ahead: null, wait_deadline: null, idle_since: null, idle_stop_at: null,
     idle_stop_soon: false, actions: ["stop", "restart", "delete", "save_image", "edit_ports", "keep", "connect", "logs", "open_port"],
     created_at: "2026-12-20T08:00:00Z", started_at: "2026-12-20T08:01:00Z", stopped_at: null, ...overrides,
   };

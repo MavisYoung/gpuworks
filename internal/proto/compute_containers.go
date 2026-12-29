@@ -36,6 +36,11 @@ type ComputeContainerTunnelReply struct {
 	Message string `json:"message,omitempty"`
 }
 
+// ComputeContainerSSHPort is where the platform's SSH server listens, on the
+// loopback inside every compute container. It is not 22, which belongs to an
+// sshd the user's image may have.
+const ComputeContainerSSHPort = 39022
+
 // ComputeContainerPrefix names every compute container:
 // ComputeContainerPrefix + ID. No other sweep's prefix matches it, and the
 // agent never removes a compute container no desired state names: its
@@ -119,6 +124,11 @@ type ComputeContainer struct {
 
 	Image               string               `json:"image"`
 	ImagePullCandidates []ImagePullCandidate `json:"image_pull_candidates,omitempty"`
+	// RunProgram: run the image's program (its entrypoint and command) beside
+	// the platform's SSH server. Without it the container only stays up: many
+	// images start a service by themselves, which would take the cards the
+	// user came for.
+	RunProgram bool `json:"run_program,omitempty"`
 	// Entrypoint and Command override the image's; empty keeps them.
 	Entrypoint []string          `json:"entrypoint,omitempty"`
 	Command    []string          `json:"command,omitempty"`
@@ -173,12 +183,15 @@ type ComputeContainerModelMount struct {
 
 // ComputeContainerAccessDir is where a container finds its
 // ComputeContainerAccess, one file each: authorized_keys (one key a line),
-// web_password_hash.
+// ssh_host_key, web_password_hash.
 const ComputeContainerAccessDir = "/etc/gpuworks/access"
 
 // ComputeContainerAccess is what lets the user in.
 type ComputeContainerAccess struct {
 	AuthorizedKeys []string `json:"authorized_keys,omitempty"`
+	// SSHHostKey is the private host key of the container's SSH server, in
+	// PEM. It is the container's as long as it exists, wherever it runs.
+	SSHHostKey string `json:"ssh_host_key,omitempty"`
 	// WebPasswordHash is the web interface's login password as
 	// "sha256:<hex salt>:<hex sha256(password+salt)>", empty for none.
 	WebPasswordHash string `json:"web_password_hash,omitempty"`
@@ -261,6 +274,9 @@ type ComputeContainerStatus struct {
 	// Snapshot is the outcome of the last snapshot the agent took (or is
 	// taking), nil for none.
 	Snapshot *ComputeContainerSnapshotStatus `json:"snapshot,omitempty"`
+	// ProgramExitCode is how the program of the running container ended
+	// (ComputeContainer.RunProgram), nil while it runs or none was started.
+	ProgramExitCode *int `json:"program_exit_code,omitempty"`
 	// CPU and memory of the running container, when the runtime reports
 	// them (nil otherwise).
 	CPUPercent  *float64 `json:"cpu_percent,omitempty"`

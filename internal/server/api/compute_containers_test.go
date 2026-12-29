@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/auth"
@@ -220,13 +222,31 @@ func TestComputeContainerWire(t *testing.T) {
 	got := strings.ReplaceAll(strings.TrimSpace(rec.Body.String()), cc.ID, "ID")
 	got = regexp.MustCompile(`"\d{4}-\d\d-\d\dT[^"]*"`).ReplaceAllString(got, `"TIME"`)
 	got = regexp.MustCompile(`"owner_id":\d+`).ReplaceAllString(got, `"owner_id":N`)
-	const want = `{"id":"ID","name":"train","owner_id":N,"owner":"ann","state":"pending","node_uuid":"cc-node","node":"cc-node","image":"ubuntu:24.04","template":"","gpu":{"vendor":"nvidia","model":"H100","count":1,"indexes":[0]},"cpu_millis":8000,"memory_bytes":85899345920,"volume":null,"mounts":[],"ports":[{"port":8888,"name":"jupyter","protocol":"http","visibility":"public","url":"","address":""}],"snapshot":null,"ssh_command":"","ssh_config":"","system_disk_bytes":null,"unisolated":false,"queue_ahead":null,"wait_deadline":null,"idle_since":null,"idle_stop_at":null,"idle_stop_soon":false,"actions":["delete","edit_ports","stop"],"created_at":"TIME","started_at":null,"stopped_at":null}`
+	const want = `{"id":"ID","name":"train","owner_id":N,"owner":"ann","state":"pending","node_uuid":"cc-node","node":"cc-node","image":"ubuntu:24.04","template":"","gpu":{"vendor":"nvidia","model":"H100","count":1,"indexes":[0]},"cpu_millis":8000,"memory_bytes":85899345920,"volume":null,"mounts":[],"ports":[{"port":8888,"name":"jupyter","protocol":"http","visibility":"public","url":"","address":""}],"snapshot":null,"ssh_command":"","ssh_config":"","system_disk_bytes":null,"unisolated":false,"program_exit_code":null,"queue_ahead":null,"wait_deadline":null,"idle_since":null,"idle_stop_at":null,"idle_stop_soon":false,"actions":["delete","edit_ports","stop"],"created_at":"TIME","started_at":null,"stopped_at":null}`
 	if got != want {
 		t.Fatalf("wire =\n%s\nwant\n%s", got, want)
 	}
 	var back dto.ComputeContainer
 	if err := json.Unmarshal(rec.Body.Bytes(), &back); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A container runs a program only for whoever asks for the image's or names one.
+func TestAProgramRunsOnlyWhenAsked(t *testing.T) {
+	site := newComputeContainerSite(t)
+	ann := site.signIn(store.DefaultTenantID, "ann", "user")
+	for name, body := range map[string]string{"image": `"run_program":true`, "command": `"command":["serve"]`, "entrypoint": `"entrypoint":["/bin/sh","-c","serve"]`} {
+		site.decode(site.do(ann, "POST", "/api/v1/compute-containers", `{"name":"`+name+`","image":"ubuntu:24.04",`+body+`,"gpu":{"count":0}}`), http.StatusCreated)
+	}
+	specs, _, err := computeContainersOn(site.st).NodeState(site.node)
+	if err != nil || len(specs) != 3 {
+		t.Fatalf("the node is told %d containers (%v)", len(specs), err)
+	}
+	for _, spec := range specs {
+		if !spec.RunProgram {
+			t.Errorf("%s does not run its program", spec.Name)
+		}
 	}
 }
 
@@ -245,6 +265,12 @@ func TestTheNodeIsToldWhatTheOwnerChose(t *testing.T) {
 	spec := specs[0]
 	if spec.Image != "ubuntu:24.04" || spec.Env["TOKEN"] != "abc" || len(spec.GPUIndexes) != 1 || spec.CPUMillis <= 0 || spec.MemoryBytes <= 0 {
 		t.Errorf("the node is told %+v", spec)
+	}
+	if spec.RunProgram {
+		t.Error("the image's program runs although nobody asked for it")
+	}
+	if _, err := ssh.ParsePrivateKey([]byte(spec.Access.SSHHostKey)); err != nil {
+		t.Errorf("the container's host key: %v", err)
 	}
 	if !strings.Contains(strings.Join(spec.Access.AuthorizedKeys, "\n"), strings.Fields(testPublicKey)[1]) {
 		t.Errorf("the owner's key is not among %v", spec.Access.AuthorizedKeys)

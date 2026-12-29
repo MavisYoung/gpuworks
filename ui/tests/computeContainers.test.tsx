@@ -233,6 +233,36 @@ test("a container is created from the keyboard, with the default storage", async
   });
 });
 
+test("a container runs the image's program or a command only when asked to", async () => {
+  serve([]);
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); return container({ name: request.name }); };
+  const user = mount();
+  await screen.findByText(t.list.empty);
+  await user.click(screen.getAllByRole("button", { name: t.action.create })[0]);
+  const dialog = await screen.findByRole("dialog");
+  await user.type(await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "web");
+  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "ubuntu:24.04");
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await user.keyboard("{ArrowDown}{Enter}");
+  const submit = within(dialog).getByRole("button", { name: t.create.submit });
+  const sent = async (count: number) => {
+    await waitFor(() => assert.equal(calls.filter((call) => call[0] === "create").length, count));
+    const { run_program, entrypoint } = calls.filter((call) => call[0] === "create").at(-1)?.[1] as Record<string, unknown>;
+    return { run_program, entrypoint };
+  };
+  assert.ok(within(dialog).getByText(t.create.launchNoneHelp));
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); throw new Error("full"); };
+  await user.click(within(dialog).getByRole("tab", { name: t.create.launchImage }));
+  await user.click(submit);
+  assert.deepEqual(await sent(1), { run_program: true, entrypoint: undefined });
+  await user.click(within(dialog).getByRole("tab", { name: t.create.launchCommand }));
+  await user.click(submit);
+  assert.ok(await within(dialog).findByText(t.create.commandRequired));
+  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.create.command}`) }), "python serve.py | tee log");
+  await user.click(submit);
+  assert.deepEqual(await sent(2), { run_program: undefined, entrypoint: ["/bin/sh", "-c", "python serve.py | tee log"] });
+});
+
 test("data volumes offer what each one's actions list", async () => {
   computeContainerApi.volumes = async () => ({
     items: [volume(), volume({ id: "ccv-2", name: "old", state: "trashed", purge_at: "2027-01-01T00:00:00Z", actions: ["restore", "purge"] })], total: 2,

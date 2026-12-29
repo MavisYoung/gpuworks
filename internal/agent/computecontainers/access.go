@@ -7,18 +7,17 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gpuworks.ai/gpuworks/internal/agent/ccguest"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
 // The access directory of a compute container is bound read-only at
 // proto.ComputeContainerAccessDir. The directory is bound, not its files, and each
 // file is replaced by rename, so a change shows in a running container. The
-// files are readable by any user of the container; on the host the parent
+// files are readable by any user of the container, also the host key: whoever is
+// in there is the owner or was let in by them. On the host the parent
 // (compute containers/) is closed to everybody but the agent.
-const (
-	fileAuthorizedKeys = "authorized_keys"
-	fileWebPassword    = "web_password_hash"
-)
+const fileWebPassword = "web_password_hash"
 
 // ensureAccess brings the access directory of spec up to date and returns it.
 // The caller holds m.access.
@@ -41,7 +40,9 @@ func (m *Manager) ensureAccess(spec proto.ComputeContainer) (string, error) {
 		keys += "\n"
 	}
 	var errs []error
-	for name, content := range map[string]string{fileAuthorizedKeys: keys, fileWebPassword: spec.Access.WebPasswordHash} {
+	for name, content := range map[string]string{
+		ccguest.FileAuthorizedKeys: keys, ccguest.FileHostKey: spec.Access.SSHHostKey, fileWebPassword: spec.Access.WebPasswordHash,
+	} {
 		path := filepath.Join(dir, name)
 		if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, []byte(content)) {
 			continue

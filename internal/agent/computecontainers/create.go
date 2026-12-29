@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gpuworks.ai/gpuworks/internal/agent/ccguest"
 	"gpuworks.ai/gpuworks/internal/agent/ccnet"
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -47,20 +48,29 @@ func (w *worker) workload(ctx context.Context, spec proto.ComputeContainer, imag
 	if err != nil {
 		return cc, nil, &failure{proto.ErrorComputeContainerMount, "write the access files: " + err.Error()}
 	}
+	guest, err := w.m.guest.path()
+	if err != nil {
+		return cc, nil, &failure{proto.ErrorComputeContainerMount, "write the program that runs in the container: " + err.Error()}
+	}
+	entrypoint, cmd, err := launchOf(ctx, w.m.cfg.Driver(), spec, image)
+	if err != nil {
+		return cc, nil, err
+	}
 	w.setBound(sourcesOf(mounts))
 	cc = runtime.WorkloadSpec{
-		Name:       ContainerName(spec.ID),
-		Image:      image,
-		Env:        w.environment(spec),
-		Mounts:     append(mounts, runtime.Mount{Source: access, Target: proto.ComputeContainerAccessDir, ReadOnly: true}),
+		Name:  ContainerName(spec.ID),
+		Image: image,
+		Env:   w.environment(spec),
+		Mounts: append(mounts, runtime.Mount{Source: access, Target: proto.ComputeContainerAccessDir, ReadOnly: true},
+			runtime.Mount{Source: guest, Target: ccguest.Path, ReadOnly: true}),
 		ShmBytes:   spec.ShmBytes,
 		Resources:  runtime.ResourceLimits{CPUMillis: spec.CPUMillis, MemoryBytes: spec.MemoryBytes, PidsLimit: spec.PidsLimit},
 		Network:    runtime.Network(ccnet.Network),
 		Hostname:   hostname(spec),
 		KeepStdin:  true,
 		Labels:     w.labels(spec),
-		Entrypoint: slices.Clone(spec.Entrypoint),
-		Cmd:        slices.Clone(spec.Command),
+		Entrypoint: entrypoint,
+		Cmd:        cmd,
 	}
 	granted, err = w.grant(&cc, spec, staleGrant)
 	return cc, granted, err

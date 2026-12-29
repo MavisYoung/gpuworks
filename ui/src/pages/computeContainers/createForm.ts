@@ -7,6 +7,9 @@ import { GIB } from "./volumeDisplay";
 export type CreateValues = {
   name: string;
   image: string;
+  /** What runs besides SSH: nothing, the image's program, or `command`. */
+  launch: "none" | "image" | "command";
+  command: string;
   /** offerKey of the chosen GPU model. */
   model: string;
   count: number | null;
@@ -30,7 +33,7 @@ export type CreateValues = {
 export const offerKey = (offer: Pick<ComputeContainerOffer, "vendor" | "model">) => `${offer.vendor}/${offer.model}`;
 
 export const createDefaults = (image = ""): CreateValues => ({
-  name: "", image, model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
+  name: "", image, launch: "none", command: "", model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
   volumeMode: "new", volumeName: "", storageId: "", limitGiB: null, volumeId: "",
   mounts: [], ports: [], env: [], sshUser: "",
 });
@@ -48,6 +51,7 @@ export function createSchema(t: TFunction<"computeContainers">) {
     const need = (path: keyof CreateValues, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
     if (!values.name.trim()) need("name", t("create.nameRequired"));
     if (!values.image.trim()) need("image", t("create.imageRequired"));
+    if (values.launch === "command" && !values.command.trim()) need("command", t("create.commandRequired"));
     if (values.count !== 0 && !values.model) need("model", t("create.modelRequired"));
     if (values.volumeMode === "new" && !values.storageId) need("storageId", t("create.storageRequired"));
     if (values.volumeMode === "existing" && !values.volumeId) need("volumeId", t("create.volumeRequired"));
@@ -96,6 +100,8 @@ export function createRequest(values: CreateValues, offers: ComputeContainerOffe
   return {
     name: values.name.trim(),
     image: values.image.trim(),
+    ...(values.launch === "image" ? { run_program: true } : {}),
+    ...(values.launch === "command" ? { entrypoint: ["/bin/sh", "-c", values.command.trim()] } : {}),
     gpu: gpuRequest(values, offers),
     ...(size ? { size } : {}),
     ...(volume ? { volume } : {}),

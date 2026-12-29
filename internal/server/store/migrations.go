@@ -1486,6 +1486,7 @@ var migrations = []migration{
 		return db.Migrator().AddColumn(&GPU{}, "PhysicalFunctionBDF")
 	}},
 	{Version: 344, Name: "compute_container_size_and_image_deletion", Apply: addComputeContainerSizeAndImageDeletion},
+	{Version: 345, Name: "compute_container_run_program", Apply: addComputeContainerRunProgram},
 }
 
 // modelFileNetworkColumns are the columns migrations 76 and 77 added to
@@ -1796,7 +1797,7 @@ func migrateDB(db *gorm.DB, migrationList []migration) error {
 					continue
 				}
 				switch m.Version {
-				case 325, 326, 331, 332, 333, 334, 335, 336, 337, 338, 339, 341, 344:
+				case 325, 326, 331, 332, 333, 334, 335, 336, 337, 338, 339, 341, 344, 345:
 					return fmt.Errorf("unexpected migration %d: recorded %q, expected %q", m.Version, row.Name, m.Name)
 				}
 				if repairableLegacyMigration(m) {

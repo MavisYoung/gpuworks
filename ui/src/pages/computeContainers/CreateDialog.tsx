@@ -16,6 +16,7 @@ import { SuggestInput } from "../../ui-kit/SuggestInput";
 import { createDefaults, createRequest, createSchema, offerKey, type CreateValues } from "./createForm";
 import ExtraFields from "./ExtraFields";
 import GpuFields from "./GpuFields";
+import LaunchFields from "./LaunchFields";
 import StartOptionButtons from "./StartOptionButtons";
 import { applyStartOption, startOptionsOf } from "./startOptions";
 import { useCreateOptions, type CreateOptions } from "./useCreateOptions";
@@ -103,6 +104,7 @@ function Fields({ form, options }: { form: ReturnType<typeof useForm<CreateValue
       <FormField control={form.control} name="image" label={t("create.image")} required>
         {(binding) => <SuggestInput {...binding} options={images} />}
       </FormField>
+      <LaunchFields form={form} />
       <GpuFields form={form} site={options.offers} />
       <VolumeFields form={form} storages={options.storages} volumes={options.volumes} />
       <ExtraFields form={form} models={options.models} sharedDirs={options.sharedDirs} publicPorts={options.offers.public_ports} />
