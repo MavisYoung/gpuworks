@@ -127,6 +127,12 @@ func (a *AuditedTenantComputeContainers) DeleteSavedImage(id uint) error {
 	return a.t.deleteSavedImage(&a.by, id)
 }
 
+// PushSavedImage asks for a saved image to be pushed to repository. Errors:
+// ccrow.ErrNotFound, ccrow.ErrState (ccrow.SavedImage.PushTarget).
+func (a *AuditedTenantComputeContainers) PushSavedImage(id uint, repository string) error {
+	return a.t.pushSavedImage(&a.by, id, repository)
+}
+
 // KeepComputeContainerUntil puts the idle stop of a compute container off until
 // then, nil to stop putting it off.
 func (a *AuditedTenantComputeContainers) KeepComputeContainerUntil(id string, until *time.Time) (ccrow.ComputeContainer, error) {

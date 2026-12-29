@@ -124,7 +124,7 @@ A node with compute containers or local data volumes on it cannot be deleted; de
 
 - An ordinary account sees only its own containers and data volumes.
 - A tenant administrator for the tenant's containers, and a platform administrator for all of them, have every right of the owner: view, start, stop, log in, save, delete.
-- A saved image holds all of its user's files. Only that user and the administrators above can see it and create containers from it, and it cannot be deployed.
+- A saved image holds all of its user's files. Only that user and the administrators above can see it and create containers from it, and it cannot be deployed. The copy pushed to a registry is protected by that registry's own permissions.
 - Every change is recorded as an audit event, including what an administrator does to somebody else's container.
 
 ## Isolation
@@ -165,6 +165,6 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: be555e07559f950bd5dbfc4fce371ac8fa2ad49863b77ece8afba1a9c8a8f42b ## Which Nodes -->
 
-<!-- translation-source-sha256: b17bfb9234ec64be09d93c1753ac09279826dcca60604addde0f05666e3a064e ## Permissions -->
+<!-- translation-source-sha256: 13f820c44c261ec734707e27b15c4194adace5d1f2066c0dd2ed863a2644b442 ## Permissions -->
 
 <!-- translation-source-sha256: ca74248d0d9a7b4a398165adddb1e4adc1cdf544e079eec501d091502f5b1331 ## Isolation -->

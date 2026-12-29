@@ -43,6 +43,11 @@ type TenantStore interface {
 	// SavedImages are the images account userID saved from its compute
 	// containers, those of all the tenant's accounts for 0.
 	SavedImages(userID uint) ([]ccrow.SavedImage, error)
+	// SavedImageInRegistry is where any node can pull saved image ref from, ""
+	// for one that was not pushed.
+	SavedImageInRegistry(ref string) (string, error)
+	// EndSavedImagePush notes how a push went.
+	EndSavedImagePush(id uint, target string, state ccrow.ImagePushState, message string) error
 	// RemoveSavedImage forgets a saved image being deleted, once its files
 	// are gone.
 	RemoveSavedImage(id uint) error
@@ -83,6 +88,8 @@ type TenantWrites interface {
 
 	// DeleteSavedImage marks a saved image nothing refers to as being deleted.
 	DeleteSavedImage(id uint) error
+	// PushSavedImage asks for a saved image to be pushed to repository.
+	PushSavedImage(id uint, repository string) error
 
 	AddSSHKey(k sshkeys.Key) (sshkeys.Key, error)
 	RemoveSSHKey(userID, id uint) error
@@ -123,6 +130,7 @@ type Store interface {
 	SavedImagesAcrossTenants() ([]ccrow.SavedImage, error)
 	// DeletingSavedImagesAcrossTenants are those whose files are to be removed.
 	DeletingSavedImagesAcrossTenants() ([]ccrow.SavedImage, error)
+	PushingSavedImagesAcrossTenants() ([]ccrow.SavedImage, error)
 	// ImageReferenceCounts counts what refers to each image, by reference.
 	ImageReferenceCounts(refs []string) (map[string]int, error)
 	GetComputeContainerVolumeAcrossTenants(id string) (ccrow.Volume, error)

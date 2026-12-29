@@ -69,7 +69,12 @@ export interface ComputeContainerSavedImage {
   in_use: boolean;
   /** Deleted, while its node still has files to remove. */
   deleting: boolean;
-  actions: "delete"[];
+  /** Where it was last pushed or is being pushed to. A pushed image starts on every node. */
+  registry_image: string;
+  push_state: "" | "pushing" | "pushed" | "failed";
+  /** Why the push failed, in the runtime's words. */
+  push_message: string;
+  actions: ("delete" | "push")[];
   created_at: string;
 }
 
@@ -259,6 +264,8 @@ export interface ComputeContainerPolicy {
   max_saved_images: number;
   volume_limit_bytes: number;
   /** New data volumes cannot grow over their limit, unless the user says otherwise. */
+  /** Where saved images are pushed to, "" for nowhere. */
+  image_repository: string;
   volume_hard_limit: boolean;
   image_limit_bytes: number;
   volume_trash_hours: number;
@@ -371,6 +378,7 @@ export const computeContainerApi = {
 
   savedImages: (mine = false) => getJSON<List<ComputeContainerSavedImage>>(`${savedImages}${mine ? "?mine=true" : ""}`),
   removeSavedImage: (id: number) => sendJSON<void>("DELETE", one(savedImages, id)),
+  pushSavedImage: (id: number) => sendJSON<void>("POST", `${one(savedImages, id)}/push`),
 
   policy: () => getJSON<ComputeContainerPolicy>("/api/v1/compute-container-policy"),
   setPolicy: (policy: ComputeContainerPolicyChange) => sendJSON<ComputeContainerPolicy>("PUT", "/api/v1/compute-container-policy", policy),

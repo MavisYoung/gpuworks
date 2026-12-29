@@ -273,6 +273,7 @@ var routeEffects = map[string]aihelper.Effect{
 	"POST /api/v1/compute-container-volumes":                     effectRecoverable,
 	"POST /api/v1/compute-container-volumes/{id}/restore":        effectRecoverable,
 	"POST /api/v1/compute-containers":                            effectRecoverable,
+	"POST /api/v1/compute-container-images/{id}/push":            effectRecoverable,
 	"POST /api/v1/compute-containers/{id}/images":                effectRecoverable,
 	"POST /api/v1/compute-containers/{id}/ports/{port}/open":     effectRecoverable,
 	"POST /api/v1/compute-containers/{id}/keep":                  effectRecoverable,

@@ -109,6 +109,21 @@ func init() {
 				return "/api/v1/compute-container-images/" + id, "", auditCaseObject{kind: "compute_container_image", id: id, name: "saved", tenant: tenant}
 			},
 		})
+		const push = "POST /api/v1/compute-container-images/{id}/push"
+		auditCases[push] = append(auditCases[push], auditCase{
+			storage: map[bool]string{false: "default tenant", true: "second tenant"}[second],
+			request: func(t *testing.T, rig *tokenRig) (string, string, auditCaseObject) {
+				tenant, owner := auditTenantActor(t, rig, second)
+				image := seedSavedImage(t, rig.st, seedComputeContainer(t, rig.st, tenant, owner, openComputeContainerNode(t, rig.st), "train"))
+				policy := rig.st.ComputeContainerPolicy()
+				policy.ImageRepository = "registry.example.com/saved"
+				if err := rig.st.AuditedComputeContainers(fixtureAudit()).SetComputeContainerPolicy(policy); err != nil {
+					t.Fatal(err)
+				}
+				id := fmt.Sprint(image.ID)
+				return "/api/v1/compute-container-images/" + id + "/push", "", auditCaseObject{kind: "compute_container_image", id: id, name: "saved", tenant: tenant}
+			},
+		})
 	}
 
 	auditCases["PUT /api/v1/compute-container-policy"] = []auditCase{{request: func(*testing.T, *tokenRig) (string, string, auditCaseObject) {

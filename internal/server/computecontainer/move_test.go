@@ -56,6 +56,8 @@ func (f *moveFleet) ComputeContainer(id string) (ccrow.ComputeContainer, error) 
 	}
 	return ccrow.ComputeContainer{}, ccrow.ErrNotFound
 }
+func (f *moveFleet) SavedImageInRegistry(string) (string, error) { return "", nil }
+
 func (f *moveFleet) SavedImages(uint) ([]ccrow.SavedImage, error) {
 	if f.savedAt.IsZero() || time.Now().Before(f.savedAt) {
 		return nil, nil

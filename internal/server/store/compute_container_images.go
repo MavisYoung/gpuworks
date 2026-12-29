@@ -108,7 +108,8 @@ func loadSavedImages(db *gorm.DB, rows []ComputeContainerImage) ([]ccrow.SavedIm
 			continue
 		}
 		out = append(out, ccrow.SavedImage{ID: row.ImageID, TenantID: uint(row.TenantID), UserID: row.UserID, ComputeContainerID: row.ComputeContainerID,
-			Name: image.Name, Ref: image.ImageRef, SizeBytes: image.SizeBytes, NodeIDs: nodes[row.ImageID], Deleting: row.Deleting, CreatedAt: row.CreatedAt})
+			Name: image.Name, Ref: image.ImageRef, SizeBytes: image.SizeBytes, NodeIDs: nodes[row.ImageID], Deleting: row.Deleting,
+			RegistryRef: row.RegistryRef, PushState: ccrow.ImagePushState(row.PushState), PushMessage: row.PushMessage, CreatedAt: row.CreatedAt})
 	}
 	return out, nil
 }

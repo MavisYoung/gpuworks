@@ -879,6 +879,12 @@
       "trash": "Keep deleted volumes for",
       "trashHelp": "0 erases them at once"
     },
+    "repository": {
+      "title": "Image registry",
+      "description": "Users can push the images they saved here; every node can then start a container from them.",
+      "address": "Repository",
+      "addressHelp": "host/path without a tag; empty offers no push. The login is this host's under Credentials of Online pulls, and it needs the right to push"
+    },
     "shared": {
       "title": "Shared directories",
       "description": "Directories of a storage, such as public datasets, that users can mount when they create a container.",

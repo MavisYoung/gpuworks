@@ -512,6 +512,7 @@ var routeSessionClasses = map[string]sessionClass{
 	"POST /api/v1/compute-container-volumes":                     routeControlPlane,
 	"POST /api/v1/compute-container-volumes/{id}/restore":        routeControlPlane,
 	"POST /api/v1/compute-containers":                            routeSessionDisplay,
+	"POST /api/v1/compute-container-images/{id}/push":            routeControlPlane,
 	"POST /api/v1/compute-containers/{id}/images":                routeSessionDisplay,
 	"POST /api/v1/compute-containers/{id}/keep":                  routeSessionDisplay,
 	"POST /api/v1/compute-containers/{id}/move":                  routeSessionDisplay,

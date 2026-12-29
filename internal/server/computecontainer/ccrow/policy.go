@@ -81,6 +81,9 @@ type Policy struct {
 	// the most a saved image may add; 0 is no limit.
 	VolumeLimitBytes int64 `json:"volume_limit_bytes"`
 	ImageLimitBytes  int64 `json:"image_limit_bytes"`
+	// ImageRepository is where saved images are pushed to for every node to
+	// pull, such as registry.example.com/team/saved; "" for nowhere.
+	ImageRepository string `json:"image_repository"`
 	// VolumeHardLimit makes new data volumes disks, which cannot grow over
 	// their limit, unless the request says otherwise.
 	VolumeHardLimit bool `json:"volume_hard_limit"`
@@ -129,6 +132,10 @@ func DefaultPolicy() Policy {
 	}
 }
 
+// repositoryRE is a repository with its registry's host: without one it would be
+// Docker Hub's, which is no place to send users' files by accident.
+var repositoryRE = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*(:[0-9]{1,5})?(/[a-z0-9]+((\.|_{1,2}|-+)[a-z0-9]+)*)+$`)
+
 var labelRE = regexp.MustCompile(`^[^=\s]{1,128}(=[^=\s]{0,128})?$`)
 
 // Check refuses a policy with a value out of its bounds.
@@ -175,6 +182,10 @@ func (p Policy) Check() error {
 	}
 	if p.IdleHours > 0 && p.IdleNoticeMinutes >= p.IdleHours*60 {
 		return errors.New("idle_notice_minutes must be shorter than idle_hours")
+	}
+	if host, _, _ := strings.Cut(p.ImageRepository, "/"); p.ImageRepository != "" &&
+		(len(p.ImageRepository) > 200 || !repositoryRE.MatchString(p.ImageRepository) || !strings.ContainsAny(host, ".:")) {
+		return fmt.Errorf("image_repository: %q is not a repository with its registry and without a tag, such as registry.example.com/team/saved", p.ImageRepository)
 	}
 	switch p.NetworkMode {
 	case NetworkOpen, NetworkInternet, NetworkAllowlist:

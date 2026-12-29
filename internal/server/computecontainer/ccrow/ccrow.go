@@ -343,5 +343,30 @@ type SavedImage struct {
 	SizeBytes          int64
 	NodeIDs            []uint // that hold it
 	Deleting           bool   // no container may start from it; its files are still to go
-	CreatedAt          time.Time
+	// RegistryRef is where it was last pushed or is being pushed to.
+	RegistryRef string
+	PushState   ImagePushState
+	PushMessage string // why the push failed
+	CreatedAt   time.Time
+}
+
+// ImagePushState is how the last push of a saved image to a registry went, ""
+// for none.
+type ImagePushState string
+
+const (
+	ImagePushing    ImagePushState = "pushing"
+	ImagePushed     ImagePushState = "pushed"
+	ImagePushFailed ImagePushState = "failed"
+)
+
+// PushTarget is what the image is called in repository, "" while it cannot be
+// pushed there: it is being deleted or pushed, is there, or no node holds it.
+func (i SavedImage) PushTarget(repository string) string {
+	_, tag, _ := strings.Cut(i.Ref, ":")
+	target := repository + ":" + tag
+	if repository == "" || i.Deleting || len(i.NodeIDs) == 0 || i.PushState == ImagePushing || (i.PushState == ImagePushed && i.RegistryRef == target) {
+		return ""
+	}
+	return target
 }

@@ -181,3 +181,11 @@ test("TCP ports have an entry of their own, off until it is switched on", async 
   await user.click(entries.getByRole("button", { name: "Save" }));
   await waitFor(() => assert.deepEqual(changes, [{ entry: { ssh_listen: [], ssh_address: "", http_listen: "", http_address: "", tcp_listen: "0.0.0.0:21000-21099", tcp_address: "gpu.example.test" } }]));
 });
+
+test("the registry for saved images is a setting of its own", async () => {
+  const user = await show();
+  const registry = card("Image registry");
+  await user.type(registry.getByRole("textbox", { name: /^Repository/ }), " r.example.com/team/saved ");
+  await user.click(registry.getByRole("button", { name: "Save" }));
+  await waitFor(() => assert.deepEqual(changes, [{ image_repository: "r.example.com/team/saved" }]));
+});

@@ -49,6 +49,7 @@ func (s *Service) Run(ctx context.Context, b *bus.Bus) {
 		s.keepFiles(ctx, b, "move compute containers", func(ctx context.Context) error { return s.startMoves(ctx, &files) })
 	})
 	files.Go(func() { s.keepFiles(ctx, b, "remove deleted saved images", s.removeImages) })
+	files.Go(func() { s.keepFiles(ctx, b, "push saved images", s.pushImages) })
 	pass, idle := time.NewTicker(passEvery), time.NewTicker(idleEvery)
 	defer pass.Stop()
 	defer idle.Stop()

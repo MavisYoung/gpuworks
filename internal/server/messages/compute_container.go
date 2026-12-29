@@ -48,6 +48,12 @@ const (
 	// ErrorComputeContainerPolicyInvalid: the site's policy holds a value out of its
 	// bounds (params detail).
 	ErrorComputeContainerPolicyInvalid = "COMPUTE_CONTAINER_POLICY_INVALID"
+	// ErrorComputeContainerImageRepositoryOff: the site names no registry to
+	// push saved images to.
+	ErrorComputeContainerImageRepositoryOff = "COMPUTE_CONTAINER_IMAGE_REPOSITORY_OFF"
+	// ErrorComputeContainerImagePushState: the saved image is being pushed or
+	// deleted, was pushed already, or is on no node.
+	ErrorComputeContainerImagePushState = "COMPUTE_CONTAINER_IMAGE_PUSH_CONFLICT"
 	// ErrorSSHKeyInvalid: params reason (format, options, weak, type).
 	ErrorSSHKeyInvalid = "SSH_KEY_INVALID"
 	// ErrorSSHKeyTaken: the account has this key already.

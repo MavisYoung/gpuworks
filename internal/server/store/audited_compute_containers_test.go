@@ -114,6 +114,25 @@ func TestAuditedComputeContainerWrites(t *testing.T) {
 		r.Snapshot = &ccrow.SnapshotReport{Seq: 1, State: proto.ComputeContainerSnapshotFailed}
 		return f.s.ApplyComputeContainerReportAcrossTenants(r)
 	})
+	saved := func() ccrow.SavedImage {
+		t.Helper()
+		if err := errOf(ten.RequestComputeContainerSnapshot(w.ID, "kept")); err != nil {
+			t.Fatal(err)
+		}
+		r := reportOf(f.get(t, w.ID), proto.ComputeContainerRunning)
+		r.Snapshot = &ccrow.SnapshotReport{Seq: 2, State: proto.ComputeContainerSnapshotSucceeded}
+		f.apply(t, r)
+		images, err := ten.SavedImages(0)
+		if err != nil || len(images) != 1 {
+			t.Fatalf("%+v %v", images, err)
+		}
+		return images[0]
+	}
+	image := saved()
+	audited("push of an image", func() error { return ten.writes().PushSavedImage(image.ID, "r.example.com/a") }, func() AuditObject { return SavedImageAuditObject(image) })
+	silent("the end of a push", func() error {
+		return ten.EndSavedImagePush(image.ID, "r.example.com/a:"+w.ID+"-2", ccrow.ImagePushed, "")
+	})
 	audited("stop", func() error { return errOf(ten.writes().StopComputeContainer(w.ID, "", "")) }, ccObject)
 	silent("stopping what is stopping", func() error { return errOf(ten.writes().StopComputeContainer(w.ID, "", "")) })
 	silent("a stopped report", func() error {

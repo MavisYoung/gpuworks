@@ -13,6 +13,8 @@ No node is open by default. Go to **Settings → Compute containers**:
    - **TCP port entry**: only when users have to connect to a database or the like in a container directly; off by default. Whoever reaches the address can connect.
 3. Allow these ports in the firewall.
 
+To make the images users save available on every node, enter a repository such as `registry.example.com/team/saved` under **Image registry**, and add a login with the right to push for this host under **Settings → Online pulls → Credentials**. The platform neither creates the repository nor removes images from it.
+
 See the [configuration reference](../reference/configuration.md#算力容器的-ssh-网关) for every way to write the entries.
 
 ## Create a Container
@@ -83,7 +85,9 @@ Then connect to `127.0.0.1:5432` on your own machine.
 
 After installing software choose **Save as image**: the system disk becomes an image. It does not include the data volume, and only the node that saved it holds it, so a container made from it runs there only.
 
-The **Images** tab lists the images you saved. Create a container from one there, or delete those you no longer need. An image that a container was made from cannot be deleted.
+When the administrator has set an **image registry**, choose **Push to registry** on the **Images** tab: every node can then start a container from the image. Whoever can read the registry can download it, so remove passwords and keys from the system disk first.
+
+The **Images** tab lists the images you saved. Create a container from one there, or delete those you no longer need. An image that a container was made from cannot be deleted. The copy in the registry stays after a deletion; the registry's administrator removes it.
 
 ## Move to Another Machine
 
@@ -129,7 +133,7 @@ Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The rest
 
 <!-- translation-source-sha256: 2477092d61076e9f93803ed606d99615169d399519efcadcd18843793e505aff # Use Compute Containers: Create and Connect -->
 
-<!-- translation-source-sha256: 6d519afbedd6c0a840cd4454f2847fc803e004221cc0997ebe05fad0829281a6 ## Open Nodes and Entries (Administrators) -->
+<!-- translation-source-sha256: 7cd0c14f429bfad90be03b584bf6e04caaece2fe013211bb4c398342ef7d0dcc ## Open Nodes and Entries (Administrators) -->
 
 <!-- translation-source-sha256: 4a315f4a1051568df642c85b14c3780d7eb5da3151f8aa596a36b1d2691bef3f ## Create a Container -->
 
@@ -141,7 +145,7 @@ Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The rest
 
 <!-- translation-source-sha256: c3fb94121e92bd0d9bd1230ab847b3ce6a0512afcdb38b98787db9032d71cd3c ## Connect to a Database or Another TCP Service -->
 
-<!-- translation-source-sha256: cf5c9b9f5a80f75205e2e1168f2b205d602c168d55a7cd7188b43813b4306624 ## Save and Reuse an Environment -->
+<!-- translation-source-sha256: fb7f1747de2dd3a852700273b1ff14c99906c1fe0c77baed81e7f0b4c78e402a ## Save and Reuse an Environment -->
 
 <!-- translation-source-sha256: 1872e85060f5a520401f1c707b26c47eecbedbcb26807df5005c9475b096015d ## Move to Another Machine -->
 

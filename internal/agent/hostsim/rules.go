@@ -109,6 +109,7 @@ var rpcRules = map[string]rule{
 	proto.RPCComputeContainerVolumeReceive: refuse,
 	proto.RPCComputeContainerVolumeSend:    refuse,
 	proto.RPCComputeContainerVolumeCopy:    refuse,
+	proto.RPCComputeContainerImagePush:     refuse,
 }
 
 // streamRules classifies every stream kind (TestEveryStreamIsClassified): a

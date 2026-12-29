@@ -43,9 +43,10 @@ const (
 // ContainerName is the container of compute container id.
 func ContainerName(id string) string { return proto.ComputeContainerPrefix + id }
 
-// ImagePuller walks an image's pull candidates until one works
-// (*imagepull.Puller, the node's one puller).
+// ImagePuller walks an image's pull candidates until one works, and pushes
+// images (*imagepull.Puller, the node's one puller).
 type ImagePuller interface {
+	Push(ctx context.Context, driver runtime.Driver, ref, target string) error
 	Walk(ctx context.Context, driver runtime.Driver, cands []proto.ImagePullCandidate, opts imagepull.Options, h imagepull.Hooks) (imagepull.Result, error)
 }
 
@@ -153,6 +154,7 @@ type Manager struct {
 	measure measurer
 	volumes volumeHolds
 	copies  volumeCopies
+	pushes  imagePushes
 	guest   guestProgram
 }
 

@@ -38,11 +38,15 @@ func (s *Service) Images(c Caller, mine bool) ([]dto.ComputeContainerSavedImage,
 	if err != nil {
 		return nil, err
 	}
+	repository := s.Store.ComputeContainerPolicy().ImageRepository
 	out := make([]dto.ComputeContainerSavedImage, 0, len(list))
 	for _, i := range list {
 		inUse, actions := used[i.Ref] > 0, []string{}
 		if !inUse && !i.Deleting {
 			actions = append(actions, "delete")
+		}
+		if i.PushTarget(repository) != "" {
+			actions = append(actions, "push")
 		}
 		var on ccrow.NodeName // the one it was saved on, for one that was copied too
 		if len(i.NodeIDs) > 0 {
@@ -51,7 +55,8 @@ func (s *Service) Images(c Caller, mine bool) ([]dto.ComputeContainerSavedImage,
 		out = append(out, dto.ComputeContainerSavedImage{
 			ID: i.ID, Name: i.Name, Image: i.Ref, OwnerID: i.UserID, Owner: n.users[i.UserID],
 			ComputeContainerID: i.ComputeContainerID, NodeUUID: on.UUID, Node: on.Name,
-			SizeBytes: i.SizeBytes, InUse: inUse, Deleting: i.Deleting, Actions: actions, CreatedAt: i.CreatedAt,
+			SizeBytes: i.SizeBytes, InUse: inUse, Deleting: i.Deleting,
+			RegistryImage: i.RegistryRef, PushState: string(i.PushState), PushMessage: i.PushMessage, Actions: actions, CreatedAt: i.CreatedAt,
 		})
 	}
 	return out, nil
@@ -70,15 +75,24 @@ func (s *Service) imagesOf(c Caller, mine bool) ([]ccrow.SavedImage, error) {
 // DeleteImage deletes a saved image nothing uses. Its files go as soon as the
 // node that holds it is there to remove them.
 func (s *Service) DeleteImage(c Caller, id uint) error {
-	list, err := s.imagesOf(c, false)
+	image, err := s.imageOf(c, id)
 	if err != nil {
 		return err
 	}
+	return imageRefusal(image, c.Writes(image.TenantID).DeleteSavedImage(id))
+}
+
+// imageOf is saved image id, for someone who may see it.
+func (s *Service) imageOf(c Caller, id uint) (ccrow.SavedImage, error) {
+	list, err := s.imagesOf(c, false)
+	if err != nil {
+		return ccrow.SavedImage{}, err
+	}
 	at := slices.IndexFunc(list, func(i ccrow.SavedImage) bool { return i.ID == id })
 	if at < 0 {
-		return notFound("image")
+		return ccrow.SavedImage{}, notFound("image")
 	}
-	return refusal(ccrow.ComputeContainer{}, c.Writes(list[at].TenantID).DeleteSavedImage(id))
+	return list[at], nil
 }
 
 // removeImages has the nodes remove the files of the images being deleted.

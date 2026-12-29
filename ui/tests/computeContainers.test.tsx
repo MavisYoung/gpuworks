@@ -438,6 +438,20 @@ test("a saved image is deleted only when the server lists it, and one being dele
   await waitFor(() => assert.deepEqual(calls.at(-1), ["remove image", 41]));
 });
 
+test("a saved image is pushed where the server offers it, and says how that went", async () => {
+  computeContainerApi.savedImages = async () => ({ items: [savedImage({ actions: ["delete", "push"] }),
+    savedImage({ id: 42, name: "there", push_state: "pushed", registry_image: "r.example.com/a:x" }),
+    savedImage({ id: 43, name: "denied", push_state: "failed", push_message: "denied: no access" })], total: 3 });
+  computeContainerApi.pushSavedImage = async (id) => { calls.push(["push image", id]); };
+  const user = mount("/compute-containers?tab=images");
+  await screen.findByText(t.images.push.pushed);
+  assert.ok(screen.getByText(t.images.push.failed.replace("{{message}}", "denied: no access")));
+  await user.click(screen.getByRole("button", { name: t.images.push.action }));
+  const confirm = await screen.findByRole("dialog");
+  await user.click(within(confirm).getByRole("button", { name: t.images.push.confirm }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["push image", 41]));
+});
+
 test("creating from a saved image opens the dialog with it filled in, and the next one is empty again", async () => {
   serve([container()]);
   const image = savedImage();

@@ -390,7 +390,17 @@
     "createFrom": "Create a container from it",
     "delete": "Delete",
     "deleteTitle": "Delete image {{name}}?",
-    "deleteBody": "It cannot be restored, and no container can be created from it any more."
+    "deleteBody": "It cannot be restored, and no container can be created from it any more.",
+    "deleteBodyPushed": "It cannot be restored, and no container can be created from it any more. The copy in the registry stays.",
+    "push": {
+      "action": "Push to registry",
+      "title": "Push {{name}} to the registry?",
+      "body": "Every node can then start a container from it. The image holds all files of the system disk, and whoever can read the registry can download them.",
+      "confirm": "Push",
+      "pushing": "Being pushed to the registry",
+      "pushed": "Pushed; every node can use it",
+      "failed": "Push failed: {{message}}"
+    }
   },
   "keys": {
     "add": "Add a key",

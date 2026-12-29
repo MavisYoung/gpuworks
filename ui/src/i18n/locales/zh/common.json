@@ -56,6 +56,8 @@
     "control_plane": "用于管理节点"
   },
   "apiError": {
+    "COMPUTE_CONTAINER_IMAGE_REPOSITORY_OFF": "管理员还没有设置镜像仓库，不能推送。",
+    "COMPUTE_CONTAINER_IMAGE_PUSH_CONFLICT": "这个镜像正在推送或删除，或已经推送过，或没有节点保存它。",
     "COMPUTE_CONTAINER_SHARED_DIR_IN_USE": "有算力容器正在挂载这个共享目录，请先删除这些容器。",
     "NODE_DELETE_HAS_COMPUTE_CONTAINERS": "节点上还有算力容器或它们的本地数据卷。请先删除它们，或强制删除节点。",
     "COMPUTE_CONTAINER_REQUEST_INVALID": "{{field}} 无效：$t(computeContainers:requestReason.{{reason}})。",

@@ -242,22 +242,28 @@ type ComputeContainerImageRequest struct {
 }
 
 // ComputeContainerSavedImage is an image saved from a compute container. Image
-// is the reference a new compute container names to start from it, on the node
-// that holds it.
+// is the reference a new compute container names to start from it, on a node
+// that holds it unless it was pushed to a registry.
 type ComputeContainerSavedImage struct {
-	ID                 uint      `json:"id"`
-	Name               string    `json:"name"`
-	Image              string    `json:"image"`
-	OwnerID            uint      `json:"owner_id"`
-	Owner              string    `json:"owner"`
-	ComputeContainerID string    `json:"compute_container_id"` // it was saved from; may be gone
-	NodeUUID           string    `json:"node_uuid"`            // empty when no node holds it any more
-	Node               string    `json:"node"`
-	SizeBytes          int64     `json:"size_bytes"`
-	InUse              bool      `json:"in_use"`   // a compute container was made from it
-	Deleting           bool      `json:"deleting"` // its files are still to go
-	Actions            []string  `json:"actions"`  // delete
-	CreatedAt          time.Time `json:"created_at"`
+	ID                 uint   `json:"id"`
+	Name               string `json:"name"`
+	Image              string `json:"image"`
+	OwnerID            uint   `json:"owner_id"`
+	Owner              string `json:"owner"`
+	ComputeContainerID string `json:"compute_container_id"` // it was saved from; may be gone
+	NodeUUID           string `json:"node_uuid"`            // empty when no node holds it any more
+	Node               string `json:"node"`
+	SizeBytes          int64  `json:"size_bytes"`
+	InUse              bool   `json:"in_use"`   // a compute container was made from it
+	Deleting           bool   `json:"deleting"` // its files are still to go
+	// RegistryImage is where it was last pushed or is being pushed to, PushState
+	// how that went (pushing, pushed, failed; empty for never). A pushed image
+	// starts on every node.
+	RegistryImage string    `json:"registry_image"`
+	PushState     string    `json:"push_state"`
+	PushMessage   string    `json:"push_message"` // why it failed, in the runtime's words
+	Actions       []string  `json:"actions"`      // delete, push
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // ComputeContainerKeepRequest puts the idle stop off.

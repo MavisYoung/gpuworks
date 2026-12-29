@@ -156,6 +156,7 @@ served POST /api/v1/community/copies/{id}/clone
 served POST /api/v1/community/imports
 served POST /api/v1/community/imports/preview
 served POST /api/v1/community/imports/resolve-link
+served POST /api/v1/compute-container-images/{id}/push
 served POST /api/v1/compute-container-shared-dirs
 served POST /api/v1/compute-container-volumes
 served POST /api/v1/compute-container-volumes/{id}/restore

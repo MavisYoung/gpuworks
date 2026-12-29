@@ -15,7 +15,7 @@ var writeRouteDocs = map[string]string{
 
 	"DELETE /api/v1/community/stages/{}": "取消本人本租户的暂存授权，重复取消返回 204",
 
-	"DELETE /api/v1/compute-container-images/{}": "删除保存的镜像，返回 202：之后不能再用它新建容器，节点随后删除文件，节点离线时等它上线。被使用时 409 `IMAGE_IN_USE`",
+	"DELETE /api/v1/compute-container-images/{}": "删除保存的镜像，返回 202：之后不能再用它新建容器，节点随后删除文件，节点离线时等它上线。仓库里的那一份不删除。被使用时 409 `IMAGE_IN_USE`",
 
 	"DELETE /api/v1/compute-container-shared-dirs/{}": "删除共享目录的声明，不删文件；有容器挂着时 409 `COMPUTE_CONTAINER_SHARED_DIR_IN_USE`",
 
@@ -182,6 +182,8 @@ var writeRouteDocs = map[string]string{
 	"POST /api/v1/community/imports/preview": "按精确版本在线预览或上传一份签名文件，核对差异、风险、文件和资源，不安装模板",
 
 	"POST /api/v1/community/imports/resolve-link": "本地解析受信市场的导入链接，仅返回指定版本的定位信息",
+
+	"POST /api/v1/compute-container-images/{}/push": "把保存的镜像推送到策略的 `image_repository`，返回 202，由有它的节点推送，结果见列表的 `push_state`；之后所有节点都能用它新建容器。站点没有设置仓库时 409 `COMPUTE_CONTAINER_IMAGE_REPOSITORY_OFF`；正在推送或删除、已推送到这个仓库、没有节点保存它时 409 `COMPUTE_CONTAINER_IMAGE_PUSH_CONFLICT`",
 
 	"POST /api/v1/compute-container-shared-dirs": "新建共享目录 `{\"name\":\"datasets\",\"storage_id\":1,\"path\":\"datasets\",\"read_only\":true}`，返回 201",
 
@@ -483,7 +485,7 @@ var writeRouteDocs = map[string]string{
 
 	"PUT /api/v1/apikeys/{}/scope": "修改未吊销 key 的可调用范围，`{\"all_deployments\":bool,\"deployment_ids\":[...]}`，`all_deployments` 必填，校验同创建；返回更新后的 key（同列表项）。下一次请求起生效；未知或已吊销的前缀返回 404 `API_KEY_NOT_FOUND`",
 
-	"PUT /api/v1/compute-container-policy": "修改策略，省略的字段不变。每张卡配 `cpu_millis_per_gpu` 的 CPU，内存是显存的 `memory_percent_of_gpu`（百分比）且不少于 `min_memory_bytes_per_gpu`，用户最多可申请默认的 `max_size_percent`；节点的内存留出 `reserve_percent` 后不会超额分配。`network_mode` 为 `open`（除 `deny_networks` 外都能访问）、`internet`（再禁止内网地址）或 `allowlist`（只能访问 `allow_networks`），`allow_networks`（最多 32 条）在哪种模式下都放行，节点的 DNS 服务器始终可以解析域名；这些改动在 15 秒内通知在线节点。`max_volumes` 与 `max_saved_images` 是每人最多保留的数据卷（含回收站里的）与镜像数，默认各 10，0 表示不限；超出时 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`。`volume_limit_bytes` 与 `volume_hard_limit` 是新数据卷的默认上限与默认是否硬限制，不影响已有的。`env` 是每个容器的默认环境变量，用户设了同名的以用户的为准，改动只影响之后新建的容器；`entry` 改了立即生效，不用重启，没改到的入口不断开连接，集群的其他成员在 15 秒内跟上；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `COMPUTE_CONTAINER_POLICY_INVALID`",
+	"PUT /api/v1/compute-container-policy": "修改策略，省略的字段不变。每张卡配 `cpu_millis_per_gpu` 的 CPU，内存是显存的 `memory_percent_of_gpu`（百分比）且不少于 `min_memory_bytes_per_gpu`，用户最多可申请默认的 `max_size_percent`；节点的内存留出 `reserve_percent` 后不会超额分配。`network_mode` 为 `open`（除 `deny_networks` 外都能访问）、`internet`（再禁止内网地址）或 `allowlist`（只能访问 `allow_networks`），`allow_networks`（最多 32 条）在哪种模式下都放行，节点的 DNS 服务器始终可以解析域名；这些改动在 15 秒内通知在线节点。`max_volumes` 与 `max_saved_images` 是每人最多保留的数据卷（含回收站里的）与镜像数，默认各 10，0 表示不限；超出时 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`。`image_repository` 是保存的镜像可以推送到的仓库，必须带主机名、不带标签，空为不提供。`volume_limit_bytes` 与 `volume_hard_limit` 是新数据卷的默认上限与默认是否硬限制，不影响已有的。`env` 是每个容器的默认环境变量，用户设了同名的以用户的为准，改动只影响之后新建的容器；`entry` 改了立即生效，不用重启，没改到的入口不断开连接，集群的其他成员在 15 秒内跟上；`container_network`（默认 `100.96.0.0/16`）是节点给容器网桥取网段的 IPv4 范围，只影响还没有建过容器网络的节点；超出范围 400 `COMPUTE_CONTAINER_POLICY_INVALID`",
 
 	"PUT /api/v1/compute-container-shared-dirs/{}": "修改共享目录",
 

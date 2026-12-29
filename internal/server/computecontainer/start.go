@@ -279,6 +279,14 @@ func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.Comput
 	if err != nil {
 		return p, err
 	}
+	pullable := true
+	if !cc.Created && proto.IsComputeContainerImage(cc.Image) {
+		source, err := s.imageSource(cc)
+		if err != nil {
+			return p, err
+		}
+		pullable = source != ""
+	}
 	bound := boundNode(cc, volume)
 	var able []Node
 	away := map[uint]string{}
@@ -290,7 +298,7 @@ func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.Comput
 		switch {
 		case slices.Contains(not, n.ID):
 			away[n.ID] = NodeSame
-		case !cc.Created && proto.IsComputeContainerImage(cc.Image) && !images[n.ID]:
+		case !pullable && !images[n.ID]:
 			away[n.ID] = NodeImage // no registry has it
 		default:
 			able = append(able, n)

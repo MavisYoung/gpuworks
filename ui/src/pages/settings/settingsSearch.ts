@@ -41,6 +41,7 @@ export const SETTINGS_CARDS: readonly SettingsCard[] = [
   { anchor: "compute-container-network", category: "compute-containers", titleKey: "computeContainers.network.title", termKeys: ["computeContainers.network.allow", "computeContainers.network.deny", "computeContainers.network.publicPorts"] },
   { anchor: "compute-container-env", category: "compute-containers", titleKey: "computeContainers.env.title", termKeys: [] },
   { anchor: "compute-container-keeping", category: "compute-containers", titleKey: "computeContainers.keeping.title", termKeys: ["computeContainers.keeping.idle", "computeContainers.keeping.wait", "computeContainers.keeping.trash", "computeContainers.keeping.volumeLimit"] },
+  { anchor: "compute-container-repository", category: "compute-containers", titleKey: "computeContainers.repository.title", termKeys: ["computeContainers.repository.address"] },
   { anchor: "compute-container-shared", category: "compute-containers", titleKey: "computeContainers.shared.title", termKeys: [] },
   { anchor: "pull-rules", category: "pull", tab: "pull-rules", titleKey: "pull.tabs.rules", termKeys: ["pull.fields.match", "pull.fields.endpoints"] },
   { anchor: "pull-proxies", category: "pull", tab: "pull-proxies", titleKey: "pull.tabs.proxies", termKeys: ["pull.fields.http_proxy", "pull.fields.https_proxy", "pull.fields.no_proxy"] },

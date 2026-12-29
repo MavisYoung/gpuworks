@@ -56,6 +56,8 @@
     "control_plane": "used by the management node"
   },
   "apiError": {
+    "COMPUTE_CONTAINER_IMAGE_REPOSITORY_OFF": "The administrator has set no image registry to push to.",
+    "COMPUTE_CONTAINER_IMAGE_PUSH_CONFLICT": "The image is being pushed or deleted, was pushed already, or no node holds it.",
     "COMPUTE_CONTAINER_SHARED_DIR_IN_USE": "Compute containers mount this shared directory. Delete them first.",
     "NODE_DELETE_HAS_COMPUTE_CONTAINERS": "The node still has compute containers or their local data volumes. Delete them first, or force the deletion.",
     "COMPUTE_CONTAINER_REQUEST_INVALID": "Invalid {{field}}: $t(computeContainers:requestReason.{{reason}}).",

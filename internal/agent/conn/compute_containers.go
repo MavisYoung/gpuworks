@@ -33,6 +33,8 @@ type ComputeContainers interface {
 	// VolumeReceiver connects.
 	ReceiveVolume(p proto.ComputeContainerVolumeReceiveParams) (proto.ComputeContainerVolumeReceiveResult, error)
 	VolumeCopy(p proto.ComputeContainerVolumeCopyParams) proto.ComputeContainerVolumeCopyStatus
+	// PushImage pushes a saved image to a registry and says how it goes.
+	PushImage(p proto.ComputeContainerImagePushParams) (proto.ComputeContainerImagePushStatus, error)
 	SendVolume(ctx context.Context, p proto.ComputeContainerVolumeSendParams, raw net.Conn) (proto.ComputeContainerVolumeSendResult, error)
 	VolumeReceiver(ctx context.Context, transferID string) (net.Conn, error)
 }
@@ -93,6 +95,9 @@ var computeContainerRPCs = map[string]computeContainerRPC{
 	}),
 	proto.RPCComputeContainerVolumeCopy: answering(func(_ context.Context, w ComputeContainers, p proto.ComputeContainerVolumeCopyParams) (proto.ComputeContainerVolumeCopyStatus, error) {
 		return w.VolumeCopy(p), nil
+	}),
+	proto.RPCComputeContainerImagePush: answering(func(_ context.Context, w ComputeContainers, p proto.ComputeContainerImagePushParams) (proto.ComputeContainerImagePushStatus, error) {
+		return w.PushImage(p)
 	}),
 }
 
