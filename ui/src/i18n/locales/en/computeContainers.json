@@ -387,7 +387,7 @@
       "inUse": "In use",
       "deleting": "Deleting"
     },
-    "createFrom": "Create a container from it",
+    "createFrom": "New container",
     "delete": "Delete",
     "deleteTitle": "Delete image {{name}}?",
     "deleteBody": "It cannot be restored, and no container can be created from it any more.",

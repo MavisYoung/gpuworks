@@ -95,3 +95,25 @@ func TestASavedImageIsPushedInTheBackground(t *testing.T) {
 		}
 	}
 }
+
+// A saved image pulled from the registry keeps the platform's name alone, by
+// which it is deleted; a mirror's name of any other image may be in use.
+func TestASavedImagePulledFromTheRegistryDropsTheRegistrysName(t *testing.T) {
+	const source = "r.example.com/a:cc-1"
+	for image, kept := range map[string]bool{proto.ComputeContainerSnapshotRef("cc-0123456789ab", 1): false, "example/other:1": true} {
+		h := newHarness(t)
+		h.m.cfg.Driver = func() runtime.Driver { return registryDriver{h.d} }
+		spec := h.spec()
+		spec.Image, spec.ImagePullCandidates = image, []proto.ImagePullCandidate{{Ref: source}}
+		h.apply(spec)
+		h.rec.state(t, proto.ComputeContainerRunning, "")
+		h.d.with(func() {
+			if _, there := h.d.images[image]; !there {
+				t.Errorf("%s is not on the node", image)
+			}
+			if _, there := h.d.images[source]; there != kept {
+				t.Errorf("%s: the registry's name is there: %v, want %v", image, there, kept)
+			}
+		})
+	}
+}

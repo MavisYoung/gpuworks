@@ -3,6 +3,7 @@ package computecontainers
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -109,19 +110,19 @@ func (m *Manager) dropBindingImages(ctx context.Context, driver runtime.Driver, 
 			kept = append(kept, image)
 			continue
 		}
-		m.removeImage(ctx, driver, image)
+		removeImage(ctx, driver, image, m.log)
 	}
 	mk.BindingImages = kept
 }
 
-// removeImage deletes a local image the agent made, when the runtime can.
-func (m *Manager) removeImage(ctx context.Context, driver runtime.Driver, image string) {
+// removeImage deletes a local image or name the agent made, when the runtime can.
+func removeImage(ctx context.Context, driver runtime.Driver, image string, log *slog.Logger) {
 	remover, ok := driver.(runtime.ImageRemover)
 	if !ok {
 		return
 	}
 	if err := remover.RemoveImage(ctx, image); err != nil {
-		m.log.Warn("compute container image not removed", "image", image, "err", err)
+		log.Warn("compute container image not removed", "image", image, "err", err)
 	}
 }
 

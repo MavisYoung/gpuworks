@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -81,5 +82,40 @@ func TestASavedImageIsPushedOnceToARepository(t *testing.T) {
 	f.wantState(t, "delete it", ten.writes().DeleteSavedImage(id), nil)
 	if all, err := f.s.PushingSavedImagesAcrossTenants(); err != nil || len(all) != 0 {
 		t.Errorf("one that is deleted is still pushed: %+v, %v", all, err)
+	}
+}
+
+// A node that pulled the image is known to hold it as soon as its container is
+// there: a deletion right after must reach it.
+func TestTheNodeOfAContainerHoldsTheSavedImageItIsMadeFrom(t *testing.T) {
+	f := newWSFixture(t, 1, 1)
+	ten := f.tenant(DefaultTenantID)
+	w := f.create(t, f.alice, "dev", f.claim(1, f.nodes[0]))
+	f.apply(t, reportOf(w, proto.ComputeContainerRunning))
+	if _, err := ten.writes().RequestComputeContainerSnapshot(w.ID, "mine", 0); err != nil {
+		t.Fatal(err)
+	}
+	f.saved(t, w.ID, proto.ComputeContainerSnapshotSucceeded)
+	held := func() ccrow.SavedImage {
+		t.Helper()
+		images, err := ten.SavedImages(f.alice)
+		if err != nil || len(images) != 1 {
+			t.Fatalf("%+v %v", images, err)
+		}
+		return images[0]
+	}
+	other, err := ten.CreateComputeContainer(ccrow.ComputeContainer{UserID: f.alice, Name: "there", Image: held().Ref}, nil, f.claim(1, f.nodes[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pulling := reportOf(other, proto.ComputeContainerPulling)
+	pulling.Container = false
+	f.apply(t, pulling)
+	if got := held().NodeIDs; !slices.Equal(got, []uint{f.nodes[0].ID}) {
+		t.Fatalf("held by %v while it is pulled", got)
+	}
+	f.apply(t, reportOf(other, proto.ComputeContainerStarting))
+	if got := held().NodeIDs; !slices.Equal(got, []uint{f.nodes[0].ID, f.nodes[1].ID}) {
+		t.Fatalf("held by %v once its container is there", got)
 	}
 }
