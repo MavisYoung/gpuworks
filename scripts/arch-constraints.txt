@@ -31,7 +31,7 @@ ui_copy_en_strings	55	max
 ui_copy_inline_help_refs	70	max
 ui_common_locale_keys	569	max
 ee_ui_internal_imports	0	max
-ui_raw_color	207	max
+ui_raw_color	66	max
 ui_raw_radius	45	max
 ui_old_tables	5	max
 ui_antd_sites	0	max

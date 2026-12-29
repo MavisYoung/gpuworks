@@ -5,6 +5,7 @@ import { I18nextProvider } from "react-i18next";
 import { createI18n, dom } from "./helpers/dom.ts";
 import { trackMessageChannels } from "./helpers/trackedMessageChannels.ts";
 import { colors } from "../src/theme/tokens";
+import { resolveColor } from "../src/theme/chartTheme";
 import * as fx from "./helpers/analyticsFixtures.ts";
 import { sortColumn } from "./helpers/sortColumn.ts";
 import { chooseOption } from "./helpers/zeronSelect.ts";
@@ -12,7 +13,7 @@ import { chooseOption } from "./helpers/zeronSelect.ts";
 const closeChannels = trackMessageChannels();
 const { i18n, locale } = await createI18n(["analytics", "nodes"]);
 fx.installCanvas(dom);
-const { cleanup, render, screen, waitFor, within } = await import("@testing-library/react");
+const { act, cleanup, render, screen, waitFor, within } = await import("@testing-library/react");
 const userEvent = (await import("@testing-library/user-event")).default;
 const { MemoryRouter, Route, Routes } = await import("react-router-dom");
 const { getInstanceByDom } = await import("echarts/core");
@@ -71,6 +72,61 @@ afterEach(() => {
   Object.assign(api, originalApi);
 });
 after(() => closeChannels());
+
+test("switching the theme repaints an analytics chart without resetting hidden series or zoom", async () => {
+  const { default: EChart } = await import("../src/pages/analytics/EChart.tsx");
+  const { previewColorMode } = await import("../src/theme/colorMode.ts");
+  const source = {
+    animation: false, legend: {}, dataZoom: [{ type: "inside" as const }],
+    xAxis: { type: "category" as const, data: ["a", "b", "c", "d"] }, yAxis: {},
+    series: ["one", "two"].map(name => ({ name, type: "line" as const, data: [1, 2, 3, 4], lineStyle: { color: colors.chartPrimary } })),
+  };
+  const { rerender } = render(<EChart label="trend" height={200} option={source} />);
+  const chart = getInstanceByDom(screen.getByRole("img", { name: "trend" }))!;
+  assert.equal(option("trend").series[0].symbol, "emptyCircle");
+  chart.dispatchAction({ type: "legendUnSelect", name: "two" });
+  chart.dispatchAction({ type: "dataZoom", start: 50, end: 100 });
+  try {
+    for (const mode of ["dark", "light"] as const) {
+      act(() => previewColorMode(mode));
+      const current = option("trend");
+      assert.equal(current.series[0].lineStyle.color, resolveColor(colors.chartPrimary, mode));
+      assert.equal(current.series[0].symbol, mode === "dark" ? "circle" : "emptyCircle");
+      assert.equal(current.legend[0].selected.two, false);
+      assert.equal(current.dataZoom[0].start, 50);
+    }
+    rerender(<EChart label="trend" height={200} option={{ ...source, series: source.series.slice(0, 1) }} />);
+    assert.equal(option("trend").series.length, 1);
+  } finally {
+    act(() => previewColorMode());
+  }
+});
+
+test("a hidden monitoring line stays hidden across theme changes until the legend changes", async () => {
+  const { default: TimeSeriesChart } = await import("../src/components/TimeSeriesChart.tsx");
+  const { previewColorMode } = await import("../src/theme/colorMode.ts");
+  const series = ["one", "two"].map(metric => ({ labels: { metric }, points: [[1, 2], [2, 3]] as [number, number][] }));
+  const show = (data: typeof series) => <I18nextProvider i18n={i18n}><TimeSeriesChart series={data} /></I18nextProvider>;
+  const { rerender } = render(show(series));
+  const label = i18n.t("common:timeSeries.ariaLabel");
+  const chart = getInstanceByDom(screen.getByRole("img", { name: label }))!;
+  chart.dispatchAction({ type: "legendUnSelect", name: "two" });
+  assert.equal(option(label).legend[0].selected.two, false);
+  try {
+    for (const mode of ["dark", "light"] as const) {
+      act(() => previewColorMode(mode));
+      const current = option(label);
+      assert.equal(current.color[0], resolveColor(colors.chartPrimary, mode));
+      assert.equal(current.legend[0].selected.two, false);
+    }
+    rerender(show(series.slice(1)));
+    const current = option(label);
+    assert.deepEqual(current.legend[0].data, ["two"]);
+    assert.notEqual(current.legend[0].selected.two, false);
+  } finally {
+    act(() => previewColorMode());
+  }
+});
 
 // ----------------------------------------------------------------------- usage
 
@@ -223,9 +279,9 @@ test("the outcome chart sits above the first-token chart, which leaves a gap whe
   assert.equal(ttft.series[0].data[0], 0.5);
   assert.equal(ttft.series[1].data[0], 1.5);
   const outcomes = option(a.quality.chart.resultsAria);
-  assert.equal(outcomes.color[outcomes.series.findIndex((s: { name: string }) => s.name === a.quality.outcome.completed)], colors.success);
-  assert.equal(outcomes.color[outcomes.series.findIndex((s: { name: string }) => s.name === a.quality.outcome.interrupted)], colors.warning);
-  assert.equal(outcomes.color[outcomes.series.findIndex((s: { name: string }) => s.name === a.quality.outcome.error)], colors.danger);
+  assert.equal(outcomes.color[outcomes.series.findIndex((s: { name: string }) => s.name === a.quality.outcome.completed)], resolveColor(colors.success, "light"));
+  assert.equal(outcomes.color[outcomes.series.findIndex((s: { name: string }) => s.name === a.quality.outcome.interrupted)], resolveColor(colors.warning, "light"));
+  assert.equal(outcomes.color[outcomes.series.findIndex((s: { name: string }) => s.name === a.quality.outcome.error)], resolveColor(colors.danger, "light"));
   const all = option(a.quality.chart.resultsAria).series.map((s: { name: string }) => s.name);
   assert.deepEqual(all, [a.quality.outcome.completed, a.quality.outcome.length, a.quality.outcome.client_closed, a.quality.outcome.interrupted, a.quality.outcome.error]);
   await choose(user, a.quality.chart.modeBad);
@@ -282,7 +338,7 @@ test("the GPU table groups by card model, tints the idle groups and counts cards
   await waitFor(() => assert.equal(bodyRows().length, 2));
   const ppu = rowNamed("PPU 810E");
   assert.ok(within(ppu).getByText(a.gpus.table.idle));
-  assert.equal(ppu.style.background.replace(/\s/g, ""), "rgb(246,248,251)");
+  assert.equal(ppu.style.background.replace(/\s/g, ""), colors.canvas);
   const rtx = rowNamed("RTX 6000D");
   assert.ok(within(rtx).queryByText(a.gpus.table.idle) === null, "(62.5 + 3.2 + one card without samples) averages above the idle line");
   assert.ok(within(rtx).getByText(i18n.t("analytics:gpus.table.removedCount", { count: 1 })));

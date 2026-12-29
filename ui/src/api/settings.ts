@@ -1,3 +1,5 @@
+import type { ColorPreference } from "../theme/colorMode";
+
 // ServerListen is the control plane's listen configuration (server.yaml).
 // Agent and gateway are empty when they inherit the console addresses.
 export interface ServerListen {
@@ -26,6 +28,18 @@ export interface Branding {
   login_description: string;
   /** Base64 data: URL (PNG, JPEG, WebP or SVG), or "" for the built-in mark. */
   logo: string;
+  /** Optional dark artwork. Empty uses the original logo in both modes. */
+  logo_dark: string;
+  /** One of theme_colors, or "" for the default. */
+  theme_color: string;
+  /** Platform default for browsers without a personal preference. */
+  theme_mode: "" | "dark" | "system";
+}
+
+/** Read-only choices from settings, the default first. */
+export interface BrandingOptions {
+  theme_colors: string[];
+  theme_modes: ColorPreference[];
 }
 
 export interface SecuritySettings {
