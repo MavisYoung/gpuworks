@@ -31,6 +31,15 @@
   max-height: 80vh;
 }
 
+/* Break unbroken tokens (SSH keys, hashes, URLs, paths) inside tooltip popups
+   so long strings wrap within max-w-xs instead of spilling past the box,
+   while staying in @layer components so utility classes can still override it. */
+@layer components {
+  [role="tooltip"] {
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Buttons stay in view when a dialog is taller than that and scrolls as a
    whole: the footer sticks to the bottom edge, and the dialog's own 24px
    padding moves into it so content does not show underneath. The classes are
