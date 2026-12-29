@@ -38,7 +38,7 @@ type SQLiteDataSnapshot struct {
 // produces a single standalone file needing no -wal or -shm sidecars. outDir
 // must not already exist; any failure removes the partial outDir.
 func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteDataSnapshot, error) {
-	start := time.Now()
+	start := time.Now().UTC()
 	if dataDir == "" || outDir == "" {
 		return SQLiteDataSnapshot{}, errors.New("data directory and output directory are required")
 	}
