@@ -577,3 +577,49 @@ test("the only GPU model is chosen at first, and one of several is left to the u
     cleanup();
   }
 });
+
+test("a port gets a password when it is made, when its access changes, and anew", async () => {
+  let shown = container();
+  const sent: unknown[][] = [];
+  computeContainerApi.addPort = async (id, request) => { sent.push(["add", id, request]); return shown; };
+  computeContainerApi.setPortVisibility = async (id, port, change) => {
+    sent.push(["change", id, port, change]);
+    if (change.password === "short") throw new APIError("too short", { status: 400 } as never);
+    shown = container({ ports: [{ ...shown.ports[0], visibility: change.visibility }] });
+    serve([shown]);
+    return shown;
+  };
+  serve([shown]);
+  mount("/compute-containers?detail=cc-0123456789ab");
+  const choose = async (name: string, value: string) => {
+    await userEvent.click(await screen.findByRole("combobox", { name }));
+    await userEvent.click(await screen.findByRole("option", { name: value }));
+  };
+
+  await userEvent.type(await screen.findByRole("spinbutton", { name: t.port.number }), "7860");
+  assert.equal(screen.queryByLabelText(t.port.password), null);
+  await choose(t.port.visibility, t.port.withPassword);
+  const add = screen.getByRole("button", { name: t.port.add });
+  assert.ok((add as HTMLButtonElement).disabled || add.getAttribute("aria-disabled") === "true");
+  await userEvent.type(screen.getByLabelText(t.port.password), "open sesame");
+  await userEvent.click(add);
+  await waitFor(() => assert.deepEqual(sent, [["add", shown.id, { port: 7860, protocol: "http", visibility: "password", password: "open sesame" }]]));
+
+  const answer = async (password: string) => {
+    const dialog = await screen.findByRole("dialog", { name: fill(t.port.passwordTitle, { port: 8888 }) });
+    const field = within(dialog).getByLabelText(new RegExp(`^${t.port.password}`));
+    await userEvent.clear(field);
+    await userEvent.type(field, password);
+    await userEvent.click(within(dialog).getByRole("button", { name: t.port.passwordSubmit }));
+    return dialog;
+  };
+  const change = fill(t.port.changePassword, { port: 8888 });
+  assert.equal(screen.queryByRole("button", { name: change }), null);
+  await choose(fill(t.port.visibilityOf, { port: 8888 }), t.port.withPassword);
+  const dialog = await answer("short");
+  await within(dialog).findByRole("alert");
+  await answer("open sesame");
+  await userEvent.click(await screen.findByRole("button", { name: change }));
+  await answer("another one");
+  await waitFor(() => assert.deepEqual(sent.at(-1), ["change", shown.id, 8888, { visibility: "password", password: "another one" }]));
+});

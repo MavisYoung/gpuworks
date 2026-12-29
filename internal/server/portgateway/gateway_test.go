@@ -20,6 +20,7 @@ import (
 type site struct {
 	mu      sync.Mutex
 	public  bool
+	hash    string // of its password
 	gone    bool
 	logins  map[string]bool
 	broken  error // what every question is answered with
@@ -29,13 +30,13 @@ type site struct {
 
 func (s *site) set(f func()) { s.mu.Lock(); defer s.mu.Unlock(); f() }
 
-func (s *site) Public(_ context.Context, t Target) (bool, error) {
+func (s *site) Guard(_ context.Context, t Target) (Guard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.broken == nil && (s.gone || t != target) {
-		return false, ErrNotFound
+		return Guard{}, ErrNotFound
 	}
-	return s.public, s.broken
+	return Guard{Public: s.public, PasswordHash: s.hash}, s.broken
 }
 
 func (s *site) Behind(_ context.Context, entry int) (Target, error) { return target, nil }

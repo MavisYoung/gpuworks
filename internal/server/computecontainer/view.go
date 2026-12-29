@@ -191,8 +191,8 @@ func (s *Service) show(c Caller, policy ccrow.Policy, n names, cc ccrow.ComputeC
 
 func (s *Service) showPort(policy ccrow.Policy, cc ccrow.ComputeContainer, p ccrow.Port) dto.ComputeContainerPort {
 	out := dto.ComputeContainerPort{Port: p.Port, Name: p.Name, Protocol: p.Protocol, Visibility: p.Visibility}
-	if p.Protocol == ccrow.PortHTTP && !policy.Public(p) {
-		out.Visibility = ccrow.VisibilityPrivate // also when the site turned public ports off
+	if p.Protocol == ccrow.PortHTTP {
+		out.Visibility = policy.Visibility(p)
 	}
 	address, unavailable := s.Entry.Port(cc, p)
 	if out.Unavailable = unavailable; p.Protocol == ccrow.PortHTTP {

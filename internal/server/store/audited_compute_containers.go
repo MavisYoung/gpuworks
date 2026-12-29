@@ -144,9 +144,10 @@ func (a *AuditedTenantComputeContainers) RemoveComputeContainerPort(id string, p
 	return a.t.removeComputeContainerPort(&a.by, id, port)
 }
 
-// SetComputeContainerPortVisibility makes a declared port public or private.
-func (a *AuditedTenantComputeContainers) SetComputeContainerPortVisibility(id string, port int, visibility string) (ccrow.ComputeContainer, error) {
-	return a.t.setComputeContainerPortVisibility(&a.by, id, port, visibility)
+// SetComputeContainerPortVisibility changes who may open a declared port;
+// passwordHash is as ccrow.Port.
+func (a *AuditedTenantComputeContainers) SetComputeContainerPortVisibility(id string, port int, visibility, passwordHash string) (ccrow.ComputeContainer, error) {
+	return a.t.setComputeContainerPortVisibility(&a.by, id, port, visibility, passwordHash)
 }
 
 // SetComputeContainerQuota overrides the quota of account userID; nil goes back to

@@ -21,7 +21,7 @@ func (s *Service) Create(ctx context.Context, c Caller, req dto.ComputeContainer
 	if err != nil {
 		return cc, err
 	}
-	if cc.WebPasswordHash, err = webPassword(req.WebPassword); err != nil {
+	if cc.WebPasswordHash, err = passwordHash("web_password", req.WebPassword); err != nil {
 		return cc, err
 	}
 	policy := s.Store.ComputeContainerPolicy()
@@ -248,7 +248,7 @@ func (s *Service) requestedVolume(c Caller, req dto.ComputeContainerCreateReques
 
 func publicAllowed(p ccrow.Policy, list ...ccrow.Port) error {
 	if !p.PublicPorts && slices.ContainsFunc(list, func(port ccrow.Port) bool {
-		return port.Protocol == ccrow.PortHTTP && port.Visibility == ccrow.VisibilityPublic
+		return port.Protocol == ccrow.PortHTTP && port.Visibility != ccrow.VisibilityPrivate
 	}) {
 		return messages.NewProductError(messages.ErrorComputeContainerPublicPortsOff, "this site allows no public ports", nil)
 	}

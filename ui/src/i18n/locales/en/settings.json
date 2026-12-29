@@ -848,7 +848,7 @@
       "container": "Container network",
       "containerHelp": "Nodes take a part of it for their containers. It must not overlap your internal network. Nodes that have their network already keep it",
       "publicPorts": "Allow public HTTP ports",
-      "publicPortsHelp": "Public ports open without signing in. When off, ports made public need a sign-in too"
+      "publicPortsHelp": "Ports that are public or ask for a password open without signing in. When off, they need a sign-in too"
     },
     "env": {
       "title": "Default environment variables",

@@ -848,7 +848,7 @@
       "container": "容器网段",
       "containerHelp": "节点从中选一段给容器使用，不能与公司内网重叠；已经建好网络的节点不变",
       "publicPorts": "允许公开 HTTP 端口",
-      "publicPortsHelp": "公开的端口不用登录就能访问；关闭后，已公开的端口也需要登录"
+      "publicPortsHelp": "公开或凭密码访问的端口不用登录就能打开；关闭后，这些端口也需要登录"
     },
     "env": {
       "title": "默认环境变量",

@@ -12,7 +12,7 @@ export type ComputeContainerAction =
   | "edit_ports" | "keep" | "connect" | "logs" | "open_port";
 
 export type PortProtocol = "http" | "tcp";
-export type PortVisibility = "public" | "private";
+export type PortVisibility = "public" | "private" | "password";
 
 export interface ComputeContainerPort {
   port: number;
@@ -149,6 +149,8 @@ export interface PortRequest {
   name?: string;
   protocol?: PortProtocol;
   visibility?: PortVisibility;
+  /** With the visibility password only. */
+  password?: string;
 }
 
 export interface ComputeContainerCreateRequest {
@@ -351,8 +353,8 @@ export const computeContainerApi = {
   move: (id: string, request: ComputeContainerMoveRequest) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/move`, request),
   keep: (id: string, hours: number) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/keep`, { hours }),
   addPort: (id: string, request: PortRequest) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/ports`, request),
-  setPortVisibility: (id: string, port: number, visibility: PortVisibility) =>
-    sendJSON<ComputeContainer>("PATCH", `${one(containers, id)}/ports/${port}`, { visibility }),
+  setPortVisibility: (id: string, port: number, change: { visibility: PortVisibility; password?: string }) =>
+    sendJSON<ComputeContainer>("PATCH", `${one(containers, id)}/ports/${port}`, change),
   removePort: (id: string, port: number) => sendJSON<ComputeContainer>("DELETE", `${one(containers, id)}/ports/${port}`),
   openPort: (id: string, port: number) => sendJSON<{ url: string; ticket?: string }>("POST", `${one(containers, id)}/ports/${port}/open`),
 

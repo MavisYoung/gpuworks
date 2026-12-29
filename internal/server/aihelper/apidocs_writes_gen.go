@@ -97,7 +97,7 @@ var writeRouteDocs = map[string]string{
 
 	"PATCH /api/v1/compute-container-volumes/{}": "改容量上限 `{\"limit_bytes\":107374182400}`，容器运行中也生效。小于 `min_limit_bytes` 时 400 `COMPUTE_CONTAINER_REQUEST_INVALID`，`params.reason` 为 `shrinks`",
 
-	"PATCH /api/v1/compute-containers/{}/ports/{}": "改可见性 `{\"visibility\":\"public\"}`；站点关闭公开端口时 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF`",
+	"PATCH /api/v1/compute-containers/{}/ports/{}": "改谁能打开它：`{\"visibility\":\"public\"}`、`private`，或 `{\"visibility\":\"password\",\"password\":\"…\"}`。密码 8 到 128 字节，只存哈希，不返回；改密码后，凭旧密码进来的浏览器要重新输入。只适用于 HTTP 端口，新建容器和声明端口时同样可用。站点关闭公开端口时，`public` 与 `password` 都返回 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF`",
 
 	"PATCH /api/v1/images/versions/{}": "修改镜像版本行：只接受 `enabled` 与 `registry_sources`（系统版本也可加获取地址）；其他键回 400 `REQUEST_FIELD_UNKNOWN`（`params.field` 为该键），请求体不是合法 JSON 时 400 `IMAGE_VERSION_PATCH_INVALID`，镜像目录不承载启动配置（ADR 0031）",
 
@@ -199,7 +199,7 @@ var writeRouteDocs = map[string]string{
 
 	"POST /api/v1/compute-containers/{}/ports": "声明一个端口 `{\"port\":8888,\"name\":\"Jupyter\",\"protocol\":\"http\",\"visibility\":\"private\"}`，不用重启",
 
-	"POST /api/v1/compute-containers/{}/ports/{}/open": "从浏览器打开一个 HTTP 端口。公开端口返回 `{\"url\":…}`，直接打开；仅自己可见的返回 `{\"url\":…,\"ticket\":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING`",
+	"POST /api/v1/compute-containers/{}/ports/{}/open": "从浏览器打开一个 HTTP 端口。公开端口返回 `{\"url\":…}`，直接打开；其他的返回 `{\"url\":…,\"ticket\":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING`",
 
 	"POST /api/v1/compute-containers/{}/restart": "原地重启，卡不变",
 

@@ -89,7 +89,7 @@ func (c computeContainerRows) addTo(out []ccrow.ComputeContainer, at map[string]
 	}
 	for _, p := range c.ports {
 		w := &out[at[p.ComputeContainerID]]
-		w.Ports = append(w.Ports, ccrow.Port{Port: p.Port, Name: p.Name, Protocol: p.Protocol, Visibility: p.Visibility, EntryPort: p.EntryPort})
+		w.Ports = append(w.Ports, ccrow.Port{Port: p.Port, Name: p.Name, Protocol: p.Protocol, Visibility: p.Visibility, PasswordHash: p.PasswordHash, EntryPort: p.EntryPort})
 	}
 	for _, b := range c.bound {
 		w := &out[at[b.ComputeContainerID]]

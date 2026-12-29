@@ -42,7 +42,10 @@ type ComputeContainerPortRequest struct {
 	Port       int    `json:"port"`
 	Name       string `json:"name,omitempty"`
 	Protocol   string `json:"protocol,omitempty"`   // http (default) | tcp
-	Visibility string `json:"visibility,omitempty"` // public (default) | private
+	Visibility string `json:"visibility,omitempty"` // public (default) | private | password
+	// Password goes with the visibility password: 8 to 128 bytes, stored
+	// hashed and never answered.
+	Password string `json:"password,omitempty"`
 }
 
 // ComputeContainerCreateRequest creates a compute container and starts it. Wait
@@ -262,9 +265,11 @@ type ComputeContainerKeepRequest struct {
 	Hours int `json:"hours"`
 }
 
-// ComputeContainerPortVisibilityRequest opens a port to everyone or its owner only.
+// ComputeContainerPortVisibilityRequest changes who may open a port; the fields
+// are those of ComputeContainerPortRequest.
 type ComputeContainerPortVisibilityRequest struct {
-	Visibility string `json:"visibility"` // public | private
+	Visibility string `json:"visibility"`
+	Password   string `json:"password,omitempty"`
 }
 
 // ComputeContainerVolumeRestoreRequest takes a data volume out of the trash, under
@@ -306,7 +311,8 @@ type ComputeContainerOffers struct {
 	CPUOnly ComputeContainerSize `json:"cpu_only"`
 	// MaxCPUOnly is the most a request without cards may ask for.
 	MaxCPUOnly ComputeContainerSize `json:"max_cpu_only"`
-	// PublicPorts allows HTTP ports anyone may open without signing in.
+	// PublicPorts allows HTTP ports that open without a console login, those
+	// with a password included.
 	PublicPorts bool `json:"public_ports"`
 	// MaxKeepHours is the longest an idle stop can be put off at a time.
 	MaxKeepHours int `json:"max_keep_hours"`

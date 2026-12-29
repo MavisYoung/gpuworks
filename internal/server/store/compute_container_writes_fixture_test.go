@@ -53,8 +53,8 @@ func (t testTenant) RemoveComputeContainerPort(id string, port int) (ccrow.Compu
 	return t.writes().RemoveComputeContainerPort(id, port)
 }
 
-func (t testTenant) SetComputeContainerPortVisibility(id string, port int, visibility string) (ccrow.ComputeContainer, error) {
-	return t.writes().SetComputeContainerPortVisibility(id, port, visibility)
+func (t testTenant) SetComputeContainerPortVisibility(id string, port int, visibility, passwordHash string) (ccrow.ComputeContainer, error) {
+	return t.writes().SetComputeContainerPortVisibility(id, port, visibility, passwordHash)
 }
 
 func (t testTenant) SetComputeContainerQuota(userID uint, quota *ccrow.Quota) error {

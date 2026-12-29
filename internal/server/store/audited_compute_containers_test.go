@@ -96,7 +96,7 @@ func TestAuditedComputeContainerWrites(t *testing.T) {
 	}, ccObject)
 	audited("add port", func() error { return errOf(ten.AddComputeContainerPort(w.ID, ccrow.Port{Port: 80, Name: "web"})) }, ccObject)
 	audited("port visibility", func() error {
-		return errOf(ten.SetComputeContainerPortVisibility(w.ID, 80, ccrow.VisibilityPublic))
+		return errOf(ten.SetComputeContainerPortVisibility(w.ID, 80, ccrow.VisibilityPublic, ""))
 	}, ccObject)
 	audited("remove port", func() error { return errOf(ten.RemoveComputeContainerPort(w.ID, 80)) }, ccObject)
 	until := time.Now().Add(time.Hour)

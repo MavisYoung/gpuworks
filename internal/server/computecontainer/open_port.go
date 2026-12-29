@@ -11,8 +11,8 @@ import (
 )
 
 // OpenPort is how the browser of login, a console session of c, gets to an HTTP
-// port of compute container id: its address, and for a private one the ticket
-// that lets it in.
+// port of compute container id: its address, and for one that is not public the
+// ticket that lets it in.
 func (s *Service) OpenPort(c Caller, login, id string, port int) (ccrow.ComputeContainer, dto.ComputeContainerPortOpen, error) {
 	var out dto.ComputeContainerPortOpen
 	cc, err := s.Allow(c, id, ActionOpenPort)
@@ -27,7 +27,7 @@ func (s *Service) OpenPort(c Caller, login, id string, port int) (ccrow.ComputeC
 	if unavailable != "" {
 		return cc, out, messages.NewProductError(unavailable, "the port has no address outside the container", nil)
 	}
-	if s.Store.ComputeContainerPolicy().Public(p) {
+	if s.Store.ComputeContainerPolicy().Visibility(p) == ccrow.VisibilityPublic {
 		return cc, dto.ComputeContainerPortOpen{URL: address}, nil
 	}
 	out.URL, out.Ticket = s.Entry.Ticket(cc, p, login)
@@ -42,19 +42,24 @@ func httpPort(cc ccrow.ComputeContainer, port int) (ccrow.Port, bool) {
 	return cc.Ports[i], true
 }
 
-// PublicPort reports whether an HTTP port of compute container id is open to
-// everybody; ccrow.ErrNotFound unless the compute container runs and declares
-// it.
-func (s *Service) PublicPort(id string, port int) (bool, error) {
+// PortGuard is what an HTTP port of compute container id asks of those who are
+// not signed in to the console: nothing when it is public, the password of
+// passwordHash when there is one, else they stay out. ccrow.ErrNotFound unless
+// the compute container runs and declares the port.
+func (s *Service) PortGuard(id string, port int) (public bool, passwordHash string, err error) {
 	cc, err := s.Store.GetComputeContainerAcrossTenants(id)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	p, ok := httpPort(cc, port)
 	if !ok || cc.State != proto.ComputeContainerRunning {
-		return false, ccrow.ErrNotFound
+		return false, "", ccrow.ErrNotFound
 	}
-	return s.Store.ComputeContainerPolicy().Public(p), nil
+	visibility := s.Store.ComputeContainerPolicy().Visibility(p)
+	if visibility == ccrow.VisibilityPassword {
+		passwordHash = p.PasswordHash
+	}
+	return visibility == ccrow.VisibilityPublic, passwordHash, nil
 }
 
 // assignEntryPorts gives the ports of running compute containers their ports of the

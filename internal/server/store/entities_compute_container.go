@@ -119,6 +119,8 @@ type ComputeContainerPort struct {
 	Name               string `gorm:"size:64;not null"`
 	Protocol           string `gorm:"size:8;not null"`
 	Visibility         string `gorm:"size:16;not null"`
+	// PasswordHash (auth.HashPassword) is there for the visibility password only.
+	PasswordHash string `gorm:"size:192;not null;default:''"`
 	// EntryPort is its port of the entry pool while open there, 0 otherwise.
 	EntryPort int `gorm:"not null"`
 }

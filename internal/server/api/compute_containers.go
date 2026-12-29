@@ -39,7 +39,7 @@ type ComputeContainers interface {
 	DeleteImage(c computecontainer.Caller, id uint) error
 	Keep(c computecontainer.Caller, id string, hours int) (computecontainer.Row, error)
 	AddPort(c computecontainer.Caller, id string, req dto.ComputeContainerPortRequest) (computecontainer.Row, error)
-	SetPortVisibility(c computecontainer.Caller, id string, port int, visibility string) (computecontainer.Row, error)
+	SetPortVisibility(c computecontainer.Caller, id string, port int, visibility, password string) (computecontainer.Row, error)
 	RemovePort(c computecontainer.Caller, id string, port int) (computecontainer.Row, error)
 	OpenPort(c computecontainer.Caller, login, id string, port int) (computecontainer.Row, dto.ComputeContainerPortOpen, error)
 	Volumes(c computecontainer.Caller, mine bool) ([]computecontainer.VolumeRow, error)
@@ -302,7 +302,7 @@ func (a *apiHandlers) updateComputeContainerPort(w http.ResponseWriter, r *http.
 		return
 	}
 	a.changeComputeContainer(w, r, func(c computecontainer.Caller, id string) (computecontainer.Row, error) {
-		return a.d.ComputeContainers.SetPortVisibility(c, id, pathPort(r), req.Visibility)
+		return a.d.ComputeContainers.SetPortVisibility(c, id, pathPort(r), req.Visibility, req.Password)
 	})
 }
 

@@ -82,7 +82,7 @@ func TestMigration341(t *testing.T) {
 		t.Fatalf("data from 340: %q, %v", name, err)
 	}
 	// The columns later migrations add are their own.
-	for _, later := range []func(*gorm.DB) error{addComputeContainerSizeAndImageDeletion, addComputeContainerRunProgram, addComputeContainerVolumeFormat, addComputeContainerMoves} {
+	for _, later := range []func(*gorm.DB) error{addComputeContainerSizeAndImageDeletion, addComputeContainerRunProgram, addComputeContainerVolumeFormat, addComputeContainerMoves, addComputeContainerPortPassword} {
 		if err := later(db); err != nil {
 			t.Fatal(err)
 		}

@@ -27,10 +27,10 @@ func portRefusal(err error) error {
 	return err
 }
 
-// Public reports whether t is open to everybody.
-func (a PortAccess) Public(_ context.Context, t portgateway.Target) (bool, error) {
-	public, err := a.Containers.PublicPort(t.Container, t.Port)
-	return public, portRefusal(err)
+// Guard is what stands before t.
+func (a PortAccess) Guard(_ context.Context, t portgateway.Target) (portgateway.Guard, error) {
+	public, passwordHash, err := a.Containers.PortGuard(t.Container, t.Port)
+	return portgateway.Guard{Public: public, PasswordHash: passwordHash}, portRefusal(err)
 }
 
 // Behind is what holds a port of the pool.

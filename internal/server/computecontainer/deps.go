@@ -67,7 +67,7 @@ type TenantWrites interface {
 
 	AddComputeContainerPort(id string, p ccrow.Port) (ccrow.ComputeContainer, error)
 	RemoveComputeContainerPort(id string, port int) (ccrow.ComputeContainer, error)
-	SetComputeContainerPortVisibility(id string, port int, visibility string) (ccrow.ComputeContainer, error)
+	SetComputeContainerPortVisibility(id string, port int, visibility, passwordHash string) (ccrow.ComputeContainer, error)
 
 	SetComputeContainerQuota(userID uint, quota *ccrow.Quota) error
 

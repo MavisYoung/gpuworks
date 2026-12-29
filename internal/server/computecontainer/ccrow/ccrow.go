@@ -38,9 +38,11 @@ const (
 
 	// VisibilityPublic: whoever reaches the address gets through, unless
 	// the site turned public ports off. VisibilityPrivate: the owner and
-	// administrators, signed in to the console.
-	VisibilityPublic  = "public"
-	VisibilityPrivate = "private"
+	// administrators, signed in to the console. VisibilityPassword: whoever
+	// knows the port's password too, unless the site turned public ports off.
+	VisibilityPublic   = "public"
+	VisibilityPrivate  = "private"
+	VisibilityPassword = "password"
 )
 
 // Mount kinds besides the data volume.
@@ -63,7 +65,9 @@ type Port struct {
 	Name       string
 	Protocol   string
 	Visibility string
-	EntryPort  int
+	// PasswordHash (auth.HashPassword) is there for VisibilityPassword only.
+	PasswordHash string
+	EntryPort    int
 }
 
 // Env is one environment variable the user set.
