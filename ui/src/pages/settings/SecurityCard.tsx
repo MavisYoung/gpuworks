@@ -106,10 +106,11 @@ export default function SecurityCard() {
   };
 
   const loaded = previewNetwork !== undefined && openAccess !== undefined && hostAccess !== undefined;
+  const hostAccessLocked = stored !== undefined && stored.allow_container_host_access === false;
   const switches = [
-    { id: "security-preview-network", label: t("security.previewNetwork"), risk: t("security.previewNetworkRisk"), help: t("security.previewNetworkHelp"), checked: previewNetwork, onChange: setPreviewNetwork },
-    { id: "security-inference-open-access", label: t("security.inferenceOpenAccess"), risk: t("security.inferenceOpenAccessRisk"), help: t("security.inferenceOpenAccessHelp"), checked: openAccess, onChange: setOpenAccess },
-    { id: "security-container-host-access", label: t("security.containerHostAccess"), risk: t("security.containerHostAccessRisk"), help: t("security.containerHostAccessHelp"), checked: hostAccess, onChange: setHostAccess },
+    { id: "security-preview-network", label: t("security.previewNetwork"), risk: t("security.previewNetworkRisk"), help: t("security.previewNetworkHelp"), checked: previewNetwork, onChange: setPreviewNetwork, locked: false, lockedHint: "" },
+    { id: "security-inference-open-access", label: t("security.inferenceOpenAccess"), risk: t("security.inferenceOpenAccessRisk"), help: t("security.inferenceOpenAccessHelp"), checked: openAccess, onChange: setOpenAccess, locked: false, lockedHint: "" },
+    { id: "security-container-host-access", label: t("security.containerHostAccess"), risk: t("security.containerHostAccessRisk"), help: t("security.containerHostAccessHelp"), checked: hostAccess, onChange: setHostAccess, locked: hostAccessLocked, lockedHint: t("security.containerHostAccessLockedByServerConfig") },
   ];
   return (
     <div id={SECURITY_ANCHOR} ref={cardRef}>
@@ -121,7 +122,7 @@ export default function SecurityCard() {
           {loadError && <Notice tone="danger" title={loadError} action={<Button variant="secondary" size="sm" onClick={() => void load()}>{tCommon("actions.retry")}</Button>} />}
           {!isAdmin && <Notice tone="info" title={t("security.adminOnly")} />}
           <div className="flex flex-col gap-4">
-            {switches.map(({ id, label, risk, help, checked, onChange }) => (
+            {switches.map(({ id, label, risk, help, checked, onChange, locked, lockedHint }) => (
               <Field key={id}>
                 <Switch
                   id={id}
@@ -129,10 +130,10 @@ export default function SecurityCard() {
                   className="w-fit p-0"
                   checked={checked ?? false}
                   aria-busy={!loaded && !loadError}
-                  disabled={!isAdmin || !loaded}
+                  disabled={!isAdmin || !loaded || locked}
                   onCheckedChange={onChange}
                 />
-                <FieldDescription>{risk} <HelpTip content={help} /></FieldDescription>
+                <FieldDescription>{locked ? lockedHint : risk} <HelpTip content={help} /></FieldDescription>
               </Field>
             ))}
           </div>
