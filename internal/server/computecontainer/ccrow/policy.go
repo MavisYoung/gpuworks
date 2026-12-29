@@ -88,8 +88,8 @@ type Policy struct {
 	// deletes for good at once.
 	VolumeTrashHours int `json:"volume_trash_hours"`
 
-	// PublicPorts allows HTTP ports that open without a console login, those
-	// with a password included.
+	// PublicPorts allows ports that open without a console login: HTTP ports
+	// that are public or have a password, and every TCP port of the entry.
 	PublicPorts bool `json:"public_ports"`
 	// NetworkMode is Network*; DenyNetworks are prefixes no compute container
 	// may reach but where AllowNetworks open them.
@@ -275,7 +275,7 @@ func (p Policy) Quota() Quota {
 	return Quota{MaxCards: p.MaxCards, MaxComputeContainers: p.MaxComputeContainers, MaxVolumes: p.MaxVolumes, MaxSavedImages: p.MaxSavedImages}
 }
 
-// Visibility is that of an HTTP port on this site: as declared, unless the site
+// Visibility is that of a port on this site: as declared, unless the site
 // opens no port without a console login.
 func (p Policy) Visibility(port Port) string {
 	if !p.PublicPorts {

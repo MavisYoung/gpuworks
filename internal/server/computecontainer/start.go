@@ -247,8 +247,8 @@ func (s *Service) requestedVolume(c Caller, req dto.ComputeContainerCreateReques
 }
 
 func publicAllowed(p ccrow.Policy, list ...ccrow.Port) error {
-	if !p.PublicPorts && slices.ContainsFunc(list, func(port ccrow.Port) bool {
-		return port.Protocol == ccrow.PortHTTP && port.Visibility != ccrow.VisibilityPrivate
+	if slices.ContainsFunc(list, func(port ccrow.Port) bool {
+		return port.Protocol == ccrow.PortHTTP && p.Visibility(port) != port.Visibility
 	}) {
 		return messages.NewProductError(messages.ErrorComputeContainerPublicPortsOff, "this site allows no public ports", nil)
 	}

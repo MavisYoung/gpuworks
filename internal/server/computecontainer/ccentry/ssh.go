@@ -25,6 +25,7 @@ import (
 type Containers interface {
 	Allow(c computecontainer.Caller, id string, a computecontainer.Action) (computecontainer.Row, error)
 	PortGuard(id string, port int) (public bool, passwordHash string, err error)
+	OpenTCPPort(id string, port int) error
 	Dial(ctx context.Context, id string, port int) (net.Conn, error)
 }
 

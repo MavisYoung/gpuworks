@@ -18,7 +18,10 @@ type PortAccess struct {
 	Accounts   Accounts
 }
 
-var _ portgateway.Access = PortAccess{}
+var (
+	_ portgateway.Access    = PortAccess{}
+	_ portgateway.TCPAccess = PortAccess{}
+)
 
 func portRefusal(err error) error {
 	if errors.Is(err, ccrow.ErrNotFound) {
@@ -33,7 +36,12 @@ func (a PortAccess) Guard(_ context.Context, t portgateway.Target) (portgateway.
 	return portgateway.Guard{Public: public, PasswordHash: passwordHash}, portRefusal(err)
 }
 
-// Behind is what holds a port of the pool.
+// Allowed lets everybody in to a TCP port that is open.
+func (a PortAccess) Allowed(_ context.Context, t portgateway.Target) error {
+	return portRefusal(a.Containers.OpenTCPPort(t.Container, t.Port))
+}
+
+// Behind is what holds a port of a pool.
 func (a PortAccess) Behind(_ context.Context, entry int) (portgateway.Target, error) {
 	id, port, err := a.Accounts.ComputeContainerBehindEntryPortAcrossTenants(entry)
 	return portgateway.Target{Container: id, Port: port}, portRefusal(err)

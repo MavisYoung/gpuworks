@@ -306,9 +306,9 @@ func TestTooManyRequestsToOneContainer(t *testing.T) {
 	}
 	_ = c.Close()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		g.mu.Lock()
-		left := len(g.active)
-		g.mu.Unlock()
+		g.underWay.mu.Lock()
+		left := len(g.underWay.of)
+		g.underWay.mu.Unlock()
 		if left == 0 {
 			break
 		}

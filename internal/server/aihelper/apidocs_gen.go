@@ -85,7 +85,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/compute-container-images": "从容器保存的镜像 `items[]`，可带 `mine=true`；`image` 是新建容器时填的镜像地址，只能在有它的节点上启动，`node` 是保存它的节点，节点已不在时为空；`in_use` 表示有容器由它创建，此时不能删除；`deleting` 表示已删除、节点还没清理完文件",
 
-	"/api/v1/compute-container-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、每张卡配多少 CPU 与内存、容器能访问哪些网络、容器自己的网段、默认环境变量、从外部进入容器的入口。`entry` 是入口的设置（`ssh_listen`、`ssh_address`、`http_listen`、`http_address`，含义同[配置文件](configuration.md#算力容器的-ssh-网关)）；`entry_state` 是应答的这台 server 上的实际情况：`from_file` 表示以配置文件为准，`ssh` 与 `http` 各有用户使用的 `host`、`port`、是否已监听 `listening` 与没能监听的地址 `failures[]`（`reason` 为 `in_use`、`denied`、`not_local` 或 `failed`），没有该入口时为 `null`；`http_on_console_host` 表示 HTTP 端口与访问控制台用的是同一个主机名",
+	"/api/v1/compute-container-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、每张卡配多少 CPU 与内存、容器能访问哪些网络、容器自己的网段、默认环境变量、从外部进入容器的入口。`entry` 是入口的设置（`ssh_listen`、`ssh_address`、`http_listen`、`http_address`、`tcp_listen`、`tcp_address`，含义同[配置文件](configuration.md#算力容器的-ssh-网关)）；`entry_state` 是应答的这台 server 上的实际情况：`from_file` 表示以配置文件为准，`ssh`、`http` 与 `tcp` 各有用户使用的 `host`、`port`、是否已监听 `listening` 与没能监听的地址 `failures[]`（`reason` 为 `in_use`、`denied`、`not_local` 或 `failed`），没有该入口时为 `null`；`http_on_console_host` 表示 HTTP 端口与访问控制台用的是同一个主机名",
 
 	"/api/v1/compute-container-shared-dirs": "容器可以挂载的共享目录 `items[]`",
 

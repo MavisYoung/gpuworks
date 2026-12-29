@@ -10,6 +10,7 @@ No node is open by default. Go to **Settings → Compute containers**:
 2. When you open the first nodes, open the **Connection entries** as offered. Without an entry, users only have the web terminal of the console.
    - **SSH entry**: one port for all containers, `2222` by default.
    - **HTTP port entry**: each web service in a container takes one port, `20000-20099` by default. With a wildcard DNS record, host names can be used instead.
+   - **TCP port entry**: only when users have to connect to a database or the like in a container directly; off by default. Whoever reaches the address can connect.
 3. Allow these ports in the firewall.
 
 See the [configuration reference](../reference/configuration.md#算力容器的-ssh-网关) for every way to write the entries.
@@ -54,16 +55,29 @@ The login is `root` by default. For another user, the image has to have that use
 
 ## Open a Service in the Browser
 
-The service has to listen on `0.0.0.0`; one that listens on `127.0.0.1` cannot be reached from outside. Jupyter, for example:
+Start the service in the container first; it may listen on `127.0.0.1` or on `0.0.0.0`. Jupyter, for example:
 
 ```bash
-jupyter lab --ip 0.0.0.0 --port 8888 --allow-root
+jupyter lab --port 8888 --allow-root
 ```
 
 Add port `8888` in the container's details, then choose **Open**. Who can open it is one of:
 
 - **Public**: everybody who knows the address. The platform does not ask for a login, so the service needs a password or token of its own.
+- **Password**: whoever knows the password you set for this port, which is asked for first. Use it to show a demo to people without an account. After a new password everyone is asked again.
 - **Only me**: the owner and administrators, signed in to the console.
+
+## Connect to a Database or Another TCP Service
+
+When the administrator has opened the TCP port entry, add the port with the protocol **TCP**. The details show a `host:port` for the service's own client. The platform does not check who connects, so the service needs a password of its own. The port is given back when the container stops, and the same one is taken again first when it starts.
+
+Without the entry, forward the port through SSH; only you can connect then:
+
+```bash
+ssh -N -L 5432:127.0.0.1:5432 -J gw@gpu.example.com:2222 root@cc-0123456789ab
+```
+
+Then connect to `127.0.0.1:5432` on your own machine.
 
 ## Save and Reuse an Environment
 
@@ -86,7 +100,7 @@ Until the copy is done, both machines have to be online, and the old container c
 After a move these are different:
 
 - The container ID and the SSH command are new, so update `~/.ssh/config`.
-- The addresses of the HTTP ports are new.
+- Ports have new addresses; their access passwords stay.
 - There is one more saved image, which the new container was made from. It counts towards the limit on saved images.
 
 ## When You Cannot Connect
@@ -99,7 +113,7 @@ After a move these are different:
 | The entry accepts, the container does not answer | Whether the container is **Running**; look for errors of the SSH server in **Logs** |
 | The container refuses the login | Whether the user in the command exists in the image |
 | The program's exit code is 137 | It was killed, most likely for going over the container's memory limit; stop the container and start it with more memory |
-| A page does not open | Whether the service listens on `0.0.0.0`, and on the port you added |
+| A page does not open | Whether the service has started, and listens on the port you added |
 
 ## Keep Docker off Your Network's Addresses
 
@@ -115,7 +129,7 @@ Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The rest
 
 <!-- translation-source-sha256: 2477092d61076e9f93803ed606d99615169d399519efcadcd18843793e505aff # Use Compute Containers: Create and Connect -->
 
-<!-- translation-source-sha256: b00fbc290e97216c6883d4204a8dd22a08695644ecb601c94d1a74faa9b779b0 ## Open Nodes and Entries (Administrators) -->
+<!-- translation-source-sha256: 6d519afbedd6c0a840cd4454f2847fc803e004221cc0997ebe05fad0829281a6 ## Open Nodes and Entries (Administrators) -->
 
 <!-- translation-source-sha256: 4a315f4a1051568df642c85b14c3780d7eb5da3151f8aa596a36b1d2691bef3f ## Create a Container -->
 
@@ -123,12 +137,14 @@ Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The rest
 
 <!-- translation-source-sha256: f694a7098534c9cfc993abed08c5a7553f9a1b881d8b4db4a3c76ce560fe80d3 ## Connect with VS Code -->
 
-<!-- translation-source-sha256: ec1d8fd75352753013e38de058a6de25640ba4152cc7291f5cd8833d2932bfda ## Open a Service in the Browser -->
+<!-- translation-source-sha256: 5b37e0de716d51129ff053d1252fccc2208a9e5a113ba0ab0d6dee2b7cf3ca9f ## Open a Service in the Browser -->
+
+<!-- translation-source-sha256: c3fb94121e92bd0d9bd1230ab847b3ce6a0512afcdb38b98787db9032d71cd3c ## Connect to a Database or Another TCP Service -->
 
 <!-- translation-source-sha256: cf5c9b9f5a80f75205e2e1168f2b205d602c168d55a7cd7188b43813b4306624 ## Save and Reuse an Environment -->
 
-<!-- translation-source-sha256: 9b58dd8fab7ca7a49ec37539446a8a5e5ff4a29d30a04fe7f2371a365047a114 ## Move to Another Machine -->
+<!-- translation-source-sha256: 1872e85060f5a520401f1c707b26c47eecbedbcb26807df5005c9475b096015d ## Move to Another Machine -->
 
-<!-- translation-source-sha256: 76fe359053c281b0559f0bed62b5e451b3111fedaaa3077760ed06d056bdf0b7 ## When You Cannot Connect -->
+<!-- translation-source-sha256: 0a12fa2ac9ae39e77e5c4b42fb2eb80a07cb128a2c1bffc67c4ceb30765df1a8 ## When You Cannot Connect -->
 
 <!-- translation-source-sha256: ed53b5741d0ece0d72928c837aeb8aa711204fc0c337036ba61b8b0b386763f3 ## Keep Docker off Your Network's Addresses -->

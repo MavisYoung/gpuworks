@@ -21,10 +21,9 @@ type Entry interface {
 	// Ticket signs login, a console session, in to a private port: where the
 	// browser posts it, and the ticket.
 	Ticket(cc ccrow.ComputeContainer, p ccrow.Port, login string) (address, ticket string)
-	// Pool are the server's ports the HTTP ports are reached at, none when
-	// each has a host name, and those of them this server could not listen
-	// on, which are given to no container.
-	Pool() (pool ccrow.PortRange, unserved []int)
+	// Pools are the server's ports that declared ports are reached at, at most
+	// one pool a protocol. Ports with host names of their own need none.
+	Pools() []ccrow.EntryPool
 	// Check refuses settings of the entry this server cannot serve.
 	Check(settings serverconfig.ComputeContainers) error
 	// State is what became of the settings on this server.
@@ -44,7 +43,7 @@ func (noEntry) Ticket(ccrow.ComputeContainer, ccrow.Port, string) (address, tick
 	return "", ""
 }
 
-func (noEntry) Pool() (ccrow.PortRange, []int) { return ccrow.PortRange{}, nil }
+func (noEntry) Pools() []ccrow.EntryPool { return nil }
 
 func (noEntry) Check(serverconfig.ComputeContainers) error { return nil }
 
@@ -195,6 +194,9 @@ func (s *Service) showPort(policy ccrow.Policy, cc ccrow.ComputeContainer, p ccr
 		out.Visibility = policy.Visibility(p)
 	}
 	address, unavailable := s.Entry.Port(cc, p)
+	if address != "" && p.Protocol == ccrow.PortTCP && policy.Visibility(p) != ccrow.VisibilityPublic {
+		address, unavailable = "", messages.ErrorComputeContainerPublicPortsOff
+	}
 	if out.Unavailable = unavailable; p.Protocol == ccrow.PortHTTP {
 		out.URL = address
 	} else {

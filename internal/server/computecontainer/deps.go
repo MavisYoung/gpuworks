@@ -117,9 +117,9 @@ type Store interface {
 	// SetComputeContainersIdleAcrossTenants stores since when each compute
 	// container is idle (nil: in use) in one transaction.
 	SetComputeContainersIdleAcrossTenants(since map[string]*time.Time) error
-	// AssignComputeContainerEntryPortsAcrossTenants gives the HTTP ports of running
-	// compute containers that have none one of pool.
-	AssignComputeContainerEntryPortsAcrossTenants(pool ccrow.PortRange, unserved []int) error
+	// AssignComputeContainerEntryPortsAcrossTenants gives the ports of running
+	// compute containers that have none a free one of pool.
+	AssignComputeContainerEntryPortsAcrossTenants(pool ccrow.EntryPool) error
 	SavedImagesAcrossTenants() ([]ccrow.SavedImage, error)
 	// DeletingSavedImagesAcrossTenants are those whose files are to be removed.
 	DeletingSavedImagesAcrossTenants() ([]ccrow.SavedImage, error)

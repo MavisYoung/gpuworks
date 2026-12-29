@@ -324,8 +324,13 @@ type NodeSet struct {
 	Keys              map[uint][]sshkeys.Key // by owner
 }
 
-// PortRange are the ports First to Last; the zero value is none.
-type PortRange struct{ First, Last int }
+// EntryPool are the server's ports First to Last, at which the declared ports of
+// Protocol are reached. Those in Unserved lead nowhere and are given to none.
+type EntryPool struct {
+	Protocol    string
+	First, Last int
+	Unserved    []int
+}
 
 // SavedImage is an image a user saved from a compute container.
 type SavedImage struct {

@@ -19,7 +19,7 @@ func (s *Service) OpenPort(c Caller, login, id string, port int) (ccrow.ComputeC
 	if err != nil {
 		return cc, out, err
 	}
-	p, ok := httpPort(cc, port)
+	p, ok := declared(cc, port, ccrow.PortHTTP)
 	if !ok {
 		return cc, out, notFound("port")
 	}
@@ -34,8 +34,8 @@ func (s *Service) OpenPort(c Caller, login, id string, port int) (ccrow.ComputeC
 	return cc, out, nil
 }
 
-func httpPort(cc ccrow.ComputeContainer, port int) (ccrow.Port, bool) {
-	i := slices.IndexFunc(cc.Ports, func(p ccrow.Port) bool { return p.Port == port && p.Protocol == ccrow.PortHTTP })
+func declared(cc ccrow.ComputeContainer, port int, protocol string) (ccrow.Port, bool) {
+	i := slices.IndexFunc(cc.Ports, func(p ccrow.Port) bool { return p.Port == port && p.Protocol == protocol })
 	if i < 0 {
 		return ccrow.Port{}, false
 	}
@@ -51,7 +51,7 @@ func (s *Service) PortGuard(id string, port int) (public bool, passwordHash stri
 	if err != nil {
 		return false, "", err
 	}
-	p, ok := httpPort(cc, port)
+	p, ok := declared(cc, port, ccrow.PortHTTP)
 	if !ok || cc.State != proto.ComputeContainerRunning {
 		return false, "", ccrow.ErrNotFound
 	}
@@ -62,12 +62,24 @@ func (s *Service) PortGuard(id string, port int) (public bool, passwordHash stri
 	return visibility == ccrow.VisibilityPublic, passwordHash, nil
 }
 
-// assignEntryPorts gives the ports of running compute containers their ports of the
-// site's pool.
-func (s *Service) assignEntryPorts(ctx context.Context) {
-	pool, unserved := s.Entry.Pool()
-	if pool == (ccrow.PortRange{}) {
-		return
+// OpenTCPPort is nil for a declared TCP port of a running compute container on a
+// site that opens those to everybody, else ccrow.ErrNotFound.
+func (s *Service) OpenTCPPort(id string, port int) error {
+	cc, err := s.Store.GetComputeContainerAcrossTenants(id)
+	if err != nil {
+		return err
 	}
-	s.warn(ctx, "give the ports of compute containers their addresses", s.Store.AssignComputeContainerEntryPortsAcrossTenants(pool, unserved))
+	p, ok := declared(cc, port, ccrow.PortTCP)
+	if !ok || cc.State != proto.ComputeContainerRunning || s.Store.ComputeContainerPolicy().Visibility(p) != ccrow.VisibilityPublic {
+		return ccrow.ErrNotFound
+	}
+	return nil
+}
+
+// assignEntryPorts gives the ports of running compute containers their ports of the
+// site's pools.
+func (s *Service) assignEntryPorts(ctx context.Context) {
+	for _, pool := range s.Entry.Pools() {
+		s.warn(ctx, "give the ports of compute containers their addresses", s.Store.AssignComputeContainerEntryPortsAcrossTenants(pool), "protocol", pool.Protocol)
+	}
 }

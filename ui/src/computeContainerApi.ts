@@ -279,6 +279,8 @@ export interface ComputeContainerEntry {
   ssh_address: string;
   http_listen: string;
   http_address: string;
+  tcp_listen: string;
+  tcp_address: string;
 }
 
 /** What became of them on the server that answers. */
@@ -287,10 +289,12 @@ export interface ComputeContainerEntryState {
   from_file: boolean;
   ssh: ComputeContainerDoorState | null;
   http: ComputeContainerDoorState | null;
+  tcp: ComputeContainerDoorState | null;
   /** HTTP ports share the console's host name, and with it its cookies. */
   http_on_console_host: boolean;
   suggested_ssh_listen: string;
   suggested_http_listen: string;
+  suggested_tcp_listen: string;
 }
 
 export interface ComputeContainerDoorState {

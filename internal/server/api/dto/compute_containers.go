@@ -311,8 +311,8 @@ type ComputeContainerOffers struct {
 	CPUOnly ComputeContainerSize `json:"cpu_only"`
 	// MaxCPUOnly is the most a request without cards may ask for.
 	MaxCPUOnly ComputeContainerSize `json:"max_cpu_only"`
-	// PublicPorts allows HTTP ports that open without a console login, those
-	// with a password included.
+	// PublicPorts allows ports that open without a console login: HTTP ports
+	// that are public or have a password, and every TCP port of the entry.
 	PublicPorts bool `json:"public_ports"`
 	// MaxKeepHours is the longest an idle stop can be put off at a time.
 	MaxKeepHours int `json:"max_keep_hours"`

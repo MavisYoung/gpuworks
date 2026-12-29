@@ -68,7 +68,7 @@
     "COMPUTE_CONTAINER_NO_NODE": "No node can run this container: $t(computeContainers:nodeReason.{{reason}}).",
     "COMPUTE_CONTAINER_QUEUE_FULL": "Too many containers wait for GPUs already. Try again later.",
     "COMPUTE_CONTAINER_VOLUME_IN_USE": "The data volume “{{name}}” is in use by another container.",
-    "COMPUTE_CONTAINER_PUBLIC_PORTS_OFF": "The administrator does not allow public ports. Make the port private.",
+    "COMPUTE_CONTAINER_PUBLIC_PORTS_OFF": "The administrator does not allow ports that open without signing in. Make an HTTP port private; reach a TCP port through SSH forwarding.",
     "COMPUTE_CONTAINER_ENTRY_OFF": "This site offers no access to container ports from outside yet.",
     "COMPUTE_CONTAINER_ENTRY_WAITING": "This port waits for a free address. If it stays so, all addresses of the site are in use; ask the administrator for more.",
     "COMPUTE_CONTAINER_POLICY_INVALID": "A setting is out of its allowed range: {{detail}}.",
