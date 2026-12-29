@@ -84,7 +84,7 @@ func (i *Installer) historyStoppedAt() (at time.Time, fromFailure bool) {
 				return parsed, false
 			}
 			return time.Time{}, false
-		case (e.Action == ActionInstall || e.Action == ActionUpgrade) && e.Result == "failed" && !e.RolledBack && e.StoppedAt != "":
+		case (e.Action == ActionInstall || e.Action == ActionUpgrade) && e.Result == "failed" && e.DowntimeSeconds == nil && e.StoppedAt != "":
 			if parsed, ok := parseRFC3339UTC(e.StoppedAt); ok {
 				return parsed, true
 			}
@@ -97,14 +97,15 @@ func (i *Installer) historyStoppedAt() (at time.Time, fromFailure bool) {
 }
 
 // systemdStoppedAt reads InactiveEnterTimestamp for the service unit in UTC.
-// TZ=UTC + LC_ALL=C works on every systemd release (including systemd 239 on
-// EL8, which predates `systemctl show --timestamp=utc`).
+// `systemctl show` is a read-only D-Bus query and runs without sudo so sudo's
+// default env_reset never strips LC_ALL=C / TZ=UTC. TZ=UTC + LC_ALL=C works on
+// every systemd release (including systemd 239 on EL8, which predates
+// `systemctl show --timestamp=utc`).
 func (i *Installer) systemdStoppedAt(ctx context.Context, now time.Time) (time.Time, bool) {
 	out, err := i.deps.Run.Output(ctx, Command{
 		Path: "systemctl",
 		Args: []string{"show", "-p", "InactiveEnterTimestamp", "--value", ServiceName},
 		Env:  []string{"LC_ALL=C", "TZ=UTC"},
-		Sudo: true,
 	})
 	if err != nil {
 		return time.Time{}, false
@@ -116,7 +117,9 @@ func (i *Installer) systemdStoppedAt(ctx context.Context, now time.Time) (time.T
 	return t, true
 }
 
-// parseSystemdTimestamp parses a `systemctl show` timestamp string in UTC.
+// parseSystemdTimestamp parses a `systemctl show` timestamp string with an
+// unambiguous timezone (UTC, RFC3339, or explicit numeric offset). Ambiguous
+// zone abbreviations (e.g. CST/PST) are rejected instead of fabricating UTC+0.
 func parseSystemdTimestamp(raw string) (time.Time, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || strings.EqualFold(raw, "n/a") {
@@ -127,8 +130,10 @@ func parseSystemdTimestamp(raw string) (time.Time, bool) {
 		"2006-01-02 15:04:05 UTC",
 		time.RFC3339,
 		time.RFC3339Nano,
-		"Mon 2006-01-02 15:04:05 MST",
-		"2006-01-02 15:04:05 MST",
+		"Mon 2006-01-02 15:04:05 -0700",
+		"Mon 2006-01-02 15:04:05 -07:00",
+		"2006-01-02 15:04:05 -0700",
+		"2006-01-02 15:04:05 -07:00",
 	}
 	for _, layout := range layouts {
 		if t, err := time.Parse(layout, raw); err == nil {

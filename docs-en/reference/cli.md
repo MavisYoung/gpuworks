@@ -290,6 +290,22 @@ Run migrations and seed the built-in catalogs in the main database (including sy
 | `--data DIR` | `./data` | Data directory |
 | `--db PATH` | `<data>/gpuworks.db` | Main database path; a replicated database is the `<PATH>.dqlite` directory beside it |
 
+## gpuworks snapshot-sqlite
+
+Take a consistent hot snapshot of a SQLite data directory without stopping the running server: open `gpuworks.db` (and by default the companion SQLite databases `stats.db`, `ux.db`, `logs.db`, and `metrics.db`) read-only, run `VACUUM main INTO` and a full `PRAGMA integrity_check`, copy `master.key` (`0600`) into a private sibling staging directory, fsync everything, and atomically rename the staging directory to `--out` (`0700`).
+
+| Flag | Default | Description |
+|---|---|---|
+| `--data DIR` | None (required) | Source SQLite data directory containing `gpuworks.db` and `master.key` (leading `~` expands to home directory) |
+| `--out DIR` | None (required) | Destination directory; must not exist and must lie outside `--data` (leading `~` expands to home directory) |
+| `--skip-auxiliary` | `false` | Skip companion SQLite databases (`stats.db`, `ux.db`, `logs.db`, `metrics.db`); useful when `logs.db` or `metrics.db` is large so a long read snapshot does not delay WAL checkpoints |
+| `--json` | `false` | Print the snapshot path, byte size, SHA-256 digests, and elapsed time as JSON |
+
+Key behavior:
+
+- Supports SQLite main databases only; refuses data directories that contain `gpuworks.db.dqlite`.
+- The source server stays running throughout; any failure or interruption cleans up the staging directory without leaving a partial snapshot at `--out`.
+
 - SQLite: a missing database is created. Replicated: a missing database is refused, not created; the server creates it when it first starts.
 - After the migrations it makes the same check as the server's start: a core version marker this build does not know (written by a newer build) is refused with `PLUGIN_STATE_TOO_NEW`, and the command exits; a database that keeps audit events is refused with `AUDIT_REQUIRED` when this build records none. `reset-password`, the `plugin` subcommands (except `compat`), `support-bundle` and extension commands make the same check after opening the database (which first applies missing migrations); when they refuse they exit, and the change the command was to make does not happen.
 
@@ -747,7 +763,9 @@ Maintain each model's `model_config` in the inference catalog package (the subse
 
 <!-- translation-source-sha256: cbb992b64ad03aede3a5133878992ab0c28eecb41f8427845209e69388bfc07e ## gpuworks expose -->
 
-<!-- translation-source-sha256: 589eccaf7a61583a09397b2ebd09e5e221fa58f395f87ca928264511bec22a78 ## gpuworks migrate -->
+<!-- translation-source-sha256: 7b7bc01a3c0311ac39834bae6fd58236a53baa9c667300967100179c845ed31f ## gpuworks migrate -->
+
+<!-- translation-source-sha256: 248ba80e880dd85c36f6a5a8774837ea778961a7ffcc12912e6c0a2a4638dc51 ## gpuworks snapshot-sqlite -->
 
 <!-- translation-source-sha256: 5c69344d93c43707d42a46ca45c3fe05cdad010c7a4dd439604c40a489990018 ## gpuworks reset-password -->
 

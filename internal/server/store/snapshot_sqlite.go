@@ -3,12 +3,14 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -16,6 +18,14 @@ import (
 // data directory that SnapshotSQLiteDataDir snapshots alongside gpuworks.db
 // when present.
 var auxiliarySQLiteNames = []string{"stats.db", "ux.db", "logs.db", "metrics.db"}
+
+// SnapshotSQLiteOptions configures SnapshotSQLiteDataDirWith.
+type SnapshotSQLiteOptions struct {
+	// SkipAuxiliary skips companion SQLite databases (stats.db, ux.db,
+	// logs.db, metrics.db), avoiding long read snapshots on large logs/metrics
+	// databases that can delay WAL checkpoints on busy hosts.
+	SkipAuxiliary bool
+}
 
 // SQLiteDataSnapshot describes a consistent live snapshot taken from a running
 // SQLite server data directory without stopping the server.
@@ -32,14 +42,21 @@ type SQLiteDataSnapshot struct {
 // SnapshotSQLiteDataDir takes a consistent, self-contained hot snapshot of a
 // SQLite data directory (gpuworks.db, master.key, and optional auxiliary
 // SQLite databases) into outDir without stopping the running server.
+func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteDataSnapshot, error) {
+	return SnapshotSQLiteDataDirWith(ctx, dataDir, outDir, SnapshotSQLiteOptions{})
+}
+
+// SnapshotSQLiteDataDirWith is SnapshotSQLiteDataDir with explicit options.
 //
 // Each SQLite database is opened read-only and copied via VACUUM main INTO,
 // which acquires only a shared read snapshot over committed WAL frames and
-// produces a single standalone file needing no -wal or -shm sidecars. outDir
-// must not already exist; any failure removes the partial outDir.
-func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteDataSnapshot, error) {
+// produces a single standalone file needing no -wal or -shm sidecars, then
+// verified with PRAGMA integrity_check. All files are staged inside a private
+// sibling temp directory, fsynced, and published atomically via os.Rename so
+// an interruption never leaves a partial snapshot at outDir.
+func SnapshotSQLiteDataDirWith(ctx context.Context, dataDir, outDir string, opts SnapshotSQLiteOptions) (SQLiteDataSnapshot, error) {
 	start := time.Now().UTC()
-	if dataDir == "" || outDir == "" {
+	if strings.TrimSpace(dataDir) == "" || strings.TrimSpace(outDir) == "" {
 		return SQLiteDataSnapshot{}, errors.New("data directory and output directory are required")
 	}
 	absData, err := filepath.Abs(dataDir)
@@ -50,8 +67,13 @@ func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteD
 	if err != nil {
 		return SQLiteDataSnapshot{}, err
 	}
-	if absOut == absData {
-		return SQLiteDataSnapshot{}, errors.New("output directory must differ from data directory")
+	if err := checkSnapshotOutputOutsideData(absData, absOut); err != nil {
+		return SQLiteDataSnapshot{}, err
+	}
+	if _, err := os.Lstat(absOut); err == nil {
+		return SQLiteDataSnapshot{}, fmt.Errorf("snapshot output directory %s already exists", absOut)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return SQLiteDataSnapshot{}, fmt.Errorf("inspect snapshot output directory %s: %w", absOut, err)
 	}
 	if _, err := os.Lstat(filepath.Join(absData, "gpuworks.db.dqlite")); err == nil {
 		return SQLiteDataSnapshot{}, errors.New("data directory holds a replicated database (gpuworks.db.dqlite), not a SQLite database")
@@ -67,18 +89,23 @@ func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteD
 		return SQLiteDataSnapshot{}, err
 	}
 
-	if err := os.Mkdir(absOut, 0o700); err != nil {
-		return SQLiteDataSnapshot{}, fmt.Errorf("create snapshot output directory %s: %w", absOut, err)
+	parent := filepath.Dir(absOut)
+	stageDir, err := os.MkdirTemp(parent, "."+filepath.Base(absOut)+".part-*")
+	if err != nil {
+		return SQLiteDataSnapshot{}, fmt.Errorf("create staging directory in %s: %w", parent, err)
 	}
-	keep := false
+	published := false
 	defer func() {
-		if !keep {
-			_ = os.RemoveAll(absOut)
+		if !published {
+			_ = os.RemoveAll(stageDir)
 		}
 	}()
+	if err := os.Chmod(stageDir, 0o700); err != nil {
+		return SQLiteDataSnapshot{}, fmt.Errorf("chmod staging directory %s: %w", stageDir, err)
+	}
 
-	dstDB := filepath.Join(absOut, "gpuworks.db")
-	if err := snapshotOneSQLiteFile(ctx, srcDB, dstDB, true); err != nil {
+	dstDB := filepath.Join(stageDir, "gpuworks.db")
+	if err := snapshotOneSQLiteFile(ctx, srcDB, dstDB); err != nil {
 		return SQLiteDataSnapshot{}, fmt.Errorf("snapshot gpuworks.db: %w", err)
 	}
 	dbBytes, dbSum, err := hashSnapshotFile(dstDB)
@@ -86,7 +113,7 @@ func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteD
 		return SQLiteDataSnapshot{}, err
 	}
 
-	dstKey := filepath.Join(absOut, "master.key")
+	dstKey := filepath.Join(stageDir, "master.key")
 	if err := copyPrivateSnapshotFile(srcKey, dstKey); err != nil {
 		return SQLiteDataSnapshot{}, fmt.Errorf("copy master.key: %w", err)
 	}
@@ -96,26 +123,43 @@ func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteD
 	}
 
 	var aux []string
-	for _, name := range auxiliarySQLiteNames {
-		src := filepath.Join(absData, name)
-		info, err := os.Lstat(src)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
+	if !opts.SkipAuxiliary {
+		for _, name := range auxiliarySQLiteNames {
+			src := filepath.Join(absData, name)
+			info, err := os.Lstat(src)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return SQLiteDataSnapshot{}, err
+			}
+			if !info.Mode().IsRegular() {
+				continue
+			}
+			if err := snapshotOneSQLiteFile(ctx, src, filepath.Join(stageDir, name)); err != nil {
+				return SQLiteDataSnapshot{}, fmt.Errorf("snapshot %s: %w", name, err)
+			}
+			aux = append(aux, name)
 		}
-		if err != nil {
-			return SQLiteDataSnapshot{}, err
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		if err := snapshotOneSQLiteFile(ctx, src, filepath.Join(absOut, name), false); err != nil {
-			return SQLiteDataSnapshot{}, fmt.Errorf("snapshot %s: %w", name, err)
-		}
-		aux = append(aux, name)
+	}
+
+	if err := syncSnapshotDir(stageDir); err != nil {
+		return SQLiteDataSnapshot{}, err
+	}
+	if _, err := os.Lstat(absOut); err == nil {
+		return SQLiteDataSnapshot{}, fmt.Errorf("snapshot output directory %s already exists", absOut)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return SQLiteDataSnapshot{}, fmt.Errorf("inspect snapshot output directory %s: %w", absOut, err)
+	}
+	if err := os.Rename(stageDir, absOut); err != nil {
+		return SQLiteDataSnapshot{}, fmt.Errorf("publish snapshot %s: %w", absOut, err)
+	}
+	published = true
+	if err := syncSnapshotDir(parent); err != nil {
+		return SQLiteDataSnapshot{}, err
 	}
 
 	elapsed := time.Since(start)
-	keep = true
 	return SQLiteDataSnapshot{
 		OutDir:          absOut,
 		DatabaseBytes:   dbBytes,
@@ -125,6 +169,33 @@ func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteD
 		Elapsed:         elapsed,
 		ElapsedMs:       elapsed.Milliseconds(),
 	}, nil
+}
+
+func checkSnapshotOutputOutsideData(absData, absOut string) error {
+	if snapshotPathWithin(absData, absOut) {
+		return fmt.Errorf("output directory %s must be outside data directory %s", absOut, absData)
+	}
+	realData, err := filepath.EvalSymlinks(absData)
+	if err != nil {
+		return nil
+	}
+	realParent, err := filepath.EvalSymlinks(filepath.Dir(absOut))
+	if err != nil {
+		return nil
+	}
+	realOut := filepath.Join(realParent, filepath.Base(absOut))
+	if snapshotPathWithin(realData, realOut) {
+		return fmt.Errorf("output directory %s resolves inside data directory %s", absOut, realData)
+	}
+	return nil
+}
+
+func snapshotPathWithin(dir, target string) bool {
+	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(target))
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 func requireRegularSourceFile(path string) error {
@@ -138,29 +209,76 @@ func requireRegularSourceFile(path string) error {
 	return nil
 }
 
-func snapshotOneSQLiteFile(ctx context.Context, src, dst string, checkIntegrity bool) error {
+func snapshotOneSQLiteFile(ctx context.Context, src, dst string) error {
 	db, err := openSQLiteImportReader(ctx, src, false)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	if err := createSQLiteImportBackup(ctx, db, dst); err != nil {
+	if err := vacuumSQLiteInto(ctx, db, dst); err != nil {
 		return err
 	}
-	if !checkIntegrity {
-		return nil
+	return checkSQLiteIntegrity(ctx, dst)
+}
+
+func vacuumSQLiteInto(ctx context.Context, source *sql.DB, path string) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err != nil {
+		return fmt.Errorf("create snapshot file %s: %w", path, err)
 	}
-	checkDB, err := openSQLiteImportReader(ctx, dst, true)
+	defer file.Close()
+	if _, err := source.ExecContext(ctx, "VACUUM main INTO ?", path); err != nil {
+		return fmt.Errorf("VACUUM INTO %s: %w", path, err)
+	}
+	if err := file.Sync(); err != nil {
+		return fmt.Errorf("sync snapshot file %s: %w", path, err)
+	}
+	return nil
+}
+
+func checkSQLiteIntegrity(ctx context.Context, path string) error {
+	checkDB, err := openSQLiteImportReader(ctx, path, true)
 	if err != nil {
 		return fmt.Errorf("reopen snapshot for integrity check: %w", err)
 	}
 	defer checkDB.Close()
-	var result string
-	if err := checkDB.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&result); err != nil {
+	rows, err := checkDB.QueryContext(ctx, "PRAGMA integrity_check")
+	if err != nil {
 		return fmt.Errorf("integrity check snapshot: %w", err)
 	}
-	if result != "ok" {
-		return fmt.Errorf("snapshot failed integrity check: %s", result)
+	defer rows.Close()
+	var results int
+	var problems []string
+	for rows.Next() {
+		var result string
+		if err := rows.Scan(&result); err != nil {
+			return fmt.Errorf("scan integrity check row: %w", err)
+		}
+		results++
+		if result != "ok" {
+			problems = append(problems, result)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("integrity check snapshot: %w", err)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("snapshot failed integrity check: %s", strings.Join(problems, "; "))
+	}
+	if results != 1 {
+		return fmt.Errorf("incomplete integrity check: results=%d", results)
+	}
+	return nil
+}
+
+func syncSnapshotDir(dir string) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		return fmt.Errorf("open directory %s for sync: %w", dir, err)
+	}
+	defer f.Close()
+	if err := f.Sync(); err != nil {
+		return fmt.Errorf("sync directory %s: %w", dir, err)
 	}
 	return nil
 }

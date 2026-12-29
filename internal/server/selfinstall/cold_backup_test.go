@@ -2,6 +2,7 @@ package selfinstall
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,6 +83,164 @@ func TestInstallWithStoppedStepsAndColdBackupDoesSingleStop(t *testing.T) {
 	}
 }
 
+func TestInstallColdBackupWithoutStoppedStepsAndPostStopFailure(t *testing.T) {
+	t.Run("happy path without stopped steps", func(t *testing.T) {
+		h := newHarness(t, t.TempDir())
+		h.writeExistingInstall("v1.0.0")
+		h.installSelf("new binary")
+		coldPath := filepath.Join(t.TempDir(), "plain-cold.tgz")
+
+		req := h.quiet()
+		req.Addr, req.AddrSet = "", false
+		req.ColdBackup = coldPath
+		report, err := h.installer.Install(context.Background(), req)
+		if err != nil {
+			t.Fatalf("Install: %v", err)
+		}
+		if report.ColdBackup != coldPath {
+			t.Fatalf("report.ColdBackup = %q, want %q", report.ColdBackup, coldPath)
+		}
+		members := readArchive(t, coldPath)
+		if _, ok := members["data/gpuworks.db"]; !ok {
+			t.Fatalf("cold backup missing data/gpuworks.db: %v", members)
+		}
+	})
+
+	t.Run("refuses cluster member without stopped steps", func(t *testing.T) {
+		h := newHarness(t, t.TempDir())
+		h.writeExistingInstall("v1.0.0")
+		h.installSelf("new binary")
+		writeFile(t, filepath.Join(h.layout.DataDir, "cluster-enrollment", "config.json"), `{"cluster_id":"c1"}`, 0o600)
+		coldPath := filepath.Join(t.TempDir(), "cluster-cold.tgz")
+
+		req := h.quiet()
+		req.Addr, req.AddrSet = "", false
+		req.ColdBackup = coldPath
+		if _, err := h.installer.Install(context.Background(), req); err == nil || !strings.Contains(err.Error(), "cluster") {
+			t.Fatalf("Install on cluster member = %v, want cluster refusal", err)
+		}
+		if h.run.ran("sudo systemctl stop gpuworks") {
+			t.Fatalf("cluster member service was stopped: %v", h.run.executed())
+		}
+	})
+
+	t.Run("failure after cold backup preserves path and records StoppedAt", func(t *testing.T) {
+		h := newHarness(t, t.TempDir())
+		h.writeExistingInstall("v1.0.0")
+		h.installSelf("new binary")
+		start := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+		h.now = start
+		h.run.fail["sudo systemctl daemon-reload"] = errors.New("systemd unreachable")
+		coldPath := filepath.Join(t.TempDir(), "post-stop-fail.tgz")
+
+		req := h.quiet()
+		req.Addr, req.AddrSet = "", false
+		req.ColdBackup = coldPath
+		_, err := h.installer.Install(context.Background(), req)
+		if err == nil || !strings.Contains(err.Error(), coldPath) {
+			t.Fatalf("Install error = %v, want mention of preserved %s", err, coldPath)
+		}
+		entries, readErr := ReadHistory(h.layout.HistoryPath())
+		if readErr != nil || len(entries) == 0 {
+			t.Fatalf("ReadHistory = %+v, %v", entries, readErr)
+		}
+		last := entries[len(entries)-1]
+		if last.Result != "failed" || last.StoppedAt != "2026-12-28T12:00:00Z" || last.ColdBackup != coldPath {
+			t.Fatalf("failed history entry = %+v", last)
+		}
+	})
+}
+
+func TestColdBackupDataDirBasenameGpuworksDoesNotCollide(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "srv")
+	dataDir := filepath.Join(base, "var", "lib", "gpuworks")
+	h := newHarness(t, dir)
+	h.layout.DataDir = dataDir
+	h.installer = New(h.layout, h.deps, h.io)
+	h.writeExistingInstall("v1.0.0")
+	h.installSelf("new binary")
+
+	coldPath := filepath.Join(t.TempDir(), "no-collision.tgz")
+	req := h.quiet()
+	req.Addr, req.AddrSet = "", false
+	req.ColdBackup = coldPath
+	if _, err := h.installer.Install(context.Background(), req); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	members := readArchive(t, coldPath)
+	if _, ok := members["gpuworks"]; !ok {
+		t.Fatalf("missing top-level binary gpuworks in archive")
+	}
+	if _, ok := members["data/gpuworks.db"]; !ok {
+		t.Fatalf("missing fixed data/gpuworks.db prefix; got %v", members)
+	}
+	for name := range members {
+		if strings.HasPrefix(name, "gpuworks/") {
+			t.Fatalf("archive has colliding directory entry %q", name)
+		}
+	}
+}
+
+func TestStoppedStepsAbortRemovesOrphanColdBackup(t *testing.T) {
+	h := newHarness(t, t.TempDir())
+	h.writeExistingInstall("v1.0.0")
+	h.installSelf("new binary")
+	// Remove master.key after check so createBackup fails inside stopForStoppedSteps.
+	coldPath := filepath.Join(t.TempDir(), "orphan.tgz")
+	h.installer.WithServiceStoppedSteps(&recordingStep{pending: true})
+	_ = os.Remove(filepath.Join(h.layout.DataDir, "master.key"))
+
+	req := h.quiet()
+	req.Addr, req.AddrSet = "", false
+	req.ColdBackup = coldPath
+	if _, err := h.installer.Install(context.Background(), req); err == nil {
+		t.Fatal("expected error when master.key missing for pre-install snapshot")
+	}
+	if _, err := os.Stat(coldPath); !os.IsNotExist(err) {
+		t.Fatalf("orphan cold backup %s was left behind after pre-mutation abort", coldPath)
+	}
+}
+
+func TestColdBackupFailureRestartsOnlyIfPreviouslyActiveAndCleansPartFile(t *testing.T) {
+	for _, wasActive := range []bool{true, false} {
+		name := "wasActive=true"
+		if !wasActive {
+			name = "wasActive=false"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, t.TempDir())
+			h.writeExistingInstall("v1.0.0")
+			h.installSelf("new binary")
+			if !wasActive {
+				h.run.fail["sudo systemctl is-active --quiet gpuworks"] = errors.New("inactive")
+			}
+			outDir := t.TempDir()
+			coldPath := filepath.Join(outDir, "fail.tgz")
+			// Make createColdBackup fail via a canceled context right after stop.
+			ctx, cancel := context.WithCancel(context.Background())
+			h.run.on = func(cmd Command) {
+				if cmd.String() == "sudo systemctl stop gpuworks" {
+					cancel()
+				}
+			}
+			req := h.quiet()
+			req.Addr, req.AddrSet = "", false
+			req.ColdBackup = coldPath
+			if _, err := h.installer.Install(ctx, req); err == nil {
+				t.Fatal("expected cold backup failure on canceled context")
+			}
+			restarted := h.run.ran("sudo systemctl restart gpuworks")
+			if restarted != wasActive {
+				t.Fatalf("restarted = %v, want %v", restarted, wasActive)
+			}
+			if entries, err := os.ReadDir(outDir); err != nil || len(entries) != 0 {
+				t.Fatalf("leftover files in outDir: %v (err=%v)", entries, err)
+			}
+		})
+	}
+}
+
 func TestUpgradeWithColdBackupIncludesReplicaHelperAndStats(t *testing.T) {
 	h := newHarness(t, t.TempDir())
 	h.writeExistingInstall("v1.0.0")
@@ -124,6 +283,25 @@ func TestUpgradeWithColdBackupIncludesReplicaHelperAndStats(t *testing.T) {
 	}
 }
 
+func TestUpgradeWithColdBackupRollbackPreservesColdBackup(t *testing.T) {
+	h := newHarness(t, t.TempDir())
+	h.writeExistingInstall("v1.0.0")
+	h.offline()
+	h.healthVersion = "v1.0.0"
+	h.installer.deps.HealthTimeout = 50 * time.Millisecond
+	archive := h.writeArchive("v2.0.0", []byte("broken binary"))
+	coldPath := filepath.Join(t.TempDir(), "rollback-cold.tgz")
+	req := archiveReq(archive)
+	req.ColdBackup = coldPath
+
+	if _, err := h.installer.Upgrade(context.Background(), req); err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("Upgrade = %v, want rollback error", err)
+	}
+	if _, err := os.Stat(coldPath); err != nil {
+		t.Fatalf("cold backup missing after rollback: %v", err)
+	}
+}
+
 func TestColdBackupPreflightRefusesBeforeStoppingService(t *testing.T) {
 	t.Run("target already exists", func(t *testing.T) {
 		h := newHarness(t, t.TempDir())
@@ -157,6 +335,59 @@ func TestColdBackupPreflightRefusesBeforeStoppingService(t *testing.T) {
 		}
 		if h.run.ran("sudo systemctl stop gpuworks") {
 			t.Fatalf("service was stopped: %v", h.run.executed())
+		}
+	})
+
+	t.Run("target inside symlinked data directory", func(t *testing.T) {
+		base := t.TempDir()
+		realData := filepath.Join(base, "real-data")
+		if err := os.MkdirAll(realData, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		srvDir := filepath.Join(base, "server")
+		if err := os.MkdirAll(srvDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		dataLink := filepath.Join(srvDir, "data")
+		if err := os.Symlink(realData, dataLink); err != nil {
+			t.Fatal(err)
+		}
+		h := newHarness(t, srvDir)
+		h.layout.DataDir = dataLink
+		h.installer = New(h.layout, h.deps, h.io)
+		h.writeExistingInstall("v1.0.0")
+		h.installSelf("new binary")
+		req := h.quiet()
+		req.Addr, req.AddrSet = "", false
+		req.ColdBackup = filepath.Join(realData, "self-archive.tgz")
+		if _, err := h.installer.Install(context.Background(), req); err == nil || !strings.Contains(err.Error(), "resolves inside the data directory") {
+			t.Fatalf("Install = %v, want symlink containment refusal", err)
+		}
+		if h.run.ran("sudo systemctl stop gpuworks") {
+			t.Fatalf("service was stopped despite symlink bypass refusal: %v", h.run.executed())
+		}
+	})
+
+	t.Run("unwritable parent directory", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root bypasses 0500 directory write permission check")
+		}
+		h := newHarness(t, t.TempDir())
+		h.writeExistingInstall("v1.0.0")
+		h.installSelf("new binary")
+		roDir := filepath.Join(t.TempDir(), "readonly")
+		if err := os.Mkdir(roDir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
+		req := h.quiet()
+		req.Addr, req.AddrSet = "", false
+		req.ColdBackup = filepath.Join(roDir, "cant-write.tgz")
+		if _, err := h.installer.Install(context.Background(), req); err == nil || !strings.Contains(err.Error(), "not writable") {
+			t.Fatalf("Install = %v, want not writable error", err)
+		}
+		if h.run.ran("sudo systemctl stop gpuworks") {
+			t.Fatalf("service was stopped despite unwritable parent: %v", h.run.executed())
 		}
 	})
 

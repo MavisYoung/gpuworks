@@ -57,6 +57,19 @@ func (i *Installer) Restart(ctx context.Context) (string, error) {
 		i.io.Warn("the service did not become healthy; check %s", i.layout.LogFile())
 		return inst.Mode, err
 	}
+	// Record that the service came back up so a previous `gpuworks stop` entry
+	// in install-history.jsonl is not misread as an active stop on nohup/launchd
+	// hosts during a much later install or upgrade.
+	mode := os.FileMode(0o600)
+	if policy, policyErr := i.sensitiveFilePolicy(); policyErr == nil {
+		mode = policy.Mode()
+	}
+	if err := i.appendInstalled(ctx, i.layout.HistoryPath(), HistoryEntry{
+		Action: ActionRestart, Result: "ok", ReleaseID: inst.ReleaseID,
+		Mode: inst.Mode, By: currentUserName(), At: stampNow(i.deps.now()),
+	}, mode); err != nil {
+		i.io.Warn("warning: could not append restart to the install history: %v", err)
+	}
 	return inst.Mode, nil
 }
 

@@ -28,6 +28,7 @@ commands:
   sudo chmod 00755 <dir>
   sudo chown -h 0:0 <dir>/gpuworks
   sudo chmod 0755 <dir>/gpuworks
+  sudo systemctl is-active --quiet gpuworks
   sudo systemctl restart gpuworks
   sudo chown -R gpuworks:gpuworks <dir>/server-config
   sudo chmod -R g+rwX <dir>/server-config

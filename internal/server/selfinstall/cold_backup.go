@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/server/serverconfig"
@@ -56,6 +57,24 @@ func (i *Installer) preflightColdBackup(raw string, hasExisting bool) (string, e
 	if !info.IsDir() {
 		return "", fmt.Errorf("--cold-backup parent %s is not a directory; nothing was changed", parent)
 	}
+	// Resolve symlinks on both DataDir and parent so a symlinked <dir>/data or
+	// symlinked parent cannot bypass pathWithin and recursively self-archive.
+	if realData, err := filepath.EvalSymlinks(i.layout.DataDir); err == nil {
+		if realParent, err := filepath.EvalSymlinks(parent); err == nil {
+			realTarget := filepath.Join(realParent, filepath.Base(path))
+			if pathWithin(realData, realTarget) {
+				return "", fmt.Errorf("--cold-backup path %s resolves inside the data directory %s; nothing was changed", path, realData)
+			}
+		}
+	}
+	// Verify the target directory is writable before stopping the service.
+	probe, err := os.CreateTemp(parent, ".gpuworks-cold-backup-probe*")
+	if err != nil {
+		return "", fmt.Errorf("--cold-backup directory %s is not writable: %w; nothing was changed", parent, err)
+	}
+	probeName := probe.Name()
+	_ = probe.Close()
+	_ = os.Remove(probeName)
 	if i.deps.FreeBytes != nil {
 		need, err := i.coldBackupBytes()
 		if err != nil {
@@ -190,13 +209,27 @@ func (i *Installer) createColdBackup(ctx context.Context, path string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(path); err == nil {
-		return fmt.Errorf("--cold-backup target %s appeared while writing; refusing to overwrite", path)
-	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := publishColdBackupNoOverwrite(tmpName, path); err != nil {
 		return err
 	}
 	return syncDir(parent)
+}
+
+// publishColdBackupNoOverwrite publishes tmpName at path without overwriting
+// an existing target. os.Link fails atomically with EEXIST when path already
+// exists; filesystems that disallow hard links fall back to Lstat + Rename.
+func publishColdBackupNoOverwrite(tmpName, path string) error {
+	if err := os.Link(tmpName, path); err == nil {
+		return nil
+	} else if errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("--cold-backup target %s appeared while writing; refusing to overwrite", path)
+	} else if !errors.Is(err, syscall.EPERM) && !errors.Is(err, syscall.EOPNOTSUPP) && !errors.Is(err, syscall.EXDEV) && !errors.Is(err, syscall.ENOSYS) {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("--cold-backup target %s appeared while writing; refusing to overwrite", path)
+	}
+	return os.Rename(tmpName, path)
 }
 
 func addColdBackupFile(tw *tar.Writer, src, name string, fallbackMod time.Time) error {
@@ -236,7 +269,10 @@ func (i *Installer) addColdBackupDataDir(ctx context.Context, tw *tar.Writer) er
 	} else if err != nil {
 		return err
 	}
-	dataBase := filepath.Base(filepath.Clean(i.layout.DataDir))
+	// Always prefix the archived data tree with "data" (matching backup.go) so
+	// custom --data directories whose basename is "gpuworks" never collide with
+	// the top-level binary entry in the tar archive.
+	const dataBase = "data"
 	return filepath.WalkDir(i.layout.DataDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

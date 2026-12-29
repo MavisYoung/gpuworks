@@ -343,7 +343,7 @@ func (i *Installer) runUpgrade(ctx context.Context, req UpgradeRequest, inst ins
 		i.io.Say("writing cold backup to %s", req.ColdBackup)
 		if err := i.createColdBackup(ctx, req.ColdBackup); err != nil {
 			if wasActive {
-				if startErr := svc.Start(ctx); startErr != nil {
+				if startErr := svc.Start(context.WithoutCancel(ctx)); startErr != nil {
 					i.io.Warn("warning: could not restart the service: %v", startErr)
 				}
 			}

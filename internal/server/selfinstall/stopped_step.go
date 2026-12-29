@@ -130,7 +130,7 @@ func (i *Installer) stopForStoppedSteps(ctx context.Context, previous installati
 	wasActive := false
 	restart := func() {
 		if svc != nil && wasActive {
-			if err := svc.Start(ctx); err != nil {
+			if err := svc.Start(context.WithoutCancel(ctx)); err != nil {
 				i.io.Warn("warning: could not start the previous service again: %v", err)
 			}
 		}
@@ -169,14 +169,24 @@ func (i *Installer) stopForStoppedSteps(ctx context.Context, previous installati
 			return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("create the cold backup: %w; %s", err, i.unchanged())
 		}
 	}
+	// If a later pre-mutation check aborts and claims nothing was changed,
+	// remove the cold backup written in this run so retrying with the same
+	// --cold-backup path does not fail with "already exists".
+	removeColdBackup := func() {
+		if coldBackup != "" {
+			_ = os.Remove(coldBackup)
+		}
+	}
 	record, way, unreadable := i.pendingWayBack()
 	if way == wayUnreadable {
+		removeColdBackup()
 		restart()
 		return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("%w; this run changed nothing", unreadable)
 	}
 	if way != wayNone {
 		record.InstalledSHA256 = self
 		if err := i.writeRecord(ctx, record); err != nil {
+			removeColdBackup()
 			restart()
 			return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("update the pending-install record: %w; %s", err, i.unchanged())
 		}
@@ -191,17 +201,20 @@ func (i *Installer) stopForStoppedSteps(ctx context.Context, previous installati
 	i.io.Say("backing up the database, master key, server.yaml and current binary")
 	path, err := i.createBackup(ctx, previous.ReleaseID)
 	if err != nil {
+		removeColdBackup()
 		restart()
 		return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("create the pre-install snapshot: %w; %s", err, unchanged)
 	}
 	if err := i.verifySnapshot(path); err != nil {
 		_ = os.Remove(path)
+		removeColdBackup()
 		restart()
 		return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("%w; %s", err, unchanged)
 	}
 	for n, step := range i.stoppedSteps {
 		if _, err := step.Check(ctx, i.deps.Run, i.layout); err != nil {
 			_ = os.Remove(path)
+			removeColdBackup()
 			restart()
 			return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("install step %d with the service stopped (%T), checked again after the snapshot: %w; %s", n+1, step, err, unchanged)
 		}
@@ -209,6 +222,7 @@ func (i *Installer) stopForStoppedSteps(ctx context.Context, previous installati
 	held, err := fileSum(i.layout.Binary())
 	if err != nil {
 		_ = os.Remove(path)
+		removeColdBackup()
 		restart()
 		return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("read the installed binary: %w; %s", err, unchanged)
 	}
@@ -219,6 +233,7 @@ func (i *Installer) stopForStoppedSteps(ctx context.Context, previous installati
 	}
 	if err := i.writeRecord(ctx, pendingInstall{Snapshot: path, ReplacedSHA256: held, InstalledSHA256: self}); err != nil {
 		_ = os.Remove(path)
+		removeColdBackup()
 		restart()
 		return stoppedSnapshot{}, StopObservation{}, fmt.Errorf("record the pre-install snapshot: %w; %s", err, unchanged)
 	}

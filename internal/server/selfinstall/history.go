@@ -18,6 +18,7 @@ const (
 	ActionUpgrade  = "upgrade"
 	ActionRollback = "rollback"
 	ActionStop     = "stop"
+	ActionRestart  = "restart"
 	// ActionLayout records layout migrations an install or upgrade made.
 	ActionLayout = "layout"
 )

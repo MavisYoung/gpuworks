@@ -231,7 +231,9 @@ func (i *Installer) StageSelectedInService(ctx context.Context, from string, arc
 		return InServiceUpgrade{}, fmt.Errorf("create the pre-upgrade backup: %w", err)
 	}
 
-	pending := PendingUpgrade{Attempt: attempt, From: from, To: build.ReleaseID, Backup: backup, By: by, StartedAt: stampNow(at), ReplicaPending: db.Replicated,
+	// Stamp StartedAt after the online snapshot/gzip completes so only the
+	// actual restart window counts as downtime.
+	pending := PendingUpgrade{Attempt: attempt, From: from, To: build.ReleaseID, Backup: backup, By: by, StartedAt: stampNow(i.deps.now()), ReplicaPending: db.Replicated,
 		DataDir: i.layout.DataDir}
 	if err := writePending(i.layout, pending); err != nil {
 		return InServiceUpgrade{}, err

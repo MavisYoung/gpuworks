@@ -2,12 +2,30 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/server/selfinstall"
 )
+
+func TestEmptyColdBackupFlagIsRefused(t *testing.T) {
+	if err := installCommand(context.Background(), []string{"--cold-backup="}, Options{}); err == nil || !strings.Contains(err.Error(), "--cold-backup needs a path") {
+		t.Fatalf("installCommand(--cold-backup=) = %v, want --cold-backup needs a path", err)
+	}
+	if err := upgradeCommand(context.Background(), []string{"--cold-backup="}, Options{}); err == nil || !strings.Contains(err.Error(), "--cold-backup needs a path") {
+		t.Fatalf("upgradeCommand(--cold-backup=) = %v, want --cold-backup needs a path", err)
+	}
+}
+
+func TestUsageIncludesSnapshotSQLite(t *testing.T) {
+	var out bytes.Buffer
+	usageTo(&out, nil)
+	if !strings.Contains(out.String(), "gpuworks snapshot-sqlite") {
+		t.Fatalf("usage missing gpuworks snapshot-sqlite:\n%s", out.String())
+	}
+}
 
 func TestPrintReportsIncludeDowntimeAndColdBackup(t *testing.T) {
 	stoppedAt := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)

@@ -46,6 +46,9 @@ func installCommand(ctx context.Context, args []string, opt Options) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
+	if flagProvided(fs, "cold-backup") && strings.TrimSpace(req.ColdBackup) == "" {
+		return fmt.Errorf("--cold-backup needs a path")
+	}
 	autostartSet := flagProvided(fs, "autostart") || flagProvided(fs, "no-systemd")
 	if flagProvided(fs, "autostart") && flagProvided(fs, "no-systemd") && autostart == req.NoSystemd {
 		return fmt.Errorf("--autostart and --no-systemd contradict each other; pass one")
@@ -320,6 +323,9 @@ func upgradeCommand(ctx context.Context, args []string, opt Options) error {
 	}
 	if flagProvided(fs, "archive") && strings.TrimSpace(req.Archive) == "" {
 		return fmt.Errorf("--archive needs a path")
+	}
+	if flagProvided(fs, "cold-backup") && strings.TrimSpace(req.ColdBackup) == "" {
+		return fmt.Errorf("--cold-backup needs a path")
 	}
 	if flagProvided(fs, "base-url") && strings.TrimSpace(req.BaseURL) == "" {
 		return fmt.Errorf("--base-url needs a URL")

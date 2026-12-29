@@ -178,15 +178,20 @@ func (i *Installer) Install(ctx context.Context, req InstallRequest) (_ InstallR
 	for _, warning := range pf.Warnings {
 		i.io.Warn("warning: %s", warning)
 	}
-	if len(i.stoppedSteps) > 0 && fileExists(i.layout.Dir) {
-		// Steps may convert the data; an upgrade or console staging
-		// interleaved with them would snapshot or replace it mid-way
-		// (docs/adr/0093 amendment R3). Held until the install returns.
+	if (len(i.stoppedSteps) > 0 || coldBackupPath != "") && fileExists(i.layout.Dir) {
+		// Steps or a cold backup stop the service and read/convert the data;
+		// an upgrade or console staging interleaved with them would race on
+		// the data directory (docs/adr/0093 amendment R3). Held until return.
 		unlock, err := i.lockUpgrade(ctx)
 		if err != nil {
 			return InstallReport{}, err
 		}
 		defer unlock()
+	}
+	if coldBackupPath != "" {
+		if err := i.refuseClusterMember("install"); err != nil {
+			return InstallReport{}, err
+		}
 	}
 	stoppedWork, err := i.checkStoppedSteps(ctx)
 	if err != nil {
@@ -284,7 +289,7 @@ func (i *Installer) Install(ctx context.Context, req InstallRequest) (_ InstallR
 		}
 		if err := i.checkAddrsReleased(ctx, previous.Config, "install"); err != nil {
 			if wasActive {
-				if startErr := prevSvc.Start(ctx); startErr != nil {
+				if startErr := prevSvc.Start(context.WithoutCancel(ctx)); startErr != nil {
 					i.io.Warn("warning: could not start the previous service again: %v", startErr)
 				}
 			}
@@ -293,12 +298,37 @@ func (i *Installer) Install(ctx context.Context, req InstallRequest) (_ InstallR
 		i.io.Say("writing cold backup to %s", coldBackupPath)
 		if err := i.createColdBackup(ctx, coldBackupPath); err != nil {
 			if wasActive {
-				if startErr := prevSvc.Start(ctx); startErr != nil {
+				if startErr := prevSvc.Start(context.WithoutCancel(ctx)); startErr != nil {
 					i.io.Warn("warning: could not start the previous service again: %v", startErr)
 				}
 			}
 			return InstallReport{}, fmt.Errorf("create the cold backup: %w; nothing was changed", err)
 		}
+		// From here on the service is stopped and a cold backup exists; any
+		// failure records the original stop time and tells the operator where
+		// the cold backup was written.
+		defer func() {
+			if resultErr == nil {
+				return
+			}
+			if !stopObs.At.IsZero() {
+				mode := os.FileMode(0o600)
+				if policy, policyErr := i.sensitiveFilePolicy(); policyErr == nil {
+					mode = policy.Mode()
+				}
+				_ = i.appendInstalled(ctx, i.layout.HistoryPath(), HistoryEntry{
+					Action: ActionInstall, Result: "failed", ReleaseID: version.Version,
+					PreviousReleaseID: previous.ReleaseID, ColdBackup: coldBackupPath,
+					Mode: pf.Mode, By: currentUserName(), At: stampNow(i.deps.now()),
+					StoppedAt: stampNow(stopObs.At), Error: i.historyError(resultErr),
+				}, mode)
+			}
+			if !started {
+				resultErr = fmt.Errorf("%w; the service is stopped (cold backup preserved at %s)", resultErr, coldBackupPath)
+			} else {
+				i.io.Warn("cold backup preserved at %s", coldBackupPath)
+			}
+		}()
 	}
 	if err := i.prepareDirs(ctx, rootOwned); err != nil {
 		return InstallReport{}, err
@@ -361,11 +391,11 @@ func (i *Installer) Install(ctx context.Context, req InstallRequest) (_ InstallR
 	// before the new one tries to bind the same port; a unit or plist that no
 	// longer applies is removed, since its presence is what marks the mode.
 	if hasPrevious && previous.Mode != pf.Mode {
+		old := i.service(previous.Mode, previous.ServiceUser, i.unitConfig(previous.ServiceUser, previous.Mode))
 		if stopObs.At.IsZero() {
-			stopObs = StopObservation{At: i.deps.now().UTC()}
+			stopObs = i.observeStop(ctx, old, old.Active(ctx))
 		}
 		i.io.Say("stopping the previous %s installation", previous.Mode)
-		old := i.service(previous.Mode, "", cfg)
 		if err := old.Stop(ctx); err != nil {
 			return InstallReport{}, err
 		}
@@ -392,7 +422,8 @@ func (i *Installer) Install(ctx context.Context, req InstallRequest) (_ InstallR
 		}
 	}
 	if hasPrevious && stopObs.At.IsZero() {
-		stopObs = StopObservation{At: i.deps.now().UTC()}
+		prevSvc := i.service(previous.Mode, previous.ServiceUser, i.unitConfig(previous.ServiceUser, previous.Mode))
+		stopObs = i.observeStop(ctx, prevSvc, prevSvc.Active(ctx))
 	}
 	if err := svc.Start(ctx); err != nil {
 		return InstallReport{}, err

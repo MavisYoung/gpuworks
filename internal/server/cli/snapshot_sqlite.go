@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"gpuworks.ai/gpuworks/internal/server/selfinstall"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
@@ -22,14 +23,19 @@ func runSnapshotSQLite(ctx context.Context, args []string, stdout, stderr io.Wri
 	fs.SetOutput(stderr)
 	dataDir := fs.String("data", "", "source SQLite server data directory containing gpuworks.db and master.key")
 	outDir := fs.String("out", "", "absent destination directory to write the consistent snapshot into")
+	skipAux := fs.Bool("skip-auxiliary", false, "skip auxiliary SQLite databases (stats.db, ux.db, logs.db, metrics.db)")
 	asJSON := fs.Bool("json", false, "print the snapshot summary as JSON")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 || strings.TrimSpace(*dataDir) == "" || strings.TrimSpace(*outDir) == "" {
-		return errors.New("usage: gpuworks snapshot-sqlite --data <data-dir> --out <dest-dir> [--json]")
+		return errors.New("usage: gpuworks snapshot-sqlite --data <data-dir> --out <dest-dir> [--skip-auxiliary] [--json]")
 	}
-	snap, err := store.SnapshotSQLiteDataDir(ctx, strings.TrimSpace(*dataDir), strings.TrimSpace(*outDir))
+	src := selfinstall.ExpandHome(strings.TrimSpace(*dataDir))
+	dst := selfinstall.ExpandHome(strings.TrimSpace(*outDir))
+	snap, err := store.SnapshotSQLiteDataDirWith(ctx, src, dst, store.SnapshotSQLiteOptions{
+		SkipAuxiliary: *skipAux,
+	})
 	if err != nil {
 		return err
 	}

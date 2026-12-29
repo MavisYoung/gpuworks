@@ -108,6 +108,126 @@ func TestInstallWithStoppedStepsRecordsTrueDowntimeWhenStoppedBeforehandViaStopC
 	}
 }
 
+func TestPlainInstallRecordsTrueDowntimeAfterPriorStop(t *testing.T) {
+	t.Run("after gpuworks stop", func(t *testing.T) {
+		h := newHarness(t, t.TempDir())
+		h.writeExistingInstall("v1.0.0")
+		h.installSelf("new binary")
+
+		stoppedAt := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+		h.now = stoppedAt
+		if _, err := h.installer.Stop(context.Background()); err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+		h.run.fail["sudo systemctl is-active --quiet gpuworks"] = errors.New("inactive")
+		h.now = stoppedAt.Add(90 * time.Second)
+		h.run.on = func(cmd Command) {
+			if cmd.String() == "sudo systemctl restart gpuworks" {
+				h.now = h.now.Add(5 * time.Second)
+			}
+		}
+
+		req := h.quiet()
+		req.Addr, req.AddrSet = "", false
+		report, err := h.installer.Install(context.Background(), req)
+		if err != nil {
+			t.Fatalf("Install: %v", err)
+		}
+		if !report.StoppedPrior || !report.StoppedAt.Equal(stoppedAt) || report.Downtime != 95*time.Second {
+			t.Fatalf("report = prior:%v stoppedAt:%v downtime:%v, want prior:true %v 95s",
+				report.StoppedPrior, report.StoppedAt, report.Downtime, stoppedAt)
+		}
+	})
+
+	t.Run("after external systemctl stop", func(t *testing.T) {
+		h := newHarness(t, t.TempDir())
+		h.writeExistingInstall("v1.0.0")
+		h.installSelf("new binary")
+
+		stoppedAt := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+		h.now = stoppedAt.Add(2 * time.Minute)
+		h.run.fail["sudo systemctl is-active --quiet gpuworks"] = errors.New("inactive")
+		h.run.output["systemctl show -p InactiveEnterTimestamp --value gpuworks"] = "Mon 2026-12-28 10:00:00 UTC\n"
+		h.run.on = func(cmd Command) {
+			if cmd.String() == "sudo systemctl restart gpuworks" {
+				h.now = h.now.Add(10 * time.Second)
+			}
+		}
+
+		req := h.quiet()
+		req.Addr, req.AddrSet = "", false
+		report, err := h.installer.Install(context.Background(), req)
+		if err != nil {
+			t.Fatalf("Install: %v", err)
+		}
+		if !report.StoppedPrior || !report.StoppedAt.Equal(stoppedAt) || report.Downtime != 2*time.Minute+10*time.Second {
+			t.Fatalf("report = prior:%v stoppedAt:%v downtime:%v", report.StoppedPrior, report.StoppedAt, report.Downtime)
+		}
+	})
+}
+
+func TestStopWhenAlreadyStoppedDoesNotAppendDuplicateStop(t *testing.T) {
+	h := newHarness(t, t.TempDir())
+	h.writeExistingInstall("v1.0.0")
+	h.run.fail["sudo systemctl is-active --quiet gpuworks"] = errors.New("inactive")
+
+	if _, err := h.installer.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	entries, err := ReadHistory(h.layout.HistoryPath())
+	if err != nil && !errors.Is(err, errors.New("")) {
+		// History file does not exist yet when nothing was appended.
+		return
+	}
+	for _, e := range entries {
+		if e.Action == ActionStop {
+			t.Fatalf("unexpected ActionStop recorded for already-stopped service: %+v", e)
+		}
+	}
+}
+
+func TestRestartClearsPriorStopInHistory(t *testing.T) {
+	h := newHarness(t, t.TempDir())
+	h.writeExistingInstall("v1.0.0")
+	h.installSelf("new binary")
+
+	stoppedAt := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	h.now = stoppedAt
+	if _, err := h.installer.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	h.now = stoppedAt.Add(1 * time.Minute)
+	if _, err := h.installer.Restart(context.Background()); err != nil {
+		t.Fatalf("Restart: %v", err)
+	}
+	// Days later, service crashes without systemd timestamp; history must NOT
+	// blame the old stop entry from before Restart.
+	h.now = stoppedAt.Add(48 * time.Hour)
+	if got, _ := h.installer.historyStoppedAt(); !got.IsZero() {
+		t.Fatalf("historyStoppedAt after Restart = %v, want zero", got)
+	}
+}
+
+func TestHistoryStoppedAtPreservesFailedRollbackThatNeverResumed(t *testing.T) {
+	h := newHarness(t, t.TempDir())
+	h.writeExistingInstall("v1.0.0")
+	if err := AppendHistory(h.layout.HistoryPath(), HistoryEntry{
+		Action:     ActionUpgrade,
+		Result:     "failed",
+		RolledBack: true,
+		ReleaseID:  "v2.0.0",
+		At:         "2026-12-28T10:01:00Z",
+		StoppedAt:  "2026-12-28T10:00:00Z",
+		// DowntimeSeconds == nil because restarting the previous binary failed.
+	}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, fromFailure := h.installer.historyStoppedAt()
+	if !fromFailure || got.Format(time.RFC3339) != "2026-12-28T10:00:00Z" {
+		t.Fatalf("historyStoppedAt = (%v, %v), want (2026-12-28T10:00:00Z, true)", got, fromFailure)
+	}
+}
+
 func TestUpgradeRecordsTrueDowntimeWhenStoppedExternallyUnderSystemd(t *testing.T) {
 	h := newHarness(t, t.TempDir())
 	h.writeExistingInstall("v1.0.0")
@@ -116,7 +236,9 @@ func TestUpgradeRecordsTrueDowntimeWhenStoppedExternallyUnderSystemd(t *testing.
 	stoppedAt := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
 	h.now = stoppedAt.Add(2 * time.Minute)
 	h.run.fail["sudo systemctl is-active --quiet gpuworks"] = errors.New("inactive")
-	h.run.output["sudo systemctl show -p InactiveEnterTimestamp --value gpuworks"] = "Mon 2026-12-28 10:00:00 UTC\n"
+	// Note: no `sudo` prefix — systemctl show runs directly so sudo env_reset
+	// never strips LC_ALL=C / TZ=UTC.
+	h.run.output["systemctl show -p InactiveEnterTimestamp --value gpuworks"] = "Mon 2026-12-28 10:00:00 UTC\n"
 	h.run.on = func(cmd Command) {
 		if cmd.String() == "sudo systemctl restart gpuworks" {
 			h.now = h.now.Add(10 * time.Second)
@@ -218,6 +340,11 @@ func TestParseSystemdTimestamp(t *testing.T) {
 		{"Mon 2026-12-28 10:00:00 UTC", "2026-12-28T10:00:00Z", true},
 		{"2026-12-28 10:00:00 UTC", "2026-12-28T10:00:00Z", true},
 		{"2026-12-28T10:00:00Z", "2026-12-28T10:00:00Z", true},
+		{"Mon 2026-12-28 18:00:00 +0800", "2026-12-28T10:00:00Z", true},
+		{"Mon 2026-12-28 02:00:00 -08:00", "2026-12-28T10:00:00Z", true},
+		// Ambiguous local zone abbreviations must be rejected rather than fabricated as UTC+0.
+		{"Mon 2026-12-28 18:00:00 CST", "", false},
+		{"Mon 2026-12-28 02:00:00 PST", "", false},
 		{"", "", false},
 		{"n/a", "", false},
 		{"Thu 1970-01-01 00:00:00 UTC", "", false},
