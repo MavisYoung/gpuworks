@@ -27,10 +27,12 @@ var metaxVendor = vendorSpec{
 	},
 	arch:           func(archID, _ string) Arch { return Arch{ID: archID, Family: metaxFamily(archID)} },
 
-	// Verified on an eight-card MXC550 host on 2026-12-12: a container given
-	// /dev/mxcd and one card's DRM render node on Docker sees exactly that
-	// card, allocates on it, and cannot open another card's node. No other
-	// runtime driver was tried.
+	// Verified on Docker: single-card isolation on an eight-card MXC550 host
+	// (2026-12-12) and two-card selective render-node grants with 2-rank MCCL
+	// AllReduce and TP=2 GPUWorks gateway inference on a two-card MXN260 host
+	// (2026-12-29). A container given /dev/mxcd and only the granted cards' DRM
+	// render nodes sees exactly those cards and cannot open unselected cards.
+	// No other runtime driver was tried.
 	runtimes:        []string{RuntimeDocker},
 	hostOS:          "linux",
 	hostArch:        "amd64",

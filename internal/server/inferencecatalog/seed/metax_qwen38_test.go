@@ -290,7 +290,10 @@ func TestBuiltinQwen38MetaXN260Profiles(t *testing.T) {
 		}
 		gpu := chipmatch.ReportedGPU(accelerator.NormalizeGPUName("MXN260"), accelerator.VendorMetaX, "", "")
 		sel := chipmatch.Select(gpu, specs, nil)
-		if !sel.Matched || specs[sel.SpecIndex].Name != "w8a8-vllm-metax-n260" {
+		if !sel.Matched || sel.SpecIndex < 0 || sel.SpecIndex >= len(specs) {
+			t.Fatalf("chipmatch.Select(MXN260) = %+v, want match for w8a8-vllm-metax-n260", sel)
+		}
+		if specs[sel.SpecIndex].Name != "w8a8-vllm-metax-n260" {
 			t.Fatalf("chipmatch.Select(MXN260) = %+v (spec=%v), want w8a8-vllm-metax-n260", sel, specs[sel.SpecIndex].Name)
 		}
 	})

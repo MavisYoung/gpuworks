@@ -529,6 +529,16 @@ GPU#3    MXC550      0000:5a:00.0   Available (UUID: GPU-00000000-0000-4000-8000
 			want:    proto.ErrorAcceleratorInventoryUnavailable,
 		},
 		{
+			name: "two selected cards resolving to the same render node",
+			prepare: func(f *metaxGrantFixture) {
+				f.dirs["/sys/bus/pci/devices/0000:5a:00.0/drm"] = []os.DirEntry{metaxFakeEntry{"card4"}, metaxFakeEntry{"renderD128"}}
+				f.files["/sys/bus/pci/devices/0000:5a:00.0/drm/renderD128/dev"] = "226:128\n"
+			},
+			indexes: []int{0, 3},
+			target:  metaxGrantedTarget(),
+			want:    proto.ErrorAcceleratorDeviceUnavailable,
+		},
+		{
 			name:    "a runtime the definition does not list",
 			indexes: []int{3},
 			target:  runtime.Target{Name: "nerdctl", View: runtime.ViewGranted},

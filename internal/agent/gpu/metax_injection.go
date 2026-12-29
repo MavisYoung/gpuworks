@@ -103,6 +103,7 @@ func (p *MetaXProber) RuntimeInjectionForDriver(indexes []int, target agentrunti
 	}
 	devices := make([]agentruntime.Device, 0, 1+len(indexes))
 	devices = append(devices, agentruntime.Device{Path: metaxControlDevice, Access: agentruntime.DeviceAccessAll})
+	renderSeen := make(map[string]bool, len(indexes))
 	selectedNodes := make([]string, 0, 2*len(indexes))
 	for _, index := range indexes {
 		card, ok := byIndex[index]
@@ -123,6 +124,10 @@ func (p *MetaXProber) RuntimeInjectionForDriver(indexes []int, target agentrunti
 		if err != nil {
 			return fail(proto.ErrorAcceleratorDeviceUnavailable, "cannot verify MetaX device nodes of "+card.PCIeBDF+": "+err.Error())
 		}
+		if renderSeen[render] {
+			return fail(proto.ErrorAcceleratorDeviceUnavailable, fmt.Sprintf("duplicate MetaX DRM render node %s across selected cards", render))
+		}
+		renderSeen[render] = true
 		devices = append(devices, agentruntime.Device{Path: render, Access: agentruntime.DeviceAccessAll})
 		selectedNodes = append(selectedNodes, cardNodes...)
 	}
