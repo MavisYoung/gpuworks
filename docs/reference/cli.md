@@ -609,6 +609,8 @@ gpuworks-agent doctor --connectivity --state /opt/gpuworks --json
 | `--yes` / `-y` | `false` | 跳过交互确认；不跳过资源和归属检查 |
 | `--keep-resources` | `false` | 明确保留负载，只移除 agent；不绕过服务/进程归属和清理安全检查 |
 
+厂商工具只返回部分 GPU 计算进程时，`--json` 清单中对应的 `gpu.<vendor>` 项带有 `code` 值 `UNINSTALL_GPU_PROCESS_LIST_PARTIAL`。列出进程时 `status` 为 `warn`，`details` 保留已观测的进程。未列出进程时 `status` 为 `unknown`，仍需用厂商工具核对 GPU 是否空闲。
+
 默认先要求处理活动负载和关键未知项，再确认并卸载；关键资源在确认后重新检查。GPU 观测未知会明确展示，不能据此承诺 GPU 已释放。二进制、模型和日志仍保留，卸载成功只表示所选组件移除完成。
 
 - Linux 上 unit 的 state 就是这个目录时先 `disable --now gpuworks-agent.service`，再停止相同二进制及显式 `--state` 目录的 `run` 进程（包括 nohup），等待进程退出；随后删除 `/etc/systemd/system/gpuworks-agent.service` 并 `daemon-reload`，最后删除 `<state>/identity.json`、PID 文件和 `<state>/gpuworks-agent.conf`（里面有 token）。unit 属于另一个 state 目录（同一主机上的另一个 agent）时不动它，只停这个目录的进程；unit 里读不出 state 时拒绝执行。

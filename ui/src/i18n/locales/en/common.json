@@ -1447,6 +1447,7 @@
     "UNINSTALL_AGENT_PROCESS_CMDLINE_UNREADABLE": "Command-line identity of process {{pid}} could not be read, so uninstall cannot confirm whether it is this installation's agent. Stop the agent process manually, remove its identity files, or inspect /proc permissions.",
     "UNINSTALL_AGENT_PROCESS_EXE_UNREADABLE": "Executable identity of candidate process {{pid}} could not be read and its ownership could not be confirmed from agent.lock. Stop the agent process manually, remove its identity files, and retry.",
     "UNINSTALL_AGENT_EXECUTABLE_UNAVAILABLE": "The current agent binary path could not be resolved, so running agent processes could not be matched.",
+    "UNINSTALL_GPU_PROCESS_LIST_PARTIAL": "The GPU compute process list is incomplete. Use the vendor tools to check whether the GPUs are idle.",
     "PLUGIN_BROKEN": "Plugin {{id}} no longer verifies, so it cannot run. Reinstall it or remove it.",
     "PLUGIN_DISABLED": "Plugin {{id}} is disabled.",
     "PLUGIN_UNINSTALL_CONFIRM_REQUIRED": "Uninstalling {{id}} releases {{held_nodes}} held nodes, affects {{users_affected}} users and locks {{features_locked}} features. Confirm to continue.",
