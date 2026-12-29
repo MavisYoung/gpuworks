@@ -1088,8 +1088,8 @@ specs:
 # 248.1 tok/s C=8, 389.2 tok/s C=16 (1K prompt); 2/2 4K/16K needle, tool-calling
 # + reasoning verified, KL=0.00000 vs default BF16 linear_attn baseline.
 - name: w8a8-vllm-metax-n260
-  display_name_zh_cn: N260 · W8A8 INT8 · 2卡 · 128K · MTP
-  display_name_en: N260 · W8A8 INT8 · 2 GPUs · 128K · MTP
+  display_name_zh_cn: N260 · W8A8 INT8 · 2卡 · 纯文本 · 128K · MTP-3
+  display_name_en: N260 · W8A8 INT8 · 2 GPUs · Text Only · 128K · MTP-3
   scenario: balanced
   engine: vllm
   image: gpuworks/gpuworks-runner:maca3.9.0-vllm0.32.0-r1
@@ -1154,7 +1154,10 @@ specs:
               return reject("requires 64 GiB MetaX N260 GPUs")
           if gpu.count != 2 or gpu.nnodes != 1:
               return reject("this profile targets 2 MetaX N260 GPUs on one node")
-          return accept(gpu_memory_mib_per_device=59000, variables={"GPU_COUNT": 2, "TP_SIZE": 2, "SP_DEGREE": 1})
+          # Non-KV startup footprint per card: 16.76 GiB weights + CUDA graphs /
+          # activations (~26.1 GiB), leaving ~31.2 GiB for the KV pool at 0.90
+          # utilization on 64 GiB N260 (matching the measured 31.48 GiB).
+          return accept(gpu_memory_mib_per_device=27000)
   api:
     health_endpoint: /health
     operations:
@@ -1167,8 +1170,8 @@ specs:
 # at C=8, 385.6 tok/s at C=16; 256/256 (100.0%) exact greedy token parity and
 # KL=0.00000 vs baseline.
 - name: w8a8-vllm-metax-n260-latency
-  display_name_zh_cn: N260 · W8A8 INT8 · 2卡 · 低延迟 MTP-4
-  display_name_en: N260 · W8A8 INT8 · 2 GPUs · Low-Latency MTP-4
+  display_name_zh_cn: N260 · W8A8 INT8 · 2卡 · 纯文本 · 低延迟 128K · MTP-4
+  display_name_en: N260 · W8A8 INT8 · 2 GPUs · Text Only · Low-Latency 128K · MTP-4
   scenario: latency
   engine: vllm
   image: gpuworks/gpuworks-runner:maca3.9.0-vllm0.32.0-r1
@@ -1233,7 +1236,10 @@ specs:
               return reject("requires 64 GiB MetaX N260 GPUs")
           if gpu.count != 2 or gpu.nnodes != 1:
               return reject("this profile targets 2 MetaX N260 GPUs on one node")
-          return accept(gpu_memory_mib_per_device=59000, variables={"GPU_COUNT": 2, "TP_SIZE": 2, "SP_DEGREE": 1})
+          # Non-KV startup footprint per card: 16.76 GiB weights + CUDA graphs /
+          # activations (~26.1 GiB), leaving ~31.2 GiB for the KV pool at 0.90
+          # utilization on 64 GiB N260 (matching the measured 31.48 GiB).
+          return accept(gpu_memory_mib_per_device=27000)
   api:
     health_endpoint: /health
     operations:

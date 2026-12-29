@@ -2,13 +2,22 @@ package seed
 
 import (
 	"context"
+	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/accelerator"
+	"gpuworks.ai/gpuworks/internal/proto"
+	"gpuworks.ai/gpuworks/internal/server/bus"
 	"gpuworks.ai/gpuworks/internal/server/chipmatch"
+	"gpuworks.ai/gpuworks/internal/server/deploy"
+	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/placement"
+	"gpuworks.ai/gpuworks/internal/server/planning"
+	"gpuworks.ai/gpuworks/internal/server/scheduler"
+	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
 func TestBuiltinQwen38MetaXN260Profiles(t *testing.T) {
@@ -32,9 +41,20 @@ func TestBuiltinQwen38MetaXN260Profiles(t *testing.T) {
 		},
 	}
 
+	st, err := store.Open(filepath.Join(t.TempDir(), "metax_n260.db"), bus.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	paths, err := json.Marshal([]proto.PathUsage{{Kind: "models", AvailableBytes: 2 << 40}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for _, want := range wantSpecs {
 		t.Run(want.name, func(t *testing.T) {
-			_, spec := catalogSpec(t, "qwen/qwen3.8-27b", want.name)
+			model, spec := catalogSpec(t, "qwen/qwen3.8-27b", want.name)
 			if spec.Engine != "vllm" {
 				t.Errorf("engine = %q, want vllm", spec.Engine)
 			}
@@ -106,12 +126,13 @@ func TestBuiltinQwen38MetaXN260Profiles(t *testing.T) {
 				}
 			}
 
-			// Placement resolver accepts 2x 64 GiB N260 on one node and rejects other topologies.
+			// Placement resolver accepts 2x 64 GiB N260 on one node with non-KV startup footprint
+			// and rejects other topologies.
 			res, err := placement.Resolve(context.Background(), spec.Placement.Resolver, placement.GPU{
 				Count:        2,
 				NNodes:       1,
 				Vendor:       accelerator.VendorMetaX,
-				Names:        []string{"MetaX N260", "MetaX N260"},
+				Names:        []string{"MXN260", "MXN260"},
 				MemoriesGiB:  []float64{64, 64},
 				MinMemoryGiB: 64,
 			})
@@ -121,11 +142,94 @@ func TestBuiltinQwen38MetaXN260Profiles(t *testing.T) {
 			if res.Reason != "" {
 				t.Fatalf("placement(2x64GiB) rejected: %s", res.Reason)
 			}
-			if res.GPUMemoryMiBPerDevice != 59000 {
-				t.Errorf("gpu_memory_mib_per_device = %d, want 59000", res.GPUMemoryMiBPerDevice)
+			if res.GPUMemoryMiBPerDevice != 27000 {
+				t.Errorf("gpu_memory_mib_per_device = %d, want 27000", res.GPUMemoryMiBPerDevice)
 			}
-			if res.Variables["TP_SIZE"] != int64(2) {
-				t.Errorf("TP_SIZE = %v (%T), want int64(2)", res.Variables["TP_SIZE"], res.Variables["TP_SIZE"])
+
+			meta, err := json.Marshal(model.ModelConfig)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Full Materialize + planning.Input.Evaluate check (automatic and manual 2x 64 GiB N260).
+			for _, tc := range []struct {
+				name    string
+				count   int
+				manual  []int
+				memGiB  int64
+				fits    bool
+			}{
+				{name: "auto 2x64GiB N260", count: 2, memGiB: 64, fits: true},
+				{name: "manual 2x64GiB N260", count: 2, manual: []int{0, 1}, memGiB: 64, fits: true},
+				{name: "1x64GiB N260 rejected", count: 1, memGiB: 64, fits: false},
+				{name: "2x48GiB N260 rejected", count: 2, memGiB: 48, fits: false},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					gpus := make([]store.GPU, tc.count)
+					cards := make([]deploy.CardFacts, tc.count)
+					for i := range tc.count {
+						gpus[i] = store.GPU{
+							Index:       i,
+							Name:        "MXN260",
+							Vendor:      accelerator.VendorMetaX,
+							ArchID:      "MXN260",
+							MemoryTotal: tc.memGiB << 30,
+						}
+						cards[i] = deploy.CardFacts{Name: gpus[i].Name, MemoryTotalBytes: gpus[i].MemoryTotal}
+					}
+					node := &store.Node{
+						UUID:          "metax-n260-node",
+						OS:            "linux",
+						Arch:          "amd64",
+						RuntimeDriver: accelerator.RuntimeDocker,
+						GPUVendor:     accelerator.VendorMetaX,
+						GPUs:          gpus,
+						PathUsage:     string(paths),
+					}
+					materialized, err := deploy.Materialize(deploy.MaterializeInput{
+						Engine:       spec.Engine,
+						TemplateArgs: spec.Args,
+						Cards:        cards,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					out := (planning.Input{
+						Model:              &store.Model{Name: model.ModelID, Meta: string(meta), WeightBytes: spec.WeightBytes},
+						Node:               node,
+						Engine:             spec.Engine,
+						Quick:              materialized.Quick,
+						GPUIndexes:         tc.manual,
+						RuntimeWeightBytes: spec.RuntimeWeightBytes,
+						KVBytesPerToken:    model.KVBytesPerToken[spec.Engine],
+						PlacementResolver:  spec.Placement.Resolver,
+					}).Evaluate(st)
+					if out.Result.OK != tc.fits || out.PlacementError != nil {
+						t.Fatalf("admitted=%v, want %v; result=%+v; placement_err=%v", out.Result.OK, tc.fits, out.Result, out.PlacementError)
+					}
+					if tc.fits {
+						if out.Result.Plan == nil || out.Result.Plan.TP != 2 || len(out.Result.Plan.GPUIndexes) != 2 {
+							t.Fatalf("unexpected plan: %+v", out.Result.Plan)
+						}
+						if !out.Breakdown.Fits {
+							t.Fatalf("breakdown.Fits = false: %+v", out.Breakdown)
+						}
+						// At 0.90 utilization on 2x 64 GiB with 27,000 MiB non-KV footprint/card,
+						// ~62.4 GiB total KV pool remains (~1,023K tokens at 64 KiB/tok), well above 128K.
+						if out.Breakdown.EstimatedKVTokens < 131072 {
+							t.Fatalf("EstimatedKVTokens = %d, want >= 131072 (breakdown=%+v)", out.Breakdown.EstimatedKVTokens, out.Breakdown)
+						}
+						for _, w := range out.Warnings {
+							if w.Code == messages.WarningPlanningKVBelowContext {
+								t.Fatalf("unexpected KV-below-context warning: %+v", w)
+							}
+						}
+					} else if !slices.ContainsFunc(out.Result.Explain.Rejected, func(r scheduler.Rejected) bool {
+						return r.Reason.Code == "placement_rejected" || r.Reason.Code == scheduler.ReasonNoFit
+					}) {
+						t.Fatalf("expected placement/capacity refusal: %+v", out.Result.Explain)
+					}
+				})
 			}
 
 			for _, bad := range []struct {
@@ -140,7 +244,7 @@ func TestBuiltinQwen38MetaXN260Profiles(t *testing.T) {
 				names := make([]string, bad.count)
 				mems := make([]float64, bad.count)
 				for i := range names {
-					names[i], mems[i] = "MetaX N260", bad.memGiB
+					names[i], mems[i] = "MXN260", bad.memGiB
 				}
 				r, err := placement.Resolve(context.Background(), spec.Placement.Resolver, placement.GPU{
 					Count:        bad.count,
@@ -159,4 +263,35 @@ func TestBuiltinQwen38MetaXN260Profiles(t *testing.T) {
 			}
 		})
 	}
+
+	// Default selection prefers the balanced MTP-3 profile (listed first) over the latency MTP-4 profile.
+	t.Run("chipmatch_select_prefers_balanced_default", func(t *testing.T) {
+		catalog, err := Catalog()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var specs []chipmatch.Spec
+		for _, m := range catalog.Models {
+			if m.ModelID != "qwen/qwen3.8-27b" {
+				continue
+			}
+			for _, s := range m.Specs {
+				specs = append(specs, chipmatch.Spec{
+					Name: s.Name,
+					GPUs: chipmatch.Predicate{
+						Vendor: s.GPUs.Vendor,
+						CC:     s.GPUs.CC,
+						Name:   s.GPUs.Name,
+						ArchID: s.GPUs.ArchID,
+					},
+					Quantization: s.Weights.Quantization,
+				})
+			}
+		}
+		gpu := chipmatch.ReportedGPU(accelerator.NormalizeGPUName("MXN260"), accelerator.VendorMetaX, "", "")
+		sel := chipmatch.Select(gpu, specs, nil)
+		if !sel.Matched || specs[sel.SpecIndex].Name != "w8a8-vllm-metax-n260" {
+			t.Fatalf("chipmatch.Select(MXN260) = %+v (spec=%v), want w8a8-vllm-metax-n260", sel, specs[sel.SpecIndex].Name)
+		}
+	})
 }

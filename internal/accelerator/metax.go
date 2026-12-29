@@ -2,14 +2,15 @@ package accelerator
 
 import "strings"
 
-// metaxVendor is MetaX MXC. The MXC550 PCI identity was observed as
-// 9999:4000, class 0x0380, bound to the metax driver, in November 2026.
+// metaxVendor is MetaX MXC / MXN. Observed PCI identities: MXC550 9999:4000
+// (November 2026) and MXN260 9999:4083 (December 2026), class 0x0380, bound to
+// the metax driver.
 var metaxVendor = vendorSpec{
 	id:         VendorMetaX,
 	brand:      "MetaX",
 	frameworks: []string{"maca", "cu-bridge"},
 	named: func(v string) bool {
-		return v == "cu-bridge" || v == "metax" || strings.HasPrefix(v, "metax ") || v == "maca" || strings.HasPrefix(v, "maca ") || strings.HasPrefix(v, "mxc")
+		return v == "cu-bridge" || v == "metax" || strings.HasPrefix(v, "metax ") || v == "maca" || strings.HasPrefix(v, "maca ") || strings.HasPrefix(v, "mxc") || strings.HasPrefix(v, "mxn")
 	},
 	precedence:   25,
 	namePrefixes: []string{"metax"},
@@ -20,7 +21,10 @@ var metaxVendor = vendorSpec{
 	controlDevices: []string{"/dev/mxcd"},
 	pciID:          0x9999,
 	pci:            &pciVendor{classes: []uint32{0x0380}, drivers: []string{"metax", "METAX"}},
-	pciModels:      []PCIModel{{Device: 0x4000, Name: "MXC550", Provenance: "mx-smi 3.100.0 on a MetaX host, November 2026: eight MXC550 cards; lspci reports 9999:4000"}},
+	pciModels: []PCIModel{
+		{Device: 0x4000, Name: "MXC550", Provenance: "mx-smi 3.100.0 on a MetaX host, November 2026: eight MXC550 cards; lspci reports 9999:4000"},
+		{Device: 0x4083, Name: "MXN260", Provenance: "mx-smi 2.3.4 and lspci -nn on a 2-card MetaX N260 host, December 2026: two MXN260 cards; lspci reports 9999:4083"},
+	},
 	arch:           func(archID, _ string) Arch { return Arch{ID: archID, Family: metaxFamily(archID)} },
 
 	// Verified on an eight-card MXC550 host on 2026-12-12: a container given
@@ -51,7 +55,7 @@ var metaxVendor = vendorSpec{
 
 func metaxFamily(archID string) string {
 	id := strings.ToUpper(strings.NewReplacer("_", "", "-", "", " ", "").Replace(archID))
-	if strings.HasPrefix(id, "MXC") {
+	if strings.HasPrefix(id, "MXC") || strings.HasPrefix(id, "MXN") {
 		return strings.ToLower(id[2:])
 	}
 	return ""
