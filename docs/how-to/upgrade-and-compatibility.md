@@ -45,7 +45,9 @@
    ./gpuworks upgrade
    ```
 
-3. 访问控制面的 `/healthz`，确认 `version` 为目标版本；命令报错时先检查日志与实际版本，再决定是否重试或[回退](#回滚)。
+3. 访问控制面的 `/healthz`，确认 `version` 为目标版本；命令输出会打印本次升级的 `downtime`（从停服到恢复健康的实际耗时，若之前已手动执行 `gpuworks stop` 或 `systemctl stop` 则从原停服时刻起算）并记录在 `<data>/install-history.jsonl` 中。命令报错时先检查日志与实际版本，再决定是否重试或[回退](#回滚)。
+
+需要同时保留 `stats.db`、`ux.db` 等辅助数据库的完整冷备份时，可在升级命令上直接加 `--cold-backup /root/gpuworks-pre-upgrade-$(date +%Y%m%d-%H%M%S).tgz`：备份在同一次停服窗口内完成（排除 `images/` 和 `catalog-packages/`），无需额外停启一次服务。
 
 更换更新渠道、使用内网发布站或限制目标版本时，按 [CLI 参数](../reference/cli.md#gpuworks-upgrade)设置，检查与执行使用相同参数。从发布渠道降级或替换本地构建时，需明确使用 `--force`；降级前先核对下文的[版本兼容](#版本不一致时会怎样)。
 
