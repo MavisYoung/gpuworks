@@ -159,6 +159,7 @@ var readRoutes = map[string]bool{
 	"GET /api/v1/compute-container-volumes":                   true,
 	"GET /api/v1/compute-containers":                          true,
 	"GET /api/v1/compute-containers/offers":                   true,
+	"POST /api/v1/compute-containers/image-program": true,
 	"GET /api/v1/compute-containers/{id}":                     true,
 	"GET /api/v1/compute-containers/{id}/logs":                true,
 	"POST /api/v1/auth/activity":                              true,

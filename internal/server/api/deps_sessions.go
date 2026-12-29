@@ -421,6 +421,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.DeleteVolume":           memberNone,
 	"ComputeContainers.RestoreVolume":          memberNone,
 	"ComputeContainers.Find":                   memberNone,
+	"ComputeContainers.ImageProgram":           memberCall, // a node reads it
 	"ComputeContainers.Images":                 memberNone,
 	"ComputeContainers.Keep":                   memberNone,
 	"ComputeContainers.Keys":                   memberNone,
@@ -436,6 +437,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Restart":                memberNone,
 	"ComputeContainers.Save":                   memberNone,
 	"ComputeContainers.SaveSharedDir":          memberNone,
+	"ComputeContainers.SetKeys":                memberNone,
 	"ComputeContainers.SetPolicy":              memberNone,
 	"ComputeContainers.SetPortVisibility":      memberNone,
 	"ComputeContainers.SetQuota":               memberNone,

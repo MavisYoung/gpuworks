@@ -80,6 +80,7 @@
     "COMPUTE_CONTAINER_EXITED": "The container exited by itself. Its files are kept; start it again.",
     "COMPUTE_CONTAINER_REBIND_FAILED": "The GPUs could not be changed. The container is kept as it was.",
     "COMPUTE_CONTAINER_RUNTIME_UNSUPPORTED": "The node's container runtime cannot run compute containers.",
+    "COMPUTE_CONTAINER_IMAGE_UNREAD": "Could not read the image's start command: {{detail}}",
     "COMPUTE_CONTAINER_IMAGE_PULL_FAILED": "The image could not be pulled.",
     "COMPUTE_CONTAINER_MOUNT_FAILED": "A directory could not be mounted.",
     "COMPUTE_CONTAINER_NETWORK_FAILED": "The container network could not be set up on the node.",

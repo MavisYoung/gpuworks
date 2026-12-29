@@ -196,7 +196,6 @@ func TestComputeContainerStoreAtScale(t *testing.T) {
 			}
 			return f.s.SetComputeContainersIdleAcrossTenants(since)
 		}},
-		{"administrator keys", func() error { _, err := f.s.AdministratorSSHKeysAcrossTenants(); return err }},
 	} {
 		var queries []string
 		trace := &queryRecorder{Interface: logger.Discard, queries: &queries}

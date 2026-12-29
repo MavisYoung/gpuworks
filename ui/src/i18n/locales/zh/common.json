@@ -80,6 +80,7 @@
     "COMPUTE_CONTAINER_EXITED": "容器自行退出。文件已保留，可以重新启动。",
     "COMPUTE_CONTAINER_REBIND_FAILED": "更换 GPU 失败，容器保持原样。",
     "COMPUTE_CONTAINER_RUNTIME_UNSUPPORTED": "节点的容器运行时不支持算力容器。",
+    "COMPUTE_CONTAINER_IMAGE_UNREAD": "没能读到镜像自带的启动命令：{{detail}}",
     "COMPUTE_CONTAINER_IMAGE_PULL_FAILED": "镜像拉取失败。",
     "COMPUTE_CONTAINER_MOUNT_FAILED": "目录挂载失败。",
     "COMPUTE_CONTAINER_NETWORK_FAILED": "节点上的容器网络创建失败。",

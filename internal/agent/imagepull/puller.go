@@ -362,17 +362,12 @@ func (p *Puller) pullContext(ctx context.Context, driver runtime.Driver, opts Op
 	if opts.LaunchIntent {
 		ctx = runtime.WithLaunchIntent(ctx)
 	}
-	if p.cfg.Auth != nil {
-		ctx = runtime.WithRegistryAuth(ctx, p.cfg.Auth())
-	}
+	ctx = p.withLogins(ctx)
 	switch {
 	case opts.LegacyProxy != nil:
 		ctx = runtime.WithPullProxy(ctx, *opts.LegacyProxy)
 	case opts.NodeProxy && !isDocker(driver):
-		net := p.network()
-		if proxy := nodeProxy(net); proxy != "" {
-			ctx = runtime.WithPullNoProxy(runtime.WithPullProxy(ctx, proxy), net.NoProxy)
-		}
+		ctx = p.withProxy(ctx)
 	}
 	return ctx
 }

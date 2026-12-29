@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/proto"
+	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
@@ -187,5 +189,50 @@ func TestSSHKeysStayWithTheirAccount(t *testing.T) {
 	}
 	if rec := site.do(ann, "DELETE", "/api/v1/ssh-keys/"+id, ""); rec.Code != http.StatusNoContent {
 		t.Errorf("the owner removes the key: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// An administrator opens a container of another tenant with a key of its own,
+// which the owner sees; neither touches the other's key.
+func TestAnAdministratorAddsItsOwnKeyToAContainer(t *testing.T) {
+	site := newComputeContainerSite(t)
+	ann, root, eve := site.signIn(site.lab(), "ann", "user"), site.signIn(store.DefaultTenantID, "root2", auth.RoleAdmin), site.signIn(store.DefaultTenantID, "eve", "user")
+	key := func(session string) string {
+		rec := site.do(session, "POST", "/api/v1/ssh-keys", `{"public_key":"`+testPublicKey+`"}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("register a key: %d %s", rec.Code, rec.Body)
+		}
+		return answeredID(t, rec)
+	}
+	annKey, rootKey := key(ann), key(root)
+	cc := site.decode(site.do(ann, "POST", "/api/v1/compute-containers", `{"name":"dev","image":"ubuntu:24.04","ssh_key_ids":[`+annKey+`],"gpu":{"count":0}}`), http.StatusCreated)
+	path := "/api/v1/compute-containers/" + cc.ID
+	owners := func(cc dto.ComputeContainer) string {
+		var out []string
+		for _, k := range cc.SSHKeys {
+			out = append(out, k.Owner)
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	if got := owners(cc); got != "ann" {
+		t.Fatalf("created with the keys of %q", got)
+	}
+	put := func(session, ids string) string {
+		return owners(site.decode(site.do(session, "PUT", path+"/ssh-keys", `{"ssh_key_ids":[`+ids+`]}`), http.StatusOK))
+	}
+	if got := put(root, rootKey); got != "ann root2" {
+		t.Errorf("with the administrator's: %q", got)
+	}
+	if got := owners(site.decode(site.do(ann, "GET", path, ""), http.StatusOK)); got != "ann root2" {
+		t.Errorf("the owner sees %q", got)
+	}
+	if got := put(ann, ""); got != "root2" {
+		t.Errorf("without the owner's: %q", got)
+	}
+	site.want(site.do(ann, "PUT", path+"/ssh-keys", `{"ssh_key_ids":[`+rootKey+`]}`), http.StatusNotFound, "COMPUTE_CONTAINER_NOT_FOUND")
+	site.want(site.do(eve, "PUT", path+"/ssh-keys", `{"ssh_key_ids":[]}`), http.StatusNotFound, "COMPUTE_CONTAINER_NOT_FOUND")
+	if got := put(root, ""); got != "" {
+		t.Errorf("without any: %q", got)
 	}
 }

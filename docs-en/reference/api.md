@@ -2428,13 +2428,14 @@ Installation failures return 424 `{error}`, with reasons requiring action, such 
 
 ## Compute containers
 
-A compute container is one person's development container with whole cards of its own ([ADR 0173](../adr/0173-native-compute-containers.md)). A member sees only their own containers and data volumes; somebody else's answers 404 `COMPUTE_CONTAINER_NOT_FOUND`. A tenant administrator has every right of the owner over those of the tenant, a platform administrator over those of every tenant. The `actions[]` of a container are what the caller can do with it now (`start`, `stop`, `restart`, `delete`, `save_image`, `edit_ports`, `keep`, `connect`, `logs`).
+A compute container is one person's development container with whole cards of its own ([ADR 0173](../adr/0173-native-compute-containers.md)). A member sees only their own containers and data volumes; somebody else's answers 404 `COMPUTE_CONTAINER_NOT_FOUND`. A tenant administrator has every right of the owner over those of the tenant, a platform administrator over those of every tenant. The `actions[]` of a container are what the caller can do with it now (`start`, `stop`, `restart`, `delete`, `save_image`, `edit_ports`, `edit_ssh_keys`, `keep`, `connect`, `logs`).
 
 | Method | Path | Description | Authentication |
 |---|---|---|---|
-| GET | `/api/v1/compute-containers` | The containers, newest first: `items[]`, `page`, `page_size`, `total`. Takes `page`, `page_size`, `state` (several separated by commas), `q` (found in the name, the ID or the image, ignoring case) and `mine=true` (an administrator's own only). Each has its `state`, the `code` of a failure or a stop, `gpu` (the model and count asked for; `indexes` are the cards held now), `volume`, `ports[]`, `snapshot`, `ssh_command`, `program_exit_code` once the program of a running container has ended, `queue_ahead` and `wait_deadline` while it waits, and `idle_since`, `idle_stop_at` and `idle_stop_soon` while it is idle | JWT |
-| POST | `/api/v1/compute-containers` | Create and start one: `{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`. `gpu.node_uuid` and `gpu.gpu_indexes` name the node and cards; without them the platform chooses. `run_program` set to `true` runs the image's own program; without it the container only stays up, and an `entrypoint` or `command` names another program to run. `size` asks for a CPU and memory with `cpu_millis` and `memory_bytes`; left out, the site's own size by the number of cards applies, and `max_per_gpu` of `offers` is the limit. A port's `protocol` is `http` and its `visibility` `public` unless given. `web_password` is the login of the template's web page (8 to 128 bytes), stored only as a hash. Answers 201. With no free cards and no `wait`, 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`, with what could start at once in `start_options[]`; when a node has the cards but its memory is given to other containers, 409 `COMPUTE_CONTAINER_NO_FREE_MEMORY`, with `start_options[]` too; with `wait` it becomes `waiting`. Over the quota 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`, no node able to run it 409 `COMPUTE_CONTAINER_NO_NODE` (`params.reason`), an invalid field 400 `COMPUTE_CONTAINER_REQUEST_INVALID` (`params.field`, `params.reason`) | JWT |
+| GET | `/api/v1/compute-containers` | The containers, newest first: `items[]`, `page`, `page_size`, `total`. Takes `page`, `page_size`, `state` (several separated by commas), `q` (found in the name, the ID or the image, ignoring case) and `mine=true` (an administrator's own only). Each has its `state`, the `code` of a failure or a stop, `gpu` (the model and count asked for; `indexes` are the cards held now), `volume`, `ports[]`, `snapshot`, `ssh_command`, `ssh_keys[]` (the keys that open it over SSH: `id`, `name`, `fingerprint` and the account in `owner_id` and `owner`), `program_exit_code` once the program of a running container has ended, `queue_ahead` and `wait_deadline` while it waits, and `idle_since`, `idle_stop_at` and `idle_stop_soon` while it is idle | JWT |
+| POST | `/api/v1/compute-containers` | Create and start one: `{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`. `gpu.node_uuid` and `gpu.gpu_indexes` name the node and cards; without them the platform chooses. `run_program` set to `true` runs the image's own program; without it the container only stays up, and an `entrypoint` or `command` names another program to run. `ssh_key_ids` are the keys of the caller's own account that open it over SSH; without it none does. `size` asks for a CPU and memory with `cpu_millis` and `memory_bytes`; left out, the site's own size by the number of cards applies, and `max_per_gpu` of `offers` is the limit. A port's `protocol` is `http` and its `visibility` `public` unless given. `web_password` is the login of the template's web page (8 to 128 bytes), stored only as a hash. Answers 201. With no free cards and no `wait`, 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`, with what could start at once in `start_options[]`; when a node has the cards but its memory is given to other containers, 409 `COMPUTE_CONTAINER_NO_FREE_MEMORY`, with `start_options[]` too; with `wait` it becomes `waiting`. Over the quota 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`, no node able to run it 409 `COMPUTE_CONTAINER_NO_NODE` (`params.reason`), an invalid field 400 `COMPUTE_CONTAINER_REQUEST_INVALID` (`params.field`, `params.reason`) | JWT |
 | GET | `/api/v1/compute-containers/offers` | The cards to choose from: `items[]` has the free and total number by vendor and model, and each node's free cards; `per_gpu` is the CPU and memory each card brings along, `max_per_gpu` the most a request may ask for by card, and a node's `gpus_by_memory` how many cards its memory lasts for at `per_gpu`; `usable_nodes` is how many nodes could take a compute container now, `cpu_only` and `max_cpu_only` are the size of a container without cards and its limit, `public_ports` whether the site allows public ports, `max_keep_hours` the longest a container can be kept running at a time | JWT |
+| POST | `/api/v1/compute-containers/image-program` | What an image runs by itself: `{"image":"…"}` answers `{"command":"…"}`, its `ENTRYPOINT` and `CMD` as one shell line, empty when it has neither. A node that can run containers reads it, one that has the image first; 409 `COMPUTE_CONTAINER_IMAGE_UNREAD` (`params.detail`) when none can | JWT |
 | GET | `/api/v1/compute-containers/{id}` | One container | JWT |
 | DELETE | `/api/v1/compute-containers/{id}` | Delete a container and its system disk; the data volume stays. 204 when no node has the container, else 202: it disappears once the node has removed it | JWT |
 | POST | `/api/v1/compute-containers/{id}/start` | Start a stopped container, with other cards (`gpu`), another CPU and memory (`size`) or in the queue (`wait`) if asked; refused as creation is | JWT |
@@ -2446,6 +2447,7 @@ A compute container is one person's development container with whole cards of it
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | Change its visibility `{"visibility":"public"}`; 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF` when the site allows no public ports | JWT |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | Withdraw a port | JWT |
 | POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | Open an HTTP port in the browser. A public port answers `{"url":…}`, to go to; a private one `{"url":…,"ticket":…}`: post the form field `ticket` to `url` within a minute, once, and the browser is signed in to the port. A container that does not run answers 409 `COMPUTE_CONTAINER_STATE_CONFLICT`, a site without an entry 409 `COMPUTE_CONTAINER_ENTRY_OFF`, a used-up port pool 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | login session (no platform token) |
+| PUT | `/api/v1/compute-containers/{id}/ssh-keys` | Replace the caller's own keys on the container `{"ssh_key_ids":[7]}`; those of other accounts stay. It takes effect at once, without a restart. An administrator adds their own key to somebody else's container this way, and the owner sees it. A key of another account answers 404 `COMPUTE_CONTAINER_NOT_FOUND` | JWT |
 | GET | `/api/v1/compute-containers/{id}/logs` | The container's log stream (SSE), as an instance's | JWT |
 | GET | `/api/v1/compute-containers/{id}/terminal` | A web terminal in the container (WS upgrade), with optional `rows` and `cols`; the messages are those of a node's terminal. At most 8 per container, which do not count towards the node terminals' limits; input and output both keep one open. 403 when web terminals are switched off for the site | login session (no platform token) |
 | GET | `/api/v1/compute-container-volumes` | The data volumes `items[]`, with `mine=true` the caller's own; `enforced` says the storage enforces `limit_bytes`, `compute_container_id` is the container that mounts it. `state` is `active`, `trashing` or `trashed` (in the trash, erased at `purge_at`), `restoring` or `deleting`; `actions[]` is what can be done with it now (`resize`, `delete`, `restore`, `purge`) | JWT |
@@ -2465,8 +2467,8 @@ A compute container is one person's development container with whole cards of it
 | PUT | `/api/v1/users/{id}/compute-container-quota` | Give an account its own quota `{"max_gpus":8,"max_compute_containers":10}` | Administrator login session |
 | DELETE | `/api/v1/users/{id}/compute-container-quota` | Go back to the site's quota | Administrator login session |
 | GET | `/api/v1/ssh-keys` | The caller's SSH public keys `items[]` | Login session |
-| POST | `/api/v1/ssh-keys` | Add a key `{"name":"laptop","public_key":"ssh-ed25519 …"}`; running containers take it shortly after. An unusable one 400 `SSH_KEY_INVALID` (`params.reason`), one registered already 409 `SSH_KEY_TAKEN` | Login session |
-| DELETE | `/api/v1/ssh-keys/{id}` | Remove a key | Login session |
+| POST | `/api/v1/ssh-keys` | Add a key `{"name":"laptop","public_key":"ssh-ed25519 …"}`; it opens a container once it is added to that container. An unusable one 400 `SSH_KEY_INVALID` (`params.reason`), one registered already 409 `SSH_KEY_TAKEN` | Login session |
+| DELETE | `/api/v1/ssh-keys/{id}` | Remove a key; the containers it opened stop accepting it at once | Login session |
 
 ## Networks
 
@@ -3138,6 +3140,7 @@ The routes without an action are a closed list: routes outside management authen
 | POST | `/api/v1/compute-container-volumes/{id}/restore` | `compute_containers.operate` | tenant | member |
 | GET | `/api/v1/compute-containers` | `compute_containers.read` | tenant | member |
 | POST | `/api/v1/compute-containers` | `compute_containers.create` | tenant | member |
+| POST | `/api/v1/compute-containers/image-program` | `compute_containers.create` | tenant | member |
 | GET | `/api/v1/compute-containers/offers` | `compute_containers.read` | tenant | member |
 | DELETE | `/api/v1/compute-containers/{id}` | `compute_containers.delete` | tenant | member |
 | GET | `/api/v1/compute-containers/{id}` | `compute_containers.read` | tenant | member |
@@ -3149,6 +3152,7 @@ The routes without an action are a closed list: routes outside management authen
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | `compute_containers.connect` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/restart` | `compute_containers.operate` | tenant | member |
+| PUT | `/api/v1/compute-containers/{id}/ssh-keys` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/start` | `compute_containers.operate` | tenant | member |
 | POST | `/api/v1/compute-containers/{id}/stop` | `compute_containers.operate` | tenant | member |
 | GET | `/api/v1/compute-containers/{id}/terminal` | `compute_containers.connect` | tenant | member |
@@ -3789,7 +3793,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: aa9092950d4b3b6cf164829e55b80d94888095d844ebe52844c168c0668c1e03 ## Compute containers -->
+<!-- translation-source-sha256: ca8a58b683504a7076e6cde537ef6ce9f9455252a5b157e0d293bcb7d741bf96 ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 
@@ -3837,7 +3841,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 97f596d07a3431a2a65f3f83ccc0ab64ac789db14a30d97e9ed5aeb41cea05f6 ### OpenAI-Compatible Files and Batches Endpoints -->
 
-<!-- translation-source-sha256: 4bf07e7a8e15b253fbab9a68e6a7391555d37ec5c2769540416e252d48ba8998 ## Route Actions -->
+<!-- translation-source-sha256: 44ca2a15c4b19a0ece7b35ed7ac88b08563bf252bae3ba8177b1be859f82f974 ## Route Actions -->
 
 <!-- translation-source-sha256: a896a5dab1c99b94dd8ffc62b82650f6309812d3ef0bf90b28daeb38d7cc2c25 ## Out of Scope -->
 

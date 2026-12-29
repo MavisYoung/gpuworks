@@ -104,3 +104,22 @@ func prepareImage(ctx context.Context, puller ImagePuller, driver runtime.Driver
 	}
 	return launch, nil
 }
+
+// ImageProgram serves proto.RPCComputeContainerImageProgram: from the image
+// itself where the node has it, else from a registry.
+func (m *Manager) ImageProgram(ctx context.Context, p proto.ComputeContainerImageProgramParams) (proto.ComputeContainerImageProgramResult, error) {
+	var out proto.ComputeContainerImageProgramResult
+	if inspector, ok := m.cfg.Driver().(runtime.ImageInspector); ok {
+		if in, err := inspector.InspectImage(ctx, p.Image); err == nil {
+			out.Entrypoint, out.Cmd = in.Entrypoint, in.Cmd
+			return out, nil
+		}
+	}
+	candidates := p.ImagePullCandidates
+	if len(candidates) == 0 {
+		candidates = []proto.ImagePullCandidate{{Ref: p.Image}}
+	}
+	var err error
+	out.Entrypoint, out.Cmd, err = m.cfg.Puller.Program(ctx, candidates)
+	return out, err
+}

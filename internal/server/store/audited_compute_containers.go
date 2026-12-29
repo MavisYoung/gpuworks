@@ -61,12 +61,12 @@ type AuditedTenantComputeContainers struct {
 // its rows and, when newVolume is given, its data volume (else it mounts
 // w.VolumeID), and claims its cards, or queues it, in one transaction. It reads
 // what the request says from w: name, template, image, entrypoint, command,
-// env, mounts, ports, SSH user, web password hash, and the ID when the caller
+// env, mounts, ports, keys (by their ID), SSH user, web password hash, and the ID when the caller
 // chose one.
 //
 // Errors: ccrow.ErrNotFound (no such account), ErrNameTaken, ErrVolumeMissing,
-// ErrVolumeInUse, ErrQueueFull, *ccrow.QuotaError, *ccrow.BusyError, and
-// ErrTenantDisabled.
+// ErrVolumeInUse, ErrQueueFull, sshkeys.ErrMissing, *ccrow.QuotaError,
+// *ccrow.BusyError, and ErrTenantDisabled.
 func (a *AuditedTenantComputeContainers) CreateComputeContainer(w ccrow.ComputeContainer, newVolume *ccrow.Volume, claim ccrow.Claim) (ccrow.ComputeContainer, error) {
 	return a.t.createComputeContainer(&a.by, w, newVolume, claim)
 }
@@ -132,6 +132,13 @@ func (a *AuditedTenantComputeContainers) RemoveComputeContainerPort(id string, p
 // SetComputeContainerPortVisibility makes a declared port public or private.
 func (a *AuditedTenantComputeContainers) SetComputeContainerPortVisibility(id string, port int, visibility string) (ccrow.ComputeContainer, error) {
 	return a.t.setComputeContainerPortVisibility(&a.by, id, port, visibility)
+}
+
+// SetComputeContainerSSHKeys makes ids those of account userID's keys that log
+// in to the compute container; other accounts' keys stay. One the account has
+// not is sshkeys.ErrMissing.
+func (a *AuditedTenantComputeContainers) SetComputeContainerSSHKeys(id string, userID uint, ids []uint) (ccrow.ComputeContainer, error) {
+	return a.t.setComputeContainerSSHKeys(&a.by, id, userID, ids)
 }
 
 // SetComputeContainerQuota overrides the quota of account userID; nil goes back to

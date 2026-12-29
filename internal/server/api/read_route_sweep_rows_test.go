@@ -187,6 +187,9 @@ func (r *sweepRig) seedRows(t *testing.T, files sweepFiles, node *store.Node, mo
 	// The node routes: the rig has no agent to answer them.
 	r.requests["POST /api/v1/images/nodes/{uuid}/preview-archive-path"] = sweepRequest{body: `{"archive_path":"/sweep/image.tar"}`}
 	r.requests["POST /api/v1/images/nodes/{uuid}/runtime-images/inspect"] = sweepRequest{body: `{"runtime":"docker","ref":"example.invalid/sweep:1","identity":"sha256:0"}`}
+	// The compute containers' stand-in for a node answers what an image runs.
+	openComputeContainerNode(t, r.st)
+	r.requests["POST /api/v1/compute-containers/image-program"] = sweepRequest{body: `{"image":"ubuntu:24.04"}`}
 	r.requests["POST /api/v1/models/local/preview"] = sweepRequest{body: fmt.Sprintf(`{"node_uuid":%q,"path":"/sweep/model"}`, node.UUID)}
 }
 

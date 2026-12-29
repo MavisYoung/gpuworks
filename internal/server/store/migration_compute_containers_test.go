@@ -72,7 +72,7 @@ func TestMigration341(t *testing.T) {
 		t.Fatalf("applying again: %v", err)
 	}
 	want := []string{"card_claims", "compute_container_args", "compute_container_bound_cards",
-		"compute_container_envs", "compute_container_images", "compute_container_mounts", "compute_container_ports", "compute_container_shared_dirs", "compute_container_volumes", "compute_containers",
+		"compute_container_envs", "compute_container_images", "compute_container_mounts", "compute_container_ports", "compute_container_shared_dirs", "compute_container_ssh_keys", "compute_container_volumes", "compute_containers",
 		"user_compute_container_quotas", "user_ssh_keys"}
 	if got := computeContainerTables(t, db); !slices.Equal(got, want) || marked() != 1 {
 		t.Fatalf("tables %v, %d markers", got, marked())

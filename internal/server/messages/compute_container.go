@@ -48,6 +48,9 @@ const (
 	// ErrorComputeContainerPolicyInvalid: the site's policy holds a value out of its
 	// bounds (params detail).
 	ErrorComputeContainerPolicyInvalid = "COMPUTE_CONTAINER_POLICY_INVALID"
+	// ErrorComputeContainerImageUnread: no node could read what the image runs
+	// by itself (params detail). It can still be used.
+	ErrorComputeContainerImageUnread = "COMPUTE_CONTAINER_IMAGE_UNREAD"
 	// ErrorSSHKeyInvalid: params reason (format, options, weak, type).
 	ErrorSSHKeyInvalid = "SSH_KEY_INVALID"
 	// ErrorSSHKeyTaken: the account has this key already.

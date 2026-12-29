@@ -120,6 +120,18 @@ type ComputeContainerPort struct {
 	EntryPort int `gorm:"not null"`
 }
 
+// ComputeContainerSSHKey lets an account log in to a compute container over SSH
+// with a key it registered: the owner's, or an administrator's who added it.
+//
+// Ownership: tenant, from ComputeContainer.
+type ComputeContainerSSHKey struct {
+	ComputeContainerID string `gorm:"primaryKey;size:16"`
+	SSHKeyID           uint   `gorm:"column:ssh_key_id;primaryKey;autoIncrement:false"` // UserSSHKey
+}
+
+// TableName is compute_container_ssh_keys.
+func (ComputeContainerSSHKey) TableName() string { return "compute_container_ssh_keys" }
+
 // ComputeContainerBoundCard is a card the compute container's container was
 // made with.
 //

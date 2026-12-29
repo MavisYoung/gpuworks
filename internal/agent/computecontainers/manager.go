@@ -46,6 +46,8 @@ func ContainerName(id string) string { return proto.ComputeContainerPrefix + id 
 // (*imagepull.Puller, the node's one puller).
 type ImagePuller interface {
 	Walk(ctx context.Context, driver runtime.Driver, cands []proto.ImagePullCandidate, opts imagepull.Options, h imagepull.Hooks) (imagepull.Result, error)
+	// Program asks a registry what an image runs by itself.
+	Program(ctx context.Context, cands []proto.ImagePullCandidate) (entrypoint, cmd []string, err error)
 }
 
 // Quota puts a project quota on a directory (xfsquota.Tool).

@@ -49,6 +49,7 @@ var auditRouteExtraKinds = map[string][]string{
 	"PUT /api/v1/updates/auto-check":                      {"setting"},
 	"PUT /api/v1/updates/channel":                         {"setting"},
 	"PUT /api/v1/compute-container-policy":                {"setting"},
+	"POST /api/v1/compute-containers/image-program":       {"node"},
 	"PUT /api/v1/usage-report/enabled":                    {"setting"},
 	"POST /api/v1/plugins/install":                        {"plugin"},
 }

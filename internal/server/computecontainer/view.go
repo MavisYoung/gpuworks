@@ -86,6 +86,9 @@ func (s *Service) namesOf(list []ccrow.ComputeContainer) (names, error) {
 	byTenant := map[uint][]string{}
 	for _, cc := range list {
 		users, nodes = append(users, cc.UserID), append(nodes, cc.NodeID)
+		for _, k := range cc.Keys {
+			users = append(users, k.UserID)
+		}
 		if cc.VolumeID != "" {
 			byTenant[cc.TenantID] = append(byTenant[cc.TenantID], cc.VolumeID)
 		}
@@ -149,7 +152,7 @@ func (s *Service) show(c Caller, policy ccrow.Policy, n names, cc ccrow.ComputeC
 		Image: cc.Image, Template: cc.Template,
 		GPU:       dto.ComputeContainerGPU{Vendor: cc.Want.Vendor, Model: cc.Want.Model, Count: cc.Want.Count, Indexes: []int{}},
 		CPUMillis: cc.CPUMillis, MemoryBytes: cc.MemoryBytes,
-		Mounts: []dto.ComputeContainerMount{}, Ports: []dto.ComputeContainerPort{}, Actions: []string{},
+		Mounts: []dto.ComputeContainerMount{}, Ports: []dto.ComputeContainerPort{}, SSHKeys: []dto.ComputeContainerSSHKey{}, Actions: []string{},
 		WaitDeadline: cc.WaitDeadline, IdleSince: cc.IdleSince,
 		CreatedAt: cc.CreatedAt, StartedAt: cc.StartedAt, StoppedAt: cc.StoppedAt,
 	}
@@ -177,6 +180,9 @@ func (s *Service) show(c Caller, policy ccrow.Policy, n names, cc ccrow.ComputeC
 	}
 	for _, a := range Actions(c, cc) {
 		out.Actions = append(out.Actions, string(a))
+	}
+	for _, k := range cc.Keys {
+		out.SSHKeys = append(out.SSHKeys, dto.ComputeContainerSSHKey{ID: k.ID, Name: k.Name, Fingerprint: k.Fingerprint, OwnerID: k.UserID, Owner: n.users[k.UserID]})
 	}
 	out.SSHCommand, out.SSHConfig = s.Entry.SSH(cc)
 	for _, p := range cc.Ports {

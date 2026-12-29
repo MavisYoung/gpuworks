@@ -130,9 +130,32 @@ func (s *site) account(t *testing.T, name, role string) uint {
 	return u.ID
 }
 
-// login registers a new key with the accounts and returns it.
+// login registers a new key with the accounts, each of which gives it to the
+// container, and returns it.
 func (s *site) login(t *testing.T, users ...uint) ssh.Signer {
 	t.Helper()
+	signer, ids := s.register(t, users...)
+	cc, err := s.st.GetComputeContainerAcrossTenants(s.container)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, user := range users {
+		own := ids[i : i+1 : i+1]
+		for _, k := range cc.Keys {
+			if k.UserID == user {
+				own = append(own, k.ID)
+			}
+		}
+		if _, err := s.writes().SetComputeContainerSSHKeys(s.container, user, own); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return signer
+}
+
+func (s *site) register(t *testing.T, users ...uint) (ssh.Signer, []uint) {
+	t.Helper()
+	var ids []uint
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -147,11 +170,13 @@ func (s *site) login(t *testing.T, users ...uint) ssh.Signer {
 			t.Fatal(err)
 		}
 		key.UserID, key.Name = user, "k"
-		if _, err := s.writes().AddSSHKey(key); err != nil {
+		added, err := s.writes().AddSSHKey(key)
+		if err != nil {
 			t.Fatal(err)
 		}
+		ids = append(ids, added.ID)
 	}
-	return signer
+	return signer, ids
 }
 
 func (s *site) dial(key ssh.Signer) (*ssh.Client, error) {
@@ -173,12 +198,17 @@ func TestSSHReachesAContainerForItsOwnerAndAdministrators(t *testing.T) {
 	t.Parallel()
 	s := newSite(t)
 	other, admin := s.account(t, "bob", "user"), s.account(t, "root", auth.RoleAdmin)
+	spare, _ := s.register(t, s.alice)
+	admins, _ := s.register(t, admin)
+	// The gateway tells the owner, who may know, why the key does not do.
 	for name, tc := range map[string]struct {
 		key  ssh.Signer
 		want string // part of the refusal, "" for none
 	}{
 		"owner":                       {s.login(t, s.alice), ""},
 		"administrator":               {s.login(t, admin), ""},
+		"the owner's other key":       {spare, sshgateway.ErrKeyNotGiven.Error()},
+		"an administrator's unadded":  {admins, sshgateway.ErrKeyNotGiven.Error()},
 		"another account":             {s.login(t, other), sshgateway.ErrDenied.Error()},
 		"a key shared with the owner": {s.login(t, other, s.alice), ""},
 		"an unregistered key":         {s.login(t), "unable to authenticate"},
@@ -228,10 +258,32 @@ func TestDisablingAnAccountCutsItsSSHSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.g.Recheck()
-	ended := make(chan error, 1)
-	go func() { _, err := conn.Read(make([]byte, 1)); ended <- err }()
+	ended(t, conn)
+}
+
+// Taking the key from the container ends the session it has open.
+func TestTakingAKeyBackCutsItsSSHSession(t *testing.T) {
+	t.Parallel()
+	s := newSite(t)
+	conn, done, err := s.reach(s.login(t, s.alice))
+	defer done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.writes().SetComputeContainerSSHKeys(s.container, s.alice, nil); err != nil {
+		t.Fatal(err)
+	}
+	s.g.Recheck()
+	ended(t, conn)
+}
+
+// ended waits for the other end to close conn.
+func ended(t *testing.T, conn net.Conn) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { _, err := conn.Read(make([]byte, 1)); done <- err }()
 	select {
-	case err := <-ended:
+	case err := <-done:
 		if err == nil {
 			t.Fatal("the session went on")
 		}

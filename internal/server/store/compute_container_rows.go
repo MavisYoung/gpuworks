@@ -23,6 +23,7 @@ type computeContainerRows struct {
 	envs   []ComputeContainerEnv
 	mounts []ComputeContainerMount
 	ports  []ComputeContainerPort
+	keys   []ComputeContainerSSHKey
 	bound  []ComputeContainerBoundCard
 	claims []CardClaim
 }
@@ -40,6 +41,7 @@ func loadComputeContainers(db *gorm.DB, rows []ComputeContainer) ([]ccrow.Comput
 		ids[i], at[r.ID] = r.ID, i
 		out[i] = r.ccrow()
 	}
+	var attached []ComputeContainerSSHKey
 	err := inChunks(ids, func(chunk []string) error {
 		var c computeContainerRows
 		if err := computeContainerChildren(db, chunk).Order("compute_container_id, list, pos").Find(&c.args).Error; err != nil {
@@ -54,6 +56,9 @@ func loadComputeContainers(db *gorm.DB, rows []ComputeContainer) ([]ccrow.Comput
 		if err := computeContainerChildren(db, chunk).Order("compute_container_id, pos").Find(&c.ports).Error; err != nil {
 			return err
 		}
+		if err := computeContainerChildren(db, chunk).Order("compute_container_id, ssh_key_id").Find(&c.keys).Error; err != nil {
+			return err
+		}
 		if err := computeContainerChildren(db, chunk).Order("compute_container_id, gpu_index").Find(&c.bound).Error; err != nil {
 			return err
 		}
@@ -61,9 +66,13 @@ func loadComputeContainers(db *gorm.DB, rows []ComputeContainer) ([]ccrow.Comput
 			return err
 		}
 		c.addTo(out, at)
+		attached = append(attached, c.keys...)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	return out, addSSHKeysTo(db, out, at, attached)
 }
 
 func (c computeContainerRows) addTo(out []ccrow.ComputeContainer, at map[string]int) {

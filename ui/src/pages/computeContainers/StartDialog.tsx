@@ -15,7 +15,7 @@ export default function StartDialog({ container, site, actions, onClose }: {
   onClose: () => void;
 }) {
   const { t } = useTranslation("computeContainers");
-  const form = useForm<CreateValues>({ resolver: zodResolver(createSchema(t)), shouldFocusError: false, defaultValues: startDefaults(container, site.items) });
+  const form = useForm<CreateValues>({ resolver: zodResolver(createSchema(t, false)), shouldFocusError: false, defaultValues: startDefaults(container, site.items) });
   return (
     <FormDialog title={t("start.title", { name: container.name })} submitLabel={t("action.start")} form={form} onClose={onClose}
       onSubmit={(values) => actions.tryStart(container, startRequest(values, site.items))}>

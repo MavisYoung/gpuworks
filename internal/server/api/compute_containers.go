@@ -14,6 +14,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
 // Compute containers (ADR 0173; docs/explanation/compute-containers.md). The
@@ -28,6 +29,8 @@ type ComputeContainers interface {
 	Find(c computecontainer.Caller, id string) (computecontainer.Row, error)
 	Allow(c computecontainer.Caller, id string, a computecontainer.Action) (computecontainer.Row, error)
 	Show(c computecontainer.Caller, list ...computecontainer.Row) ([]dto.ComputeContainer, error)
+	// ImageProgram also names the node that was asked.
+	ImageProgram(ctx context.Context, c computecontainer.Caller, image string) (program dto.ComputeContainerImageProgram, node string, err error)
 	Create(ctx context.Context, c computecontainer.Caller, req dto.ComputeContainerCreateRequest) (computecontainer.Row, error)
 	Start(ctx context.Context, c computecontainer.Caller, id string, req dto.ComputeContainerStartRequest) (computecontainer.Row, error)
 	Stop(c computecontainer.Caller, id string) (computecontainer.Row, error)
@@ -39,6 +42,7 @@ type ComputeContainers interface {
 	Keep(c computecontainer.Caller, id string, hours int) (computecontainer.Row, error)
 	AddPort(c computecontainer.Caller, id string, req dto.ComputeContainerPortRequest) (computecontainer.Row, error)
 	SetPortVisibility(c computecontainer.Caller, id string, port int, visibility string) (computecontainer.Row, error)
+	SetKeys(c computecontainer.Caller, id string, ids []uint) (computecontainer.Row, error)
 	RemovePort(c computecontainer.Caller, id string, port int) (computecontainer.Row, error)
 	OpenPort(c computecontainer.Caller, login, id string, port int) (computecontainer.Row, dto.ComputeContainerPortOpen, error)
 	Volumes(c computecontainer.Caller, mine bool) ([]computecontainer.VolumeRow, error)
@@ -85,6 +89,7 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 	r.Get("/compute-containers", a.listComputeContainers)
 	r.Post("/compute-containers", a.createComputeContainer)
 	r.Get("/compute-containers/offers", a.computeContainerOffers)
+	r.Post("/compute-containers/image-program", a.computeContainerImageProgram)
 	r.Get("/compute-containers/{id}", a.getComputeContainer)
 	r.Delete("/compute-containers/{id}", a.deleteComputeContainer)
 	r.Post("/compute-containers/{id}/start", a.startComputeContainer)
@@ -95,6 +100,7 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 	r.Post("/compute-containers/{id}/ports", a.addComputeContainerPort)
 	r.Patch("/compute-containers/{id}/ports/{port}", a.updateComputeContainerPort)
 	r.Delete("/compute-containers/{id}/ports/{port}", a.removeComputeContainerPort)
+	r.Put("/compute-containers/{id}/ssh-keys", a.setComputeContainerSSHKeys)
 	r.Get("/compute-containers/{id}/logs", a.computeContainerLogs)
 
 	r.Get("/compute-container-volumes", a.listComputeContainerVolumes)
@@ -183,6 +189,24 @@ func (a *apiHandlers) computeContainerOffers(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeJSON(w, http.StatusOK, offers)
+}
+
+// computeContainerImageProgram has a node read what an image runs by itself,
+// with the logins it pulls with.
+func (a *apiHandlers) computeContainerImageProgram(w http.ResponseWriter, r *http.Request) {
+	var req dto.ComputeContainerImageProgramRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	program, uuid, err := a.d.ComputeContainers.ImageProgram(r.Context(), a.computeContainerCaller(r), req.Image)
+	if err != nil {
+		writeComputeContainerError(w, r, err)
+		return
+	}
+	if node, err := a.d.Store.NodeByUUID(uuid); err == nil {
+		a.appendAudit(r, store.NodeAuditObject(node))
+	}
+	writeJSON(w, http.StatusOK, program)
 }
 
 func (a *apiHandlers) getComputeContainer(w http.ResponseWriter, r *http.Request) {
@@ -292,6 +316,16 @@ func (a *apiHandlers) updateComputeContainerPort(w http.ResponseWriter, r *http.
 func (a *apiHandlers) removeComputeContainerPort(w http.ResponseWriter, r *http.Request) {
 	a.changeComputeContainer(w, r, func(c computecontainer.Caller, id string) (computecontainer.Row, error) {
 		return a.d.ComputeContainers.RemovePort(c, id, pathPort(r))
+	})
+}
+
+func (a *apiHandlers) setComputeContainerSSHKeys(w http.ResponseWriter, r *http.Request) {
+	var req dto.ComputeContainerSSHKeysRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	a.changeComputeContainer(w, r, func(c computecontainer.Caller, id string) (computecontainer.Row, error) {
+		return a.d.ComputeContainers.SetKeys(c, id, req.SSHKeyIDs)
 	})
 }
 

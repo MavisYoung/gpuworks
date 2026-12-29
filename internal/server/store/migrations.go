@@ -1487,6 +1487,7 @@ var migrations = []migration{
 	}},
 	{Version: 344, Name: "compute_container_size_and_image_deletion", Apply: addComputeContainerSizeAndImageDeletion},
 	{Version: 345, Name: "compute_container_run_program", Apply: addComputeContainerRunProgram},
+	{Version: 346, Name: "compute_container_ssh_keys", Apply: addComputeContainerSSHKeys},
 }
 
 // modelFileNetworkColumns are the columns migrations 76 and 77 added to

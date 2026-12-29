@@ -8,6 +8,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/sshkeys"
 )
 
 // NoCardsError refuses a start whose cards are taken, with what the caller
@@ -43,6 +44,8 @@ func refusal(cc ccrow.ComputeContainer, err error) error {
 		return notFound("compute_container")
 	case errors.Is(err, ccrow.ErrVolumeMissing):
 		return notFound("volume")
+	case errors.Is(err, sshkeys.ErrMissing):
+		return notFound("key")
 	case errors.Is(err, ccrow.ErrImageMissing):
 		return notFound("image")
 	case errors.Is(err, ccrow.ErrNameTaken):

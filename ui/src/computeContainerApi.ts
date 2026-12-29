@@ -9,7 +9,7 @@ export type ComputeContainerState =
 
 export type ComputeContainerAction =
   | "start" | "stop" | "restart" | "delete" | "save_image"
-  | "edit_ports" | "keep" | "connect" | "logs" | "open_port";
+  | "edit_ports" | "edit_ssh_keys" | "keep" | "connect" | "logs" | "open_port";
 
 export type PortProtocol = "http" | "tcp";
 export type PortVisibility = "public" | "private";
@@ -71,6 +71,14 @@ export interface ComputeContainerSavedImage {
   created_at: string;
 }
 
+export interface ComputeContainerSSHKey {
+  id: number;
+  name: string;
+  fingerprint: string;
+  owner_id: number;
+  owner: string;
+}
+
 export interface ComputeContainer {
   id: string;
   name: string;
@@ -90,6 +98,8 @@ export interface ComputeContainer {
   mounts: { kind: "model" | "shared"; id: number; target: string }[];
   ports: ComputeContainerPort[];
   snapshot: { name: string; state: string; code?: string; message?: string; size_bytes: number } | null;
+  /** The keys that open it over SSH, each with the account it belongs to. */
+  ssh_keys: ComputeContainerSSHKey[];
   /** Empty while the site has no SSH gateway. */
   ssh_command: string;
   ssh_config: string;
@@ -145,6 +155,8 @@ export interface ComputeContainerCreateRequest {
   run_program?: boolean;
   entrypoint?: string[];
   command?: string[];
+  /** The creator's own keys that open it over SSH. */
+  ssh_key_ids?: number[];
   ssh_user?: string;
   web_password?: string;
   /** Queue the start when no node has the cards now. */
@@ -312,6 +324,10 @@ export const computeContainerApi = {
   saveImage: (id: string, name: string) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/images`, { name }),
   keep: (id: string, hours: number) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/keep`, { hours }),
   addPort: (id: string, request: PortRequest) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/ports`, request),
+  /** What the image runs by itself, as one shell line; empty when it runs nothing. */
+  imageProgram: (image: string) => sendJSON<{ command: string }>("POST", `${containers}/image-program`, { image }),
+  /** Replaces the caller's own keys on the container; other accounts' stay. */
+  setSSHKeys: (id: string, keys: number[]) => sendJSON<ComputeContainer>("PUT", `${one(containers, id)}/ssh-keys`, { ssh_key_ids: keys }),
   setPortVisibility: (id: string, port: number, visibility: PortVisibility) =>
     sendJSON<ComputeContainer>("PATCH", `${one(containers, id)}/ports/${port}`, { visibility }),
   removePort: (id: string, port: number) => sendJSON<ComputeContainer>("DELETE", `${one(containers, id)}/ports/${port}`),

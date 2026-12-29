@@ -51,7 +51,7 @@ export default function ContainerDrawer({ id, actions, pollMs, onClose, onChange
     <div className="flex min-w-0 flex-col gap-5">
       <ContainerNotices container={container} onKeep={() => setDialog("keep")} />
       <DrawerActions container={container} actions={actions} onStartWith={site ? () => setDialog("start") : undefined} onKeep={() => setDialog("keep")} onSave={() => setDialog("save")} onDeleted={onClose} />
-      <ContainerAccess container={container} />
+      <ContainerAccess container={container} onChanged={changed} />
       {site && <ContainerPorts container={container} publicPorts={site.public_ports} onChanged={changed} />}
       <ContainerFacts container={container} />
     </div>

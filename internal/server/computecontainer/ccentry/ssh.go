@@ -59,7 +59,7 @@ func (a SSHAccess) KeyKnown(_ context.Context, fingerprint string) (bool, error)
 }
 
 // Authorize lets the key into container on behalf of an account that may
-// connect to it. The owner is preferred to an administrator with the same key.
+// connect to it and gave it the key. The owner is preferred to an administrator with the same key.
 func (a SSHAccess) Authorize(_ context.Context, fingerprint, container string) (sshgateway.Grant, error) {
 	logins, err := a.Accounts.SSHLoginsByFingerprintAcrossTenants(fingerprint)
 	if err != nil {
@@ -71,6 +71,8 @@ func (a SSHAccess) Authorize(_ context.Context, fingerprint, container string) (
 	for _, login := range logins {
 		cc, err := a.Containers.Allow(computecontainer.CallerOf(login), container, computecontainer.ActionConnect)
 		switch {
+		case err == nil && !computecontainer.Opens(cc, login.UserID, fingerprint):
+			refused = sshgateway.ErrKeyNotGiven
 		case err == nil:
 			grants, owner = append(grants, login.UserID), cc.UserID
 		case errors.Is(err, ccrow.ErrState):

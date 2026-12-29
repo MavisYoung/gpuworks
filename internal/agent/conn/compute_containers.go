@@ -28,6 +28,8 @@ type ComputeContainers interface {
 	StreamLogs(ctx context.Context, id string, follow bool, w io.Writer) error
 	// VolumeFiles serves proto.RPCComputeContainerVolumeFiles.
 	VolumeFiles(p proto.ComputeContainerVolumeFilesParams) (proto.ComputeContainerVolumeFilesResult, error)
+	// ImageProgram serves proto.RPCComputeContainerImageProgram.
+	ImageProgram(ctx context.Context, p proto.ComputeContainerImageProgramParams) (proto.ComputeContainerImageProgramResult, error)
 }
 
 // WithComputeContainers makes the connection serve w; without it the node offers no
@@ -62,11 +64,20 @@ func namesComputeContainer(ref string) bool {
 // rpc answers a short action: the compute containers' own here, anything else in the
 // node's handlers.
 func (c *Conn) rpc(ctx context.Context, method string, params json.RawMessage) (any, error) {
-	if method != proto.RPCComputeContainerVolumeFiles {
+	switch method {
+	case proto.RPCComputeContainerVolumeFiles, proto.RPCComputeContainerImageProgram:
+	default:
 		return c.handlers.OnRPC(ctx, method, params)
 	}
 	if c.computeContainers == nil {
 		return nil, proto.UnknownRPCMethod(method)
+	}
+	if method == proto.RPCComputeContainerImageProgram {
+		var p proto.ComputeContainerImageProgramParams
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return c.computeContainers.ImageProgram(ctx, p)
 	}
 	var p proto.ComputeContainerVolumeFilesParams
 	if err := json.Unmarshal(params, &p); err != nil {

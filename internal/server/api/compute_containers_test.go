@@ -222,7 +222,7 @@ func TestComputeContainerWire(t *testing.T) {
 	got := strings.ReplaceAll(strings.TrimSpace(rec.Body.String()), cc.ID, "ID")
 	got = regexp.MustCompile(`"\d{4}-\d\d-\d\dT[^"]*"`).ReplaceAllString(got, `"TIME"`)
 	got = regexp.MustCompile(`"owner_id":\d+`).ReplaceAllString(got, `"owner_id":N`)
-	const want = `{"id":"ID","name":"train","owner_id":N,"owner":"ann","state":"pending","node_uuid":"cc-node","node":"cc-node","image":"ubuntu:24.04","template":"","gpu":{"vendor":"nvidia","model":"H100","count":1,"indexes":[0]},"cpu_millis":8000,"memory_bytes":85899345920,"volume":null,"mounts":[],"ports":[{"port":8888,"name":"jupyter","protocol":"http","visibility":"public","url":"","address":""}],"snapshot":null,"ssh_command":"","ssh_config":"","system_disk_bytes":null,"unisolated":false,"program_exit_code":null,"queue_ahead":null,"wait_deadline":null,"idle_since":null,"idle_stop_at":null,"idle_stop_soon":false,"actions":["delete","edit_ports","stop"],"created_at":"TIME","started_at":null,"stopped_at":null}`
+	const want = `{"id":"ID","name":"train","owner_id":N,"owner":"ann","state":"pending","node_uuid":"cc-node","node":"cc-node","image":"ubuntu:24.04","template":"","gpu":{"vendor":"nvidia","model":"H100","count":1,"indexes":[0]},"cpu_millis":8000,"memory_bytes":85899345920,"volume":null,"mounts":[],"ports":[{"port":8888,"name":"jupyter","protocol":"http","visibility":"public","url":"","address":""}],"snapshot":null,"ssh_keys":[],"ssh_command":"","ssh_config":"","system_disk_bytes":null,"unisolated":false,"program_exit_code":null,"queue_ahead":null,"wait_deadline":null,"idle_since":null,"idle_stop_at":null,"idle_stop_soon":false,"actions":["delete","edit_ports","edit_ssh_keys","stop"],"created_at":"TIME","started_at":null,"stopped_at":null}`
 	if got != want {
 		t.Fatalf("wire =\n%s\nwant\n%s", got, want)
 	}
@@ -254,10 +254,11 @@ func TestAProgramRunsOnlyWhenAsked(t *testing.T) {
 func TestTheNodeIsToldWhatTheOwnerChose(t *testing.T) {
 	site := newComputeContainerSite(t)
 	ann := site.signIn(store.DefaultTenantID, "ann", "user")
-	site.decode(site.do(ann, "POST", "/api/v1/compute-containers", `{"name":"train","image":"ubuntu:24.04","env":{"TOKEN":"abc"},"gpu":{"model":"H100","count":1}}`), http.StatusCreated)
-	if rec := site.do(ann, "POST", "/api/v1/ssh-keys", `{"public_key":"`+testPublicKey+`"}`); rec.Code != http.StatusCreated {
+	rec := site.do(ann, "POST", "/api/v1/ssh-keys", `{"public_key":"`+testPublicKey+`"}`)
+	if rec.Code != http.StatusCreated {
 		t.Fatalf("register a key: %d %s", rec.Code, rec.Body)
 	}
+	site.decode(site.do(ann, "POST", "/api/v1/compute-containers", `{"name":"train","image":"ubuntu:24.04","env":{"TOKEN":"abc"},"ssh_key_ids":[`+answeredID(t, rec)+`],"gpu":{"model":"H100","count":1}}`), http.StatusCreated)
 	specs, network, err := computeContainersOn(site.st).NodeState(site.node)
 	if err != nil || len(specs) != 1 || network == nil {
 		t.Fatalf("the node is told %d containers, network %v (%v)", len(specs), network, err)
@@ -275,6 +276,22 @@ func TestTheNodeIsToldWhatTheOwnerChose(t *testing.T) {
 	if !strings.Contains(strings.Join(spec.Access.AuthorizedKeys, "\n"), strings.Fields(testPublicKey)[1]) {
 		t.Errorf("the owner's key is not among %v", spec.Access.AuthorizedKeys)
 	}
+}
+
+func TestAnImageSaysWhatItRuns(t *testing.T) {
+	site := newComputeContainerSite(t)
+	ann := site.signIn(store.DefaultTenantID, "ann", "user")
+	const route = "/api/v1/compute-containers/image-program"
+	if rec := site.do(ann, "POST", route, `{"image":"ubuntu:24.04"}`); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"command":"/entry serve --port=80"}` {
+		t.Fatalf("answered %d %s", rec.Code, rec.Body)
+	}
+	site.want(site.do(ann, "POST", route, `{"image":""}`), http.StatusBadRequest, "COMPUTE_CONTAINER_REQUEST_INVALID")
+}
+
+func TestAnImageIsNotReadWithoutAnOpenNode(t *testing.T) {
+	site := newComputeContainerSite(t, func(p *ccrow.Policy) { p.Open = ccrow.OpenNone })
+	rec := site.do(site.signIn(store.DefaultTenantID, "ann", "user"), "POST", "/api/v1/compute-containers/image-program", `{"image":"ubuntu:24.04"}`)
+	site.want(rec, http.StatusConflict, "COMPUTE_CONTAINER_IMAGE_UNREAD")
 }
 
 func TestOffersSayWhatTheSiteAllows(t *testing.T) {

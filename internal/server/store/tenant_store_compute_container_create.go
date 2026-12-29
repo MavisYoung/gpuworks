@@ -180,6 +180,13 @@ func (t *TenantStore) createComputeContainerRows(tx *gorm.DB, w ccrow.ComputeCon
 	for pos, p := range w.Ports {
 		rows = append(rows, portRow(w.ID, pos, p))
 	}
+	keys := make([]uint, 0, len(w.Keys))
+	for _, k := range w.Keys {
+		keys = append(keys, k.ID)
+	}
+	if err := t.attachSSHKeys(tx, w.ID, w.UserID, keys); err != nil {
+		return err
+	}
 	for _, row := range rows {
 		if err := t.mark(tx).Create(row).Error; err != nil {
 			return err
