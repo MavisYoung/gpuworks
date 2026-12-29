@@ -80,8 +80,8 @@ func TestActionsFollowTheState(t *testing.T) {
 }
 
 func TestEveryKeyIsWrittenOnce(t *testing.T) {
-	a, b := sshkeys.Key{PublicKey: "a"}, sshkeys.Key{PublicKey: "b"}
-	if got := lines([]sshkeys.Key{a}, []sshkeys.Key{b, a}, nil); !slices.Equal(got, []string{"a", "b"}) {
+	keys := []sshkeys.Key{{UserID: 1, PublicKey: "a"}, {UserID: 2, PublicKey: "b"}, {UserID: 2, PublicKey: "a"}}
+	if got := authorizedKeys(ccrow.ComputeContainer{Keys: keys}); !slices.Equal(got, []string{"a", "b"}) {
 		t.Errorf("%v", got)
 	}
 }

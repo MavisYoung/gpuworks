@@ -97,6 +97,7 @@ var rpcOwners = map[string]owner{
 	proto.RPCComputeContainerVolumeSend:    ownComputeContainer,
 	proto.RPCComputeContainerVolumeCopy:    ownComputeContainer,
 	proto.RPCComputeContainerImagePush:     ownComputeContainer,
+	proto.RPCComputeContainerImageProgram:  ownComputeContainer,
 	// Answered by package conn.
 	proto.RPCNodeConnectionDiagnostics: ownElsewhere,
 	proto.RPCAgentUpgrade:              ownElsewhere,

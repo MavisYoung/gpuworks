@@ -40,7 +40,11 @@ export default function FormDialog<T extends FieldValues>({ title, submitLabel, 
     <Dialog open onOpenChange={(next) => { if (!next && !submitting) onClose(); }} disablePointerDismissal>
       <DialogContent nestedBackdrop closeButtonLabel={tCommon("actions.close")} closeButtonDisabled={submitting} className="flex flex-col" style={{ width: "min(480px, calc(100vw - 32px))" }}>
         <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
-        <form ref={ref} noValidate className="flex min-h-0 flex-col gap-4" onSubmit={formSubmit(form, () => ref.current, submit)}>
+        <form ref={ref} noValidate className="flex min-h-0 flex-col gap-4" onSubmit={(event) => {
+          // Opened from a field of another form, that form is not sent with it.
+          event.stopPropagation();
+          void formSubmit(form, () => ref.current, submit)(event);
+        }}>
           <div className="relative flex min-h-0 flex-col gap-4 overflow-auto p-1">
             {children}
             {error && <Notice tone="danger" role="alert" title={error} />}

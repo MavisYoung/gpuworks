@@ -3,6 +3,7 @@ package computecontainer
 import (
 	"maps"
 	"path"
+	"slices"
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
@@ -20,17 +21,16 @@ const (
 const pidsLimit = 32768
 
 // surroundings is what a compute container's row does not hold but its node must be
-// told, read when the body is made, so that a changed key or pull rule
+// told, read when the body is made, so that a changed model path or pull rule
 // reaches the node with the next body.
 type surroundings struct {
 	Volume *ccrow.Volume
 	Shared map[uint]ccrow.SharedDir // by ID
 	// ModelPaths is where the node has the models, by ID.
-	ModelPaths     map[uint]string
-	AuthorizedKeys []string
-	HostKey        string
-	Pull           []proto.ImagePullCandidate
-	Policy         ccrow.Policy
+	ModelPaths map[uint]string
+	HostKey    string
+	Pull       []proto.ImagePullCandidate
+	Policy     ccrow.Policy
 }
 
 // placed reports whether a node holds cc, or is to create it.
@@ -46,7 +46,7 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 		Image: cc.Image, ImagePullCandidates: in.Pull,
 		RunProgram: cc.RunProgram, Entrypoint: cc.Entrypoint, Command: cc.Command, Env: containerEnv(in.Policy, cc),
 		CPUMillis: cc.CPUMillis, MemoryBytes: cc.MemoryBytes, ShmBytes: cc.ShmBytes, PidsLimit: pidsLimit,
-		Access: proto.ComputeContainerAccess{AuthorizedKeys: in.AuthorizedKeys, SSHHostKey: in.HostKey, WebPasswordHash: cc.WebPasswordHash},
+		Access: proto.ComputeContainerAccess{AuthorizedKeys: authorizedKeys(cc), SSHHostKey: in.HostKey, WebPasswordHash: cc.WebPasswordHash},
 	}
 	if cc.State == proto.ComputeContainerWaiting {
 		// A created container waits stopped: it has no cards until the claim.
@@ -57,6 +57,19 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 	if cc.Snapshot.State == proto.ComputeContainerSnapshotRunning {
 		out.Snapshot = &proto.ComputeContainerSnapshot{
 			Seq: cc.Snapshot.Seq, Ref: proto.ComputeContainerSnapshotRef(cc.ID, cc.Snapshot.Seq), MaxBytes: in.Policy.ImageLimitBytes,
+		}
+	}
+	return out
+}
+
+// authorizedKeys are the lines of the keys that log in to cc, each once: two
+// accounts may have registered the same. The gateway, the only way to the
+// container's SSH server, decides at each login whether their accounts still may.
+func authorizedKeys(cc ccrow.ComputeContainer) []string {
+	out := []string{}
+	for _, k := range cc.Keys {
+		if !slices.Contains(out, k.PublicKey) {
+			out = append(out, k.PublicKey)
 		}
 	}
 	return out

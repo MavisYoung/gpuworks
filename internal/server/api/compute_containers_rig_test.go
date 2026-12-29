@@ -19,12 +19,16 @@ import (
 )
 
 // computeContainerNodes are connected nodes whose agents run compute containers and
-// answer nothing: pushes are dropped and calls fail as an old agent's do.
+// know only what an image runs: pushes are dropped and other calls fail as an
+// old agent's do.
 type computeContainerNodes struct{}
 
 func (computeContainerNodes) HasCap(string, string) bool                 { return true }
 func (computeContainerNodes) PushToNode(string, proto.StateUpdate) error { return nil }
-func (computeContainerNodes) CallNode(context.Context, string, string, any) (json.RawMessage, error) {
+func (computeContainerNodes) CallNode(_ context.Context, _, method string, _ any) (json.RawMessage, error) {
+	if method == proto.RPCComputeContainerImageProgram {
+		return json.RawMessage(`{"entrypoint":["/entry"],"cmd":["serve","--port=80"]}`), nil
+	}
 	return nil, errors.New("unknown method")
 }
 func (computeContainerNodes) OpenComputeContainerTunnel(context.Context, string, string, int) (net.Conn, error) {

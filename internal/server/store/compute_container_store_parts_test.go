@@ -201,31 +201,6 @@ func TestWaitingComputeContainerOverQuotaStopsReserving(t *testing.T) {
 	}
 }
 
-func TestAdministratorKeys(t *testing.T) {
-	f := newWSFixture(t)
-	for _, admin := range []struct {
-		user   uint
-		tenant TenantID
-	}{{f.alice, DefaultTenantID}, {f.carol, 2}, {f.bob, DefaultTenantID}} {
-		if admin.user != f.bob {
-			seedRows(t, f.s, &UserSSHKey{TenantID: admin.tenant, UserID: admin.user, Name: "k", PublicKey: "ssh-ed25519 A", Fingerprint: "f"})
-			if err := f.s.DB().Model(&User{}).Where("id = ?", admin.user).Update("role", "admin").Error; err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	keys, err := f.s.AdministratorSSHKeysAcrossTenants()
-	if err != nil || len(keys) != 2 || len(keys[0]) != 1 || keys[0][0].UserID != f.alice || len(keys[2]) != 1 {
-		t.Fatalf("keys = %+v, %v", keys, err)
-	}
-	if err := f.s.DB().Model(&User{}).Where("id = ?", f.alice).Update("disabled_at", time.Now()).Error; err != nil {
-		t.Fatal(err)
-	}
-	if keys, err := f.s.AdministratorSSHKeysAcrossTenants(); err != nil || len(keys[0]) != 0 {
-		t.Fatalf("a disabled administrator's key = %+v, %v", keys, err)
-	}
-}
-
 func TestSnapshotFailureAndPolicy(t *testing.T) {
 	f := newWSFixture(t, 1)
 	ten := f.tenant(DefaultTenantID)

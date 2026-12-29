@@ -135,8 +135,11 @@ type ComputeContainer struct {
 	Env        []Env
 	Mounts     []Mount
 	Ports      []Port
-	VolumeID   string
-	SSHUser    string
+	// Keys are the keys that log in to it over SSH: some of its owner's, and
+	// those administrators added of their own.
+	Keys     []sshkeys.Key
+	VolumeID string
+	SSHUser  string
 	// WebPasswordHash as proto.ComputeContainerAccess.
 	WebPasswordHash string
 
@@ -320,8 +323,7 @@ type Filter struct {
 // NodeSet is what the bodies of a node's compute containers are made from.
 type NodeSet struct {
 	ComputeContainers []ComputeContainer
-	Volumes           map[string]Volume      // by ID, those the compute containers mount
-	Keys              map[uint][]sshkeys.Key // by owner
+	Volumes           map[string]Volume // by ID, those the compute containers mount
 }
 
 // EntryPool are the server's ports First to Last, at which the declared ports of

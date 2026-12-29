@@ -37,6 +37,8 @@ type ComputeContainers interface {
 	PushImage(p proto.ComputeContainerImagePushParams) (proto.ComputeContainerImagePushStatus, error)
 	SendVolume(ctx context.Context, p proto.ComputeContainerVolumeSendParams, raw net.Conn) (proto.ComputeContainerVolumeSendResult, error)
 	VolumeReceiver(ctx context.Context, transferID string) (net.Conn, error)
+	// ImageProgram serves proto.RPCComputeContainerImageProgram.
+	ImageProgram(ctx context.Context, p proto.ComputeContainerImageProgramParams) (proto.ComputeContainerImageProgramResult, error)
 }
 
 // WithComputeContainers makes the connection serve w; without it the node offers no
@@ -98,6 +100,9 @@ var computeContainerRPCs = map[string]computeContainerRPC{
 	}),
 	proto.RPCComputeContainerImagePush: answering(func(_ context.Context, w ComputeContainers, p proto.ComputeContainerImagePushParams) (proto.ComputeContainerImagePushStatus, error) {
 		return w.PushImage(p)
+	}),
+	proto.RPCComputeContainerImageProgram: answering(func(ctx context.Context, w ComputeContainers, p proto.ComputeContainerImageProgramParams) (proto.ComputeContainerImageProgramResult, error) {
+		return w.ImageProgram(ctx, p)
 	}),
 }
 

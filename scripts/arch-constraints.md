@@ -1046,9 +1046,11 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `cross_tenant_compute_containers.go` `NodeComputeContainersAcrossTenants`（a）：组装一个节点上所有租户计算容器的下发内容。
 - `node_delete_compute_containers.go` `forsakeNodeComputeContainers`（c）：删节点时处理其上所有租户的计算容器。
 - `node_delete_compute_containers.go` `nodeComputeContainerRefusals`（c）：删节点前的引用检查。
-- `ssh_keys.go` `AdministratorSSHKeysAcrossTenants`（a）：管理员公钥下发到所有租户的计算容器。
 - `compute_container_idle.go` `SetComputeContainersIdleAcrossTenants`（a）：闲置清扫一次写入所有租户计算容器的闲置起点。
 - `compute_container_idle.go` `writeIdle`（c）：上一项的写入语句。
+- `compute_container_ssh_keys.go` `addSSHKeysTo`（c）：按容器的关联行取公钥，管理员附加的公钥可以属于别的租户。
+- `compute_container_ssh_keys.go` `accountSSHKeyIDs`（c）：给容器指定公钥时读调用者自己的公钥，管理员可以来自别的租户。
+- `compute_container_ssh_keys.go` `openedBySSHKeys`（c）：删除公钥时找出它能登录的所有租户的容器，通知它们的节点。
 - `compute_container_volumes.go` `GetComputeContainerVolumeAcrossTenants`（a）：服务按 id 读任意租户的数据卷。
 - `compute_container_volumes.go` `ListComputeContainerVolumesAcrossTenants`（a）：管理员的数据卷列表。
 - `compute_container_queue.go` `readPass`（a）：排队一遍读所有租户等待中的计算容器。
@@ -1058,7 +1060,6 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `compute_container_queue.go` `readBounds`（c）：上一项读它们绑定过的卡。
 - `ssh_keys.go` `deleteSSHKeysTx`（c）：删除集函数，id 由调用方经租户句柄读出。
 - `ssh_keys.go` `SSHLoginsByFingerprintAcrossTenants`（b）：SSH 跳板在知道租户之前按指纹找登记过公钥的账号。
-- `ssh_keys.go` `SSHKeysOfAccountsAcrossTenants`（a）：下发节点内容时按属主账号取公钥。
 - `storage_compute_container_users.go` `addStorageComputeContainerUsers`（c）：删除或搬移存储前的引用检查。
 - `tenant_store_compute_container_claim.go` `memoryGiven`（c）：节点的内存由所有租户的计算容器共用，认领前按节点汇总已分出的内存。
 - `tenant_store_compute_container_claim.go` `queueClaim`（c）：等待队列是全平台共用的，按总长限流。
@@ -1439,6 +1440,7 @@ CGO_ENABLED=0 go run ./scripts/sessionreach -members   # 每个成员与它的�
 - 放宽 `api_routes_session` 137→138（GWKS-1289）：新增 `GET /api/v1/compute-containers/{id}/logs`，算力容器的日志只在它所在的节点上，读它必须经 agent 会话向节点实时取，没有不经会话的做法；回落条件：算力容器的日志随实例日志一样上送并入库，这条路由改为读库后，降回 137
 - 放宽 `api_routes_session` 138→139（GWKS-1289）：新增 `GET /api/v1/compute-containers/{id}/terminal`，算力容器里的交互 shell 只存在于它所在的节点上，按键与输出必须经 agent 会话实时往返，没有不经会话的做法；回落条件：节点、实例与算力容器的终端合并为一条路由后，降回 138 以下
 - 放宽 `api_routes_session` 139→140（GWKS-939）：P800 OAM 接入的后续功能（#809）新增管理员切分及恢复整卡共用的 POST 路由，需由目标 Agent 读取实时占用、操作本机 SR-IOV 并核对设备，控制端缓存无法完成；回落条件：节点维护统一为持久化任务、该路由不再直接调用 Agent 时降回 139
+- 放宽 `api_routes_session` 140→141（GWKS-1289）：新增 `POST /api/v1/compute-containers/image-program`，新建算力容器时显示镜像自带的启动命令；要拉取镜像的节点才有到镜像仓库的网络与凭据，用户保存的镜像也只在节点上，由 server 按用户填写的地址直接访问则等于让普通用户指使 server 连接任意主机，没有不经会话的做法；回落条件：镜像自带的启动命令随节点镜像清单上报并入库，这条路由改为读库后，降回 140
 
 图的规则（`scripts/sessionreach/graph.go`）：边是静态调用，以及对本包函数、方法值、闭包的任何引用；构造本包类型的值
 （复合字面量、`new`、类型转换）引用它的全部方法；写进本包变量（局部变量、包级变量）与结构字段的值，从读它的地方都可到达，

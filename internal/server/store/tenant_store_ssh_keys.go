@@ -81,7 +81,16 @@ func (t *TenantStore) removeSSHKey(by *Audit, userID, id uint) error {
 			return sshkeys.ErrMissing
 		}
 		w.changed(SSHKeyAuditObject(t.id, id, rows[0].Name))
-		w.then(func() { t.s.publishOwned(t.id, sshkeys.Topic, uintKey(userID), "removed") })
+		opened, err := openedBySSHKeys(tx, []uint{id})
+		if err != nil {
+			return err
+		}
+		w.then(func() {
+			t.s.publishOwned(t.id, sshkeys.Topic, uintKey(userID), "removed")
+			for _, cc := range opened {
+				t.s.computeContainerChanged(cc.TenantID, cc.ID, true)
+			}
+		})
 		return deleteSSHKeysTx(tx, []uint{id})
 	})
 }

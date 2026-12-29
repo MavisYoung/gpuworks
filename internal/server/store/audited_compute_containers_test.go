@@ -98,6 +98,7 @@ func TestAuditedComputeContainerWrites(t *testing.T) {
 	audited("port visibility", func() error {
 		return errOf(ten.SetComputeContainerPortVisibility(w.ID, 80, ccrow.VisibilityPublic, ""))
 	}, ccObject)
+	audited("SSH keys", func() error { return errOf(ten.SetComputeContainerSSHKeys(w.ID, f.alice, nil)) }, ccObject)
 	audited("remove port", func() error { return errOf(ten.RemoveComputeContainerPort(w.ID, 80)) }, ccObject)
 	until := time.Now().Add(time.Hour)
 	audited("keep", func() error { return errOf(ten.KeepComputeContainerUntil(w.ID, &until)) }, ccObject)

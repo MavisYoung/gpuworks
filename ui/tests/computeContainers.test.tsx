@@ -4,7 +4,7 @@ import React from "react";
 import { I18nextProvider } from "react-i18next";
 import { createI18n, dom } from "./helpers/dom.ts";
 import { trackMessageChannels } from "./helpers/trackedMessageChannels.ts";
-import { container, offer, offers, savedImage, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
+import { container, containerKey, offer, offers, savedImage, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
 
 // The compute containers page: the list's states, the controls the server's
 // actions allow, a start refused for lack of cards, creating a container by
@@ -281,7 +281,7 @@ test("a container is created from the keyboard, with the default storage", async
   await user.keyboard("{Enter}");
   await waitFor(() => assert.equal(calls.filter((call) => call[0] === "create").length, 1));
   assert.deepEqual(calls.find((call) => call[0] === "create")?.[1], {
-    name: "train-b", image: "ubuntu:24.04", run_program: false, gpu: { vendor: "nvidia", model: "RTX 4090", count: 1 }, volume: { name: "", storage_id: 2 },
+    name: "train-b", image: "ubuntu:24.04", run_program: false, gpu: { vendor: "nvidia", model: "RTX 4090", count: 1 }, volume: { name: "", storage_id: 2 }, ssh_key_ids: [7],
   });
 });
 
@@ -378,34 +378,140 @@ test("a new volume keeps the site's hard limit unless the user switches it off",
   assert.deepEqual(calls.at(-1), ["createVolume", { name: "scratch", storage_id: 2, hard_limit: false }]);
 });
 
-test("a container runs the image's program or a command only when asked to", async () => {
-  serve([]);
-  computeContainerApi.create = async (request) => { calls.push(["create", request]); return container({ name: request.name }); };
-  const user = mount();
+/** Opens the create dialog and fills in all it needs but the keys. */
+async function fillCreateDialog(user: ReturnType<typeof mount>, image = "ubuntu:24.04") {
   await screen.findByText(t.list.empty);
   await user.click(screen.getAllByRole("button", { name: t.action.create })[0]);
   const dialog = await screen.findByRole("dialog");
   await user.type(await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "web");
-  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "ubuntu:24.04");
+  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), image);
   await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
   await user.keyboard("{ArrowDown}{Enter}");
-  const submit = within(dialog).getByRole("button", { name: t.create.submit });
-  const sent = async (count: number) => {
-    await waitFor(() => assert.equal(calls.filter((call) => call[0] === "create").length, count));
-    const { run_program, entrypoint } = calls.filter((call) => call[0] === "create").at(-1)?.[1] as Record<string, unknown>;
-    return { run_program, entrypoint };
-  };
-  assert.ok(within(dialog).getByText(t.create.launchNoneHelp));
+  return dialog;
+}
+
+/** Has the server refuse creating, so the dialog stays, and gives each request sent. */
+function refuseCreating() {
   computeContainerApi.create = async (request) => { calls.push(["create", request]); throw new Error("full"); };
-  await user.click(within(dialog).getByRole("tab", { name: t.create.launchImage }));
+  const requests = () => calls.filter((call) => call[0] === "create").map((call) => call[1] as Record<string, unknown>);
+  return async (count: number) => {
+    await waitFor(() => assert.equal(requests().length, count));
+    return requests()[count - 1];
+  };
+}
+
+test("the command starts out as the image's own, and only a changed one is sent", async () => {
+  serve([]);
+  const sent = refuseCreating();
+  const asked: string[] = [];
+  computeContainerApi.imageProgram = async (image) => { asked.push(image); return { command: "/entry serve" }; };
+  const user = mount();
+  const dialog = await fillCreateDialog(user);
+  const submit = within(dialog).getByRole("button", { name: t.create.submit });
+  assert.ok(within(dialog).getByText(t.create.launchNoneHelp));
   await user.click(submit);
-  assert.deepEqual(await sent(1), { run_program: true, entrypoint: undefined });
+  const none = await sent(1);
+  assert.deepEqual([none.run_program, none.entrypoint], [false, undefined]);
+  assert.deepEqual(asked, []);
+
   await user.click(within(dialog).getByRole("tab", { name: t.create.launchCommand }));
+  const command = within(dialog).getByRole<HTMLTextAreaElement>("textbox", { name: new RegExp(`^${t.create.command}`) });
+  await waitFor(() => assert.equal(command.value, "/entry serve"), { timeout: 3000 });
+  assert.ok(within(dialog).getByText(t.create.commandFrom.found));
+  assert.deepEqual(asked, ["ubuntu:24.04"]);
   await user.click(submit);
-  assert.ok(await within(dialog).findByText(t.create.commandRequired));
-  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.create.command}`) }), "cd /workspace{Enter}python serve.py | tee log");
+  const image = await sent(2);
+  assert.deepEqual([image.run_program, image.entrypoint], [true, undefined]);
+
+  await user.clear(command);
   await user.click(submit);
-  assert.deepEqual(await sent(2), { run_program: undefined, entrypoint: ["/bin/sh", "-c", "cd /workspace\npython serve.py | tee log"] });
+  assert.equal((await sent(3)).run_program, true);
+
+  await user.type(command, "cd /workspace{Enter}python serve.py | tee log");
+  await user.click(submit);
+  const own = await sent(4);
+  assert.deepEqual([own.run_program, own.entrypoint], [undefined, ["/bin/sh", "-c", "cd /workspace\npython serve.py | tee log"]]);
+
+  // Another image does not take away what the user wrote.
+  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "-slim");
+  await waitFor(() => assert.equal(asked.at(-1), "ubuntu:24.04-slim"), { timeout: 3000 });
+  assert.equal(command.value, "cd /workspace\npython serve.py | tee log");
+});
+
+test("an image without a command, and one that cannot be read, say so", async () => {
+  for (const [program, text] of [
+    [async () => ({ command: "" }), t.create.commandFrom.none],
+    [async () => { throw new Error("unread"); }, t.create.commandFrom.unread],
+  ] as const) {
+    serve([]);
+    const sent = refuseCreating();
+    computeContainerApi.imageProgram = program;
+    const user = mount();
+    const dialog = await fillCreateDialog(user);
+    await user.click(within(dialog).getByRole("tab", { name: t.create.launchCommand }));
+    assert.ok(await within(dialog).findByText(text, undefined, { timeout: 3000 }));
+    await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+    assert.equal((await sent(1)).run_program, true);
+    cleanup();
+    calls.length = 0;
+  }
+});
+
+test("one of several keys has to be chosen, and without any the container is still created", async () => {
+  serve([]);
+  const sent = refuseCreating();
+  computeContainerApi.sshKeys = async () => ({ items: [sshKey(), sshKey({ id: 8, name: "desk" })], total: 2 });
+  let user = mount();
+  let dialog = await fillCreateDialog(user);
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  assert.ok(await within(dialog).findByText(t.keys.required));
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.keys.own}`) }));
+  await user.keyboard("desk{Enter}");
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  assert.deepEqual((await sent(1)).ssh_key_ids, [8]);
+  cleanup();
+
+  computeContainerApi.sshKeys = async () => ({ items: [], total: 0 });
+  user = mount();
+  dialog = await fillCreateDialog(user);
+  assert.ok(within(dialog).getByText(t.create.keysEmpty));
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  assert.equal((await sent(2)).ssh_key_ids, undefined);
+});
+
+test("a key added while creating is chosen, and sends only its own form", async () => {
+  serve([]);
+  const sent = refuseCreating();
+  computeContainerApi.sshKeys = async () => ({ items: [], total: 0 });
+  computeContainerApi.addSSHKey = async () => sshKey({ id: 9, name: "fresh" });
+  const user = mount();
+  const dialog = await fillCreateDialog(user);
+  await user.click(within(dialog).getByRole("button", { name: t.keys.add }));
+  const adding = await screen.findByRole("dialog", { name: t.keys.add });
+  await user.type(within(adding).getByRole("textbox", { name: new RegExp(`^${t.keys.publicKey}`) }), "ssh-ed25519 AAAAC3Nza fresh");
+  await user.click(within(adding).getByRole("button", { name: t.keys.add }));
+  await within(dialog).findByText("fresh");
+  assert.equal(calls.filter((call) => call[0] === "create").length, 0);
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  assert.deepEqual((await sent(1)).ssh_key_ids, [9]);
+});
+
+test("everybody changes their own keys on a container and sees the others'", async () => {
+  serve([container({ ssh_keys: [containerKey(), containerKey({ id: 20, name: "ops", owner_id: 1, owner: "admin" })] })]);
+  computeContainerApi.sshKeys = async () => ({ items: [sshKey(), sshKey({ id: 8, name: "desk" })], total: 2 });
+  computeContainerApi.setSSHKeys = async (id, keys) => { calls.push(["setKeys", id, keys]); return container(); };
+  const user = mount("/compute-containers?detail=cc-0123456789ab");
+  const drawer = await screen.findByRole("dialog");
+  const held = await within(drawer).findByRole("list", { name: t.drawer.sshKeys });
+  assert.ok(within(held).getByText(new RegExp(fill(t.drawer.keyOf, { name: "ops", owner: "admin" }).replace(/[()]/g, "\\$&"))));
+  await user.click(within(drawer).getByRole("button", { name: t.drawer.editKeys }));
+  const dialog = await screen.findByRole("dialog", { name: t.drawer.editKeys });
+  assert.ok(within(dialog).getByText("laptop"));
+  assert.equal(within(dialog).queryByText("ops"), null);
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.keys.own}`) }));
+  await user.keyboard("desk{Enter}");
+  await user.click(within(dialog).getByRole("button", { name: t.drawer.saveKeys }));
+  await waitFor(() => assert.deepEqual(calls.find((call) => call[0] === "setKeys"), ["setKeys", "cc-0123456789ab", [7, 8]]));
 });
 
 test("data volumes offer what each one's actions list", async () => {

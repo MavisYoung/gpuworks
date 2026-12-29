@@ -208,6 +208,21 @@ pre,
   opacity: 1;
 }
 
+/* Zeron measures the row for highlights. Let wrapped content grow that row,
+   keeping each density's single-line height and leaving h-auto callers alone. */
+:is(
+  [data-slot="combobox-item"],
+  [role="option"][data-proximity-index],
+  :is([role="menuitem"], [role="menuitemradio"])[data-proximity-index]
+):is(.h-control-md, .h-control-lg, .h-control-xl) {
+  height: auto;
+  padding-block: var(--spacing);
+
+  &.h-control-md { min-height: var(--control-height-md); }
+  &.h-control-lg { min-height: var(--control-height-lg); }
+  &.h-control-xl { min-height: var(--control-height-xl); }
+}
+
 @layer base {
   :where(code:not(pre code)) {
     padding-inline: 0.3em;

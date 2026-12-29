@@ -23,6 +23,16 @@ func init() {
 		},
 		objectID: answeredID,
 	}}
+	auditCases["POST /api/v1/compute-containers/image-program"] = []auditCase{{
+		afterEffect: true,
+		request: func(t *testing.T, rig *tokenRig) (string, string, auditCaseObject) {
+			var node store.Node
+			if err := rig.st.DB().First(&node, openComputeContainerNode(t, rig.st)).Error; err != nil {
+				t.Fatal(err)
+			}
+			return "/api/v1/compute-containers/image-program", `{"image":"ubuntu:24.04"}`, auditCaseObject{kind: "node", id: node.UUID, name: node.Hostname}
+		},
+	}}
 	for route, c := range map[string]struct{ state, suffix, body string }{
 		"DELETE /api/v1/compute-containers/{id}":                 {proto.ComputeContainerRunning, "", ""},
 		"POST /api/v1/compute-containers/{id}/start":             {proto.ComputeContainerStopped, "/start", `{}`},
@@ -35,6 +45,7 @@ func init() {
 		"PATCH /api/v1/compute-containers/{id}/ports/{port}":     {proto.ComputeContainerRunning, "/ports/8888", `{"visibility":"public"}`},
 		"DELETE /api/v1/compute-containers/{id}/ports/{port}":    {proto.ComputeContainerRunning, "/ports/8888", ""},
 		"POST /api/v1/compute-containers/{id}/ports/{port}/open": {proto.ComputeContainerRunning, "/ports/8888/open", ""},
+		"PUT /api/v1/compute-containers/{id}/ssh-keys":           {proto.ComputeContainerRunning, "/ssh-keys", `{"ssh_key_ids":[]}`},
 		"GET /api/v1/compute-containers/{id}/terminal":           {proto.ComputeContainerRunning, "/terminal", ""},
 	} {
 		// The caller is the site's administrator: the second case changes

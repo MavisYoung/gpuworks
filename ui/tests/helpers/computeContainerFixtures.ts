@@ -1,4 +1,4 @@
-import type { ComputeContainer, ComputeContainerOffer, ComputeContainerOffers, ComputeContainerPolicy, ComputeContainerSavedImage, ComputeContainerVolume, SSHKey } from "../../src/computeContainerApi.ts";
+import type { ComputeContainer, ComputeContainerOffer, ComputeContainerOffers, ComputeContainerPolicy, ComputeContainerSavedImage, ComputeContainerSSHKey, ComputeContainerVolume, SSHKey } from "../../src/computeContainerApi.ts";
 
 /** Wire shapes of internal/server/api/dto/compute_containers.go. */
 export function volume(overrides: Partial<ComputeContainerVolume> = {}): ComputeContainerVolume {
@@ -15,6 +15,11 @@ export const savedImage = (overrides: Partial<ComputeContainerSavedImage> = {}):
   node_uuid: "node-1", node: "gpu-01", size_bytes: 12 * 1024 ** 3, in_use: false, deleting: false, registry_image: "", push_state: "", push_message: "", actions: ["delete"], created_at: "2026-12-21T08:00:00Z", ...overrides,
 });
 
+/** sshKey() as a container lists it. */
+export const containerKey = (overrides: Partial<ComputeContainerSSHKey> = {}): ComputeContainerSSHKey => ({
+  id: 7, name: "laptop", fingerprint: "SHA256:abcdefgh", owner_id: 3, owner: "alice", ...overrides,
+});
+
 export function container(overrides: Partial<ComputeContainer> = {}): ComputeContainer {
   return {
     id: "cc-0123456789ab", name: "train-a", owner_id: 3, owner: "alice", state: "running", node_uuid: "node-1", node: "gpu-01",
@@ -22,9 +27,9 @@ export function container(overrides: Partial<ComputeContainer> = {}): ComputeCon
     gpu: { vendor: "nvidia", model: "RTX 4090", count: 2, indexes: [0, 1] },
     cpu_millis: 16000, memory_bytes: 64 * 1024 ** 3, volume: volume({ compute_container_id: "cc-0123456789ab", actions: ["resize"] }),
     mounts: [], ports: [{ port: 8888, name: "jupyter", protocol: "http", visibility: "private", url: "https://8888-cc-0123456789ab.apps.example.test/", address: "" }],
-    snapshot: null, move: null, ssh_command: "ssh -J gw@gateway.example.test:2222 root@cc-0123456789ab", ssh_config: "Host cc-0123456789ab\n  HostName cc-0123456789ab\n  User root\n  ProxyJump gw@gateway.example.test:2222",
+    snapshot: null, move: null, ssh_keys: [containerKey()], ssh_command: "ssh -J gw@gateway.example.test:2222 root@cc-0123456789ab", ssh_config: "Host cc-0123456789ab\n  HostName cc-0123456789ab\n  User root\n  ProxyJump gw@gateway.example.test:2222",
     system_disk_bytes: 5 * 1024 ** 3, unisolated: false, program_exit_code: null, queue_ahead: null, wait_deadline: null, idle_since: null, idle_stop_at: null,
-    idle_stop_soon: false, actions: ["stop", "restart", "delete", "save_image", "edit_ports", "keep", "connect", "logs", "open_port"],
+    idle_stop_soon: false, actions: ["stop", "restart", "delete", "save_image", "edit_ports", "keep", "connect", "logs", "open_port", "edit_ssh_keys"],
     created_at: "2026-12-20T08:00:00Z", started_at: "2026-12-20T08:01:00Z", stopped_at: null, ...overrides,
   };
 }

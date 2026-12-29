@@ -43,6 +43,7 @@ var coreRouteActions = map[string]auth.Action{
 	"GET /api/v1/compute-containers":                         auth.ActionComputeContainersRead,
 	"POST /api/v1/compute-containers":                        auth.ActionComputeContainersCreate,
 	"GET /api/v1/compute-containers/offers":                  auth.ActionComputeContainersRead,
+	"POST /api/v1/compute-containers/image-program":          auth.ActionComputeContainersCreate,
 	"GET /api/v1/compute-containers/{id}":                    auth.ActionComputeContainersRead,
 	"DELETE /api/v1/compute-containers/{id}":                 auth.ActionComputeContainersDelete,
 	"POST /api/v1/compute-containers/{id}/start":             auth.ActionComputeContainersOperate,
@@ -54,6 +55,7 @@ var coreRouteActions = map[string]auth.Action{
 	"POST /api/v1/compute-containers/{id}/ports":             auth.ActionComputeContainersOperate,
 	"PATCH /api/v1/compute-containers/{id}/ports/{port}":     auth.ActionComputeContainersOperate,
 	"DELETE /api/v1/compute-containers/{id}/ports/{port}":    auth.ActionComputeContainersOperate,
+	"PUT /api/v1/compute-containers/{id}/ssh-keys":           auth.ActionComputeContainersOperate,
 	"GET /api/v1/compute-containers/{id}/logs":               auth.ActionComputeContainersRead,
 	"GET /api/v1/compute-containers/{id}/terminal":           auth.ActionComputeContainersConnect,
 	"POST /api/v1/compute-containers/{id}/ports/{port}/open": auth.ActionComputeContainersConnect,
@@ -152,6 +154,8 @@ var coreRouteActions = map[string]auth.Action{
 	"GET /api/v1/nodes/{uuid}/terminal":                auth.ActionNodesTerminal,
 	"GET /api/v1/nodes/{uuid}/terminal/settings":       auth.ActionNodesTerminal,
 	"GET /api/v1/terminal/sessions":                    auth.ActionNodesTerminal,
+	"POST /api/v1/terminal/sessions/{id}/disconnect":   auth.ActionNodesTerminal,
+	"POST /api/v1/terminal/sessions/disconnect-all":    auth.ActionNodesTerminal,
 
 	// Clusters.
 	"GET /api/v1/kube/clusters":                 auth.ActionClustersRead,

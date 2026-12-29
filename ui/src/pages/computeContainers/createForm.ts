@@ -9,9 +9,12 @@ export type CreateValues = {
   name: string;
   image: string;
   webPassword: string;
-  /** What runs besides SSH: nothing, the image's program, or `command`. */
-  launch: "none" | "image" | "command";
+  /** What runs besides SSH: nothing, or `command`. */
+  launch: "none" | "command";
   command: string;
+  /** What the image runs by itself, which `command` starts out as; empty while unknown. */
+  imageCommand: string;
+  sshKeyIds: string[];
   /** offerKey of the chosen GPU model. */
   model: string;
   count: number | null;
@@ -39,7 +42,7 @@ export const offerKey = (offer: Pick<ComputeContainerOffer, "vendor" | "model">)
 export const officialImage = (images: OfficialImage[], image: string) => images.find((item) => item.image === image.trim());
 
 export const createDefaults = (image = ""): CreateValues => ({
-  name: "", image, webPassword: "", launch: "none", command: "", model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
+  name: "", image, webPassword: "", launch: "none", command: "", imageCommand: "", sshKeyIds: [], model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
   volumeMode: "new", volumeName: "", storageId: "", limitGiB: null, hardLimit: null, volumeId: "",
   mounts: [], ports: [], env: [], sshUser: "",
 });
@@ -62,12 +65,15 @@ const needModel = (t: TFunction<"computeContainers">, values: CreateValues, need
 
 export const moveSchema = (t: TFunction<"computeContainers">) => schemaOf((values, need) => needModel(t, values, need));
 
-/** Only what the form cannot be sent without; every rule about the values is the server's. */
-export function createSchema(t: TFunction<"computeContainers">) {
+/**
+ * Only what the form cannot be sent without; every rule about the values is the
+ * server's. A user with keys says which of them open the container.
+ */
+export function createSchema(t: TFunction<"computeContainers">, hasKeys: boolean) {
   return schemaOf((values, need) => {
     if (!values.name.trim()) need("name", t("create.nameRequired"));
     if (!values.image.trim()) need("image", t("create.imageRequired"));
-    if (values.launch === "command" && !values.command.trim()) need("command", t("create.commandRequired"));
+    if (hasKeys && values.sshKeyIds.length === 0) need("sshKeyIds", t("keys.required"));
     needModel(t, values, need);
     if (values.volumeMode === "new" && !values.storageId) need("storageId", t("create.storageRequired"));
     if (values.volumeMode === "existing" && !values.volumeId) need("volumeId", t("create.volumeRequired"));
@@ -85,6 +91,14 @@ function gpuRequest(values: CreateValues, offers: ComputeContainerOffer[]): Comp
     ...(values.node ? { node_uuid: values.node } : {}),
     ...(indexes.length ? { gpu_indexes: indexes } : {}),
   };
+}
+
+/** A command left as the image has it is the image's own program, run without a shell around it. */
+function launchRequest({ launch, command, imageCommand }: CreateValues): Pick<ComputeContainerCreateRequest, "run_program" | "entrypoint"> {
+  // Said outright: left out, an official image runs its own.
+  if (launch === "none") return { run_program: false };
+  const line = command.trim();
+  return line === "" || line === imageCommand ? { run_program: true } : { entrypoint: ["/bin/sh", "-c", line] };
 }
 
 function sizeRequest({ cpuCores, memoryGiB }: CreateValues): ComputeContainerCreateRequest["size"] {
@@ -124,7 +138,7 @@ export function createRequest(values: CreateValues, site: Pick<ComputeContainerO
   return {
     name: values.name.trim(),
     image: values.image.trim(),
-    ...(values.launch === "command" ? { entrypoint: ["/bin/sh", "-c", values.command.trim()] } : { run_program: values.launch === "image" }),
+    ...launchRequest(values),
     ...(values.webPassword && officialImage(site.images, values.image)?.web_port ? { web_password: values.webPassword } : {}),
     gpu: gpuRequest(values, site.items),
     ...(size ? { size } : {}),
@@ -132,6 +146,7 @@ export function createRequest(values: CreateValues, site: Pick<ComputeContainerO
     ...(mounts.length ? { mounts } : {}),
     ...(ports.length ? { ports } : {}),
     ...(Object.keys(env).length ? { env } : {}),
+    ...(values.sshKeyIds.length ? { ssh_key_ids: values.sshKeyIds.map(Number) } : {}),
     ...(values.sshUser.trim() ? { ssh_user: values.sshUser.trim() } : {}),
   };
 }

@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"slices"
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
-	"gpuworks.ai/gpuworks/internal/server/sshkeys"
 )
 
 // Keeping nodes and rows in step: what a node is told, and what it answers.
@@ -34,17 +32,13 @@ func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.Comput
 	if err != nil {
 		return nil, err
 	}
-	administrators, err := s.Store.AdministratorSSHKeysAcrossTenants()
-	if err != nil {
-		return nil, err
-	}
 	models := map[uint]map[uint]string{} // by model, by node
 	out := make([]proto.ComputeContainer, 0, len(set.ComputeContainers))
 	for _, cc := range set.ComputeContainers {
 		if !placed(cc) {
 			continue
 		}
-		in := surroundings{Shared: shared, ModelPaths: map[uint]string{}, AuthorizedKeys: lines(set.Keys[cc.UserID], administrators[siteWide], administrators[cc.TenantID]), Policy: policy}
+		in := surroundings{Shared: shared, ModelPaths: map[uint]string{}, Policy: policy}
 		if in.HostKey, err = s.HostKey(cc.ID); err != nil {
 			return nil, err
 		}
@@ -72,24 +66,6 @@ func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.Comput
 		out = append(out, nodeBody(cc, in))
 	}
 	return out, nil
-}
-
-// siteWide is where the keys of the site's administrators are listed.
-const siteWide = 0
-
-// lines are the authorized_keys lines of every key once. A container's sshd
-// takes the keys of all who may log in; the gateway, the only way there,
-// decides at each login whether they still may.
-func lines(lists ...[]sshkeys.Key) []string {
-	out := []string{}
-	for _, keys := range lists {
-		for _, k := range keys {
-			if !slices.Contains(out, k.PublicKey) {
-				out = append(out, k.PublicKey)
-			}
-		}
-	}
-	return out
 }
 
 // push sends compute container id to its node. A node that is away gets it with its
@@ -128,7 +104,7 @@ func (s *Service) push(id string) error {
 
 // setOf is a NodeSet of one compute container.
 func (s *Service) setOf(cc ccrow.ComputeContainer) (ccrow.NodeSet, error) {
-	set := ccrow.NodeSet{ComputeContainers: []ccrow.ComputeContainer{cc}, Volumes: map[string]ccrow.Volume{}, Keys: map[uint][]sshkeys.Key{}}
+	set := ccrow.NodeSet{ComputeContainers: []ccrow.ComputeContainer{cc}, Volumes: map[string]ccrow.Volume{}}
 	volume, err := s.volumeOf(cc)
 	if err != nil {
 		return set, err
@@ -136,8 +112,7 @@ func (s *Service) setOf(cc ccrow.ComputeContainer) (ccrow.NodeSet, error) {
 	if volume != nil {
 		set.Volumes[volume.ID] = *volume
 	}
-	set.Keys[cc.UserID], err = s.InTenant(cc.TenantID).SSHKeys(cc.UserID)
-	return set, err
+	return set, nil
 }
 
 // networksChanged tells the connected nodes that run compute containers about their

@@ -3,6 +3,7 @@ import type { ComputeContainer } from "../../computeContainerApi";
 import { Button } from "../../components/ui/button";
 import CopyButton from "../../components/CopyButton";
 import { ConsoleIcon } from "../../ui-kit/consoleIcons";
+import ContainerKeys from "./ContainerKeys";
 import { containerTerminalPath } from "./terminalPath";
 
 function Command({ title, text, copyLabel }: { title: string; text: string; copyLabel: string }) {
@@ -18,7 +19,7 @@ function Command({ title, text, copyLabel }: { title: string; text: string; copy
 }
 
 /** The ways in: SSH, and the console's terminal where the server offers it. */
-export default function ContainerAccess({ container }: { container: ComputeContainer }) {
+export default function ContainerAccess({ container, onChanged }: { container: ComputeContainer; onChanged: () => void }) {
   const { t } = useTranslation("computeContainers");
   return (
     <section aria-label={t("drawer.access")} className="flex flex-col gap-2">
@@ -35,6 +36,7 @@ export default function ContainerAccess({ container }: { container: ComputeConta
           <>
             <Command title={t("drawer.sshCommand")} text={container.ssh_command} copyLabel={t("drawer.copyCommand")} />
             <Command title={t("drawer.sshConfig")} text={container.ssh_config} copyLabel={t("drawer.copyConfig")} />
+            <ContainerKeys container={container} onChanged={onChanged} />
           </>
         )
         : <p className="text-fg-muted">{t("drawer.noSSH")}</p>}

@@ -70,6 +70,9 @@ type ComputeContainerCreateRequest struct {
 	Mounts  []ComputeContainerMountRequest `json:"mounts,omitempty"`
 	Ports   []ComputeContainerPortRequest  `json:"ports,omitempty"`
 	SSHUser string                         `json:"ssh_user,omitempty"`
+	// SSHKeyIDs are those of the caller's keys that log in to it over SSH; none
+	// by default.
+	SSHKeyIDs []uint `json:"ssh_key_ids,omitempty"`
 	// WebPassword is the login of the web interface of an official image
 	// (ComputeContainerOfferImage), 8 to 128 bytes; it is stored hashed and never answered.
 	WebPassword string `json:"web_password,omitempty"`
@@ -206,6 +209,9 @@ type ComputeContainer struct {
 	Move     *ComputeContainerMove `json:"move"`
 	MovingTo string                `json:"moving_to,omitempty"`
 
+	// SSHKeys are the keys that log in to it over SSH, administrators' own
+	// included.
+	SSHKeys []ComputeContainerSSHKey `json:"ssh_keys"`
 	// SSHCommand and SSHConfig are empty while the site has no SSH gateway.
 	SSHCommand string `json:"ssh_command"`
 	SSHConfig  string `json:"ssh_config"`
@@ -227,6 +233,33 @@ type ComputeContainer struct {
 	CreatedAt time.Time  `json:"created_at"`
 	StartedAt *time.Time `json:"started_at"`
 	StoppedAt *time.Time `json:"stopped_at"`
+}
+
+// ComputeContainerSSHKey is a key that logs in to a compute container, and whose
+// it is.
+type ComputeContainerSSHKey struct {
+	ID          uint   `json:"id"`
+	Name        string `json:"name"`
+	Fingerprint string `json:"fingerprint"`
+	OwnerID     uint   `json:"owner_id"`
+	Owner       string `json:"owner"`
+}
+
+// ComputeContainerSSHKeysRequest names those of the caller's keys that log in
+// to a compute container; it leaves other accounts' alone.
+type ComputeContainerSSHKeysRequest struct {
+	SSHKeyIDs []uint `json:"ssh_key_ids"`
+}
+
+// ComputeContainerImageProgramRequest asks what an image runs by itself.
+type ComputeContainerImageProgramRequest struct {
+	Image string `json:"image"`
+}
+
+// ComputeContainerImageProgram is that program as one line for a shell; empty
+// when the image names none.
+type ComputeContainerImageProgram struct {
+	Command string `json:"command"`
 }
 
 // ComputeContainerPage is a page of compute containers.

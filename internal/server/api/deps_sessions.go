@@ -380,7 +380,9 @@ var depsMemberGroups = map[string]memberGroup{
 	"SchedulingActivity.DeploymentsOnNodes":    memberNone,
 	"SchedulingActivity.SharingRows":           memberNone, // reads the series through the query it is given: MetricsQuery's group
 	"SchedulingActivity.SharingStats":          memberNone,
+	"Server.AllowContainerHostAccess":          memberNone,
 	"Server.AutoCheckUpdates":                  memberNone,
+	"Server.ConsoleUpgrade":                    memberNone,
 	"Server.InstallDir":                        memberNone,
 	"Server.InstallID":                         memberNone,
 	"Server.Listen":                            memberNone,
@@ -396,6 +398,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"Server.UpdateChannel":                     memberNone,
 	"Server.UpdateListen":                      memberNone,
 	"Server.Upgrade":                           memberNone,
+	"Server.WebTermMaxMode":                    memberNone,
 	"ServerDialAgent":                          memberCall,
 	"Store.*":                                  memberNone, // the replicated database: every method, by type (deps_sessions_test.go)
 	"Telemetry.Export":                         memberNone,
@@ -405,6 +408,8 @@ var depsMemberGroups = map[string]memberGroup{
 	"Terminal.Sessions.Active":                 memberNone, // store only: admission and audit
 	"Terminal.Sessions.Admits":                 memberNone, // store only: admission
 	"Terminal.Sessions.Begin":                  memberNone, // store only: admission and audit
+	"Terminal.Sessions.Disconnect":             memberNone, // in-process session handle kick
+	"Terminal.Sessions.DisconnectAll":          memberNone, // in-process session handle kick
 	"UIHandler.ServeHTTP":                      memberNone,
 	"UsageReport.Counters":                     memberNone,
 	"UsageReport.Preview":                      memberRead, // the report counts online nodes from the session count
@@ -422,6 +427,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.DeleteVolume":           memberNone,
 	"ComputeContainers.RestoreVolume":          memberNone,
 	"ComputeContainers.Find":                   memberNone,
+	"ComputeContainers.ImageProgram":           memberCall, // a node reads it
 	"ComputeContainers.Images":                 memberNone,
 	"ComputeContainers.Keep":                   memberNone,
 	"ComputeContainers.Keys":                   memberNone,
@@ -438,6 +444,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Restart":                memberNone,
 	"ComputeContainers.Save":                   memberNone,
 	"ComputeContainers.SaveSharedDir":          memberNone,
+	"ComputeContainers.SetKeys":                memberNone,
 	"ComputeContainers.SetPolicy":              memberNone,
 	"ComputeContainers.SetPortVisibility":      memberNone,
 	"ComputeContainers.SetQuota":               memberNone,

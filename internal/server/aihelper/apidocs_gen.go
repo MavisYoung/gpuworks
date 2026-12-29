@@ -91,7 +91,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/compute-container-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示写满 `limit_bytes` 后不能再写入，`min_limit_bytes` 是 `limit_bytes` 最小能改到多少，`compute_container_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
 
-	"/api/v1/compute-containers": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（多个用逗号分隔）、`q`（在名称、ID、镜像里查找，不分大小写）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、运行中的程序退出后的 `program_exit_code`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
+	"/api/v1/compute-containers": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（多个用逗号分隔）、`q`（在名称、ID、镜像里查找，不分大小写）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、能用 SSH 登录它的公钥 `ssh_keys[]`（`id`、`name`、`fingerprint`、所属账号 `owner_id` 与 `owner`）、运行中的程序退出后的 `program_exit_code`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
 
 	"/api/v1/compute-containers/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡；`per_gpu` 是每张卡配的 CPU 与内存，`max_per_gpu` 是每张卡最多能申请多少，节点的 `gpus_by_memory` 是按 `per_gpu` 它的内存够几张卡用；`usable_nodes` 是现在能放算力容器的节点数，`cpu_only` 与 `max_cpu_only` 是不用卡的容器的默认与最多，`public_ports` 是站点是否允许公开端口，`max_keep_hours` 是一次最多保持运行多少小时，`volume_limit_bytes` 与 `volume_hard_limit` 是新数据卷的默认上限与默认是否硬限制，`images[]` 是官方镜像（`web_port` 是它的网页端口，新建时给了 `web_password` 才启动；`run_program` 是新建时省略它的结果；`vendor` 是它支持的唯一厂商，省略为不限）",
 
@@ -285,9 +285,9 @@ var routeDocs = map[string]string{
 
 	"/api/v1/nodes/{}/ssh": "查看节点 SSH 凭据配置（不含明文密钥）",
 
-	"/api/v1/nodes/{}/terminal": "打开 Web 终端会话（WS upgrade；host 或 container target）。客户端可发 `{\"type\":\"ping\"}` 保活，服务端回 `{\"type\":\"pong\"}`（不刷新空闲超时）。会话结束时服务端发 `{\"type\":\"exit\",\"code\":…}`；不是 Shell 自己退出时另带 `cause`（`{code, message}`，`message` 为英文 fallback）：`TERMINAL_AGENT_DISCONNECTED`（与节点 agent 的连接被切断）、`TERMINAL_INPUT_FAILED`（节点上的 Shell 不再接收输入，连接本身没断）、`TERMINAL_ACCESS_ENDED`（会话期间调用方的登录或终端权限失效）、`TERMINAL_ACCESS_UNCHECKED`（服务端一时无法复核调用方的权限，不是拒绝）；空闲超时带 `reason`。没有 exit 就断开的连接是与控制面的连接中断",
+	"/api/v1/nodes/{}/terminal": "打开 Web 终端会话（WS upgrade；host 或 container target）。受 `server.yaml` 的 `webterm_max_mode`（超限时 403 `WEBTERM_RESTRICTED_BY_SERVER_CONFIG`）与节点本地 Agent 策略（节点禁用时 403 `WEBTERM_DISABLED_ON_NODE`，`params.fix` 给出节点启用命令）约束。客户端可发 `{\"type\":\"ping\"}` 保活，服务端回 `{\"type\":\"pong\"}`（不刷新空闲超时）。会话结束时服务端发 `{\"type\":\"exit\",\"code\":…}`；不是 Shell 自己退出时另带 `cause`（`{code, message}`，`message` 为英文 fallback）：`TERMINAL_AGENT_DISCONNECTED`、`TERMINAL_INPUT_FAILED`、`TERMINAL_ACCESS_ENDED`、`TERMINAL_ACCESS_UNCHECKED`、`TERMINAL_DISABLED_BY_POLICY`、`TERMINAL_NODE_WINDOW_EXPIRED`、`WEBTERM_DISABLED_ON_NODE`、`TERMINAL_DISCONNECTED_BY_ADMIN`；空闲超时带 `reason`。没有 exit 就断开的连接是与控制面的连接中断",
 
-	"/api/v1/nodes/{}/terminal/settings": "该节点终端能力与限制（kill switch、并发上限等）",
+	"/api/v1/nodes/{}/terminal/settings": "该节点终端能力与限制（kill switch、`max_mode`、`host_allowed`/`host_reason_code`/`host_fix`、`container_allowed`/`container_reason_code`/`container_fix`、并发上限等）",
 
 	"/api/v1/notices": "页头通知铃铛 `{notices: [{id, severity, kind, title?, body?, url?, published_at, read}], unread}`：发布方签名发布的、适用于本安装的通知（`kind` 为 `security` / `release` / `event`，`title`/`body` 按语言给出纯文本）；按紧急程度、再按时间排序，`read` 与 `unread` 按调用者计算",
 
@@ -353,7 +353,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/scheduling/yield-policies": "出让策略字典：四个策略按等级从高到低，每个带 `defaults` 与可能适用的参数 `applies`，加只在另一个参数取某些值时才适用的条件 `applies_when`，各数值参数的范围 `bounds`（`at_most` 为不得超过的另一个参数）、`sleep_levels`、`unfinished`，客户端据此编辑，不另存默认值；见[出让策略](#出让策略)",
 
-	"/api/v1/security/settings": "安全开关：`playground_preview_network`（试验场 HTML 预览是否允许发起网络请求，默认 `false`）与 `inference_open_access`（是否接受不带 API key 的 `/v1` 请求，默认 `false`；打开后不带 key 的请求被匿名放行，带了 key 的仍照常校验，网关读不到设置按关闭处理），见[OpenAI 兼容网关的认证](openai-gateway.md#认证)；`container_host_access`（部署自己写的 docker 参数与挂载能否取得宿主访问，默认 `false`；关闭时这些项被拒绝，见[推理容器的宿主访问](security.md#推理容器的宿主访问)）；设置读取失败时接口返回 500 `SECURITY_SETTINGS_UNAVAILABLE`，不返回伪造的默认值",
+	"/api/v1/security/settings": "安全开关与 `server.yaml` 机器级上限：`playground_preview_network`、`inference_open_access`、`container_host_access`（受 `allow_container_host_access` 约束，默认 `false`）、`step_up_mode`（高危操作二次确认策略：`off`/`password`/`totp`/`password_and_totp`，默认 `off`），另只读返回 `allow_container_host_access`、`webterm_max_mode`、`console_upgrade`；设置读取失败时接口返回 500 `SECURITY_SETTINGS_UNAVAILABLE`，不返回伪造的默认值",
 
 	"/api/v1/server/listen": "server 的监听地址：已保存的 `console`/`agent`/`gateway` 地址、当前实际打开的 `running` 套接字、`restart_pending`（保存的地址要重启才生效）、`config_path`，以及 `editable`/`overridden`（未用 server.yaml 启动或被 `--addr` 覆盖时不可编辑）",
 

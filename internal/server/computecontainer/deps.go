@@ -74,6 +74,10 @@ type TenantWrites interface {
 	RemoveComputeContainerPort(id string, port int) (ccrow.ComputeContainer, error)
 	SetComputeContainerPortVisibility(id string, port int, visibility, passwordHash string) (ccrow.ComputeContainer, error)
 
+	// SetComputeContainerSSHKeys makes ids those of the account's keys that log
+	// in to the compute container; other accounts' stay.
+	SetComputeContainerSSHKeys(id string, userID uint, ids []uint) (ccrow.ComputeContainer, error)
+
 	SetComputeContainerQuota(userID uint, quota *ccrow.Quota) error
 
 	CreateComputeContainerVolume(v ccrow.Volume, most int) (ccrow.Volume, error)
@@ -118,9 +122,6 @@ type Store interface {
 	MovingComputeContainersAcrossTenants() ([]ccrow.ComputeContainer, error)
 	NodeComputeContainersAcrossTenants(nodeID uint) (ccrow.NodeSet, error)
 	ApplyComputeContainerReportAcrossTenants(r ccrow.Report) error
-	// AdministratorSSHKeysAcrossTenants are the keys of the enabled
-	// administrators: the site's under tenant 0, a tenant's under its ID.
-	AdministratorSSHKeysAcrossTenants() (map[uint][]sshkeys.Key, error)
 	// SetComputeContainersIdleAcrossTenants stores since when each compute
 	// container is idle (nil: in use) in one transaction.
 	SetComputeContainersIdleAcrossTenants(since map[string]*time.Time) error

@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
 import { APIError, apiErrorText } from "../../apiError";
-import { computeContainerApi, type ComputeContainer, type ComputeContainerCreateRequest, type StartOption } from "../../computeContainerApi";
+import { computeContainerApi, type ComputeContainer, type ComputeContainerCreateRequest, type SSHKey, type StartOption } from "../../computeContainerApi";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
@@ -17,6 +17,7 @@ import ExtraFields from "./ExtraFields";
 import GpuFields from "./GpuFields";
 import ImageFields from "./ImageFields";
 import LaunchFields from "./LaunchFields";
+import { SSHKeySelect } from "./SSHKeySelect";
 import StartOptionButtons from "./StartOptionButtons";
 import { applyStartOption, startOptionsOf } from "./startOptions";
 import { useCreateOptions, type CreateOptions } from "./useCreateOptions";
@@ -31,19 +32,20 @@ export default function CreateDialog({ open, ...props }: Props & { open: boolean
 function CreateForm({ image, onClose, onCreated }: Props) {
   const { t } = useTranslation("computeContainers");
   const { t: tCommon } = useTranslation("common");
-  const { options, error: loadError, retry } = useCreateOptions();
+  const { options, error: loadError, retry, keyAdded } = useCreateOptions();
   const formRef = useRef<HTMLFormElement>(null);
-  const form = useForm<CreateValues>({ resolver: zodResolver(createSchema(t)), shouldFocusError: false, defaultValues: createDefaults(image) });
+  const form = useForm<CreateValues>({ resolver: zodResolver(createSchema(t, !!options?.sshKeys.length)), shouldFocusError: false, defaultValues: createDefaults(image) });
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<{ text: string; options: StartOption[] } | null>(null);
 
-  // Chosen at first: the storage the server marks as the default, and the GPU model where there is only one.
+  // Chosen at first: the storage the server marks as the default, and the GPU model and the SSH key where there is only one.
   useEffect(() => {
     if (!options) return;
     const storage = options.storages.find((item) => item.is_default);
     if (storage && !form.getValues("storageId")) form.setValue("storageId", String(storage.id));
     const offers = options.offers.items;
     if (offers.length === 0) form.setValue("count", 0);
+    if (options.sshKeys.length === 1) form.setValue("sshKeyIds", [String(options.sshKeys[0].id)]);
     if (offers.length === 1 && !form.getValues("model")) form.setValue("model", offerKey(offers[0]));
   }, [options, form]);
 
@@ -72,7 +74,7 @@ function CreateForm({ image, onClose, onCreated }: Props) {
               ? <Notice tone="danger" role="alert" title={t("create.loadFailed")} action={<Button type="button" variant="secondary" size="sm" onClick={retry}>{t("create.retry")}</Button>}>{loadError.message}</Notice>
               : !options
                 ? <Spinner label={t("create.loading")} />
-                : <Fields form={form} options={options} />}
+                : <Fields form={form} options={options} onKeyAdded={keyAdded} />}
           </div>
           {failure && (
             <Notice tone="danger" role="alert" title={failure.text}>
@@ -90,7 +92,7 @@ function CreateForm({ image, onClose, onCreated }: Props) {
   );
 }
 
-function Fields({ form, options }: { form: ReturnType<typeof useForm<CreateValues>>; options: CreateOptions }) {
+function Fields({ form, options, onKeyAdded }: { form: ReturnType<typeof useForm<CreateValues>>; options: CreateOptions; onKeyAdded: (key: SSHKey) => void }) {
   const { t } = useTranslation("computeContainers");
   return (
     <>
@@ -100,6 +102,9 @@ function Fields({ form, options }: { form: ReturnType<typeof useForm<CreateValue
       <ImageFields form={form} official={options.offers.images} catalog={options.images} publicPorts={options.offers.public_ports} />
       <GpuFields form={form} site={options.offers} />
       <VolumeFields form={form} site={options.offers} storages={options.storages} volumes={options.volumes} />
+      <FormField control={form.control} name="sshKeyIds" label={t("keys.own")} description={t(options.sshKeys.length ? "create.keysHelp" : "create.keysEmpty")} required={options.sshKeys.length > 0}>
+        {(binding) => <SSHKeySelect {...binding} keys={options.sshKeys} onAdded={onKeyAdded} />}
+      </FormField>
       <LaunchFields form={form} />
       <ExtraFields form={form} models={options.models} sharedDirs={options.sharedDirs} publicPorts={options.offers.public_ports} />
     </>

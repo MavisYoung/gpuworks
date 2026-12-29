@@ -395,6 +395,7 @@ POST /api/v1/auth/mfa/totp
 POST /api/v1/auth/mfa/totp/enrollment
 POST /api/v1/auth/mfa/{method}/remove
 POST /api/v1/auth/password
+POST /api/v1/auth/step-up
 POST /api/v1/batches [action=batches.create]
 POST /api/v1/batches/{id}/cancel [action=batches.cancel]
 POST /api/v1/benchmarks [action=benchmarks.run]
@@ -412,6 +413,7 @@ POST /api/v1/compute-container-shared-dirs [action=compute_containers.configure]
 POST /api/v1/compute-container-volumes [action=compute_containers.create]
 POST /api/v1/compute-container-volumes/{id}/restore [action=compute_containers.operate]
 POST /api/v1/compute-containers [action=compute_containers.create]
+POST /api/v1/compute-containers/image-program [action=compute_containers.create]
 POST /api/v1/compute-containers/{id}/images [action=compute_containers.operate]
 POST /api/v1/compute-containers/{id}/keep [action=compute_containers.operate]
 POST /api/v1/compute-containers/{id}/move [action=compute_containers.operate]
@@ -549,6 +551,8 @@ POST /api/v1/telemetry/export/test [action=settings.manage]
 POST /api/v1/tenants [action=tenants.manage]
 POST /api/v1/tenants/{id}/disable [action=tenants.manage]
 POST /api/v1/tenants/{id}/enable [action=tenants.manage]
+POST /api/v1/terminal/sessions/disconnect-all [action=nodes.terminal]
+POST /api/v1/terminal/sessions/{id}/disconnect [action=nodes.terminal]
 POST /api/v1/updates/prefetch
 POST /api/v1/updates/server [action=server.upgrade]
 POST /api/v1/updates/server/upload [action=server.upgrade]
@@ -571,6 +575,7 @@ PUT /api/v1/apikeys/{prefix}/priority [action=priority_classes.assign]
 PUT /api/v1/apikeys/{prefix}/scope [action=apikeys.manage]
 PUT /api/v1/compute-container-policy [action=compute_containers.configure]
 PUT /api/v1/compute-container-shared-dirs/{id} [action=compute_containers.configure]
+PUT /api/v1/compute-containers/{id}/ssh-keys [action=compute_containers.operate]
 PUT /api/v1/data-retention [action=settings.manage]
 PUT /api/v1/deployments/{id} [action=deployments.update]
 PUT /api/v1/deployments/{id}/dgpu [action=deployments.update]

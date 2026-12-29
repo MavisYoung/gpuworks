@@ -54,6 +54,9 @@ const (
 	// ErrorComputeContainerImagePushState: the saved image is being pushed or
 	// deleted, was pushed already, or is on no node.
 	ErrorComputeContainerImagePushState = "COMPUTE_CONTAINER_IMAGE_PUSH_CONFLICT"
+	// ErrorComputeContainerImageUnread: no node could read what the image runs
+	// by itself (params detail). It can still be used.
+	ErrorComputeContainerImageUnread = "COMPUTE_CONTAINER_IMAGE_UNREAD"
 	// ErrorSSHKeyInvalid: params reason (format, options, weak, type).
 	ErrorSSHKeyInvalid = "SSH_KEY_INVALID"
 	// ErrorSSHKeyTaken: the account has this key already.

@@ -130,6 +130,7 @@ func (s *Service) requested(ctx context.Context, c Caller, req dto.ComputeContai
 	if cc.SSHUser, err = sshUser(req.SSHUser); err != nil {
 		return cc, asked, err
 	}
+	cc.Keys = requestedKeys(req.SSHKeyIDs)
 	if cc.Mounts, err = s.requestedMounts(req.Mounts); err != nil {
 		return cc, asked, err
 	}

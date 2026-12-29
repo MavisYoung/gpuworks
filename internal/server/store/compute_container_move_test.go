@@ -50,9 +50,17 @@ func TestAMovedComputeContainerHasItsOwnFiles(t *testing.T) {
 	f := newWSFixture(t, 1, 1)
 	ten := f.tenant(DefaultTenantID)
 	from := f.stoppedWithVolume(t, f.storage)
+	for user, tenant := range map[uint]TenantID{f.alice: DefaultTenantID, f.carol: 2} {
+		if _, err := ten.SetComputeContainerSSHKeys(from.ID, user, []uint{f.key(t, tenant, user, "key")}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	to, err := ten.MoveComputeContainer(from.ID, f.moveTo(f.nodes[1]))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(to.Keys) != 2 {
+		t.Errorf("it opens to %+v, not to the keys of its owner and the administrator", to.Keys)
 	}
 	if to.Name != "train-2" || to.State != proto.ComputeContainerMoving || to.MovesFrom != from.ID || to.NodeID != f.nodes[1].ID || to.Created ||
 		to.Image != proto.ComputeContainerSnapshotRef(from.ID, 1) || to.SSHUser != "dev" || !to.RunProgram || len(to.Env) != 1 || to.Env[0].Value != "b" || len(to.Ports) != 1 || to.Ports[0].Port != 8888 {

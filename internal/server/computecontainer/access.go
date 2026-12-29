@@ -45,6 +45,7 @@ const (
 	ActionDelete   Action = "delete"
 	ActionSave     Action = "save_image"
 	ActionPorts    Action = "edit_ports"
+	ActionKeys     Action = "edit_ssh_keys"
 	ActionKeep     Action = "keep"
 	ActionConnect  Action = "connect"
 	ActionLogs     Action = "logs"
@@ -59,7 +60,7 @@ func allowed(cc ccrow.ComputeContainer) []Action {
 	}
 	saving := cc.Snapshot.State == proto.ComputeContainerSnapshotRunning
 	lost := cc.Code == proto.ErrorComputeContainerLost || cc.Code == proto.ErrorComputeContainerNodeLost
-	out := []Action{ActionDelete, ActionPorts}
+	out := []Action{ActionDelete, ActionPorts, ActionKeys}
 	if cc.Created && !lost {
 		out = append(out, ActionLogs)
 	}

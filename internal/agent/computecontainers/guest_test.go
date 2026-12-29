@@ -1,6 +1,7 @@
 package computecontainers
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -169,4 +170,35 @@ func TestARunningContainerIsShownItsLimits(t *testing.T) {
 	}
 	h.apply(spec)
 	h.rec.wait(t, "still running", func(st proto.ComputeContainerStatus) bool { return st.State == proto.ComputeContainerRunning })
+}
+
+// registryPuller answers for a registry; pulling is not expected.
+type registryPuller struct {
+	ImagePuller
+	asked []proto.ImagePullCandidate
+}
+
+func (p *registryPuller) Program(_ context.Context, cands []proto.ImagePullCandidate) (entrypoint, cmd []string, err error) {
+	p.asked = cands
+	return nil, []string{"remote"}, nil
+}
+
+func TestAnImagesProgramIsReadWhereItIsNearest(t *testing.T) {
+	h := newHarness(t)
+	registry := &registryPuller{}
+	h.m.cfg.Puller = registry
+	got, err := h.m.ImageProgram(t.Context(), proto.ComputeContainerImageProgramParams{Image: "example/dev:1"})
+	if err != nil || !slices.Equal(slices.Concat(got.Entrypoint, got.Cmd), []string{"/entry", "serve", "--all"}) || registry.asked != nil {
+		t.Fatalf("an image the node has: %+v, %v, asked for %v", got, err, registry.asked)
+	}
+	for _, candidates := range [][]proto.ImagePullCandidate{nil, {{Ref: "mirror/other:1"}}} {
+		got, err = h.m.ImageProgram(t.Context(), proto.ComputeContainerImageProgramParams{Image: "example/other:1", ImagePullCandidates: candidates})
+		want := "example/other:1"
+		if candidates != nil {
+			want = candidates[0].Ref
+		}
+		if err != nil || !slices.Equal(got.Cmd, []string{"remote"}) || len(registry.asked) != 1 || registry.asked[0].Ref != want {
+			t.Fatalf("an image the node has not: %+v, %v, asked for %v", got, err, registry.asked)
+		}
+	}
 }

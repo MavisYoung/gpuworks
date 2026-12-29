@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/bus"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
-	"gpuworks.ai/gpuworks/internal/server/sshkeys"
 )
 
 const (
@@ -33,7 +31,7 @@ const (
 )
 
 // topics are what Run hears of.
-var topics = []string{ccrow.Topic, ccrow.TopicDesired, sshkeys.Topic}
+var topics = []string{ccrow.Topic, ccrow.TopicDesired}
 
 // Run moves compute containers on by themselves until ctx ends: it sends changes to
 // nodes, gives cards that came free to whoever waits, and stops the idle. On
@@ -63,8 +61,6 @@ func (s *Service) Run(ctx context.Context, b *bus.Bus) {
 	}
 	claim := time.NewTicker(claimEvery)
 	defer claim.Stop()
-	var keys keySync
-	s.administratorsChanged(ctx, &keys)
 	var denied *proto.ComputeContainerNetwork
 	s.networksChanged(ctx, &denied)
 	freed := true // cards or entry ports may have come free since the last pass
@@ -79,10 +75,6 @@ func (s *Service) Run(ctx context.Context, b *bus.Bus) {
 				return
 			case ev.Topic == ccrow.TopicDesired:
 				send(ev.Key)
-			case ev.Topic == sshkeys.Topic:
-				if user, err := strconv.ParseUint(ev.Key, 10, 64); err == nil {
-					s.userChanged(ctx, ev.Tenant, uint(user))
-				}
 			case ev.Reason == ccrow.ChangeDeleted:
 				delete(unsent, ev.Key)
 				s.live.Forget(ev.Key)
@@ -105,7 +97,6 @@ func (s *Service) Run(ctx context.Context, b *bus.Bus) {
 				send(id)
 			}
 			freed = true // inference may have given cards back
-			s.administratorsChanged(ctx, &keys)
 			s.networksChanged(ctx, &denied)
 		case <-idle.C:
 			s.sweepIdle(ctx)

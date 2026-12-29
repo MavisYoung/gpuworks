@@ -29,6 +29,10 @@ func (a *apiHandlers) computeContainerTerminal(w http.ResponseWriter, r *http.Re
 	if !ok || !a.terminalsOn(w) {
 		return
 	}
+	if maxMode := a.serverSettings().WebTermMaxMode(); !webTermModeAllows(maxMode, proto.TermTargetContainer) {
+		writeWebTermRestrictedByServerConfig(w, proto.TermTargetContainer, maxMode)
+		return
+	}
 	cc, err := a.d.ComputeContainers.Allow(a.computeContainerCaller(r), chi.URLParam(r, "id"), computecontainer.ActionConnect)
 	if err != nil {
 		writeComputeContainerError(w, r, err)
@@ -56,11 +60,18 @@ func (a *apiHandlers) computeContainerTerminal(w http.ResponseWriter, r *http.Re
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	a.serveTerminal(w, r, req, terminalAccess{every: computeContainerTerminalCheck, check: func(ctx context.Context) streamAccess {
-		return a.streamAccessOf(r.WithContext(ctx), func(claims auth.Claims) streamAccess {
-			return a.mayConnect(claims, cc.ID)
-		})
-	}})
+	a.serveTerminal(w, r, req, terminalAccess{
+		every: computeContainerTerminalCheck,
+		check: func(ctx context.Context) streamAccess {
+			return a.streamAccessOf(r.WithContext(ctx), func(claims auth.Claims) streamAccess {
+				return a.mayConnect(claims, cc.ID)
+			})
+		},
+		policy: func() bool {
+			return a.d.Store.TerminalSettings().Enabled &&
+				webTermModeAllows(a.serverSettings().WebTermMaxMode(), proto.TermTargetContainer)
+		},
+	})
 }
 
 // mayConnect reports whether claims may still connect to compute container id.
