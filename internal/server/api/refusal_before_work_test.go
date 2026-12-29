@@ -97,6 +97,7 @@ var refusalRouteParam = regexp.MustCompile(`\{[^}]+\}`)
 var refusalProofBodies = map[string]string{
 	// Past the body's checks, to the node RPC the fixture lacks.
 	"POST /api/v1/nodes/{uuid}/gpus/recheck": `{"uuid":"GPU-1"}`,
+	"POST /api/v1/nodes/{uuid}/gpus/vf-pool": `{"uuid":"GPU-1","pcie_bdf":"0000:03:00.0","from_count":0,"count":4}`,
 	// Past dry_run, to the cloud accounts the fixture lacks.
 	"POST /api/v1/kube/clusters/{uuid}/apply":  `{"dry_run":true}`,
 	"POST /api/v1/kube/clusters/{uuid}/remove": `{"dry_run":true}`,
@@ -181,6 +182,7 @@ var refusalsProvenElsewhere = map[refusalPair]string{
 	{"GET /api/v1/nodes/{uuid}/health-checks/detail", "NODE_SESSION_RECONNECTING"}:             "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"PATCH /api/v1/nodes/{uuid}/runtime", "NODE_SESSION_RECONNECTING"}:                        "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"GET /api/v1/nodes/{uuid}/terminal", "NODE_SESSION_RECONNECTING"}:                         "TestNodeSessionReconnectingIsARefusalBeforeWork",
+	{"GET /api/v1/compute-containers/{id}/terminal", "NODE_SESSION_RECONNECTING"}:              "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"POST /api/v1/nodes/{uuid}/upgrade", "NODE_SESSION_RECONNECTING"}:                         "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"POST /api/v1/storages", "NODE_SESSION_RECONNECTING"}:                                     "TestNodeSessionReconnectingIsARefusalBeforeWork",
 	{"POST /api/v1/storages/probe", "NODE_SESSION_RECONNECTING"}:                               "TestNodeSessionReconnectingIsARefusalBeforeWork",

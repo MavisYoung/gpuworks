@@ -15,6 +15,7 @@ import (
 // A report replaces the server's last occupancy. Sending an empty answer
 // after an unsuccessful query would make a busy card available for work.
 type cardOccupancy struct {
+	vfMaintenance
 	mu     sync.Mutex
 	byCard map[string]cardUsage
 	// Device indexes can drift. Remember the identity from the last probe
