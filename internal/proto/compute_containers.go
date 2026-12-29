@@ -336,6 +336,9 @@ const (
 	ErrorComputeContainerImagePull = "COMPUTE_CONTAINER_IMAGE_PULL_FAILED"
 	// ErrorComputeContainerMount: a directory could not be mounted.
 	ErrorComputeContainerMount = "COMPUTE_CONTAINER_MOUNT_FAILED"
+	// ErrorComputeContainerStorageNotReady: a storage it mounts is not mounted
+	// on the node yet; the start waits for it (a warning, never a failure).
+	ErrorComputeContainerStorageNotReady = "COMPUTE_CONTAINER_STORAGE_NOT_READY"
 	// ErrorComputeContainerNetwork: the compute containers' network could not
 	// be made.
 	ErrorComputeContainerNetwork = "COMPUTE_CONTAINER_NETWORK_FAILED"

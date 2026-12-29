@@ -104,6 +104,7 @@ type Config struct {
 	// Timings; zero selects the defaults below.
 	Poll         time.Duration // how often a container is looked at
 	Backoff      time.Duration // wait before retrying a step that did not finish
+	ModelWait    time.Duration // for a model whose directory is not there yet
 	StatsEvery   time.Duration // between two CPU and memory samples
 	FilterEvery  time.Duration // between two applications of the packet filter
 	MeasureEvery time.Duration // between two disk measurements of a compute container
@@ -114,6 +115,7 @@ type Config struct {
 const (
 	DefaultPoll         = 5 * time.Second
 	DefaultBackoff      = 10 * time.Second
+	DefaultModelWait    = 5 * time.Minute
 	DefaultStatsEvery   = time.Minute
 	DefaultFilterEvery  = time.Minute
 	DefaultMeasureEvery = 10 * time.Minute
@@ -151,6 +153,7 @@ func New(cfg Config) *Manager {
 	}
 	def(&cfg.Poll, DefaultPoll)
 	def(&cfg.Backoff, DefaultBackoff)
+	def(&cfg.ModelWait, DefaultModelWait)
 	def(&cfg.StatsEvery, DefaultStatsEvery)
 	def(&cfg.FilterEvery, DefaultFilterEvery)
 	def(&cfg.MeasureEvery, DefaultMeasureEvery)
