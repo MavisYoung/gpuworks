@@ -52,6 +52,21 @@ TPOT 按请求计算为（最后一个含输出的流式事件时间 − 第一�
 | 8 | 69.2 | 360.1 | 13.17 s | 111.7 ms |
 | 16 | 100.0 | 520.7 | 26.36 s | 154.1 ms |
 
+## 沐曦 MetaX N260（64 GiB HBM，2 卡，TP=2）
+
+2026-12-28 在 2 × MetaX N260 64 GiB（PCIe PHB 互联，MACA 3.9.0.31、驱动 3.9.25、`torch 2.10.0+metax3.9.0.8`、`mcoplib 0.4.15`）上实测，镜像 `gpuworks/gpuworks-runner:maca3.9.0-vllm0.32.0-r1`（`sha256:ea44dc5a0b5f68e448b875ec1d2ddf5b15f2ea8b1e474b17e16b3917d5dbc38c`），权重来自 ModelScope `metax-tech/Qwen3.8-27B-W8A8`（`9545cb00a1e1`）。下表性能数据直连独立容器的 `/v1/chat/completions` 接口测得（流式返回、`stream_options.include_usage=true`、`temperature=0`、`max_tokens=256`，正式测试前先发 1 条 64-token 预热请求）。两档均关闭视觉分支（`--language-model-only`），并启用原生 MTP 投机解码、ModelRunner V2 异步输出与沐曦硬件队列均衡（`VLLM_USE_V2_MODEL_RUNNER=1`、`VLLM_METAX_DISABLE_ASYNC_OUTPUT=0`、`VLLM_METAX_ENABLE_MRV2_HWQ_BALANCING=1`）、Inductor `fuse_norm_quant` / `fuse_act_quant` / `enable_qk_norm_rope_fusion` 融合、按需 `METAX_W8A8_LMHEAD=1`、`MCCL_P2P_LL_THRESHOLD=524288`、`OMP_NUM_THREADS=4` 与前缀缓存（单卡权重 `16.76 GiB`，可用 KV 缓存 `31.46–31.48 GiB` ≈ `87.1–88.7 万` token，128K 并发度 `6.64×–6.77×`）。
+
+样本构成与口径：`C=1` 短文本取 2 条请求均值（约 72 输入 / 256 输出 token）；`C=1` 4K（约 4,939 输入）、16K（约 15,380 输入）、~20K（约 19,355 输入）与 ~39K（约 38,605 输入）各先测 1 条冷请求（唯一加盐前缀）再紧接 1 条热请求（复用同一前缀加简短尾句）；`C=4` / `C=8`（约 1,282 输入）与 `C=2` / `C=16`（约 805 输入）各发 1 组 `N` 路并发冷请求，全部 0 失败。单路解码速率按 `(completion_tokens - 1) / (t_end - t_first)` 计算，多并发合计吞吐按 `sum(completion_tokens) / 整组墙钟时间` 计算。
+
+| 档位 | `C=1` 短文本（2 次均值） | `C=1` 4K 冷预填（TTFT） | `C=1` 16K 冷/热（TTFT） | `C=1` ~20K / ~39K 热（TTFT） | `C=4` 1K 合计 | `C=8` 1K 合计 | `C=16` 1K 合计 | 一致性与功能 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `w8a8-vllm-metax-n260`（`MTP=3`, `seqs=32`） | 86.4 tok/s（11.6 ms） | 92.0 tok/s（1.41 s） | 97.8 / 91.6 tok/s（4.48 s / 0.42 s） | 96.8（0.46 s） / 82.1 tok/s（0.63 s） | **195.3 tok/s** | **248.1 tok/s** | **389.2 tok/s** | 4K/16K 大海捞针 2/2、工具调用通过、`KL=0.00000` |
+| `w8a8-vllm-metax-n260-latency`（`MTP=4`, `seqs=16`） | **89.0 tok/s**（11.3 ms） | **100.9 tok/s**（1.43 s） | **93.9–105.6** / **96.7 tok/s**（4.47 s / 0.58 s） | **110.5**（0.57 s） / **95.9 tok/s**（0.63 s） | 181.6 tok/s | 238.3 tok/s | 385.6 tok/s | 4K/16K 大海捞针 2/2、工具调用通过、`256/256` 逐 token 一致（`KL=0.00000`） |
+
+相较同套脚本下未调优的 `TP=2` vLLM 0.32.0 基线（`C=1` 短文本 `39.7 tok/s`、16K 冷 `39.1 tok/s`、`C=4` `115.7 tok/s`、`C=8` `190.2 tok/s`），单流解码提升 `2.18×–2.70×`，多并发合计吞吐提升 `1.30×–1.69×`，且无精度损失。
+
+2026-12-29 另在真实 2 × MetaX N260 上完成了两档的 GPUWorks 全链路部署与网关验证（`gpuworks` 服务端 + `gpuworks-agent` 在 `runc` 下按卡选择性授予 `/dev/mxcd` 与 `/dev/dri/renderD*`；每档验证 2 条流式对话 + 1 条工具调用，0 失败）：预评估无告警通过（估算 KV 约 `102 万` token，实分 `88.7 万` / `87.1 万` token），`GET /v1/models` 正确暴露模型名，经 GPUWorks OpenAI 网关的流式对话正确分离 `reasoning_content` 与正文（第 2 条 256-token 流式请求：`w8a8-vllm-metax-n260` 达 `87.5 tok/s` / TTFT `159 ms`、`w8a8-vllm-metax-n260-latency` 达 `80.2 tok/s` / TTFT `168 ms`），两档 `qwen3_coder` 结构化工具调用均通过。
+
 ## Apple 芯片（Splash 1.9.2）
 
 2026-12-27 在 Mac Studio（M4 Max 16 核 CPU / 40 核 GPU，128 GB，macOS 26.5）上经 GPUWorks 部署与网关实测，环境包 `metal26.4-splash1.9.2-r1`，档位 `mlx4-splash-apple-dflash2`。单路与并发均为每请求最多 512 token 输出、默认采样；预填充为冷启动（不复用前缀缓存）；GSM8K 为每题一次作答。
