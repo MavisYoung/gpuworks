@@ -52,6 +52,17 @@ Measured on 2026-12-22 through GPUWorks on one Radeon AI PRO R9700 32 GB (RDNA4,
 | 8 | 69.2 | 360.1 | 13.17 s | 111.7 ms |
 | 16 | 100.0 | 520.7 | 26.36 s | 154.1 ms |
 
+## MetaX N260 (64 GiB HBM, 2 cards, TP=2)
+
+Measured on 2026-12-28 on 2 × MetaX N260 64 GiB over PCIe PHB (MACA 3.9.0.31, KMD 3.9.25, `torch 2.10.0+metax3.9.0.8`, `mcoplib 0.4.15`) with `gpuworks/gpuworks-runner:maca3.9.0-vllm0.32.0-r1` and ModelScope weights `metax-tech/Qwen3.8-27B-W8A8` (`9545cb00a1e1`). Both specs enable native MTP speculative decoding, ModelRunner V2 with async output and MetaX HWQ balancing (`VLLM_USE_V2_MODEL_RUNNER=1`, `VLLM_METAX_DISABLE_ASYNC_OUTPUT=0`, `VLLM_METAX_ENABLE_MRV2_HWQ_BALANCING=1`), Inductor `fuse_norm_quant` / `fuse_act_quant` / `enable_qk_norm_rope_fusion`, opt-in `METAX_W8A8_LMHEAD=1`, `MCCL_P2P_LL_THRESHOLD=524288`, `OMP_NUM_THREADS=4`, `--language-model-only`, and prefix caching (`16.76 GiB` weights/card, `31.48 GiB` KV cache/card ≈ `871K–888K` tokens, `6.64×–6.78×` @ 128K).
+
+| Profile | `C=1` Short | `C=1` 4K Cold (TTFT) | `C=1` 16K Cold / Warm (TTFT) | `C=1` ~20K / ~39K Warm (TTFT) | `C=4` 1K Agg | `C=8` 1K Agg | `C=16` 1K Agg | Parity & Checks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `w8a8-vllm-metax-n260` (`MTP=3`, `seqs=32`) | 86.4 tok/s (11.6 ms) | 92.0 tok/s (1.41 s) | 97.8 / 91.6 tok/s (4.48 s / 0.42 s) | 96.8 (0.46 s) / 82.1 tok/s (0.63 s) | **195.3 tok/s** | **248.1 tok/s** | **389.2 tok/s** | 2/2 4K/16K needle, tool-call ✓, `KL=0.00000` |
+| `w8a8-vllm-metax-n260-latency` (`MTP=4`, `seqs=16`) | **89.0 tok/s** (11.3 ms) | **100.9 tok/s** (1.43 s) | **93.9–105.6** / **96.7 tok/s** (4.47 s / 0.58 s) | **110.5** (0.57 s) / **95.9 tok/s** (0.63 s) | 181.6 tok/s | 238.3 tok/s | 385.6 tok/s | 2/2 4K/16K needle, tool-call ✓, `256/256` exact (`KL=0.00000`) |
+
+Compared against the untuned `TP=2` vLLM 0.32.0 baseline (`39.7 tok/s` `C=1` short, `39.1 tok/s` 16K cold, `115.7 tok/s` `C=4`, `190.2 tok/s` `C=8`), these profiles deliver `2.18×–2.70×` single-stream decode speedup and `1.30×–1.69×` multi-concurrency throughput with zero precision loss.
+
 ## Apple silicon (Splash 1.9.2)
 
 Measured on 2026-12-27 on a Mac Studio (M4 Max, 16-core CPU / 40-core GPU, 128 GB, macOS 26.5) through a GPUWorks deployment and its gateway, with the environment package `metal26.4-splash1.9.2-r1` and the profile `mlx4-splash-apple-dflash2`. Single-stream and concurrent requests output at most 512 tokens each with default sampling; prefill is cold (no prefix-cache reuse); GSM8K is one attempt per question.
