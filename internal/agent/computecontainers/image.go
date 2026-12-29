@@ -114,7 +114,8 @@ func prepareImage(ctx context.Context, puller ImagePuller, driver runtime.Driver
 // itself where the node has it, else from a registry.
 func (m *Manager) ImageProgram(ctx context.Context, p proto.ComputeContainerImageProgramParams) (proto.ComputeContainerImageProgramResult, error) {
 	var out proto.ComputeContainerImageProgramResult
-	if inspector, ok := m.cfg.Driver().(runtime.ImageInspector); ok {
+	driver := m.cfg.Driver()
+	if inspector, ok := driver.(runtime.ImageInspector); ok {
 		if in, err := inspector.InspectImage(ctx, p.Image); err == nil {
 			out.Entrypoint, out.Cmd = in.Entrypoint, in.Cmd
 			return out, nil
@@ -125,6 +126,6 @@ func (m *Manager) ImageProgram(ctx context.Context, p proto.ComputeContainerImag
 		candidates = []proto.ImagePullCandidate{{Ref: p.Image}}
 	}
 	var err error
-	out.Entrypoint, out.Cmd, err = m.cfg.Puller.Program(ctx, candidates)
+	out.Entrypoint, out.Cmd, err = m.cfg.Puller.Program(ctx, driver, candidates)
 	return out, err
 }

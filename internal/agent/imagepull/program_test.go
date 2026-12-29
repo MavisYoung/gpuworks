@@ -1,6 +1,7 @@
 package imagepull
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
@@ -40,20 +40,48 @@ func configRegistry(t *testing.T, digested, config string) string {
 	return strings.TrimPrefix(srv.URL, "http://") + "/team/app:1"
 }
 
+// noProxy is a daemon that goes direct, whatever the environment says.
+func noProxy(context.Context) (string, string, string, bool) { return "", "", "", true }
+
 func TestProgramComesFromTheFirstRegistryThatHasIt(t *testing.T) {
 	const config = `{"config":{"Entrypoint":["/entry"],"Cmd":["serve"]}}`
 	gone := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(gone.Close)
 	missing := strings.TrimPrefix(gone.URL, "http://") + "/team/app:1"
-	p := New(Config{})
-	ctx := runtime.WithPullProxy(t.Context(), "") // direct, whatever the environment says
-	entrypoint, cmd, err := p.Program(ctx, []proto.ImagePullCandidate{{Ref: missing}, {Ref: configRegistry(t, config, config)}})
+	p := New(Config{DaemonProxy: noProxy})
+	docker := newDriver("docker", nil)
+	ctx := t.Context()
+	entrypoint, cmd, err := p.Program(ctx, docker, []proto.ImagePullCandidate{{Ref: missing}, {Ref: configRegistry(t, config, config)}})
 	if err != nil || !slices.Equal(entrypoint, []string{"/entry"}) || !slices.Equal(cmd, []string{"serve"}) {
 		t.Fatalf("program = %q %q, %v", entrypoint, cmd, err)
 	}
-	_, _, err = p.Program(ctx, []proto.ImagePullCandidate{{Ref: missing}, {Ref: configRegistry(t, config, `{"config":{"Cmd":["evil"]}}`)}})
+	_, _, err = p.Program(ctx, docker, []proto.ImagePullCandidate{{Ref: missing}, {Ref: configRegistry(t, config, `{"config":{"Cmd":["evil"]}}`)}})
 	var all *AllFailedError
 	if !errors.As(err, &all) || len(all.Failures) != 2 {
 		t.Fatalf("a config that is not the manifest's: %v", err)
+	}
+}
+
+// mirrored is a runtime with mirrors of Docker Hub.
+type mirrored struct {
+	*fakeDriver
+	mirrors []string
+}
+
+func (d mirrored) HubMirrors(context.Context) []string { return d.mirrors }
+
+func TestTheProgramOfADockerHubImageIsReadFromTheRuntimesMirrors(t *testing.T) {
+	const config = `{"config":{"Cmd":["serve"]}}`
+	hub := httptest.NewServer(http.NotFoundHandler()) // the proxy, which does not reach Docker Hub
+	t.Cleanup(hub.Close)
+	p := New(Config{DaemonProxy: func(context.Context) (string, string, string, bool) { return hub.URL, hub.URL, "127.0.0.1", true }})
+	host, _, _ := strings.Cut(configRegistry(t, config, config), "/")
+	driver := mirrored{newDriver("docker", nil), []string{"http://" + host + "/"}}
+	_, cmd, err := p.Program(t.Context(), driver, []proto.ImagePullCandidate{{Ref: "team/app:1"}})
+	if err != nil || !slices.Equal(cmd, []string{"serve"}) {
+		t.Fatalf("program = %q, %v", cmd, err)
+	}
+	if refs, _ := programRefs(t.Context(), driver, []proto.ImagePullCandidate{{Ref: "quay.io/team/app:1"}}); len(refs) != 1 {
+		t.Errorf("an image of another registry is asked for at %v", refs)
 	}
 }

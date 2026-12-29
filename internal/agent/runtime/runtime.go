@@ -242,6 +242,13 @@ type ImageInspector interface {
 	InspectImage(context.Context, string) (ImageInspection, error)
 }
 
+// HubMirrorer is a driver whose runtime pulls Docker Hub's images from mirrors
+// it was configured with.
+type HubMirrorer interface {
+	// HubMirrors are their URLs, none when the runtime does not say.
+	HubMirrors(context.Context) []string
+}
+
 // WorkloadInspection is the portable subset of container inspect output used
 // for instance-scoped launch observation. ContainerID and ImageID must be the
 // immutable runtime identities, never the caller's lookup name or image tag.
