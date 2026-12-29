@@ -165,6 +165,28 @@ func hmaOn(command []string) bool {
 	return on
 }
 
+// ValidateDiskConfig checks quick parameters before scheduling or resolving mounts.
+// Image support takes precedence over configuration errors for an unavailable tier.
+func (image ImageKVOffload) ValidateDiskConfig(q LaunchConfig) error {
+	if !q.KVDiskOffload {
+		return nil
+	}
+	if err := image.validateTiers(nativeKVRequest{memory: q.KVOffloadingSize > 0, disk: true}); err != nil {
+		return err
+	}
+	return validateKVDiskConfig(q)
+}
+
+func (image ImageKVOffload) validateTiers(tiers nativeKVRequest) error {
+	if tiers.memory && image.MemoryTier == enginenames.KVTierUnsupported {
+		return imageTierUnsupported(image.Image, "memory", paramKVOffloadingSize)
+	}
+	if tiers.disk && image.DiskTier == enginenames.KVTierUnsupported {
+		return imageTierUnsupported(image.Image, "disk", "kv_disk_offload")
+	}
+	return nil
+}
+
 // validateImageKVOffload holds the final command to what its image declares.
 // ValidateTargetFeatures calls it, so evaluation, creation and every launch
 // of a stored deployment reach it.
@@ -174,11 +196,8 @@ func validateImageKVOffload(command []string, tiers nativeKVRequest, p Params) e
 	if !memory && !disk {
 		return nil
 	}
-	if memory && image.MemoryTier == enginenames.KVTierUnsupported {
-		return imageTierUnsupported(image.Image, "memory", paramKVOffloadingSize)
-	}
-	if disk && image.DiskTier == enginenames.KVTierUnsupported {
-		return imageTierUnsupported(image.Image, "disk", "kv_disk_offload")
+	if err := image.validateTiers(tiers); err != nil {
+		return err
 	}
 	if image.NeedsHMAOff && hmaOn(command) {
 		key := paramKVOffloadingSize

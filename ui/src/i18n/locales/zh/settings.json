@@ -514,7 +514,7 @@
       "editTitle": "编辑代理",
       "httpProxyHint": "用于 http:// 地址，用户名和密码填在下方。",
       "httpsProxyHint": "用于 https:// 地址。至少填一个代理，只填一个时两种地址都用它。",
-      "noProxyHint": "不走代理的地址，用逗号分隔。", "noProxyHelp": "节点 agent 会自动加入回环地址和管理节点地址。",
+      "noProxyHint": "不走代理的地址，用逗号分隔。", "noProxyHelp": "支持主机名、IP、CIDR 和域名后缀，如 registry.corp,10.0.0.0/8,.corp。节点 agent 会自动加入回环地址和管理节点地址。",
       "username": "用户名",
       "password": "密码",
       "passwordKeepHelp": "已保存密码；留空则保留。",

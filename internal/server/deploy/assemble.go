@@ -161,6 +161,11 @@ func ResolveLaunchWithWarnings(input ResolveLaunchInput) (ResolvedLaunch, []mess
 	}
 
 	params := input.Params
+	if input.TargetValidation != CollectTargetCapabilities {
+		if err := params.ImageKV.ValidateDiskConfig(params.Quick); err != nil {
+			return ResolvedLaunch{}, nil, err
+		}
+	}
 	entrypoint := append([]string(nil), input.Entrypoint...)
 	preStartArgv := append([]string(nil), input.PreStartArgv...)
 	preStartScript := input.PreStartScript
