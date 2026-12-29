@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/agent/ccguest"
+	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
@@ -133,7 +134,7 @@ type registryPuller struct {
 	asked []proto.ImagePullCandidate
 }
 
-func (p *registryPuller) Program(_ context.Context, cands []proto.ImagePullCandidate) (entrypoint, cmd []string, err error) {
+func (p *registryPuller) Program(_ context.Context, _ runtime.Driver, cands []proto.ImagePullCandidate) (entrypoint, cmd []string, err error) {
 	p.asked = cands
 	return nil, []string{"remote"}, nil
 }

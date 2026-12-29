@@ -137,6 +137,19 @@ func (d *Driver) RemoveImage(ctx context.Context, image string) error {
 	return nil
 }
 
+// HubMirrors are the daemon's registry-mirrors.
+func (d *Driver) HubMirrors(ctx context.Context) []string {
+	out, err := output(ctx, 5*time.Second, "info", "--format", "{{json .RegistryConfig}}")
+	if err != nil {
+		return nil
+	}
+	var config struct{ Mirrors []string }
+	if err := json.Unmarshal([]byte(out), &config); err != nil {
+		return nil
+	}
+	return config.Mirrors
+}
+
 func (d *Driver) InspectImage(ctx context.Context, image string) (runtime.ImageInspection, error) {
 	// Render the complete object instead of indexing optional Config fields in a
 	// Go template. Docker omits nil fields (for example Entrypoint on alpine),
