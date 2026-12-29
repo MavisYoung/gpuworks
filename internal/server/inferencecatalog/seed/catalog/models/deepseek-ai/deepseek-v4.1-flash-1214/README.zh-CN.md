@@ -37,6 +37,7 @@ DeepSeek 2026-12-12 发布的 V4.1-Flash 升级版，权重结构与 [DeepSeek-V
 | `fp8-sglang-ppu-m890p-tp8-cp8-dspark-1m` | ZW-M890P（144 GiB）× 8，单机（**TP8+CP8 变体尚未独立真机实测**） | 同上 `r6` 镜像与全部防乱码/防 OOM/PCCL `lo` 加固栈，以 TP8 + EP8 + CP8（`interleave`）替代 DP8，面向低并发超长输入单流低 TTFT 场景 |
 | `w4a8-vllm-ascend-910b-dp8-dspark` | 昇腾 910B（64 GiB）× 8，单机，≥ 384 GiB 主机内存 | vLLM-Ascend `v0.34.0rc1`（`cann9.3-910b-vllm0.34.0rc1-r2`），**均衡 / 高并发**：DP8 + EP8 + DSPARK（K=5）+ 混合 MoE 路由，8 路共享 189.42 GiB INT8 Engram 表，843 万 KV tokens；内置资产在 4 KiB 页主机自动回退 2 MiB 对齐 SysV SHM 以命中透明大页 |
 | `w4a8-vllm-ascend-910b-tp8-dspark` | 昇腾 910B（64 GiB）× 8，单机，≥ 384 GiB 主机内存 | 同上镜像与权重，**低延迟**：TP8 + EP8 + DSPARK（K=5），1M 上下文，Engram 按 TP8 切分至主机内存（每 rank 约 25.75 GiB，不依赖共享内存与宿主机透明大页），单路解码与长输入冷预填更快 |
+| `w4a8-vllm-ascend-910c-dp2-tp4-dspark` | 昇腾 910C（A3，64 GiB）× 8 NPU（2 节点 × 4 卡），≥ 256 GiB/节点 主机内存 | vLLM-Ascend `v0.34.0rc1`（`cann9.3-a3-vllm0.34.0rc1-r4`）：DP2×TP4×EP8 + DSPARK（K=5）+ MegaMoe（`enable_fused_mc2=3` + `enable_shared_expert_dp=true`）+ `enable_static_kernel=true` + 1M 上下文（集群 KV `2.20M`）；已通过 69.5 分钟长稳验收（`5,960/5,960` 零错误），详见下文 [昇腾 910C](#昇腾-910catlas-a3) |
 
 Engram 放主机内存的配方需要约 200–256 GiB 以上空闲主机内存（海光 8 卡建议 ≥ 384 GiB；PPU 档位另声明 256 GiB `/dev/shm` 与 `memlock_unlimited`）。vLLM 配方用 CUDA 13 镜像，主机驱动需 ≥ 580。
 
@@ -478,3 +479,26 @@ GSM8K 前 200 题 98.5%，HumanEval 164 题 97.0%（4 并发，贪心）。8 个
 - **`maya-xs-mthreads-s4000-tp8`（8 卡低延迟）**：8 卡 TP8 底座解码 **16.30 tok/s**，开启 DSpark 单路达 **31.17 tok/s**（`parallel=4` 聚合 **34.14 tok/s**），Prefill `N=512` 达 **441.6 tok/s**、`N=2048` 达 **730.2 tok/s**（较初版移植提升 **+62.4%**）。
 
 精度（关闭思考，贪心）：GSM8K 前 200 题 97.5–98.5%，HumanEval 164 题 97.0–98.2%（4090、双 3090 与 96G 5090）。与官方 API（未量化）逐题对比，简单题没有差别；难题低 3.5–5 个点：GPQA Diamond（开思考 high，198 题）86.9% 对 91.9%，MMLU-Pro（980 题，关思考）81.1% 对 85.9%，主要因为量化后推理更长（GPQA 平均 7,280 对 4,029 token），难题请放宽 `max_tokens`。前缀缓存对图片同样有效：下一个请求延续同一会话或重复同一请求时，图片会被复用，所以只追加内容的多轮对话不会重读图片；同一轮里图片之后的文字变了，则会重读图片及其后的文字。
+
+## 昇腾 910C（Atlas A3）
+
+`w4a8-vllm-ascend-910c-dp2-tp4-dspark` 在 **2 节点 × 4 卡（8 个 64 GiB HBM3e 逻辑 Die）** 上运行 `DP=2 × TP=4 × EP=8` + DSPARK（`K=5`）+ MegaMoe 共享专家融合（`enable_fused_mc2=3` + `enable_shared_expert_dp=true`）+ `weight_nz_mode=2` + `enable_static_kernel=true`，每节点需 ≥ 256 GiB 主机内存承载主机侧 Engram 表。
+
+- **首次冷启动与运行时**：开启 `enable_static_kernel=true` 且无持久化编译缓存时，首次冷启约 **27 分钟（`1,604 s`）**（`325 s` 权重加载 + `1,149 s` 编译 17 档 `[2..128]` 静态核 ACLGraph），已配置 `start_timeout_sec: 3600`；后续温重启复用已编译缓存。建议使用 Docker 节点：无 docker 的 `udocker`（`runveil`/PRoot）节点下，`op_compiler` 在 PRoot 跟踪下耗时超过 `3600 s`，此类节点需改用 Docker 或在 `--additional-config` 中覆盖 `"enable_static_kernel":false`（约 `8 min` 启动）。
+- **显存与 KV 容量**：实测单卡权重 `43.92 GiB`、ACLGraph `0.64 GiB`，`gpu_memory_utilization=0.90` 下可用 KV **`5.83 GiB/卡`（`1,099,336` tokens/DP = 集群 `2,198,672` KV tokens）**。引擎并发上限 `max_num_seqs=128/DP`（集群 `256`）：无前缀缓存时 `≤8K` 可达 `256`、`16K→134`、`32K→66`、`64K→32`、`128K→16`、`256K→8`、`512K→4`、`1M→2`；Agentic ~80% 前缀命中下 `1K–32K` 均可触达 `256` 上限。
+
+### 实测（2026-12-28–29，8 × 昇腾 910C，2 节点 × 4 卡，Linux 5.10.0-285.0.0.188.oe2203sp4.aarch64，HDK 25.2.3，CANN 9.3.0.P257）
+
+直接拉取已发布 `cann9.3-a3-vllm0.34.0rc1-r4` 镜像实测（`gpuworks-agent bench random 1024/256` 无缓存 `1,568/1,568` 零错误；`multiturn` `761/761` 零错误）：
+
+| 集群并发 `C`（单 DP 批大小） | `random` 输出 (`out/s`) | 单用户 (`tok/s/u`) | TTFT P50 / P99 (`ms`) | TPOT P50 (`ms`) | `multiturn` (`out/s` / 单用户) | 建议档位 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `C=1` (`1/DP`) | `60.05` | `64.65` | `193.6 / 228.8` | `15.47` | — | 延迟下限（PMU `30.48 ms/step`，`97.7%` NPU 忙） |
+| `C=32` (`16/DP`) | `886.76` | `35.87` | `608.4 / 1,775.7` | `27.88` | `880.8` / `35.10` | 实时交互（`≥35 tok/s/u`） |
+| `C=64` (`32/DP`) | `1,261.07` | `23.97` | `729.8 / 3,424.6` | `41.73` | `1,278.8` / `28.04` | 均衡甜点下沿 |
+| `C=96` (`48/DP`) | `1,510.53` | `19.91` | `1,053.2 / 5,128.9` | `50.22` | — | 均衡生产拐点（越过 `C=96` 边际增益骤降 `3.4×`） |
+| `C=128` (`64/DP`) | `1,585.03` | `16.21` | `1,280.5 / 7,837.8` | `61.71` | `1,961.0` / `21.06` | 吞吐优先 / 多轮对话 |
+| `C=256` (`128/DP`) | `2,000.51` | `9.85` | `1,888.1 / 13,579.1` | `101.50` | — | 满载饱和（总吞吐 `10,417 tok/s`） |
+
+- **代码与超长上下文**：`CODE_512 (T=0)` **`133.87 / 133.53 tok/s`**（双 DP 逐位一致）；8 卡冷预填 **`18,900 tok/s`**（55K PMU `99.53%` NPU 忙）；单 DP `128K / 256K / 512K / 938K` 冷预填 `9,701 / 8,911 / 7,677 / 6,342 tok/s`，冷/热针召回 4/4 全通（`938,768 tok` Warm HIT **`0.51s / 290.2×`**）。
+- **69.5 分钟生产长稳**：3 轮全模式波次（`RAND64`、`MT64`、`AG10K`、`AG80K`、`RAND128`、含流中 TCP RST 与 `16×` 共享前缀竞态 `unique=1` 的 `CHAOS_GATE`）累计 **`5,960/5,960`** 请求零错误，`RAND128` 漂移 **`-0.08%`**，KV 精确回落 `0.0%`，日志零错误。
