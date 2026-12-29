@@ -2,7 +2,9 @@ package deployment
 
 import (
 	"slices"
+	"strings"
 
+	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/deploy"
 	"gpuworks.ai/gpuworks/internal/server/inferencecatalog"
@@ -199,6 +201,9 @@ func (rank templateRank) replayTopology(node *store.Node, desired *proto.Instanc
 	}
 	peers := desired.Peers
 	if peers == nil {
+		if top.Network.HostRDMA() && len(top.Network.RailNetDevs) == 0 {
+			top.Network.RailNetDevs = replaySystemRailNetDevs(node, desired.ResolvedLaunch.EnvLayers.System)
+		}
 		return top, nil
 	}
 	if peers.NNodes != top.NNodes || peers.NodeRank != top.NodeRank ||
@@ -223,4 +228,37 @@ func (rank templateRank) replayTopology(node *store.Node, desired *proto.Instanc
 		top.Network.RailNetDevs = netdevs
 	}
 	return top, nil
+}
+
+func nodeVendorForReplay(node *store.Node) string {
+	if node == nil {
+		return ""
+	}
+	if v := accelerator.NormalizeVendor(node.GPUVendor); v != "" {
+		return v
+	}
+	if len(node.GPUs) > 0 {
+		return node.VendorOf(node.GPUs[0])
+	}
+	return ""
+}
+
+func replaySystemRailNetDevs(node *store.Node, systemEnv map[string]string) []string {
+	transport, ok := accelerator.CrossHostTransportOf(nodeVendorForReplay(node))
+	if !ok || transport.NICsEnv == "" {
+		return nil
+	}
+	raw := strings.TrimSpace(systemEnv[transport.NICsEnv])
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	netdevs := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" || part == "lo" {
+			return nil
+		}
+		netdevs = append(netdevs, part)
+	}
+	return netdevs
 }

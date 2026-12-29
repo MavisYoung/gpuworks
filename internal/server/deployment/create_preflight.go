@@ -234,19 +234,28 @@ func (s *Service) PreflightDistributedEdit(ctx context.Context, dep *store.Deplo
 // keepMissingTransportEnv leaves a stored multi-node deployment's already
 // missing cross-host transport variable alone during an edit that keeps its
 // nodes, while still enforcing it for creates, changed node lists, and edits
-// that clear a variable the stored deployment already carried.
-func (s *Service) keepMissingTransportEnv(dep *store.Deployment, nodeUUIDs []string) func(string) bool {
+// that clear a variable the stored deployment already carried (explicitly or
+// via inherited system/template layers).
+func (s *Service) keepMissingTransportEnv(dep *store.Deployment, nodeUUIDs []string) func(string, bool) bool {
 	if dep == nil || !s.keepsStoredNodes(dep.ID, nodeUUIDs) {
 		return nil
 	}
-	var storedEnv map[string]string
+	var storedOverrides deploy.ContainerOverrides
 	if strings.TrimSpace(dep.ContainerOverrides) != "" {
 		if overrides, err := deploy.DecodeStoredContainerOverrides(dep.ContainerOverrides); err == nil {
-			storedEnv = overrides.Env
+			storedOverrides = overrides
 		}
 	}
-	return func(envKey string) bool {
-		return strings.TrimSpace(storedEnv[envKey]) == ""
+	return func(envKey string, inherited bool) bool {
+		if val, ok := storedOverrides.Env[envKey]; ok {
+			return strings.TrimSpace(val) == ""
+		}
+		for _, unset := range storedOverrides.EnvUnset {
+			if strings.TrimSpace(unset) == envKey {
+				return true
+			}
+		}
+		return !inherited
 	}
 }
 

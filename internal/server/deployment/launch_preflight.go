@@ -22,7 +22,7 @@ type imageCapabilitiesResolver func(image string) deploy.ImageCapabilities
 type rankPreflightChecks struct {
 	variables            map[string]map[string]any
 	verify               func(*store.Node, deploy.ResolvedLaunch) error
-	keepMissingTransport func(envKey string) bool
+	keepMissingTransport func(envKey string, inherited bool) bool
 	computeGroup         *netplan.Group
 }
 
@@ -44,6 +44,7 @@ func preflightCreateRuntimes(base deploy.ResolveLaunchInput, rawOverrides map[st
 					input.PlacementVariables = vars
 				}
 			}
+			input.Params.NodeName = node.DisplayName()
 			input.Params.RuntimeDriver = node.RuntimeDriver
 			input.Params.Host = deploy.RuntimeBindHost(node.RuntimeDriver)
 			if node.GPUVendor != "" {
@@ -67,7 +68,9 @@ func preflightCreateRuntimes(base deploy.ResolveLaunchInput, rawOverrides map[st
 		if node != nil && input.Params.NNodes > 1 {
 			transport, ok := accelerator.CrossHostTransportOf(input.Params.Vendor)
 			if ok && transport.NICsEnv != "" && strings.TrimSpace(launch.Env[transport.NICsEnv]) == "" {
-				if checks == nil || checks.keepMissingTransport == nil || !checks.keepMissingTransport(transport.NICsEnv) {
+				inherited := strings.TrimSpace(launch.EnvLayers.System[transport.NICsEnv]) != "" ||
+					strings.TrimSpace(launch.EnvLayers.Template[transport.NICsEnv]) != ""
+				if checks == nil || checks.keepMissingTransport == nil || !checks.keepMissingTransport(transport.NICsEnv, inherited) {
 					return productError(messages.ErrorRankTransportEnv, "the rank requires a network environment variable", map[string]any{"node": node.DisplayName(), "env": transport.NICsEnv})
 				}
 			}

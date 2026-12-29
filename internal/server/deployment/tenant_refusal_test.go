@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
+	"gpuworks.ai/gpuworks/internal/proto"
+	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/placement"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
@@ -58,6 +62,9 @@ func TestTenantRefusal(t *testing.T) {
 		"probe detail": {invalid(messages.NewProductError("PARTITION_PROBE_FAILED", "partition backend hami is unavailable: probe failed: ld.so: /opt/hami/libvgpu.so missing",
 			map[string]any{"node": "gpu-host-19", "backend": "HAMi", "reason_code": "PARTITION_PROBE_FAILED", "probe_detail": "ld.so: /opt/hami/libvgpu.so missing"})),
 			`kind 1, PARTITION_PROBE_FAILED {"backend":"HAMi","node":"gpu-host-19","reason_code":"PARTITION_PROBE_FAILED"}: ` + tenantRefusalText},
+		"rank transport invalid": {invalid(messages.NewProductError(messages.ErrorRankTransportEnvInvalid, `rank 0 on gpu-host-17: BKCL_RDMA_NICS names "eth9" outside selected rails (ens1f0, ens1f1)`,
+			map[string]any{"node": "gpu-host-17", "env": "BKCL_RDMA_NICS", "netdev": "eth9", "available": "ens1f0, ens1f1"})),
+			`kind 1, RANK_TRANSPORT_ENV_INVALID {"env":"BKCL_RDMA_NICS","netdev":"eth9","node":"gpu-host-17"}: ` + tenantRefusalText},
 		"empty code": {invalid(messages.NewProductError("", "node gpu-host-17 mounts /data/models", nil)), "kind 1, no code: " + tenantRefusalText},
 		"codeless":   {conflict(errors.New("download writer at 10.0.0.1 must acknowledge")), "kind 2, no code: " + tenantRefusalText},
 		"internal":   {fmt.Errorf("load node gpu-host-17: %w", errors.New("disk")), "kind 0, no code: " + tenantRefusalText},
@@ -75,6 +82,79 @@ func TestTenantRefusal(t *testing.T) {
 		err := internal(fmt.Errorf("node gpu-host-17: %w", cause))
 		if got := tenantRefusal(err); got != err {
 			t.Errorf("%v: tenantRefusal = %v, want it unchanged", cause, got)
+		}
+	}
+}
+
+func TestTenantRankTransportInvalidHidesRailsAndIPs(t *testing.T) {
+	ifaces := map[string][]proto.NetInterface{
+		"node-a": {
+			{Name: "ens1f0", State: "up", SpeedMbps: 200000, Addrs: []string{"198.51.100.10/24"}},
+			{Name: "ens1f1", State: "up", SpeedMbps: 200000, Addrs: []string{"198.51.100.11/24"}},
+		},
+		"node-b": {
+			{Name: "enp8s0f0", State: "up", SpeedMbps: 200000, Addrs: []string{"198.51.100.20/24"}},
+			{Name: "enp8s0f1", State: "up", SpeedMbps: 200000, Addrs: []string{"198.51.100.21/24"}},
+		},
+	}
+	ports := map[string][]proto.RDMAPort{
+		"node-a": {
+			{Device: "mlx5_0", Port: 1, State: "ACTIVE", LinkLayer: "Ethernet", RateGbps: 200, NetDev: "ens1f0"},
+			{Device: "mlx5_1", Port: 1, State: "ACTIVE", LinkLayer: "Ethernet", RateGbps: 200, NetDev: "ens1f1"},
+		},
+		"node-b": {
+			{Device: "mlx5_0", Port: 1, State: "ACTIVE", LinkLayer: "Ethernet", RateGbps: 200, NetDev: "enp8s0f0"},
+			{Device: "mlx5_1", Port: 1, State: "ACTIVE", LinkLayer: "Ethernet", RateGbps: 200, NetDev: "enp8s0f1"},
+		},
+	}
+	svc, model := setupMultiNodeHostRDMA(t, "kunlunxin", ports, ifaces)
+	req := dto.DeployRequest{
+		Name: "tenant-kunlun", ModelID: model.ID, Engine: "sglang",
+		TargetVendor: "kunlunxin", Image: "example/kunlun:sglang",
+		NNodes: 2, NodeUUIDs: []string{"node-a", "node-b"},
+		Placement:          &placement.Document{TP: degree(4), PP: degree(1)},
+		ContainerOverrides: map[string]any{"env": map[string]any{"BKCL_RDMA_NICS": "eth99"}},
+	}
+
+	// Non-default tenant evaluate strips available and does not leak host NICs or compute IPs.
+	eval, err := svc.Evaluate(t.Context(), store.TenantID(2), dto.EvaluateRequest{DeployRequest: req})
+	if err != nil {
+		t.Fatalf("evaluate error: %v", err)
+	}
+	if eval.OK || len(eval.Errors) == 0 || eval.Errors[0].Code != messages.ErrorRankTransportEnvInvalid {
+		t.Fatalf("evaluate = OK:%v errors:%+v, want %s", eval.OK, eval.Errors, messages.ErrorRankTransportEnvInvalid)
+	}
+	if _, leaked := eval.Errors[0].Params["available"]; leaked {
+		t.Fatalf("evaluate leaked available param: %+v", eval.Errors[0].Params)
+	}
+	if eval.Errors[0].Params["node"] != "node-a" {
+		t.Fatalf("evaluate error node = %v, want node-a", eval.Errors[0].Params["node"])
+	}
+	errJSON, _ := json.Marshal(eval.Errors)
+	for _, secret := range []string{"ens1f0", "ens1f1", "enp8s0f0", "enp8s0f1", "198.51.100.10", "198.51.100.20"} {
+		if strings.Contains(string(errJSON), secret) {
+			t.Fatalf("evaluate errors leaked %q: %s", secret, errJSON)
+		}
+	}
+
+	// Non-default tenant create refusal strips available and scrubs the English text.
+	_, err = svc.Create(t.Context(), Caller{Tenant: store.TenantID(2), Account: 9}, req)
+	var product *messages.ProductError
+	if !errors.As(err, &product) || product.Code() != messages.ErrorRankTransportEnvInvalid {
+		t.Fatalf("create err = %v, want %s", err, messages.ErrorRankTransportEnvInvalid)
+	}
+	if _, leaked := product.Params()["available"]; leaked {
+		t.Fatalf("create refusal leaked available param: %+v", product.Params())
+	}
+	if product.Params()["node"] != "node-a" {
+		t.Fatalf("create refusal node = %v, want node-a", product.Params()["node"])
+	}
+	if product.Error() != tenantRefusalText {
+		t.Fatalf("create refusal text = %q, want %q", product.Error(), tenantRefusalText)
+	}
+	for _, secret := range []string{"ens1f0", "ens1f1", "enp8s0f0", "enp8s0f1", "198.51.100.10", "198.51.100.20"} {
+		if strings.Contains(product.Error(), secret) {
+			t.Fatalf("create refusal text leaked %q: %s", secret, product.Error())
 		}
 	}
 }

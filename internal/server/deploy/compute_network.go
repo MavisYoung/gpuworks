@@ -132,10 +132,15 @@ func computeNetworkEnv(p Params) map[string]string {
 // template overrides a vendor's per-rank host-RDMA netdev list: an override
 // applies to every rank, even when the selected network uses different device
 // names on each host, so every named netdev must belong to this rank's
-// resolved rails. Order and repeated rails are preserved as stated.
-func checkRankRailEnv(p Params, env map[string]string) error {
+// resolved rails. Order and repeated rails are preserved as stated. When
+// replaying a stored launch whose rails could not be reconstructed (such as a
+// legacy pre-rail-netdev instance), validation is skipped.
+func checkRankRailEnv(p Params, env map[string]string, stored bool) error {
 	transport, ok := accelerator.CrossHostTransportOf(p.Vendor)
 	if !ok || transport.NICsEnv == "" || p.NNodes <= 1 || !p.ComputeNetwork.HostRDMA() || p.Symbolic {
+		return nil
+	}
+	if stored && len(p.ComputeNetwork.RailNetDevs) == 0 {
 		return nil
 	}
 	key := transport.NICsEnv
@@ -151,12 +156,15 @@ func checkRankRailEnv(p Params, env map[string]string) error {
 	}
 	for _, nic := range strings.Split(raw, ",") {
 		if nic == "" || !slices.Contains(p.ComputeNetwork.RailNetDevs, nic) {
-			node := p.NodeAddress
+			node := p.NodeName
+			if node == "" {
+				node = p.NodeAddress
+			}
 			if node == "" {
 				node = fmt.Sprintf("rank %d", p.NodeRank)
 			}
 			return messages.NewProductError(messages.ErrorRankTransportEnvInvalid,
-				fmt.Sprintf("rank %d on %s: %s names %q outside selected rails %v", p.NodeRank, node, key, nic, p.ComputeNetwork.RailNetDevs),
+				fmt.Sprintf("rank %d on %s: %s names %q outside selected rails (%s)", p.NodeRank, node, key, nic, available),
 				map[string]any{"node": node, "env": key, "netdev": nic, "available": available})
 		}
 	}

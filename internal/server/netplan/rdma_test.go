@@ -237,6 +237,26 @@ func TestHostRDMARailNetDevs(t *testing.T) {
 		})
 	}
 
+	// RoCE ports sharing a bond/bridge (via RoCEAddress.NetDev) keep repeated
+	// netdev names in rail order without deduplicating.
+	bondInv := &proto.NetInventory{
+		Interfaces: []proto.NetInterface{
+			{Name: "ens1f0", State: "up", SpeedMbps: 100000},
+			{Name: "ens1f1", State: "up", SpeedMbps: 100000},
+			{Name: "bond0", State: "up", SpeedMbps: 200000, Addrs: []string{"100.64.29.10/24"}},
+		},
+		RDMAPorts: []proto.RDMAPort{
+			{Device: "mlx5_0", Port: 1, State: "ACTIVE", LinkLayer: "Ethernet", RateGbps: 100, NetDev: "ens1f0",
+				RoCEAddress: &proto.RoCEAddress{NetDev: "bond0", CIDR: "100.64.29.10/24"}},
+			{Device: "mlx5_1", Port: 1, State: "ACTIVE", LinkLayer: "Ethernet", RateGbps: 100, NetDev: "ens1f1",
+				RoCEAddress: &proto.RoCEAddress{NetDev: "bond0", CIDR: "100.64.29.10/24"}},
+		},
+	}
+	bonded := resolveOne(bondInv, Network{}, Attachment{})
+	if want := []string{"bond0", "bond0"}; !reflect.DeepEqual(bonded.RailNetDevs, want) {
+		t.Fatalf("bonded RailNetDevs = %v, want %v", bonded.RailNetDevs, want)
+	}
+
 	// Non-HostRDMA networks do not populate RailNetDevs.
 	eth := Node{ID: 1, Name: "n1", Inventory: inv}
 	ethRes := Resolve(Inputs{

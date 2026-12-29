@@ -8,6 +8,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/bus"
+	"gpuworks.ai/gpuworks/internal/server/deploy"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/netplan"
 	"gpuworks.ai/gpuworks/internal/server/network"
@@ -125,45 +126,157 @@ func TestKunlunMultiNodeAutoPopulatesPerRankBKCLRDMANICs(t *testing.T) {
 	}
 
 	// Invalid manual override (even naming node-a's NIC globally, which node-b lacks) is rejected on evaluate and create.
-	for name, override := range map[string]map[string]any{
-		"unknown nic":        {"env": map[string]any{"BKCL_RDMA_NICS": "eth99"}},
-		"mismatch on rank 1": {"env": map[string]any{"BKCL_RDMA_NICS": "ens1f0,ens1f1"}},
-		"empty rail entry":   {"env": map[string]any{"BKCL_RDMA_NICS": "ens1f0,"}},
+	for name, tc := range map[string]struct {
+		override map[string]any
+		wantNode string
+	}{
+		"unknown nic":        {override: map[string]any{"env": map[string]any{"BKCL_RDMA_NICS": "eth99"}}, wantNode: "node-a"},
+		"mismatch on rank 1": {override: map[string]any{"env": map[string]any{"BKCL_RDMA_NICS": "ens1f0,ens1f1"}}, wantNode: "node-b"},
+		"empty rail entry":   {override: map[string]any{"env": map[string]any{"BKCL_RDMA_NICS": "ens1f0,"}}, wantNode: "node-a"},
 	} {
 		t.Run("reject-"+name, func(t *testing.T) {
 			badReq := req
 			badReq.Name = "bad-" + name
-			badReq.ContainerOverrides = override
+			badReq.ContainerOverrides = tc.override
 			badEval, err := svc.Evaluate(t.Context(), store.DefaultTenantID, dto.EvaluateRequest{DeployRequest: badReq})
 			if err != nil {
 				t.Fatalf("evaluate error: %v", err)
 			}
-			if badEval.OK || len(badEval.Errors) == 0 || badEval.Errors[0].Code != messages.ErrorRankTransportEnvInvalid {
-				t.Fatalf("evaluate %s = OK:%v errors:%+v, want %s", name, badEval.OK, badEval.Errors, messages.ErrorRankTransportEnvInvalid)
+			if badEval.OK || len(badEval.Errors) == 0 || badEval.Errors[0].Code != messages.ErrorRankTransportEnvInvalid ||
+				badEval.Errors[0].Field != FieldContainerEnv || badEval.Errors[0].Params["node"] != tc.wantNode {
+				t.Fatalf("evaluate %s = OK:%v errors:%+v, want %s on %s field %s", name, badEval.OK, badEval.Errors, messages.ErrorRankTransportEnvInvalid, tc.wantNode, FieldContainerEnv)
 			}
 			_, err = svc.Create(t.Context(), testCaller, badReq)
 			var product *messages.ProductError
-			if !errors.As(err, &product) || product.Code() != messages.ErrorRankTransportEnvInvalid {
-				t.Fatalf("create %s err = %v, want %s", name, err, messages.ErrorRankTransportEnvInvalid)
+			if !errors.As(err, &product) || product.Code() != messages.ErrorRankTransportEnvInvalid || product.Params()["node"] != tc.wantNode {
+				t.Fatalf("create %s err = %v, want %s on %s", name, err, messages.ErrorRankTransportEnvInvalid, tc.wantNode)
 			}
 		})
 	}
 
-	// Clearing BKCL_RDMA_NICS via env_unset is rejected by launch preflight with RANK_TRANSPORT_ENV_REQUIRED.
-	unsetReq := req
-	unsetReq.Name = "kunlun-unset-nics"
-	unsetReq.ContainerOverrides = map[string]any{"env_unset": []any{"BKCL_RDMA_NICS"}}
-	unsetEval, err := svc.Evaluate(t.Context(), store.DefaultTenantID, dto.EvaluateRequest{DeployRequest: unsetReq})
+	// Clearing BKCL_RDMA_NICS via env_unset or blank env value is rejected by launch preflight with RANK_TRANSPORT_ENV_REQUIRED.
+	for name, override := range map[string]map[string]any{
+		"env_unset":  {"env_unset": []any{"BKCL_RDMA_NICS"}},
+		"blank env":  {"env": map[string]any{"BKCL_RDMA_NICS": ""}},
+		"spaces env": {"env": map[string]any{"BKCL_RDMA_NICS": "   "}},
+	} {
+		t.Run("clear-"+name, func(t *testing.T) {
+			unsetReq := req
+			unsetReq.Name = "kunlun-clear-" + name
+			unsetReq.ContainerOverrides = override
+			unsetEval, err := svc.Evaluate(t.Context(), store.DefaultTenantID, dto.EvaluateRequest{DeployRequest: unsetReq})
+			if err != nil {
+				t.Fatalf("evaluate %s error: %v", name, err)
+			}
+			if unsetEval.OK || len(unsetEval.Errors) == 0 || unsetEval.Errors[0].Code != messages.ErrorRankTransportEnv {
+				t.Fatalf("evaluate %s = OK:%v errors:%+v, want %s", name, unsetEval.OK, unsetEval.Errors, messages.ErrorRankTransportEnv)
+			}
+			_, err = svc.Create(t.Context(), testCaller, unsetReq)
+			var product *messages.ProductError
+			if !errors.As(err, &product) || product.Code() != messages.ErrorRankTransportEnv {
+				t.Fatalf("create %s err = %v, want %s", name, err, messages.ErrorRankTransportEnv)
+			}
+		})
+	}
+
+	// Editing an auto-populated Kunlun deployment rejects newly unsetting or
+	// blanking BKCL_RDMA_NICS in both Evaluate (with deployment_id) and
+	// PreflightDistributedEdit, while unchanged edits continue to pass.
+	storedCreated, err := svc.d.Store.GetDeployment(created.ID)
 	if err != nil {
-		t.Fatalf("evaluate unset error: %v", err)
+		t.Fatal(err)
 	}
-	if unsetEval.OK || len(unsetEval.Errors) == 0 || unsetEval.Errors[0].Code != messages.ErrorRankTransportEnv {
-		t.Fatalf("evaluate unset = OK:%v errors:%+v, want %s", unsetEval.OK, unsetEval.Errors, messages.ErrorRankTransportEnv)
+	eng, err := deploy.SelectEngine(storedCreated.Engine)
+	if err != nil {
+		t.Fatal(err)
 	}
-	_, err = svc.Create(t.Context(), testCaller, unsetReq)
-	var product *messages.ProductError
-	if !errors.As(err, &product) || product.Code() != messages.ErrorRankTransportEnv {
-		t.Fatalf("create unset err = %v, want %s", err, messages.ErrorRankTransportEnv)
+	nodeA, err := svc.d.Store.NodeWithGPUs("node-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runPreflightEdit := func(dep *store.Deployment, editReq dto.DeployRequest) error {
+		t.Helper()
+		launch, err := svc.MaterializeEditedLaunch(eng.Name(), &editReq, dep, model, deploy.CatalogSelection{}, nodeA, deploy.LaunchConfig{})
+		if err != nil {
+			t.Fatalf("materialize edited launch: %v", err)
+		}
+		return svc.PreflightDistributedEdit(t.Context(), dep, &editReq, eng, launch, deploy.CatalogSelection{}, model)
+	}
+
+	keepEval, err := svc.Evaluate(t.Context(), store.DefaultTenantID, dto.EvaluateRequest{DeploymentID: created.ID, DeployRequest: req})
+	if err != nil || !keepEval.OK {
+		t.Fatalf("edit evaluate keeping auto rails = OK:%v errors:%+v err:%v", keepEval.OK, keepEval.Errors, err)
+	}
+	if err := runPreflightEdit(storedCreated, req); err != nil {
+		t.Fatalf("PreflightDistributedEdit keeping auto rails failed: %v", err)
+	}
+
+	for name, override := range map[string]map[string]any{
+		"env_unset":  {"env_unset": []any{"BKCL_RDMA_NICS"}},
+		"blank env":  {"env": map[string]any{"BKCL_RDMA_NICS": ""}},
+		"spaces env": {"env": map[string]any{"BKCL_RDMA_NICS": "   "}},
+	} {
+		t.Run("edit-clear-"+name, func(t *testing.T) {
+			editReq := req
+			editReq.ContainerOverrides = override
+			editEval, err := svc.Evaluate(t.Context(), store.DefaultTenantID, dto.EvaluateRequest{DeploymentID: created.ID, DeployRequest: editReq})
+			if err != nil {
+				t.Fatalf("edit evaluate %s error: %v", name, err)
+			}
+			if editEval.OK || len(editEval.Errors) == 0 || editEval.Errors[0].Code != messages.ErrorRankTransportEnv {
+				t.Fatalf("edit evaluate %s = OK:%v errors:%+v, want %s", name, editEval.OK, editEval.Errors, messages.ErrorRankTransportEnv)
+			}
+			err = runPreflightEdit(storedCreated, editReq)
+			var product *messages.ProductError
+			if !errors.As(err, &product) || product.Code() != messages.ErrorRankTransportEnv {
+				t.Fatalf("PreflightDistributedEdit %s err = %v, want %s", name, err, messages.ErrorRankTransportEnv)
+			}
+		})
+	}
+
+	// An edit that supplies an invalid BKCL_RDMA_NICS is also rejected on both paths.
+	badEditReq := req
+	badEditReq.ContainerOverrides = map[string]any{"env": map[string]any{"BKCL_RDMA_NICS": "eth99"}}
+	badEditEval, err := svc.Evaluate(t.Context(), store.DefaultTenantID, dto.EvaluateRequest{DeploymentID: created.ID, DeployRequest: badEditReq})
+	if err != nil || badEditEval.OK || len(badEditEval.Errors) == 0 ||
+		badEditEval.Errors[0].Code != messages.ErrorRankTransportEnvInvalid ||
+		badEditEval.Errors[0].Field != FieldContainerEnv || badEditEval.Errors[0].Params["node"] != "node-a" {
+		t.Fatalf("edit evaluate invalid nic = OK:%v errors:%+v err:%v", badEditEval.OK, badEditEval.Errors, err)
+	}
+	if err := runPreflightEdit(storedCreated, badEditReq); err == nil {
+		t.Fatal("PreflightDistributedEdit accepted invalid BKCL_RDMA_NICS")
+	} else {
+		var product *messages.ProductError
+		if !errors.As(err, &product) || product.Code() != messages.ErrorRankTransportEnvInvalid || product.Params()["node"] != "node-a" {
+			t.Fatalf("PreflightDistributedEdit invalid nic err = %v", err)
+		}
+	}
+
+	// A stored deployment that itself explicitly unset or blanked BKCL_RDMA_NICS
+	// keeps that missing variable on same-node edits.
+	for name, stored := range map[string]struct {
+		raw      string
+		override map[string]any
+	}{
+		"stored unset": {raw: `{"env_unset":["BKCL_RDMA_NICS"]}`, override: map[string]any{"env_unset": []any{"BKCL_RDMA_NICS"}}},
+		"stored blank": {raw: `{"env":{"BKCL_RDMA_NICS":""}}`, override: map[string]any{"env": map[string]any{"BKCL_RDMA_NICS": ""}}},
+	} {
+		t.Run("edit-keep-"+name, func(t *testing.T) {
+			storedDep := *storedCreated
+			storedDep.ContainerOverrides = stored.raw
+			if err := svc.d.Store.DB().Model(&store.Deployment{}).Where("id = ?", created.ID).Update("container_overrides", stored.raw).Error; err != nil {
+				t.Fatal(err)
+			}
+			editReq := req
+			editReq.ContainerOverrides = stored.override
+			editEval, err := svc.Evaluate(t.Context(), store.DefaultTenantID, dto.EvaluateRequest{DeploymentID: created.ID, DeployRequest: editReq})
+			if err != nil || !editEval.OK {
+				t.Fatalf("edit evaluate %s = OK:%v errors:%+v err:%v", name, editEval.OK, editEval.Errors, err)
+			}
+			if err := runPreflightEdit(&storedDep, editReq); err != nil {
+				t.Fatalf("PreflightDistributedEdit %s failed: %v", name, err)
+			}
+		})
 	}
 }
 
