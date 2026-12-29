@@ -99,8 +99,7 @@ func (t *TenantStore) moveComputeContainer(by *Audit, id string, m ccrow.Move) (
 		if err := t.createComputeContainerRows(tx, w); err != nil {
 			return err
 		}
-		done.changed(t.computeContainerObject(&from))
-		done.changed(t.computeContainerObject(&row))
+		done.changed(t.computeContainerObject(&from)) // one request, one event: of the one it was made for
 		t.moveChanged(done, &row)
 		return nil
 	})
