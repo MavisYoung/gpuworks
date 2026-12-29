@@ -113,8 +113,14 @@ func (s *Service) requested(ctx context.Context, c Caller, req dto.ComputeContai
 	if cc.Command, err = arguments("command", req.Command); err != nil {
 		return cc, asked, err
 	}
-	// Whoever names a program wants it run.
-	cc.RunProgram = req.RunProgram || len(cc.Entrypoint)+len(cc.Command) > 0
+	switch {
+	case len(cc.Entrypoint)+len(cc.Command) > 0: // whoever names a program wants it run
+		cc.RunProgram = true
+	case req.RunProgram != nil:
+		cc.RunProgram = *req.RunProgram
+	default:
+		cc.RunProgram = runsByDefault(cc.Image)
+	}
 	if cc.Env, err = environment(req.Env); err != nil {
 		return cc, asked, err
 	}

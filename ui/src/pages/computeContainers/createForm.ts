@@ -124,8 +124,7 @@ export function createRequest(values: CreateValues, site: Pick<ComputeContainerO
   return {
     name: values.name.trim(),
     image: values.image.trim(),
-    ...(values.launch === "image" ? { run_program: true } : {}),
-    ...(values.launch === "command" ? { entrypoint: ["/bin/sh", "-c", values.command.trim()] } : {}),
+    ...(values.launch === "command" ? { entrypoint: ["/bin/sh", "-c", values.command.trim()] } : { run_program: values.launch === "image" }),
     ...(values.webPassword && officialImage(site.images, values.image)?.web_port ? { web_password: values.webPassword } : {}),
     gpu: gpuRequest(values, site.items),
     ...(size ? { size } : {}),

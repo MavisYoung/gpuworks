@@ -32,8 +32,7 @@ export default function ImageFields({ form, official, catalog, publicPorts }: {
     const chosen = officialImage(official, next);
     form.setValue("image", next, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
     if (chosen?.web_port === from) return;
-    // The web interface is what the image's program serves.
-    form.setValue("launch", chosen?.web_port ? "image" : "none");
+    form.setValue("launch", chosen?.run_program ? "image" : "none");
     // The port that came with the image before goes with it.
     const ports = form.getValues("ports").filter((port) => port.port !== from);
     if (chosen?.web_port && !ports.some((port) => port.port === chosen.web_port)) {

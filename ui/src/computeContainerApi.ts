@@ -238,6 +238,8 @@ export interface OfficialImage {
   image: string;
   /** Its web interface starts only when the request has a web_password. */
   web_port?: number;
+  /** What a create request without run_program gets. */
+  run_program?: boolean;
   /** The only vendor whose cards its software uses. */
   vendor?: string;
 }

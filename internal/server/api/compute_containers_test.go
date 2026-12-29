@@ -250,6 +250,33 @@ func TestAProgramRunsOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+// Of the official images those with a web interface run it unless told not to,
+// and a client that does not know them needs no rule of its own.
+func TestAnOfficialImageRunsItsWebInterfaceUnlessToldNotTo(t *testing.T) {
+	site := newComputeContainerSite(t)
+	ann, bob := site.signIn(store.DefaultTenantID, "ann", "user"), site.signIn(store.DefaultTenantID, "bob", "user")
+	var offers dto.ComputeContainerOffers
+	if err := json.Unmarshal(site.do(ann, "GET", "/api/v1/compute-containers/offers", "").Body.Bytes(), &offers); err != nil || len(offers.Images) == 0 {
+		t.Fatalf("%d official images (%v)", len(offers.Images), err)
+	}
+	want := map[string]bool{}
+	for _, image := range offers.Images {
+		byDefault, told := image.ID+"-default", image.ID+"-told"
+		want[byDefault], want[told] = image.WebPort != 0, false
+		site.decode(site.do(ann, "POST", "/api/v1/compute-containers", `{"name":"`+byDefault+`","image":"`+image.Image+`","gpu":{"count":0}}`), http.StatusCreated)
+		site.decode(site.do(bob, "POST", "/api/v1/compute-containers", `{"name":"`+told+`","image":"`+image.Image+`","run_program":false,"gpu":{"count":0}}`), http.StatusCreated)
+	}
+	specs, _, err := computeContainersOn(site.st).NodeState(site.node)
+	if err != nil || len(specs) != len(want) {
+		t.Fatalf("the node is told %d containers of %d (%v)", len(specs), len(want), err)
+	}
+	for _, spec := range specs {
+		if spec.RunProgram != want[spec.Name] {
+			t.Errorf("%s runs its program: %v", spec.Name, spec.RunProgram)
+		}
+	}
+}
+
 // What the owner chose is what the node is told.
 func TestTheNodeIsToldWhatTheOwnerChose(t *testing.T) {
 	site := newComputeContainerSite(t)

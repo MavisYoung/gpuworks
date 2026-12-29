@@ -3,6 +3,7 @@ package computecontainer
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -49,6 +50,9 @@ func TestOfficialImagesAreTheOnesTheRecipeBuilds(t *testing.T) {
 		if want := map[int]string{0: "22", 6901: "6901", 8080: "8080", 8888: "8888"}[image.WebPort]; exposed != want {
 			t.Errorf("%s has its web interface at %d, the image listens on %s", image.ID, image.WebPort, exposed)
 		}
+		if image.RunProgram != (image.WebPort != 0) || runsByDefault(image.Image) != image.RunProgram {
+			t.Errorf("%s runs its program by default: %v, with a web interface at %d", image.ID, image.RunProgram, image.WebPort)
+		}
 	}
 }
 
@@ -57,7 +61,7 @@ func TestOfficialImagesAreTheOnesTheRecipeBuilds(t *testing.T) {
 func TestAnOfficialImageHasItsCopies(t *testing.T) {
 	for _, image := range officialImages {
 		_, tag, _ := strings.Cut(image.Image, ":")
-		if got := copiesOf(image.Image); len(got) != 1 || got[0] != "swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-compute-container:"+tag {
+		if got := copiesOf(image.Image); !slices.Equal(got, []string{"swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-compute-container:" + tag, "quay.io/gpuworks/gpuworks-compute-container:" + tag}) {
 			t.Errorf("%s has the copies %v", image.Image, got)
 		}
 	}

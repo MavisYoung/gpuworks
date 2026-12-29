@@ -281,7 +281,7 @@ test("a container is created from the keyboard, with the default storage", async
   await user.keyboard("{Enter}");
   await waitFor(() => assert.equal(calls.filter((call) => call[0] === "create").length, 1));
   assert.deepEqual(calls.find((call) => call[0] === "create")?.[1], {
-    name: "train-b", image: "ubuntu:24.04", gpu: { vendor: "nvidia", model: "RTX 4090", count: 1 }, volume: { name: "", storage_id: 2 },
+    name: "train-b", image: "ubuntu:24.04", run_program: false, gpu: { vendor: "nvidia", model: "RTX 4090", count: 1 }, volume: { name: "", storage_id: 2 },
   });
 });
 
@@ -338,7 +338,8 @@ test("an image without a web interface is sent without a port or a password", as
   await waitFor(() => assert.ok(calls.some(([kind]) => kind === "create")));
   const sent = calls.find(([kind]) => kind === "create")?.[1] as Record<string, unknown>;
   assert.equal(sent.image, "ubuntu:24.04");
-  assert.ok(!("ports" in sent) && !("web_password" in sent) && !("run_program" in sent));
+  assert.ok(!("ports" in sent) && !("web_password" in sent));
+  assert.equal(sent.run_program, false);
 });
 
 test("a volume that is a disk is only made larger", async () => {

@@ -54,10 +54,11 @@ type ComputeContainerCreateRequest struct {
 	Name     string `json:"name"`
 	Image    string `json:"image"`
 	Template string `json:"template,omitempty"`
-	// RunProgram runs the image's own program. Without it the container only
-	// stays up, for its user to log in to. Entrypoint and Command name another
-	// program, and imply it.
-	RunProgram bool                       `json:"run_program,omitempty"`
+	// RunProgram runs the image's own program. When false the container only
+	// stays up, for its user to log in to; when absent the image decides
+	// (ComputeContainerOfferImage.RunProgram). Entrypoint and Command name
+	// another program, and imply it.
+	RunProgram *bool                      `json:"run_program,omitempty"`
 	Entrypoint []string                   `json:"entrypoint,omitempty"`
 	Command    []string                   `json:"command,omitempty"`
 	Env        map[string]string          `json:"env,omitempty"`
@@ -338,6 +339,8 @@ type ComputeContainerOfferImage struct {
 	// WebPort is the port of its web interface, which starts only when the
 	// request has a web_password; 0 is an image without one.
 	WebPort int `json:"web_port,omitempty"`
+	// RunProgram is what a create request without run_program gets.
+	RunProgram bool `json:"run_program,omitempty"`
 	// Vendor is the only one whose cards its software uses, empty for any.
 	Vendor string `json:"vendor,omitempty"`
 }
