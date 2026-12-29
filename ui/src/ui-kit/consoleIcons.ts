@@ -24,6 +24,9 @@ import Settings01 from "@hugeicons/core-free-icons/Settings01Icon";
 import ShipWheel from "@hugeicons/core-free-icons/ShipWheelIcon";
 import SidebarLeft01 from "@hugeicons/core-free-icons/SidebarLeft01Icon";
 import TestTube01 from "@hugeicons/core-free-icons/TestTube01Icon";
+import Computer from "@hugeicons/core-free-icons/ComputerIcon";
+import Sun03 from "@hugeicons/core-free-icons/Sun03Icon";
+import Moon02 from "@hugeicons/core-free-icons/Moon02Icon";
 import Moon01 from "@hugeicons/core-free-icons/Moon01Icon";
 import TimeSchedule from "@hugeicons/core-free-icons/TimeScheduleIcon";
 import ConnectIcon from "@hugeicons/core-free-icons/ConnectIcon";
@@ -93,6 +96,9 @@ export const ConsoleIcon = {
   notifications: createHugeIcon(Notification01),
   assistant: createHugeIcon(AiMagic),
   language: createHugeIcon(Global),
+  lightMode: createHugeIcon(Sun03),
+  darkMode: createHugeIcon(Moon02),
+  systemMode: createHugeIcon(Computer),
   logout: createHugeIcon(Logout03),
   sidebar: createHugeIcon(SidebarLeft01),
   filter: createHugeIcon(Filter),

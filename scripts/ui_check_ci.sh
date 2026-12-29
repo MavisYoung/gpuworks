@@ -156,9 +156,14 @@ EOF
 fi
 
 cd ui
+# The menu data need not contain a wide residency block, a long enough
+# time series for a slider, or an open editor search panel.
+if [[ ",${UI_CHECK_THEMES:-light,dark}," == *,dark,* ]]; then
+  node tests/browser/semantic-visuals.mjs "$out/semantic"
+fi
 status=0
 node tests/browser/ui-check.mjs --base "http://127.0.0.1:$port" --password-file "$work/pw" \
-  --widths "${UI_CHECK_WIDTHS:-1440,1024}" --locales "${UI_CHECK_LOCALES:-zh,en}" \
+  --widths "${UI_CHECK_WIDTHS:-1440,1024}" --locales "${UI_CHECK_LOCALES:-zh,en}" --themes "${UI_CHECK_THEMES:-light,dark}" \
   --out "$out" ${routes_arg[@]+"${routes_arg[@]}"} ${compare_arg[@]+"${compare_arg[@]}"} || status=$?
 # The base checkout still stands here: draw its components beside this one's.
 if [ "$status" -eq 0 ] && [ -f "$work/base-dist/index.html" ] && ! git -C "$repo" diff --quiet "$UI_CHECK_BASE_REF" -- ui/src/components/ui ui/src/ui-kit ui/src/theme ui/src/app.css ui/src/styles.css ui/tests/browser/gallery; then

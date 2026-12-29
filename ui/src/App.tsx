@@ -30,8 +30,9 @@ import { StorageDetailRedirect } from "./pages/storage/storageLinks";
 import { NetworkDetailRedirect } from "./pages/networks/networkLinks";
 import AppErrorBoundary from "./components/AppErrorBoundary";
 import { signOutPlayground } from "./pages/playground/conversations/useConversations";
+import ColorModeSwitcher from "./components/ColorModeSwitcher";
 import LanguageSwitcher from "./components/LanguageSwitcher";
-import { BrandMark, useBranding, useDocumentBranding } from "./branding";
+import { HeaderBrandMark, useBranding, useDocumentBranding } from "./branding";
 import { extensionRoutes } from "./extensions";
 import { ExtensionHeaderItems, ExtensionRoutePage } from "./extensions/shell";
 import "./pages/evaluations/agenticWorkload.css";
@@ -158,6 +159,7 @@ function AuthenticatedShell({ onLogout }: { onLogout: () => Promise<void> }) {
           <NoticeBell />
           <ExtensionHeaderItems />
           <AssistantHeaderButton />
+          <ColorModeSwitcher light />
           <LanguageSwitcher light />
           <UserMenu onLogout={onLogout} />
         </div>
@@ -261,10 +263,9 @@ function AssistantHeaderButton() {
 
 // Brand is the logo, followed by the top bar title when one is set.
 function Brand({ title = "" }: { title?: string }) {
-  const { productName, logo } = useBranding();
   return (
     <div className="app-brand">
-      <BrandMark logo={logo} label={productName} />
+      <HeaderBrandMark />
       {title && <span className="app-brand-sep" aria-hidden="true" />}
       {title && <span className="app-brand-name">{title}</span>}
     </div>

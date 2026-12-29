@@ -98,9 +98,9 @@ function Fields({ form, options }: { form: ReturnType<typeof useForm<CreateValue
         {(binding) => <Input {...binding} autoFocus />}
       </FormField>
       <ImageFields form={form} official={options.offers.images} catalog={options.images} publicPorts={options.offers.public_ports} />
-      <LaunchFields form={form} />
       <GpuFields form={form} site={options.offers} />
       <VolumeFields form={form} site={options.offers} storages={options.storages} volumes={options.volumes} />
+      <LaunchFields form={form} />
       <ExtraFields form={form} models={options.models} sharedDirs={options.sharedDirs} publicPorts={options.offers.public_ports} />
     </>
   );

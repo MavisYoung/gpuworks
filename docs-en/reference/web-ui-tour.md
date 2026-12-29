@@ -36,6 +36,7 @@ The menu lists only the pages the account can use: each entry names the actions 
 | Entry | Location | Purpose |
 |---|---|---|
 | Sign in to the console | Every path displays the sign-in page when you are not signed in; visiting `/login` or a tenant's sign-in page `/t/<slug>/login` after signing in redirects to the first menu entry (usually `/dashboard`) | Sign in with an administrator account. If you forget your password, see `reset-password` in [Install and Upgrade the Control Plane](../how-to/install-server.md) |
+| Switch appearance | Right side of the top bar; upper right of the sign-in page | Choose light, dark or match the system. The choice applies only to this browser. Until you choose, it uses the platform default (initially light) |
 | Switch language | Right side of the top bar | Switch the interface language |
 | Sign out | Icon on the right side of the top bar | End the current session |
 | Page not found | Any undefined path | Displays “No resource matches the address you visited.” |
@@ -175,7 +176,11 @@ URL fragments select a category or tab: `#general`, `#access`, `#inference`, `#i
 
 **General**
 
-- **Branding**: Set the logo, product name, top bar title, and sign-in page introduction. Leave fields empty to use the built-in defaults. Only administrators can change these settings.
+- **Branding** is editable only by administrators. Set the logo, product name, top bar title, and sign-in page introduction. Leave fields empty to use the built-in defaults.
+  - **Default appearance** applies to browsers without a personal choice, including on the sign-in page. Saving a new default clears the administrator’s personal choice in this browser. Changing only the theme color preserves that choice.
+  - **Theme color** options are Sky blue (default), Turquoise, Greenery, Olive, Amber, Cinnabar, Violet, and Iris. The triangle in the built-in logo follows the theme color. Uploaded logos keep their original colors.
+  - After uploading a logo, you can add an optional **dark mode logo**. Without one, dark mode uses the same logo. Replacing the logo also removes its dark mode logo; upload it again if needed.
+  - The whole page previews the appearance and theme color as you choose them. Save to apply the changes. Leaving the section without saving cancels the preview. You can switch appearance in the top bar during a preview and keep your draft.
   - Selecting an image opens a cropping page with the whole image selected by default. Drag, zoom, or select a new crop; select “Crop to a square” to lock a 1:1 ratio and preview the actual sidebar appearance.
   - After confirmation, the browser resizes the image to within 256 pixels and compresses it. Small, uncropped SVG files are kept unchanged.
   - **Display locations**: The product name (default `GPUWorks`) appears beside the sidebar logo. The top bar title appears at the upper left (defaults to the product name followed by “Cluster Management Platform”, localized to the interface language). The browser tab title and icon also follow the product name and logo. The left side of the sign-in page displays the logo, product name, and introduction. Custom text appears unchanged and is not translated when the interface language changes.
@@ -243,7 +248,7 @@ Every action on a page uses a REST endpoint under `/api/v1`. See [Complete REST 
 
 <!-- translation-source-sha256: 60e6def2b2dfcb1188fa594bd2d31a93f09b123df3afafd691da7699822d75ae # Console Page Tour -->
 
-<!-- translation-source-sha256: 96f4c3b2bd1ab2ac36f3fb616a3d6d9e65344c4c30afccf64377f4041a3516ff ## Global Shell -->
+<!-- translation-source-sha256: 61db3b4df208ceb3bb621082399c49f6c846ac5814ccc39bffcf1e274bea3b65 ## Global Shell -->
 
 <!-- translation-source-sha256: 18ce2e47a8708fa1ce477375ce9e19a373111511b9c6702440a2c1592072d012 ## Overview -->
 
@@ -259,7 +264,7 @@ Every action on a page uses a REST endpoint under `/api/v1`. See [Complete REST 
 
 <!-- translation-source-sha256: ae2188fd71d9ec003dd3a54d2335c625de686d735c83cf6769dd1f204ac19a56 ## Administration -->
 
-<!-- translation-source-sha256: cdbe5558917bc5ce2490e6b121689bc8058b2500e753a9049568c380b1543025 ### Settings -->
+<!-- translation-source-sha256: 6437daeac7cba7d7c8f2df8b44588eb513445bafdf14b9b52f9dd83ddae0937b ### Settings -->
 
 <!-- translation-source-sha256: 04542ee877955cacdd78f381a1d9c1a5386c2a3213b4b8eee639a716d0049038 ## Mapping to the API -->
 

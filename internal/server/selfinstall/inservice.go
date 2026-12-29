@@ -231,7 +231,9 @@ func (i *Installer) StageSelectedInService(ctx context.Context, from string, arc
 		return InServiceUpgrade{}, fmt.Errorf("create the pre-upgrade backup: %w", err)
 	}
 
-	pending := PendingUpgrade{Attempt: attempt, From: from, To: build.ReleaseID, Backup: backup, By: by, StartedAt: stampNow(at), ReplicaPending: db.Replicated,
+	// Stamp StartedAt after the online snapshot/gzip completes so only the
+	// actual restart window counts as downtime.
+	pending := PendingUpgrade{Attempt: attempt, From: from, To: build.ReleaseID, Backup: backup, By: by, StartedAt: stampNow(i.deps.now()), ReplicaPending: db.Replicated,
 		DataDir: i.layout.DataDir}
 	if err := writePending(i.layout, pending); err != nil {
 		return InServiceUpgrade{}, err
@@ -418,9 +420,14 @@ func (i *Installer) rollBackStart(pending *PendingUpgrade, mode string, now time
 	if restoreErr != nil {
 		cause += "; restoring " + pending.Backup + " failed: " + restoreErr.Error()
 	}
+	stoppedAt, _ := parseRFC3339UTC(pending.StartedAt)
+	var downtimeSec *float64
+	if restoreErr == nil {
+		downtimeSec = downtimeSecondsPtr(stoppedAt, now.UTC())
+	}
 	_ = AppendHistory(i.layout.HistoryPath(), HistoryEntry{
 		Attempt: pending.Attempt, RolledBack: restoreErr == nil, Action: ActionUpgrade, Result: "failed", ReleaseID: pending.To, PreviousReleaseID: pending.From,
-		Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now), Error: cause,
+		Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now), StoppedAt: stampOptional(stoppedAt), DowntimeSeconds: downtimeSec, Error: cause,
 	}, 0o600)
 	if restoreErr != nil {
 		// Leave the marker counting: the operator restores by hand, and the
@@ -446,9 +453,10 @@ func (i *Installer) finishJournaledRestore(archive string, pending *PendingUpgra
 	guard := StartGuard{RolledBack: true, Finished: archive}
 	if pending != nil && filepath.Clean(pending.Backup) == filepath.Clean(archive) {
 		guard.Pending = pending
+		stoppedAt, _ := parseRFC3339UTC(pending.StartedAt)
 		_ = AppendHistory(i.layout.HistoryPath(), HistoryEntry{
 			Attempt: pending.Attempt, RolledBack: true, Action: ActionUpgrade, Result: "failed", ReleaseID: pending.To, PreviousReleaseID: pending.From,
-			Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now),
+			Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now), StoppedAt: stampOptional(stoppedAt), DowntimeSeconds: downtimeSecondsPtr(stoppedAt, now.UTC()),
 			Error: fmt.Sprintf("%s did not come up after %d starts", pending.To, maxUpgradeStarts),
 		}, 0o600)
 		_ = os.Remove(i.layout.PendingUpgradePath())
@@ -467,9 +475,11 @@ var ErrHistoryNotRecorded = errors.New("upgrade confirmed, but the install histo
 // cannot be written (a log an older install left to root) is reported as
 // ErrHistoryNotRecorded after the upgrade is confirmed.
 func ConfirmStart(layout Layout, pending PendingUpgrade, mode string, now time.Time, keep int) error {
+	stoppedAt, _ := parseRFC3339UTC(pending.StartedAt)
 	historyErr := AppendHistory(layout.HistoryPath(), HistoryEntry{
 		Attempt: pending.Attempt, Action: ActionUpgrade, Result: "ok", ReleaseID: pending.To, PreviousReleaseID: pending.From,
 		Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now),
+		StoppedAt: stampOptional(stoppedAt), DowntimeSeconds: downtimeSecondsPtr(stoppedAt, now.UTC()),
 	}, 0o600)
 	if err := os.Remove(layout.PendingUpgradePath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

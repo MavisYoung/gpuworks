@@ -2,8 +2,11 @@ package api
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -26,11 +29,18 @@ const (
 // UI only ever renders the logo through <img>, where scripts never run.
 var brandingLogoTypes = []string{"image/png", "image/jpeg", "image/webp", "image/svg+xml"}
 
+// brandingThemeColors are the theme colours of the console, the default first.
+// The colours are in ui/src/theme/palette.json, one entry for each.
+var brandingThemeColors = []string{"sky", "turquoise", "grass", "olive", "amber", "cinnabar", "violet", "iris"}
+
+// brandingThemeModes lists the available default appearances, light first.
+var brandingThemeModes = []string{"light", "dark", "system"}
+
 // getBranding is open to the sign-in page, which shows the product name, logo
 // and blurb before anyone signs in; branding is not a secret.
 // A read that fails answers 503 with a code only (the route is open): an
-// empty answer would read as "no branding", and the settings page saves what
-// it was given back whole. The sign-in page keeps its defaults on a failure.
+// empty answer would read as "no branding". The sign-in page keeps its
+// defaults on a failure.
 func (a *apiHandlers) getBranding(w http.ResponseWriter, r *http.Request) {
 	b, err := a.d.Store.ReadBranding()
 	if err != nil {
@@ -43,43 +53,56 @@ func (a *apiHandlers) getBranding(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeBranding(w http.ResponseWriter, b store.Branding) {
+	// Defaults and unsupported stored choices both use the empty wire value.
+	if !slices.Contains(brandingThemeColors[1:], b.ThemeColor) {
+		b.ThemeColor = ""
+	}
+	if !slices.Contains(brandingThemeModes[1:], b.ThemeMode) {
+		b.ThemeMode = ""
+	}
 	w.Header().Set("Cache-Control", "no-cache")
 	writeJSON(w, http.StatusOK, dto.Branding{
 		ProductName:      b.ProductName,
 		ConsoleTitle:     b.ConsoleTitle,
 		LoginDescription: b.LoginDescription,
 		Logo:             b.Logo,
+		LogoDark:         b.LogoDark,
+		ThemeColor:       b.ThemeColor,
+		ThemeMode:        b.ThemeMode,
 	})
 }
 
-// patchBranding changes the fields the body names and leaves the rest; an
-// empty string restores that field's default. The router admits
-// administrators only.
+const brandingOptionsKey = "branding_options"
+
+func brandingOptionsJSON() json.RawMessage {
+	raw, _ := json.Marshal(dto.BrandingOptions{ThemeColors: brandingThemeColors, ThemeModes: brandingThemeModes})
+	return raw
+}
+
+// patchBranding applies an administrator's edits. An empty string restores
+// that field's default. A changed main logo resets an omitted dark logo.
 func (a *apiHandlers) patchBranding(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ProductName      *string `json:"product_name"`
 		ConsoleTitle     *string `json:"console_title"`
 		LoginDescription *string `json:"login_description"`
 		Logo             *string `json:"logo"`
+		LogoDark         *string `json:"logo_dark"`
+		ThemeColor       *string `json:"theme_color"`
+		ThemeMode        *string `json:"theme_mode"`
 	}
-	if !decodeJSONBodyAs(w, r, &req, jsonBody{Limit: 2 * brandingLogoMaxBytes}) {
-		return
-	}
-	b, err := a.d.Store.ReadBranding()
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+	if !decodeJSONBodyAs(w, r, &req, jsonBody{Limit: 4 * brandingLogoMaxBytes}) {
 		return
 	}
 	for _, f := range []struct {
 		name      string
 		in        *string
-		out       *string
 		max       int
 		multiline bool
 	}{
-		{"product_name", req.ProductName, &b.ProductName, brandingProductNameMax, false},
-		{"console_title", req.ConsoleTitle, &b.ConsoleTitle, brandingConsoleTitleMax, false},
-		{"login_description", req.LoginDescription, &b.LoginDescription, brandingLoginDescriptionMax, true},
+		{"product_name", req.ProductName, brandingProductNameMax, false},
+		{"console_title", req.ConsoleTitle, brandingConsoleTitleMax, false},
+		{"login_description", req.LoginDescription, brandingLoginDescriptionMax, true},
 	} {
 		if f.in == nil {
 			continue
@@ -89,17 +112,62 @@ func (a *apiHandlers) patchBranding(w http.ResponseWriter, r *http.Request) {
 			writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, f.name+": "+err.Error(), map[string]any{"field": f.name, "detail": f.name + ": " + err.Error()})
 			return
 		}
-		*f.out = value
+		*f.in = value
 	}
-	if req.Logo != nil {
-		logo := strings.TrimSpace(*req.Logo)
-		if err := validBrandingLogo(logo); err != nil {
-			writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, "logo: "+err.Error(), map[string]any{"field": "logo", "detail": "logo: " + err.Error()})
+	for _, logo := range []*string{req.Logo, req.LogoDark} {
+		if logo != nil {
+			*logo = strings.TrimSpace(*logo)
+		}
+	}
+	for _, f := range []struct {
+		name    string
+		in      *string
+		choices []string
+	}{
+		{"theme_color", req.ThemeColor, brandingThemeColors},
+		{"theme_mode", req.ThemeMode, brandingThemeModes},
+	} {
+		if f.in == nil {
+			continue
+		}
+		value := *f.in
+		if value != "" && !slices.Contains(f.choices, value) {
+			detail := f.name + ": must be one of " + strings.Join(f.choices, ", ")
+			writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, detail, map[string]any{"field": f.name, "detail": detail})
 			return
 		}
-		b.Logo = logo
+		// The default is stored one way, as no choice.
+		if value == f.choices[0] {
+			value = ""
+		}
+		*f.in = value
 	}
-	if err := a.d.Store.SetBrandingAudited(r.Context(), a.audit(r), b); err != nil {
+	b, err := a.d.Store.PatchBrandingAudited(r.Context(), a.audit(r), store.BrandingPatch{
+		ProductName:      req.ProductName,
+		ConsoleTitle:     req.ConsoleTitle,
+		LoginDescription: req.LoginDescription,
+		Logo:             req.Logo,
+		LogoDark:         req.LogoDark,
+		ThemeColor:       req.ThemeColor,
+		ThemeMode:        req.ThemeMode,
+	}, func(field, logo string) error {
+		if err := validBrandingLogo(logo); err != nil {
+			detail := field + ": " + err.Error()
+			return productError(ErrorFieldInvalid, detail, map[string]any{"field": field, "detail": detail})
+		}
+		return nil
+	})
+	var invalid *messages.ProductError
+	if errors.As(err, &invalid) && invalid.Code() == ErrorFieldInvalid {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if errors.Is(err, store.ErrDarkLogoRequiresLogo) {
+		detail := store.ErrDarkLogoRequiresLogo.Error()
+		writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, detail, map[string]any{"field": "logo_dark", "detail": detail})
+		return
+	}
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -159,6 +227,9 @@ func validBrandingLogo(logo string) error {
 	}
 	if len(raw) > brandingLogoMaxBytes {
 		return fmt.Errorf("image is larger than %d KiB", brandingLogoMaxBytes>>10)
+	}
+	if mediaType != "image/svg+xml" && http.DetectContentType(raw) != mediaType {
+		return fmt.Errorf("image content does not match declared type %s", mediaType)
 	}
 	return nil
 }

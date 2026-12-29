@@ -1,11 +1,11 @@
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { Input } from "../../components/ui/input";
+import { AutoTextarea } from "../../ui-kit/AutoTextarea";
 import { FormField } from "../../ui-kit/form/FormField";
 import { Segmented } from "../../ui-kit/Segmented";
 import type { CreateValues } from "./createForm";
 
-/** What the container runs besides SSH. */
+/** What the container runs by itself each time it starts; SSH and the terminal work whatever is chosen. */
 export default function LaunchFields({ form }: { form: UseFormReturn<CreateValues> }) {
   const { t } = useTranslation("computeContainers");
   const launch = useWatch({ control: form.control, name: "launch" });
@@ -19,7 +19,7 @@ export default function LaunchFields({ form }: { form: UseFormReturn<CreateValue
       </div>
       {launch === "command" && (
         <FormField control={form.control} name="command" label={t("create.command")} description={t("create.commandHelp")} required>
-          {(binding) => <Input {...binding} placeholder="jupyter lab --ip 0.0.0.0 --allow-root" />}
+          {(binding) => <AutoTextarea {...binding} maxRows={12} placeholder="jupyter lab --ip 0.0.0.0 --allow-root" />}
         </FormField>
       )}
     </fieldset>

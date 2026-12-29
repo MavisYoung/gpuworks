@@ -2,8 +2,10 @@ package gpu
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"gpuworks.ai/gpuworks/internal/accelerator"
 )
@@ -27,34 +29,68 @@ type ComputeProcess struct {
 
 // ComputeProcessLister is implemented by probers whose vendor tool lists the
 // compute processes on each card. Doctor uses it to name what must stop
-// before a card can be reset.
+// before a card can be reset. A lister may return known processes together
+// with ErrPartialProcessList; those entries prove only that the returned
+// processes exist, not that no other process exists. Consumers should read
+// through ReadComputeProcesses.
 type ComputeProcessLister interface {
 	ComputeProcesses(ctx context.Context) ([]ComputeProcess, error)
 }
 
-// ComputeProcesses lists compute processes via ppu-smi.
-func (p *PPUProber) ComputeProcesses(ctx context.Context) ([]ComputeProcess, error) {
-	out, err := runPPU(ctx, "--query-compute-apps=pid,process_name,pci.bus_id", "--format=csv,noheader,nounits")
-	if err != nil {
-		return nil, err
-	}
-	return parseComputeProcesses(out), nil
+// ErrPartialProcessList means ComputeProcesses could not establish a complete
+// process list, including when an observation arrived late or the returned
+// list is empty. Processes returned alongside it, possibly none, are still
+// evidence that those processes exist; the absence of other rows is not
+// evidence that none exist.
+var ErrPartialProcessList = errors.New("incomplete GPU process list")
+
+// ProcessList is one compute-process listing and the span over which it was
+// observed. Partial is set when the lister returned ErrPartialProcessList.
+type ProcessList struct {
+	Processes []ComputeProcess
+	Partial   bool
+	Began     time.Time
+	At        time.Time
 }
 
-// ComputeProcesses lists compute processes via nvidia-smi. The memory each
-// holds comes with them: a card is not offered for work while somebody
-// else's process holds memory on it, and how much makes the report worth
-// reading.
+// ReadComputeProcesses reads one process listing through the common timing
+// wrapper. A lister may return both processes and ErrPartialProcessList to
+// report known processes without claiming the list is complete.
+func ReadComputeProcesses(ctx context.Context, lister ComputeProcessLister) (ProcessList, error) {
+	listCtx, times := WithResultTime(ctx)
+	procs, err := lister.ComputeProcesses(listCtx)
+	partial := errors.Is(err, ErrPartialProcessList)
+	if err != nil && !partial {
+		return ProcessList{}, err
+	}
+	list := ProcessList{Processes: procs, Partial: partial, Began: times.Began(), At: times.Oldest()}
+	// The inner timer isolates this listing. Its age also contributes to
+	// any aggregate observation that requested it.
+	RecordResultSpan(ctx, list.Began, list.At)
+	return list, nil
+}
+
+// ComputeProcesses lists compute processes via ppu-smi.
+func (p *PPUProber) ComputeProcesses(ctx context.Context) ([]ComputeProcess, error) {
+	return queryComputeProcesses(ctx, runPPU, "pci.bus_id", "used_memory")
+}
+
+// ComputeProcesses lists compute processes via nvidia-smi.
 func (p *SMIProber) ComputeProcesses(ctx context.Context) ([]ComputeProcess, error) {
-	out, err := p.query(ctx, "--query-compute-apps=pid,process_name,gpu_bus_id,used_gpu_memory", "--format=csv,noheader,nounits")
-	if err == nil {
-		return parseComputeProcesses(out), nil
+	return queryComputeProcesses(ctx, p.query, "gpu_bus_id", "used_gpu_memory")
+}
+
+func queryComputeProcesses(
+	ctx context.Context, query func(context.Context, ...string) (string, error),
+	bus, memory string,
+) ([]ComputeProcess, error) {
+	fields := "--query-compute-apps=pid,process_name," + bus
+	const format = "--format=csv,noheader,nounits"
+	out, err := query(ctx, fields+","+memory, format)
+	if err != nil && !IsCLIUnresponsive(err) && ctx.Err() == nil {
+		// Older drivers can still identify a holder without reporting its memory.
+		out, err = query(ctx, fields, format)
 	}
-	if IsCLIUnresponsive(err) {
-		return nil, err
-	}
-	// An older driver does not know used_gpu_memory for compute apps.
-	out, err = p.query(ctx, "--query-compute-apps=pid,process_name,gpu_bus_id", "--format=csv,noheader,nounits")
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +119,7 @@ func parseComputeProcesses(out string) []ComputeProcess {
 		if mib, err := strconv.ParseInt(strings.TrimSpace(f[last]), 10, 64); err == nil && last >= 3 {
 			memoryBytes = mib << 20
 			last--
-		} else if last >= 3 && strings.HasPrefix(strings.TrimSpace(f[last]), "[") {
+		} else if last >= 3 && (f[last] == "N/A" || strings.HasPrefix(f[last], "[")) {
 			last--
 		}
 		procs = append(procs, ComputeProcess{

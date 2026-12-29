@@ -66,7 +66,7 @@ Any Linux image works. It needs neither sshd nor a command that keeps running.
 The first process of a container is the platform's own program, which the node mounts read-only. It does three things:
 
 - It runs an SSH server that listens only on `127.0.0.1:39022` in the container; the SSH entry forwards to it. An sshd of the image can use port 22 as usual.
-- It runs what was chosen when the container was created: the image's program, a given command, or nothing. When the program ends, the container does not stop, and the platform shows the exit code.
+- At every start it runs what was chosen when the container was created: the image's program, a given command, or nothing. When the program ends, the container does not stop, and the platform shows the exit code.
 - When the container stops, it tells the program first and then ends the other processes.
 
 A saved image does not contain this program and has the original image's command.
@@ -154,7 +154,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 2af0ac254fbca97d8ce9317f34f68f6b09e73bfeec984227e6a6d940f75c688a ## How Many of Each -->
 
-<!-- translation-source-sha256: 993c70e06d9116dab70c290a66e17402f5db2a85cfeadc8e9c1c77ee674f67ae ## What an Image Needs -->
+<!-- translation-source-sha256: 72a499f8caebfe48d9a7d95250428a24ceeae23fad1f0121e7c455055bc25314 ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 

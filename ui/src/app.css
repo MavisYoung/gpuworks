@@ -187,58 +187,6 @@
   --color-shadow-color: var(--shadow-color);
   --color-card-background: var(--card-background);
   --font-family-sans: var(--font-family-sans);
-  @keyframes spinner-move {
-  to {
-    stroke-dashoffset: -100;
-    }
-  }
-  @keyframes spinner-dash {
-  0%, 100% {
-    stroke-dasharray: 15 85;
-    }
-  50% {
-    stroke-dasharray: 40 60;
-    }
-  }
-  @keyframes spinner-move {
-  to {
-    stroke-dashoffset: -100;
-    }
-  }
-  @keyframes spinner-dash {
-  0%, 100% {
-    stroke-dasharray: 15 85;
-    }
-  50% {
-    stroke-dasharray: 40 60;
-    }
-  }
-  @keyframes spinner-move {
-  to {
-    stroke-dashoffset: -100;
-    }
-  }
-  @keyframes spinner-dash {
-  0%, 100% {
-    stroke-dasharray: 15 85;
-    }
-  50% {
-    stroke-dasharray: 40 60;
-    }
-  }
-  @keyframes spinner-move {
-  to {
-    stroke-dashoffset: -100;
-    }
-  }
-  @keyframes spinner-dash {
-  0%, 100% {
-    stroke-dasharray: 15 85;
-    }
-  50% {
-    stroke-dasharray: 40 60;
-    }
-  }
   --radius-concentric: max(0px, calc(var(--concentric-outer, var(--radius-xl)) - var(--concentric-pad, var(--spacing))));
   --color-warning-action: var(--warning-action);
   --color-warning-action-hover: var(--warning-action-hover);
@@ -362,16 +310,8 @@
   --fg-on-neutral-status-strong: var(--fg-on-neutral-status-strong);
   --fg-on-info-strong: var(--fg-on-info-strong);
   --fg-on-success-strong: var(--fg-on-success-strong);
-  --fg-on-danger-strong: var(--fg-on-danger-strong)
-;
-  @keyframes spinner-move {
-  to {
-    stroke-dashoffset: -100;}}
-  @keyframes spinner-dash {
-  0%, 100% {
-    stroke-dasharray: 15 85;}
-  50% {
-    stroke-dasharray: 40 60;}}}
+  --fg-on-danger-strong: var(--fg-on-danger-strong);
+}
 
 :root {
   /* Saturated organization artwork shades, shared by light and dark themes.
@@ -834,3 +774,21 @@
     --concentric-pad: var(--spacing);}
 .rounded-concentric {
     border-radius: max(0px, calc(var(--concentric-outer, var(--radius-xl)) - var(--concentric-pad, var(--spacing))));}
+
+/* Button loading spinner keyframes. Referenced inline by components/ui/button.tsx
+   without a --animate-* theme token, so they must live at top level outside @theme
+   for Tailwind CSS v4 to emit them into production CSS. */
+@keyframes spinner-move {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes spinner-dash {
+  0%, 100% {
+    stroke-dasharray: 15 85;
+  }
+  50% {
+    stroke-dasharray: 40 60;
+  }
+}
