@@ -58,7 +58,7 @@ func TestAPrivatePortFollowsTheConsoleLogin(t *testing.T) {
 	doors := NewDoors(Config{File: serverconfig.ComputeContainers{HTTPAddress: "http://*.apps.example.com"}, ServerPorts: none, Master: "master",
 		Accounts: s.st, Bus: s.st.Bus, Topics: []string{store.AccountStateTopic}, SettingsTopic: "setting", Log: slog.Default()})
 	svc := computecontainer.New(computecontainer.Config{Store: s.st, InTenant: computecontainer.InTenant(s.st.InTenant), Nodes: webNode{web: web.Listener.Addr().String()},
-		Metrics: noMetrics{}, Entry: doors, ServerPorts: none})
+		Metrics: noMetrics{}, Entry: doors, ServerPorts: none, HostKey: func(string) (string, error) { return "", nil }})
 	doors.Open(svc)
 	front := httptest.NewServer(doors.Wrap(http.NotFoundHandler()))
 	defer front.Close()

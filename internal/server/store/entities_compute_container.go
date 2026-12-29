@@ -29,6 +29,9 @@ type ComputeContainer struct {
 	StartSeq   int64  `gorm:"not null"`
 	Created    bool   `gorm:"not null"`
 	Image      string `gorm:"size:512;not null"`
+	// RunProgram: the container runs a program, the image's or the one of its
+	// arguments, and does not only stay up.
+	RunProgram bool `gorm:"not null"`
 	// VolumeID is the data volume it mounts, "" for none.
 	VolumeID        string `gorm:"size:16;not null"`
 	SSHUser         string `gorm:"column:ssh_user;size:32;not null"`

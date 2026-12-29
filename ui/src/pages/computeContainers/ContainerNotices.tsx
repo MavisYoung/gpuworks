@@ -24,6 +24,9 @@ export default function ContainerNotices({ container, onKeep }: { container: Com
         <Notice tone="warning" title={t("drawer.idleSoon", { time: formatTime(c.idle_stop_at) })}
           action={c.actions.includes("keep") ? <Button variant="secondary" size="sm" onClick={onKeep}>{t("action.keep")}</Button> : undefined} />
       )}
+      {c.program_exit_code !== null && (
+        <Notice tone={c.program_exit_code === 0 ? "info" : "warning"} title={t("drawer.programEnded", { code: c.program_exit_code })}>{t("drawer.programEndedHelp")}</Notice>
+      )}
       {c.unisolated && <Notice tone="warning" title={t("drawer.unisolated")} />}
     </>
   );

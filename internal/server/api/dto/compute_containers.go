@@ -48,9 +48,13 @@ type ComputeContainerPortRequest struct {
 // ComputeContainerCreateRequest creates a compute container and starts it. Wait
 // queues it when no node has the cards now.
 type ComputeContainerCreateRequest struct {
-	Name       string                     `json:"name"`
-	Image      string                     `json:"image"`
-	Template   string                     `json:"template,omitempty"`
+	Name     string `json:"name"`
+	Image    string `json:"image"`
+	Template string `json:"template,omitempty"`
+	// RunProgram runs the image's own program. Without it the container only
+	// stays up, for its user to log in to. Entrypoint and Command name another
+	// program, and imply it.
+	RunProgram bool                       `json:"run_program,omitempty"`
 	Entrypoint []string                   `json:"entrypoint,omitempty"`
 	Command    []string                   `json:"command,omitempty"`
 	Env        map[string]string          `json:"env,omitempty"`
@@ -204,6 +208,9 @@ type ComputeContainer struct {
 
 	SystemDiskBytes *int64 `json:"system_disk_bytes"`
 	Unisolated      bool   `json:"unisolated"`
+	// ProgramExitCode is how the program of the running container ended; null
+	// while it runs, or when it runs none. The container stays up after it.
+	ProgramExitCode *int `json:"program_exit_code"`
 
 	QueueAhead   *int       `json:"queue_ahead"` // while it waits for cards
 	WaitDeadline *time.Time `json:"wait_deadline"`

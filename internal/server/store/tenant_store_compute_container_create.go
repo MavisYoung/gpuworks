@@ -55,7 +55,7 @@ func (t *TenantStore) createComputeContainer(by *Audit, w ccrow.ComputeContainer
 			ID: w.ID, TenantID: t.id, UserID: w.UserID, Name: w.Name, Template: w.Template,
 			Desired: proto.ComputeContainerDesiredRunning, State: proto.ComputeContainerPending,
 			Generation: 1, Binding: 1, StartSeq: 1,
-			Image: w.Image, VolumeID: volumeID, SSHUser: w.SSHUser, WebPasswordHash: w.WebPasswordHash,
+			Image: w.Image, RunProgram: w.RunProgram, VolumeID: volumeID, SSHUser: w.SSHUser, WebPasswordHash: w.WebPasswordHash,
 			CreatedAt: now, UpdatedAt: now,
 		}
 		if err := t.mark(tx).Create(&row).Error; err != nil {

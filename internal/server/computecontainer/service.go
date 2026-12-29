@@ -23,8 +23,10 @@ type Config struct {
 	// ServerPorts are the server's own TCP ports. Compute containers may reach them
 	// on any node: the server may run on it, and elsewhere nothing answers.
 	ServerPorts func() []int
-	Log         *slog.Logger
-	Now         func() time.Time
+	// HostKey is the SSH host key of a container (ccentry.ContainerHostKey).
+	HostKey func(container string) (string, error)
+	Log     *slog.Logger
+	Now     func() time.Time
 }
 
 // InTenant is a store's own InTenant as Config wants it, whatever types the

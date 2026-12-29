@@ -98,7 +98,7 @@ func newKeyFleet() (*keyFleet, *Service) {
 	f := &keyFleet{told: map[string]*proto.ComputeContainerNetwork{}, pushes: map[string][]proto.ComputeContainer{}, admins: map[uint][]sshkeys.Key{siteWide: {{PublicKey: "root"}}}, rows: []ccrow.ComputeContainer{
 		row("cc-000000000001", 1, 10, 1), row("cc-000000000002", 1, 10, 1), row("cc-000000000003", 1, 11, 2), row("cc-000000000004", 2, 20, 3),
 	}}
-	return f, New(Config{Store: f, InTenant: func(uint) TenantStore { return f }, Nodes: f, ServerPorts: func() []int { return nil }})
+	return f, New(Config{Store: f, InTenant: func(uint) TenantStore { return f }, Nodes: f, ServerPorts: func() []int { return nil }, HostKey: func(id string) (string, error) { return "key of " + id, nil }})
 }
 
 func TestAnAccountsNewKeysReachTheNodesOfItsContainersOnce(t *testing.T) {

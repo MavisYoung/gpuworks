@@ -28,6 +28,7 @@ type surroundings struct {
 	// ModelPaths is where the node has the models, by ID.
 	ModelPaths     map[uint]string
 	AuthorizedKeys []string
+	HostKey        string
 	Pull           []proto.ImagePullCandidate
 	Policy         ccrow.Policy
 }
@@ -43,9 +44,9 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 		ID: cc.ID, Name: cc.Name, Desired: cc.Desired,
 		Generation: cc.Generation, Binding: cc.Binding, Created: cc.Created, Start: cc.Start,
 		Image: cc.Image, ImagePullCandidates: in.Pull,
-		Entrypoint: cc.Entrypoint, Command: cc.Command, Env: containerEnv(in.Policy, cc),
+		RunProgram: cc.RunProgram, Entrypoint: cc.Entrypoint, Command: cc.Command, Env: containerEnv(in.Policy, cc),
 		CPUMillis: cc.CPUMillis, MemoryBytes: cc.MemoryBytes, ShmBytes: cc.ShmBytes, PidsLimit: pidsLimit,
-		Access: proto.ComputeContainerAccess{AuthorizedKeys: in.AuthorizedKeys, WebPasswordHash: cc.WebPasswordHash},
+		Access: proto.ComputeContainerAccess{AuthorizedKeys: in.AuthorizedKeys, SSHHostKey: in.HostKey, WebPasswordHash: cc.WebPasswordHash},
 	}
 	if cc.State == proto.ComputeContainerWaiting {
 		// A created container waits stopped: it has no cards until the claim.

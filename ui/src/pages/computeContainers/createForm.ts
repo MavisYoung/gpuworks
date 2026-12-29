@@ -9,6 +9,9 @@ export type CreateValues = {
   name: string;
   image: string;
   webPassword: string;
+  /** What runs besides SSH: nothing, the image's program, or `command`. */
+  launch: "none" | "image" | "command";
+  command: string;
   /** offerKey of the chosen GPU model. */
   model: string;
   count: number | null;
@@ -36,7 +39,7 @@ export const offerKey = (offer: Pick<ComputeContainerOffer, "vendor" | "model">)
 export const officialImage = (images: OfficialImage[], image: string) => images.find((item) => item.image === image.trim());
 
 export const createDefaults = (image = ""): CreateValues => ({
-  name: "", image, webPassword: "", model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
+  name: "", image, webPassword: "", launch: "none", command: "", model: "", count: 1, node: "", gpuIndexes: [], cpuCores: null, memoryGiB: null,
   volumeMode: "new", volumeName: "", storageId: "", limitGiB: null, hardLimit: null, volumeId: "",
   mounts: [], ports: [], env: [], sshUser: "",
 });
@@ -64,6 +67,7 @@ export function createSchema(t: TFunction<"computeContainers">) {
   return schemaOf((values, need) => {
     if (!values.name.trim()) need("name", t("create.nameRequired"));
     if (!values.image.trim()) need("image", t("create.imageRequired"));
+    if (values.launch === "command" && !values.command.trim()) need("command", t("create.commandRequired"));
     needModel(t, values, need);
     if (values.volumeMode === "new" && !values.storageId) need("storageId", t("create.storageRequired"));
     if (values.volumeMode === "existing" && !values.volumeId) need("volumeId", t("create.volumeRequired"));
@@ -120,6 +124,8 @@ export function createRequest(values: CreateValues, site: Pick<ComputeContainerO
   return {
     name: values.name.trim(),
     image: values.image.trim(),
+    ...(values.launch === "image" ? { run_program: true } : {}),
+    ...(values.launch === "command" ? { entrypoint: ["/bin/sh", "-c", values.command.trim()] } : {}),
     ...(values.webPassword && officialImage(site.images, values.image)?.web_port ? { web_password: values.webPassword } : {}),
     gpu: gpuRequest(values, site.items),
     ...(size ? { size } : {}),

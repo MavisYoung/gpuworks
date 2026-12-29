@@ -45,6 +45,9 @@ func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.Comput
 			continue
 		}
 		in := surroundings{Shared: shared, ModelPaths: map[uint]string{}, AuthorizedKeys: lines(set.Keys[cc.UserID], administrators[siteWide], administrators[cc.TenantID]), Policy: policy}
+		if in.HostKey, err = s.HostKey(cc.ID); err != nil {
+			return nil, err
+		}
 		if v, ok := set.Volumes[cc.VolumeID]; ok {
 			in.Volume = &v
 		}

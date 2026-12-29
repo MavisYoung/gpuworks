@@ -104,6 +104,11 @@ type Config struct {
 	// Dial connects inside a container's network namespace; nil is
 	// netnsdial.Dial.
 	Dial func(ctx context.Context, pid, port int, verify netnsdial.Verify) (net.Conn, error)
+	// Executable is the agent's own, which runs in every container (package
+	// ccguest); empty is this process's.
+	Executable string
+	// ProcRoot is the host's /proc, the default when empty.
+	ProcRoot string
 	// Quota limits data volumes that are directories, Disks makes those that
 	// are disk images; nil are the host's own (xfsquota.Tool, volumedisk.Tool).
 	Quota Quota
@@ -148,6 +153,7 @@ type Manager struct {
 	measure measurer
 	volumes volumeHolds
 	copies  volumeCopies
+	guest   guestProgram
 }
 
 // New returns a Manager; Close stops it.
@@ -190,8 +196,15 @@ func New(cfg Config) *Manager {
 	if cfg.Privileged == nil {
 		cfg.Privileged = hostPrivileged
 	}
+	if cfg.Executable == "" {
+		cfg.Executable = "/proc/self/exe" // also after an upgrade replaced the file
+	}
+	if cfg.ProcRoot == "" {
+		cfg.ProcRoot = "/proc"
+	}
 	m := &Manager{cfg: cfg, log: cfg.Log, workers: map[string]*worker{}, leaving: map[string]<-chan struct{}{}}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
+	m.guest.executable, m.guest.dir = cfg.Executable, m.stateDir
 	m.net.kick = make(chan struct{}, 1)
 	m.wg.Add(2)
 	go func() { defer m.wg.Done(); m.keepFilter() }()

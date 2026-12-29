@@ -82,6 +82,7 @@ func (w *worker) existing(ctx context.Context, driver runtime.Driver, spec proto
 	}
 	if !st.Running {
 		w.cpu, w.memory = nil, nil
+		w.forgetProgram()
 	}
 	switch next {
 	case actStop:
@@ -111,6 +112,7 @@ func (w *worker) existing(ctx context.Context, driver runtime.Driver, spec proto
 	case actWatch:
 		w.ran = true
 		w.sample(ctx, driver, name)
+		w.watchProgram(ctx, driver, name)
 		w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerRunning}, gen, binding)
 		return w.m.cfg.Poll
 	case actEnded:
@@ -145,6 +147,7 @@ func (w *worker) stop(ctx context.Context, driver runtime.Driver, name string) b
 		return false
 	}
 	w.hold(nil)
+	w.forgetProgram()
 	return true
 }
 
@@ -166,6 +169,9 @@ func (w *worker) start(ctx context.Context, driver runtime.Driver, name string, 
 		return err
 	}
 	w.m.writeAccess(w.id)
+	if _, err := w.m.guest.path(); err != nil {
+		return &failure{proto.ErrorComputeContainerMount, "write the program that runs in the container: " + err.Error()}
+	}
 	w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerStarting}, gen, binding)
 	if err := w.m.ensureNetwork(ctx, driver); err != nil {
 		return err

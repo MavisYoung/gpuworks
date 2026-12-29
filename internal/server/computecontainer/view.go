@@ -175,6 +175,9 @@ func (s *Service) show(c Caller, policy ccrow.Policy, n names, cc ccrow.ComputeC
 	}
 	if st, ok := s.live.get(cc.ID); ok {
 		out.SystemDiskBytes, out.Unisolated = st.SystemDiskBytes, st.Unisolated != ""
+		if cc.State == proto.ComputeContainerRunning {
+			out.ProgramExitCode = st.ProgramExitCode
+		}
 	}
 	for _, a := range Actions(c, cc) {
 		out.Actions = append(out.Actions, string(a))

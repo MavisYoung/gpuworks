@@ -77,8 +77,10 @@ func (m *Manager) DialTunnel(ctx context.Context, id string, port int) (net.Conn
 	return conn, proto.ComputeContainerTunnelReply{}
 }
 
-// shellCommand prefers bash and falls back to sh.
-var shellCommand = []string{"/bin/sh", "-c", "if [ -x /bin/bash ]; then exec /bin/bash -l; fi; exec /bin/sh -l"}
+// shellCommand prefers bash and falls back to sh. No login shell, for the
+// reason the SSH server's is none either (ccguest/sshd): a login would lose
+// the image's PATH.
+var shellCommand = []string{"/bin/sh", "-c", "if [ -x /bin/bash ]; then exec /bin/bash; fi; exec /bin/sh"}
 
 // TerminalSession is the command of a terminal in the container of the
 // compute container ref names (its ID or its container's name), and what ends the

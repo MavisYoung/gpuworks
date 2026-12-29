@@ -101,6 +101,8 @@ export interface ComputeContainer {
   ssh_config: string;
   system_disk_bytes: number | null;
   unisolated: boolean;
+  /** How the program of the running container ended; the container stays up. */
+  program_exit_code: number | null;
   /** Earlier requests for the same card, while it waits. */
   queue_ahead: number | null;
   wait_deadline: string | null;
@@ -160,6 +162,8 @@ export interface ComputeContainerCreateRequest {
   mounts?: { kind: "model" | "shared"; id: number }[];
   ports?: PortRequest[];
   env?: Record<string, string>;
+  /** Run the image's own program; an entrypoint or command implies it. */
+  run_program?: boolean;
   entrypoint?: string[];
   command?: string[];
   ssh_user?: string;

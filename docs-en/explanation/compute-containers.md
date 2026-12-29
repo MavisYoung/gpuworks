@@ -58,7 +58,15 @@ The official images are for x86 only so far. They are on both Docker Hub and Hua
 
 The web interface of an official image asks for the password set when the container was created. Without a password it does not start, because an HTTP port may be open to everybody; SSH and the web terminal are not affected. The caches of pip, conda, Hugging Face and ModelScope are in `/workspace` by default, which keeps the system disk small.
 
-A container runs its image's own command, or one given when it is created. When that command ends, the container stops. Images whose default command is a shell or the Python interpreter, such as `ubuntu` and `pytorch/pytorch`, keep running on docker nodes. nerdctl nodes cannot do this: give a command that does not end, such as `sleep infinity`.
+Any Linux image works. It needs neither sshd nor a command that keeps running.
+
+The first process of a container is the platform's own program, which the node mounts read-only. It does three things:
+
+- It runs an SSH server that listens only on `127.0.0.1:39022` in the container; the SSH entry forwards to it. An sshd of the image can use port 22 as usual.
+- It runs what was chosen when the container was created: the image's program, a given command, or nothing. When the program ends, the container does not stop, and the platform shows the exit code.
+- When the container stops, it tells the program first and then ends the other processes.
+
+A saved image does not contain this program and has the original image's command.
 
 ## Starting and Stopping
 
@@ -143,7 +151,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 2af0ac254fbca97d8ce9317f34f68f6b09e73bfeec984227e6a6d940f75c688a ## How Many of Each -->
 
-<!-- translation-source-sha256: feee6778120f6b05976d71a0a67b8986a4aa755977ed68d74dc333128f4c805c ## What an Image Needs -->
+<!-- translation-source-sha256: fee6a2c2bc3dceccf80b21732c5cc56ed0f2e15e7c8a35f3ab21d2e83427bc46 ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 

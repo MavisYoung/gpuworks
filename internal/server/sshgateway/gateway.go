@@ -348,7 +348,9 @@ type directTCPIP struct {
 	OriginPort uint32
 }
 
-// ContainerPort is the only port the gateway forwards to: the container's sshd.
+// ContainerPort is the only port a client may ask for: the one every SSH client
+// asks for by itself. It stands for the container's SSH server, wherever that
+// listens.
 const ContainerPort = 22
 
 func (c *connection) forward(ctx context.Context, nch ssh.NewChannel) {

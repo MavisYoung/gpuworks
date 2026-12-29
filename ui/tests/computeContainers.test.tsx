@@ -303,7 +303,7 @@ test("an official image brings the port and the password of its web interface, a
   const submit = async () => {
     await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
     await waitFor(() => assert.ok(calls.some(([kind]) => kind === "create")));
-    return calls.find(([kind]) => kind === "create")?.[1] as { image: string; ports?: unknown; web_password?: string };
+    return calls.find(([kind]) => kind === "create")?.[1] as { image: string; ports?: unknown; web_password?: string; run_program?: boolean };
   };
   assert.equal(within(dialog).queryByLabelText(new RegExp(`^${t.create.webPassword}`)), null);
 
@@ -314,6 +314,7 @@ test("an official image brings the port and the password of its web interface, a
   const sent = await submit();
   assert.equal(sent.image, "gpuworks/cc:code");
   assert.equal(sent.web_password, "correct horse");
+  assert.equal(sent.run_program, true);
   assert.deepEqual(sent.ports, [{ port: 8080, name: t.create.official.code, protocol: "http", visibility: "public" }]);
 });
 
@@ -337,7 +338,7 @@ test("an image without a web interface is sent without a port or a password", as
   await waitFor(() => assert.ok(calls.some(([kind]) => kind === "create")));
   const sent = calls.find(([kind]) => kind === "create")?.[1] as Record<string, unknown>;
   assert.equal(sent.image, "ubuntu:24.04");
-  assert.ok(!("ports" in sent) && !("web_password" in sent));
+  assert.ok(!("ports" in sent) && !("web_password" in sent) && !("run_program" in sent));
 });
 
 test("a volume that is a disk is only made larger", async () => {
@@ -374,6 +375,36 @@ test("a new volume keeps the site's hard limit unless the user switches it off",
   assert.deepEqual(calls.at(-1), ["createVolume", { name: "data", storage_id: 2 }]);
   await create("scratch", (hard) => user.click(hard));
   assert.deepEqual(calls.at(-1), ["createVolume", { name: "scratch", storage_id: 2, hard_limit: false }]);
+});
+
+test("a container runs the image's program or a command only when asked to", async () => {
+  serve([]);
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); return container({ name: request.name }); };
+  const user = mount();
+  await screen.findByText(t.list.empty);
+  await user.click(screen.getAllByRole("button", { name: t.action.create })[0]);
+  const dialog = await screen.findByRole("dialog");
+  await user.type(await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "web");
+  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "ubuntu:24.04");
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await user.keyboard("{ArrowDown}{Enter}");
+  const submit = within(dialog).getByRole("button", { name: t.create.submit });
+  const sent = async (count: number) => {
+    await waitFor(() => assert.equal(calls.filter((call) => call[0] === "create").length, count));
+    const { run_program, entrypoint } = calls.filter((call) => call[0] === "create").at(-1)?.[1] as Record<string, unknown>;
+    return { run_program, entrypoint };
+  };
+  assert.ok(within(dialog).getByText(t.create.launchNoneHelp));
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); throw new Error("full"); };
+  await user.click(within(dialog).getByRole("tab", { name: t.create.launchImage }));
+  await user.click(submit);
+  assert.deepEqual(await sent(1), { run_program: true, entrypoint: undefined });
+  await user.click(within(dialog).getByRole("tab", { name: t.create.launchCommand }));
+  await user.click(submit);
+  assert.ok(await within(dialog).findByText(t.create.commandRequired));
+  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.create.command}`) }), "python serve.py | tee log");
+  await user.click(submit);
+  assert.deepEqual(await sent(2), { run_program: undefined, entrypoint: ["/bin/sh", "-c", "python serve.py | tee log"] });
 });
 
 test("data volumes offer what each one's actions list", async () => {

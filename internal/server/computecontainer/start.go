@@ -113,6 +113,8 @@ func (s *Service) requested(ctx context.Context, c Caller, req dto.ComputeContai
 	if cc.Command, err = arguments("command", req.Command); err != nil {
 		return cc, asked, err
 	}
+	// Whoever names a program wants it run.
+	cc.RunProgram = req.RunProgram || len(cc.Entrypoint)+len(cc.Command) > 0
 	if cc.Env, err = environment(req.Env); err != nil {
 		return cc, asked, err
 	}

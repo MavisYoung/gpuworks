@@ -38,7 +38,7 @@ func (node) ImagePullPlan(uint, string, []string) ([]proto.ImagePullCandidate, e
 	return nil, nil
 }
 func (node) OpenComputeContainerTunnel(_ context.Context, nodeUUID, id string, port int) (net.Conn, error) {
-	if nodeUUID != "node-uuid" || !proto.ValidComputeContainerID(id) || port != 22 {
+	if nodeUUID != "node-uuid" || !proto.ValidComputeContainerID(id) || port != proto.ComputeContainerSSHPort {
 		return nil, errors.New("wrong target")
 	}
 	near, far := net.Pipe()
@@ -86,7 +86,7 @@ func newSite(t *testing.T) *site {
 	s.container = s.cc.ID
 	s.report(t, proto.ComputeContainerRunning)
 	svc := computecontainer.New(computecontainer.Config{Store: st, InTenant: computecontainer.InTenant(st.InTenant), Nodes: node{}, Metrics: noMetrics{},
-		ServerPorts: func() []int { return nil }})
+		ServerPorts: func() []int { return nil }, HostKey: func(string) (string, error) { return "", nil }})
 	key, err := HostKey("master")
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func TestASharedKeyActsForTheOwner(t *testing.T) {
 	s := newSite(t)
 	root := s.account(t, "root", auth.RoleAdmin)
 	key := s.login(t, root, s.alice)
-	svc := computecontainer.New(computecontainer.Config{Store: s.st, InTenant: computecontainer.InTenant(s.st.InTenant), Nodes: node{}, Metrics: noMetrics{}, ServerPorts: func() []int { return nil }})
+	svc := computecontainer.New(computecontainer.Config{Store: s.st, InTenant: computecontainer.InTenant(s.st.InTenant), Nodes: node{}, Metrics: noMetrics{}, ServerPorts: func() []int { return nil }, HostKey: func(string) (string, error) { return "", nil }})
 	grant, err := SSHAccess{Containers: svc, Accounts: s.st}.Authorize(t.Context(), sshkeys.Fingerprint(key.PublicKey()), s.container)
 	if err != nil || grant.UserID != s.alice {
 		t.Fatalf("grant = %+v, %v, want alice", grant, err)
@@ -266,5 +266,24 @@ func TestHostKeyFollowsTheMasterSecret(t *testing.T) {
 	}
 	if !bytes.Equal(of("a"), of("a")) || bytes.Equal(of("a"), of("b")) {
 		t.Fatal("the host key is not a function of the master secret")
+	}
+}
+
+// A container's own host key is one the server in it can read, the same every
+// time, and nobody else's.
+func TestAContainerKeepsItsHostKey(t *testing.T) {
+	of := func(master, id string) string {
+		key, err := ContainerHostKey(master, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ssh.ParsePrivateKey([]byte(key)); err != nil {
+			t.Fatal(err)
+		}
+		return key
+	}
+	key := of("a", "cc-1")
+	if key != of("a", "cc-1") || key == of("a", "cc-2") || key == of("b", "cc-1") {
+		t.Fatal("the host key is not a function of the master secret and the container")
 	}
 }

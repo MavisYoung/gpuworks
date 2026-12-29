@@ -166,7 +166,8 @@
   - `runtime/procgroup`：不经守护进程管理的工作负载（hostproc 引擎、runveil 的 PRoot）的 pid/退出码记录、回收与整组停止，agent 重启后仍能找到它们。
   - `runtime/runveil`：udocker CLI 的薄替代（叶子包）。按 udocker P1 语义从 `UDOCKER_DIR/containers/<name>` 构造 patched PRoot 的 argv/env、生成 passwd/group、移植 `setup --nvidia`；udocker driver 默认用它启动/exec/终端/删除容器（`GPUWORKS_UDOCKER_LAUNCHER=udocker` 恢复 CLI 启动器）。udocker CLI 的供给与调用集中在 `runtime/udocker/cli.go`，runveil 下按需才供给；镜像拉取/导入/导出/创建/元数据在 `runtime/udocker/native`。`runveilcli` 是 `gpuworks-agent runveil ps/images/load/exec/logs`，直接读写 driver 的磁盘状态，不经过 agent。
 - `engine` / `collector` / `dgpucache` / `sysinfo`：引擎生命周期（含 per-backend dGPU 注入器 `partition_{nvidia,ascend,ppu}.go`，按 backend ID 注册分发；进入 running 后的容器存活检查 `liveness.go`）、指标采集、libvgpu 共享区 cache 解析（dGPU 利用率上报）、系统信息（linux build tag + darwin stub）。
-- `computecontainers`：节点上的计算容器（[ADR 0173](../adr/0173-native-compute-containers.md)）。`Manager` 独占其状态与锁，每个工作区一个 worker：容器只创建一次、之后只停启，重启后认领，丢失不重建，换卡经提交再创建，另管快照、访问文件目录、磁盘测量与网络隔离的维护；下一步做什么由 `decide.go` 的纯函数决定。运行时能力经 `runtime` 的可选接口，网络规则在 `ccnet`，进入容器网络命名空间在 `netnsdial`，装配在 `app/compute-containers.go`。
+- `computecontainers`：节点上的计算容器（[ADR 0173](../adr/0173-native-compute-containers.md)）。`Manager` 独占其状态与锁，每个工作区一个 worker：容器只创建一次、之后只停启，重启后认领，丢失不重建，换卡经提交再创建，另管快照、访问文件目录、磁盘测量与网络隔离的维护；下一步做什么由 `decide.go` 的纯函数决定。运行时能力经 `runtime` 的可选接口，网络规则在 `ccnet`，进入容器网络命名空间在 `netnsdial`，装配在 `app/compute_containers.go`。
+- `ccguest`：容器里的第一个进程（与 agent 同一个可执行文件，只读挂入）：运行 SSH 服务（`ccguest/sshd`）和用户选的程序，程序退出后容器不停。
 - `dirsize`：叶子包，目录实际占用的磁盘字节数（按 inode 去重、不跟随符号链接、可取消）。
 - `xfsquota`：叶子包，给目录设置 XFS project quota，KV 磁盘缓存与计算容器数据卷共用。
 - `hostident`：主机的固件系统 UUID（Linux 读 DMI `product_uuid`，macOS 经 `ioreg` 读 `IOPlatformUUID`），每进程读一次，由 conn 放进 hello 的 `host_system_uuid`。

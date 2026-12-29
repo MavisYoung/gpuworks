@@ -38,6 +38,8 @@ type worker struct {
 	statsAt      time.Time
 	cpu          *float64
 	memory       *int64
+	initPID      int                                   // of the running container, 0 until asked for
+	programExit  *int                                  // how its program ended, nil while it has not
 	snapshot     *proto.ComputeContainerSnapshotStatus // resent with every status
 	limitApplied *int64                                // the volume limit last put into force
 	limited      bool                                  // and whether the volume cannot grow over it
@@ -219,7 +221,7 @@ func (w *worker) report(spec proto.ComputeContainer, st proto.ComputeContainerSt
 		st.Snapshot = &copied
 	}
 	if st.State == proto.ComputeContainerRunning {
-		st.CPUPercent, st.MemoryBytes = w.cpu, w.memory
+		st.CPUPercent, st.MemoryBytes, st.ProgramExitCode = w.cpu, w.memory, w.programExit
 	}
 	w.m.mu.Lock()
 	st.SystemDiskBytes, st.VolumeBytes = w.disk.system, w.disk.volume

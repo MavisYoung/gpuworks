@@ -123,7 +123,9 @@ type ComputeContainer struct {
 	Start      int64
 	Created    bool
 
-	Image      string
+	Image string
+	// RunProgram as proto.ComputeContainer.
+	RunProgram bool
 	Entrypoint []string
 	Command    []string
 	Env        []Env
