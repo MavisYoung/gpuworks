@@ -126,9 +126,9 @@ func TestKunlunMultiNodeAutoPopulatesPerRankBKCLRDMANICs(t *testing.T) {
 
 	// Invalid manual override (even naming node-a's NIC globally, which node-b lacks) is rejected on evaluate and create.
 	for name, override := range map[string]map[string]any{
-		"unknown nic":         {"env": map[string]any{"BKCL_RDMA_NICS": "eth99"}},
-		"mismatch on rank 1":  {"env": map[string]any{"BKCL_RDMA_NICS": "ens1f0,ens1f1"}},
-		"empty rail entry":    {"env": map[string]any{"BKCL_RDMA_NICS": "ens1f0,"}},
+		"unknown nic":        {"env": map[string]any{"BKCL_RDMA_NICS": "eth99"}},
+		"mismatch on rank 1": {"env": map[string]any{"BKCL_RDMA_NICS": "ens1f0,ens1f1"}},
+		"empty rail entry":   {"env": map[string]any{"BKCL_RDMA_NICS": "ens1f0,"}},
 	} {
 		t.Run("reject-"+name, func(t *testing.T) {
 			badReq := req
