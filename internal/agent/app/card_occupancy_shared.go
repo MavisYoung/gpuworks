@@ -28,6 +28,19 @@ func (u cardUsage) pendingCharges(own processSet) processSet {
 	return pending
 }
 
+// A successful root lookup settles the identities of all listed processes.
+// Only unresolved charges missing from this partial list remain tentative.
+func (u cardUsage) partialGuesses(r cardReading) processSet {
+	if r.verified == nil {
+		return u.guessed
+	}
+	pending := u.pendingCharges(nil)
+	for _, p := range r.rows {
+		delete(pending, processKey(p))
+	}
+	return pending
+}
+
 // Resolve identities before assigning the remaining engine slots.
 // A provisional charge is evidence of memory use, not proof of ownership.
 func (r cardReading) sharedProcesses(prev cardUsage, charges map[processID]int64, partial bool) (foreign, fresh []proto.CardProcess, own processSet) {
@@ -120,6 +133,11 @@ func classifyShared(prev cardUsage, r cardReading, partial bool) (foreign []prot
 		}
 	}
 	foreign, fresh, own := r.sharedProcesses(prev, charges, partial)
+	if r.verified != nil {
+		// PartitionProcessPIDs requires a proven worker for every slot.
+		// Carry this proof even if the device list itself is incomplete.
+		return foreign, own, nil
+	}
 
 	// Confirmed workers can be missing from an incomplete list. Guessed
 	// workers are back in fresh above and must not consume a second slot.

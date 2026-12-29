@@ -193,7 +193,7 @@ func nextCardUsage(prev cardUsage, r cardReading, partial bool, at time.Time) ca
 		}
 	}
 	if partial {
-		next.limitPartialHistory(prev.guessed)
+		next.limitPartialHistory(prev.partialGuesses(r))
 	}
 	return next
 }
