@@ -30,7 +30,7 @@ func (d *Driver) Run(ctx context.Context, spec runtime.WorkloadSpec) (string, er
 	d.runMu.Unlock()
 	cidDir, err := os.MkdirTemp("", "gpuworks-docker-run-")
 	if err != nil {
-		d.finishRun(spec.Name, "", nil)
+		d.finishRun(spec.Name, attempt, "", nil)
 		return "", fmt.Errorf("prepare Docker container ID file: %w", err)
 	}
 	cidPath := filepath.Join(cidDir, "cid")
@@ -43,7 +43,7 @@ func (d *Driver) Run(ctx context.Context, spec runtime.WorkloadSpec) (string, er
 	id, err := runtime.RunDetached(ctx, runtime.DetachedRun{
 		CLI: "docker", Args: args, Name: spec.Name, Remove: d.remove,
 		Timeout: runTimeout, AbandonGrace: abandonGrace,
-		OnComplete: func(id string, err error) { d.finishRun(spec.Name, id, err) },
+		OnComplete: func(id string, err error) { d.finishRun(spec.Name, attempt, id, err) },
 		CreatedID: func() (string, error) {
 			// RunDetached invokes this only after the CLI has exited, including
 			// background timeout cleanup, so Docker can still write a late ID.
@@ -83,17 +83,20 @@ type pendingRun struct {
 	cleanupErr error
 }
 
-func (d *Driver) finishRun(name, id string, cleanupErr error) {
+func (d *Driver) finishRun(name, attempt, id string, cleanupErr error) {
 	d.runMu.Lock()
 	defer d.runMu.Unlock()
+	if pending := d.pendingRuns[name]; pending == nil || pending.attempt != attempt {
+		return
+	}
 	if cleanupErr == nil {
 		delete(d.pendingRuns, name)
 	} else {
-		d.pendingRuns[name] = &pendingRun{attempt: d.pendingRuns[name].attempt, id: id, cleanupErr: cleanupErr}
+		d.pendingRuns[name] = &pendingRun{attempt: attempt, id: id, cleanupErr: cleanupErr}
 	}
 }
 
-// When handled, callers must not repeat a successful cleanup by name. The
+// When handled, Remove must not repeat a successful cleanup by name. The
 // daemon may already have assigned the name to another container.
 func (d *Driver) checkPendingRun(ctx context.Context, name string) (handled bool, err error) {
 	d.runMu.Lock()
