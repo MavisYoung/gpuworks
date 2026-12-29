@@ -68,6 +68,7 @@ specs:
     KL_OPT_PACKED_GDN: '0'
     KL_OPT_ZERO_ALLOC_NORM: '1'
     KL_OPT_FAST_EXP: '1'
+    KL_OPT_MTP_VERIFIER: '0'
   api:
     health_endpoint: /health
     operations:
@@ -95,6 +96,7 @@ specs:
     name: ^(Kunlunxin )?P800 OAM$
   placement:
     language: starlark
+    require_spec_name: true
     resolver: |
       def resolve(gpu):
           if gpu.nnodes != 1 or gpu.count != 8 or gpu.min_memory_gib < 95:
