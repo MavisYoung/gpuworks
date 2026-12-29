@@ -138,6 +138,7 @@ download_sizes:
   cann9.2-a3-vllm0.30.0-r1: {linux/amd64: 9210786089, linux/arm64: 8957558920}
   cann9.2-a3-vllm0.30.0rc2-r1: {linux/amd64: 9404443297, linux/arm64: 9086206042}
   cann9.2-a3-vllm0.32.0rc1-r1: {linux/amd64: 9945283436, linux/arm64: 9687743124}
+  cann9.3-a3-vllm0.34.0rc1-r4: {linux/arm64: 8438725479}
   cuda12.8-sglang0.5.9-r1: {linux/amd64: 16982404208, linux/arm64: 10600956192}
   cuda12.8-systemone1.0-r1: {linux/amd64: 4282994433}
   cuda12.8-v100-vllm1cat1.5.1-r1: {linux/amd64: 10577130578}
@@ -1452,6 +1453,42 @@ items:
       与 400/400 次 mode=2 竞态回归（G=32/64，q=16/259，k=32768）；r1 基线于 2026-12-15 在
       8 × Ascend 910B3（64 GiB，aarch64，驱动 26.2.RC1，CANN 9.3.0.P257）验证 DeepSeek-V4.1-Flash-1214 W4A8
       （DP8+EP8+DSpark K=5+1M 上下文）：64/256 并发持续输出 4,034.5 / 8,507.9 tok/s，GSM8K-100 98/100，4K-285K NIAH 100%。
+
+  - id: cann9.3-a3-vllm0.34.0rc1
+    revision: r4
+    backend: cann
+    builder: prebuilt
+    engine: vllm
+    platforms: [linux/arm64]
+    catalog: false
+    # Both docker.io/gpuworks/gpuworks-runner and swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner
+    # are published at sha256:ffe5aade558d... (verified HTTP 200); the 910C template pins both refs.
+    registry_sources: []
+    artifact: swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner@sha256:ffe5aade558d11d2f34bfee95ca0c80b992b41de5a55399c9960bd23756af5fc
+    args: {ENGINE_VERSION: "0.34.0rc1"}
+    note: >-
+      基于上游 quay.io/ascend/vllm-ascend:v0.34.0rc1-a3（linux/arm64，CANN 9.3.0.P257，
+      vLLM 0.34.0rc1）逐层叠加（相对上游 16 层基础镜像共新增 6 层、最大单层 5.78 MiB < 1 GB，
+      r4 在 r3 之上仅新增 199.3 KiB 纯 Python/Triton 叠层，共 22 层）：
+      完整包含 r2/r3 的 AscendC QLI v8、FQLIM v1、HcPost v1、RmsNormDynamicQuant v1、HcPre v3.1
+      与 910C 修复优化（Engram DP/THP 与跨流 TP 死锁修复、TP 对齐 FULL_DECODE_ONLY ACLGraph、
+      Indexer int32/npu_dynamic_quant、RmsNormDQ 融合、wo_b 原地 matmul、Triton D2N 融合、
+      异步 AI_CPU 重叠、Qwen4 PCP/DFlash2 与 Mooncake NHD），并新增解码补丁 #15–#21：
+      通过 direct_register_custom_op(PrivateUse1) 注册纯 AIV 融合 HcPre+RmsNorm（M<=24，1.81x）与
+      纯 AIV HcPost（M<=12，1.40x）解除 Dynamo 静态形状折叠、dspark int32 位移 slot_mapping、
+      Indexer DQ 复用（-24 kernel/step）、QSLI 元数据按 (data_ptr, shape) 去重（4x->1x AI_CPU/step）
+      及 lm_head FRACTAL_NZ。标记为 catalog: false 不进通用镜像目录，由 deepseek-ai/deepseek-v4.1-flash-1214
+      昇腾 910C 模板按摘要固定引用（Docker Hub 与华为 SWR 双源同摘要 HTTP 200）。
+      真机证据：2026-12-28–29 在 8 × Ascend 910C（64 GiB HBM3e，Atlas A3 SuperPod 2 节点 × 4 卡，
+      aarch64，Linux 5.10.0-285.0.0.188.oe2203sp4.aarch64，HDK 25.2.3，CANN 9.3.0.P257）直接拉取已发布
+      SWR r4 镜像冷启 1,604s（43.92 GiB/die 权重，5.83 GiB/die KV = 1.10M tok/DP = 2.20M 集群）验证
+      DeepSeek-V4.1-Flash-1214 W4A8（DP2×TP4×EP8+DSpark K=5+MegaMoe mc2=3+shared_expert_dp+weight_nz_mode=2
+      +enable_static_kernel=true+1M）：C=1 PMU 单步 30.48 ms/step（NPU 忙度 97.7%），55K 预填充 99.53% NPU 忙，
+      8 卡冷预填充 18,900 tok/s；CODE_512 T=0 133.87/133.53 tok/s（双 DP 逐位一致）；标准无缓存 random
+      1024/256（1,568/1,568 零错误）：C=1 60.05（64.65 tok/s/user）、C=32 886.76、C=64 1,261.07、
+      C=96 1,510.53、C=128 1,585.03、C=256 2,000.51 out（10,417 total tok/s）；multiturn C=128 1,961.03 out；
+      单 DP 128K–938K 冷/热针召回全通（938,768 tok Warm HIT 0.51s / 290.2x）；69.5 分钟连续混合长稳
+      累计 5,960/5,960 零错误（RAND128 首尾漂移 -0.08%，KV 精确回落 0.0%，DP0/DP1 日志 0 错误）。
 
   - id: cann9.3-910b-vllm0.35.0.dev1
     revision: r1
