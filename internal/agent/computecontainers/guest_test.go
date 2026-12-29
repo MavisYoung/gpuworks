@@ -1,11 +1,13 @@
 package computecontainers
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"gpuworks.ai/gpuworks/internal/agent/ccguest"
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -124,4 +126,47 @@ func TestTheEndOfTheProgramIsReported(t *testing.T) {
 	h.rec.wait(t, "running anew", func(st proto.ComputeContainerStatus) bool {
 		return st.State == proto.ComputeContainerRunning && st.Start == spec.Start && st.ProgramExitCode == nil
 	})
+}
+
+// A running container is brought up to date each time it is looked at, by its
+// own first process; that it cannot be does not disturb it.
+func TestARunningContainerIsShownItsLimits(t *testing.T) {
+	type call struct {
+		pid int
+		err error
+	}
+	calls := make(chan call, 64)
+	h := newHarness(t, func(c *Config) {
+		c.ShowLimits = func(pid int, verify func() error) error {
+			select {
+			case calls <- call{pid, verify()}:
+			default:
+			}
+			return errors.New("no lxcfs for this container")
+		}
+	})
+	spec := h.run(t)
+	var pid int
+	h.d.with(func() { pid = h.d.containers[ccName].pid })
+	if err := os.MkdirAll(filepath.Join(h.proc, strconv.Itoa(pid)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.proc, strconv.Itoa(pid), "comm"), []byte("gw-init\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		select {
+		case got := <-calls:
+			if got.pid != pid || got.err != nil {
+				t.Fatalf("asked for process %d (%v), want %d", got.pid, got.err, pid)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("not asked")
+		}
+	}
+	if err := stillInit(t.Context(), h.d, ccName, pid+1)(); err == nil {
+		t.Error("another process passes for the container's first")
+	}
+	h.apply(spec)
+	h.rec.wait(t, "still running", func(st proto.ComputeContainerStatus) bool { return st.State == proto.ComputeContainerRunning })
 }

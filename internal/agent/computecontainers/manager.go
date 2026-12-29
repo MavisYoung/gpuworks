@@ -26,6 +26,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/agent/ccnet"
 	"gpuworks.ai/gpuworks/internal/agent/imagepull"
+	"gpuworks.ai/gpuworks/internal/agent/lxcfs"
 	"gpuworks.ai/gpuworks/internal/agent/netnsdial"
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/agent/storagefiles"
@@ -105,6 +106,11 @@ type Config struct {
 	// Dial connects inside a container's network namespace; nil is
 	// netnsdial.Dial.
 	Dial func(ctx context.Context, pid, port int, verify netnsdial.Verify) (net.Conn, error)
+	// ShowLimits makes the container of process pid see its own CPU and memory
+	// where programs look for the machine's, asked each time the container is
+	// looked at; verify says whether pid is still the container's. nil is
+	// lxcfs.Show.
+	ShowLimits func(pid int, verify func() error) error
 	// Executable is the agent's own, which runs in every container (package
 	// ccguest); empty is this process's.
 	Executable string
@@ -188,6 +194,9 @@ func New(cfg Config) *Manager {
 	}
 	if cfg.Dial == nil {
 		cfg.Dial = netnsdial.Dial
+	}
+	if cfg.ShowLimits == nil {
+		cfg.ShowLimits = lxcfs.Show
 	}
 	if cfg.Quota == nil {
 		cfg.Quota = hostQuota()

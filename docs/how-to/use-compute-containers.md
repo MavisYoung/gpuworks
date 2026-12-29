@@ -130,3 +130,19 @@ Docker 默认从 `172.17.0.0` 到 `172.31.255.255` 给新网络分配地址。�
 ```
 
 把它合并到节点的 `/etc/docker/daemon.json`，再重启 Docker。重启会停止容器，开启了 `live-restore` 的除外。已有的网络要重建才会换到新网段。平台不修改 Docker 的设置。
+
+## 让容器里看到自己的 CPU 和内存
+
+`free`、`top` 在容器里默认显示整台机器的内存和 CPU。上限照样有效，只是看不到。想让它们显示容器自己的数字，在节点上安装 lxcfs，并让它把 CPU 上限也算进去：
+
+```bash
+sudo apt install -y lxcfs
+sudo mkdir -p /etc/systemd/system/lxcfs.service.d
+printf '[Service]\nExecStart=\nExecStart=/usr/bin/lxcfs --enable-cfs -l /var/lib/lxcfs\n' | sudo tee /etc/systemd/system/lxcfs.service.d/enable-cfs.conf
+sudo systemctl daemon-reload
+sudo systemctl restart lxcfs
+```
+
+几秒后运行中的容器就会显示自己的数字，不用重启容器，也不用在 GPUWorks 里设置。节点需要 Linux 5.2 或更高的内核。`nproc` 仍显示整机的核数；程序要按核数开线程时，请自己指定线程数。
+
+`systemctl daemon-reload` 在用 systemd cgroup 驱动的 Docker 上可能让运行中的容器失去 GPU，请在没有任务时执行。

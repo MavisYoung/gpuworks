@@ -113,6 +113,7 @@ func (w *worker) existing(ctx context.Context, driver runtime.Driver, spec proto
 		w.ran = true
 		w.sample(ctx, driver, name)
 		w.watchProgram(ctx, driver, name)
+		w.showLimits(ctx, driver, name)
 		w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerRunning}, gen, binding)
 		return w.m.cfg.Poll
 	case actEnded:

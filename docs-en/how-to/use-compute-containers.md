@@ -131,6 +131,22 @@ Run **Diagnose** in the node's details. When it finds an overlap it gives a sett
 
 Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The restart stops containers unless `live-restore` is on. Existing networks move to the new addresses only when they are created again. The platform does not change Docker's settings.
 
+## Show a container its own CPU and memory
+
+In a container `free` and `top` show the memory and CPUs of the whole machine. The limits apply all the same; they are just not visible. To show the container's own figures, install lxcfs on the node and have it take the CPU limit into account:
+
+```bash
+sudo apt install -y lxcfs
+sudo mkdir -p /etc/systemd/system/lxcfs.service.d
+printf '[Service]\nExecStart=\nExecStart=/usr/bin/lxcfs --enable-cfs -l /var/lib/lxcfs\n' | sudo tee /etc/systemd/system/lxcfs.service.d/enable-cfs.conf
+sudo systemctl daemon-reload
+sudo systemctl restart lxcfs
+```
+
+Running containers show their own figures a few seconds later. They need no restart, and GPUWorks needs no setting. The node needs Linux 5.2 or later. `nproc` still shows the machine's cores: give the number of threads yourself to a program that starts one per core.
+
+With Docker on the systemd cgroup driver, `systemctl daemon-reload` can take the GPUs away from running containers. Run it while nothing is working.
+
 <!-- translation-source-sha256: 2477092d61076e9f93803ed606d99615169d399519efcadcd18843793e505aff # Use Compute Containers: Create and Connect -->
 
 <!-- translation-source-sha256: 7cd0c14f429bfad90be03b584bf6e04caaece2fe013211bb4c398342ef7d0dcc ## Open Nodes and Entries (Administrators) -->
@@ -151,4 +167,6 @@ Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The rest
 
 <!-- translation-source-sha256: 0a12fa2ac9ae39e77e5c4b42fb2eb80a07cb128a2c1bffc67c4ceb30765df1a8 ## When You Cannot Connect -->
 
-<!-- translation-source-sha256: ed53b5741d0ece0d72928c837aeb8aa711204fc0c337036ba61b8b0b386763f3 ## Keep Docker off Your Network's Addresses -->
+<!-- translation-source-sha256: b26a0a2f762b259221956fe2f248f0370174fc4072c7b688c3a9ccfc95ee815b ## Keep Docker off Your Network's Addresses -->
+
+<!-- translation-source-sha256: eb5d72710d4694b41b173fb41d165789ab8513db9b096eb2640d6e85f3f56190 ## Show a container its own CPU and memory -->

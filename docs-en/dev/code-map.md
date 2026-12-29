@@ -166,6 +166,7 @@ For complete definitions of domain terms such as nodes, deployments, and PD disa
 - `engine` / `collector` / `dgpucache` / `sysinfo`: Engine lifecycle (including per-backend dGPU injectors `partition_{nvidia,ascend,ppu}.go`, registered and dispatched by backend ID; container liveness checks after entering running in `liveness.go`), metrics collection, libvgpu shared-region cache parsing (dGPU utilization reporting), and system information (linux build tag + darwin stub).
 - `computecontainers`: the node's compute containers ([ADR 0173](../adr/0173-native-compute-containers.md)). `Manager` owns their state and locks, with one worker per compute container: a container is created once and then only started and stopped, adopted after a restart, never created again when lost, and rebound to other cards by commit and create. It also handles snapshots, the access directory, disk measurement and keeping the network isolation in place; what to do next is decided by the pure functions in `decide.go`. Runtime abilities come through optional interfaces of `runtime`, network rules live in `ccnet`, entering a container's network namespace in `netnsdial`, and wiring in `app/compute_containers.go`.
 - `ccguest`: the first process in a container (the agent's own executable, mounted read-only): it runs the SSH server (`ccguest/sshd`) and the program the user chose, and keeps the container up when that program ends.
+- `lxcfs`: leaf package that mounts the `/proc` files of the node's lxcfs into a running container from outside, so that it sees its own CPU and memory; it replaces them after lxcfs was restarted and takes them off when it is gone.
 - `dirsize`: leaf package; the disk space a directory really takes (each inode once, no symbolic link followed, cancellable).
 - `xfsquota`: leaf package that puts an XFS project quota on a directory, shared by the KV disk cache and compute container data volumes.
 - `hostident`: The host's firmware system UUID (DMI `product_uuid` on Linux, `IOPlatformUUID` through `ioreg` on macOS), read once per process; conn puts it into the hello's `host_system_uuid`.
@@ -274,7 +275,7 @@ React + Vite; build artifacts are output to `internal/server/webui/dist` and emb
 
 <!-- translation-source-sha256: 4c47bb4621c39900556e95468b719c36e6941ba09754e7ee226cef623781fc85 ## Server Side (`internal/server/`) -->
 
-<!-- translation-source-sha256: 3041441b1392728b289df1e61436c0a81bb3e80a681085e2da00fa351f8af0ea ## Agent Side (`internal/agent/`) -->
+<!-- translation-source-sha256: 0104691be4b3d7db6eb0715d6ecf6521d6c8533bb190609454d9d6d1513cddee ## Agent Side (`internal/agent/`) -->
 
 <!-- translation-source-sha256: 928333978243cf9c7f275563d3f7f4d0a8b47d19dbbbbb5441aa8bbe3af60776 ## Shared Libraries (`pkg/` and Top-Level `internal/`) -->
 

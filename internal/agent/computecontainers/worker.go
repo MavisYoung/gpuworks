@@ -39,6 +39,7 @@ type worker struct {
 	cpu          *float64
 	memory       *int64
 	initPID      int                                   // of the running container, 0 until asked for
+	limitsHidden bool                                  // a failed ShowLimits was logged, the ones after it are not
 	programExit  *int                                  // how its program ended, nil while it has not
 	snapshot     *proto.ComputeContainerSnapshotStatus // resent with every status
 	limitApplied *int64                                // the volume limit last put into force
