@@ -17,12 +17,12 @@ initialization, synchronous weight copies, vision, and guarded low-ratio
 prefill/decode paths. The installer does not distribute the image.
 
 - **OCI manifest digest**: `sha256:9e8cec0996fe94ddfa4708fb66be188a560c1a1fc2de5e1340ac69196b718f02`
-- **Publication status**: verified on internal registry (`0.01 MiB` delta over
-  `r1`); **pending Huawei SWR mirror publication**. Once mirrored to SWR,
-  verify unauthenticated OCI v2 manifest `GET` and config/layer blob `HEAD`
-  and confirm the pulled digest matches before deployment. This image is not
-  yet tracked in `build/runner-images/matrix.yaml`. On a site with an existing
-  profile, select the SWR `r2` image explicitly.
+- **OCI config digest**: `sha256:b7a6c521ad9f479fafc8da4d61802e1e60d0d25ae2063506f17ea31604c59459`
+- **Publication status**: published to Huawei SWR (`0.01 MiB` delta over `r1`);
+  verified on 2026-12-29 via unauthenticated OCI v2 manifest `GET` (HTTP 200)
+  and config/layer blob `HEAD` (HTTP 200) matching the manifest digest above.
+  This image is not yet tracked in `build/runner-images/matrix.yaml`. On a site
+  with an existing profile, select the SWR `r2` image explicitly.
 
 Register the `baidu-aicapx` W4A8 INT4 Dynamic directory as local model
 `DeepSeek-V4.1-Flash-1017-W4A8-INT4-Dynamic`. Select that local copy and one

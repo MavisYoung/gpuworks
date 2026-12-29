@@ -4,7 +4,7 @@
 
 ## 镜像与摘要（Qwen3.8-Flash-Next）
 
-两个 Qwen3.8-Flash-Next 规格均使用原生镜像 `swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:xre5.0.21.46-vllm0.25.1-r4`（内部制品库已验证 OCI manifest 摘要为 `sha256:4e0e0e9d14272f0a47f70a2cb012d36c7c57c8c96aef2cd92dc6c90d4c9d994a`，**华为云 SWR 镜像同步尚待完成**；同步后须核对摘要与无凭据拉取）。两档均保留 `--no-enable-prefix-caching`（真机已确认：在 `r3`/`r4` 上开启前缀缓存会触发 `SHORT_CONV` 断言）。
+两个 Qwen3.8-Flash-Next 规格均使用原生镜像 `swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:xre5.0.21.46-vllm0.25.1-r4`（2026-12-29 已在华为云 SWR 完成无凭据 OCI v2 manifest `GET` 与 config/layer blob `HEAD` 校验，HTTP 200，manifest 摘要 `sha256:4e0e0e9d14272f0a47f70a2cb012d36c7c57c8c96aef2cd92dc6c90d4c9d994a`，config 摘要 `sha256:d6e87f89ee6545626cb8b7cf89946d4334b867d8739edfb09b6a011633fc8193`）。两档均保留 `--no-enable-prefix-caching`（真机已确认：在 `r3`/`r4` 上开启前缀缓存会触发 `SHORT_CONV` 断言）。
 
 ## 运行 Qwen3.8-Flash-Next
 
