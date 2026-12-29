@@ -17,7 +17,7 @@ export default function ContainerFacts({ container }: { container: ComputeContai
   const time = (key: string, label: string, value: string | null): Fact[] => (value ? [{ key, label, value: formatTime(value) }] : []);
   const facts: Fact[] = [
     { key: "cards", label: t("columns.cards"), value: [cardsText(t, c.gpu), c.gpu.indexes.length ? t("cards.indexes", { list: c.gpu.indexes.join(", ") }) : ""].filter(Boolean).join(" · ") },
-    { key: "resources", label: t("drawer.resources"), value: resourcesText(t, c.cpu_millis, c.memory_bytes) },
+    ...(c.memory_bytes > 0 ? [{ key: "resources", label: t("drawer.resources"), value: resourcesText(t, c.cpu_millis, c.memory_bytes) }] : []),
     { key: "node", label: t("drawer.node"), value: c.node || "—" },
     { key: "owner", label: t("columns.owner"), value: c.owner },
     { key: "image", label: t("columns.image"), value: c.image, wide: true },

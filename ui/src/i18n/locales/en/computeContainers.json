@@ -134,6 +134,7 @@
     "submit": "Start the move",
     "body": "Makes a container on another node, copies the system disk there and starts it. The old container is kept.",
     "bodyVolume": "Makes a container on another node, copies the system disk and data volume there and starts it. The old ones are kept.",
+    "bodyShared": "Makes a container on another node, copies the system disk there and starts it. The data volume goes to the new container; the old container is kept.",
     "name": "Name of the new container",
     "namePlaceholder": "Numbered automatically",
     "queued": "Waiting to copy the files",

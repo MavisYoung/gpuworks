@@ -221,16 +221,25 @@ test("a stopped container is moved to another node, and the new one is shown", a
     { name: "train-b", gpu: { vendor: "nvidia", model: "RTX 4090", count: 2, node_uuid: "node-2" }, size: {} }]]);
 });
 
+test("moving a container with a shared volume says who has the volume afterwards", async () => {
+  const old = container({ state: "stopped", actions: ["start", "move", "delete"], volume: volume({ shared: true }) });
+  serve([old]);
+  const user = mount(`/compute-containers?detail=${old.id}`);
+  await user.click(await screen.findByRole("button", { name: t.action.move }));
+  assert.ok(within(await screen.findByRole("dialog", { name: fill(t.move.title, { name: old.name }) })).getByText(t.move.bodyShared));
+});
+
 test("a move under way and one that failed say what is going on", async () => {
   const rest = { bytes_done: 0, bytes_total: null };
   serve([
-    container({ state: "moving", actions: ["delete"], move: { from: "cc-1", step: "saving", ...rest } }),
+    container({ state: "moving", cpu_millis: 0, memory_bytes: 0, actions: ["delete"], move: { from: "cc-1", step: "saving", ...rest } }),
     container({ id: "cc-1", state: "stopped", actions: [], moving_to: "cc-0123456789ab" }),
     container({ id: "cc-2", state: "failed", code: "COMPUTE_CONTAINER_MOVE_FAILED", message: "no space left on device", actions: ["start", "delete"], move: { from: "cc-3", step: "", ...rest } }),
   ]);
   mount("/compute-containers?detail=cc-0123456789ab");
   await screen.findByText(t.move.saving);
   assert.ok(screen.getByText(t.move.keepStopped));
+  assert.equal(screen.queryByText(t.drawer.resources), null, "it was given nothing yet");
   cleanup();
   mount("/compute-containers?detail=cc-1");
   await screen.findByText(t.move.source);

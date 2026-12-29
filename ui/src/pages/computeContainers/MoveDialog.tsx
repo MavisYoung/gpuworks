@@ -21,7 +21,7 @@ export default function MoveDialog({ container, site, onClose, onDone }: {
   return (
     <FormDialog title={t("move.title", { name: container.name })} submitLabel={t("move.submit")} form={form} onClose={onClose}
       onSubmit={async (values) => onDone(await computeContainerApi.move(container.id, moveRequest(values, others.items)))}>
-      <p className="m-0 text-fg-muted">{t(container.volume?.shared === false ? "move.bodyVolume" : "move.body")}</p>
+      <p className="m-0 text-fg-muted">{t(container.volume ? (container.volume.shared ? "move.bodyShared" : "move.bodyVolume") : "move.body")}</p>
       <GpuFields form={form} site={others} pickCards={false} />
       <FormField control={form.control} name="name" label={t("move.name")} description={t("create.nameRule")}>
         {(binding) => <Input {...binding} placeholder={t("move.namePlaceholder")} />}
