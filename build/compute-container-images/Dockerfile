@@ -1,6 +1,7 @@
 # The images GPUWorks offers for compute containers, one stage each:
 #   ssh   Ubuntu with sshd and everyday tools
 #   code  ssh plus code-server, VS Code in the browser
+#   desktop ssh plus an XFCE desktop in the browser (KasmVNC)
 #   torch ssh plus PyTorch (CUDA 12.9) and JupyterLab; amd64 only
 # README.md says how to build and what they promise. No GPU driver is
 # installed: the container runtime brings the node's.
@@ -63,6 +64,76 @@ COPY --from=licence LICENSE /usr/share/doc/gpuworks-container/
 COPY NOTICE /usr/share/doc/gpuworks-container/
 EXPOSE 8080
 CMD ["/usr/local/bin/gpuworks-code-server"]
+
+FROM base AS desktop-build
+ARG APT_MIRROR=
+RUN set -eux; \
+    if [ -n "$APT_MIRROR" ]; then \
+        sed -i -E "s#http://(archive|security|ports)\.ubuntu\.com#http://$APT_MIRROR#g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc libc6-dev
+COPY desktop-close-range.c /src/
+RUN gcc -O2 -Wall -Werror -shared -fPIC -o /src/close-range.so /src/desktop-close-range.c
+
+FROM base AS desktop
+ARG TARGETARCH
+ARG APT_MIRROR=
+ARG KASMVNC_VERSION=1.5.2
+ARG KASMVNC_SHA256_AMD64=89a5d1fbe9e032b122202be158a2b25f15c97e0a5b8dcf92a5e6835c7b7b2acd
+ARG KASMVNC_SHA256_ARM64=4d680f3d1eb77fb155ae67af7f9fa25d7fbd38a7f69ae146784c7f738e2eed1a
+ARG KASMVNC_URL=https://github.com/kasmtech/KasmVNC/releases/download
+ARG VIRTUALGL_VERSION=3.1.5
+ARG VIRTUALGL_SHA256_AMD64=df3f7788ce41b182a47c0d298e5cd6d2d63579522cb41825970b7726e825485e
+ARG VIRTUALGL_SHA256_ARM64=9ac238e8a18c06d84ef65444a591a7a5bb4c4ce9e8cfdd92f8a2aea35edbb5d7
+ARG VIRTUALGL_URL=https://github.com/VirtualGL/virtualgl/releases/download
+ARG MOZILLA_APT=https://packages.mozilla.org/apt
+# OpenGL, Vulkan and video coding by the card, next to CUDA.
+ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,video \
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/VirtualGL/bin
+RUN set -eux; \
+    src=/etc/apt/sources.list.d/ubuntu.sources; \
+    cp "$src" /tmp/sources; \
+    if [ -n "$APT_MIRROR" ]; then \
+        sed -i -E "s#http://(archive|security|ports)\.ubuntu\.com#http://$APT_MIRROR#g" "$src"; \
+    fi; \
+    case "$TARGETARCH" in \
+        amd64) kasm="$KASMVNC_SHA256_AMD64" vgl="$VIRTUALGL_SHA256_AMD64" ;; \
+        arm64) kasm="$KASMVNC_SHA256_ARM64" vgl="$VIRTUALGL_SHA256_ARM64" ;; \
+    esac; \
+    curl -fsSL --retry 8 --retry-all-errors -o /tmp/kasmvnc.deb \
+        "$KASMVNC_URL/v$KASMVNC_VERSION/kasmvncserver_ubuntu_noble_${KASMVNC_VERSION}_$TARGETARCH.deb"; \
+    curl -fsSL --retry 8 --retry-all-errors -o /tmp/virtualgl.deb \
+        "$VIRTUALGL_URL/$VIRTUALGL_VERSION/virtualgl_${VIRTUALGL_VERSION}_$TARGETARCH.deb"; \
+    echo "$kasm  /tmp/kasmvnc.deb" | sha256sum -c -; \
+    echo "$vgl  /tmp/virtualgl.deb" | sha256sum -c -; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        /tmp/kasmvnc.deb /tmp/virtualgl.deb nginx-light python3-argon2 \
+        xfce4 xfce4-terminal mousepad ristretto file-roller thunar-archive-plugin dbus-x11 xdg-utils \
+        adwaita-icon-theme-full fonts-noto-cjk fonts-dejavu-core \
+        mesa-utils libegl1 libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers vulkan-tools; \
+    rm -rf /var/lib/apt/lists/* /tmp/*.deb; \
+    rm -f /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem; \
+    mv /tmp/sources "$src"
+# Ubuntu's own Firefox is a snap, which does not run in a container.
+RUN set -eux; \
+    install -d -m 0755 /etc/apt/keyrings; \
+    curl -fsSL --retry 8 --retry-all-errors -o /etc/apt/keyrings/packages.mozilla.org.asc https://packages.mozilla.org/apt/repo-signing-key.gpg; \
+    source="deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc]"; \
+    echo "$source $MOZILLA_APT mozilla main" >/etc/apt/sources.list.d/mozilla.list; \
+    printf 'Package: firefox*\nPin: release o=namespaces/moz-fx-productdelivery-pr-38b5/repositories/mozilla\nPin-Priority: 1000\n' >/etc/apt/preferences.d/mozilla; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=8 firefox firefox-l10n-zh-cn; \
+    echo "$source https://packages.mozilla.org/apt mozilla main" >/etc/apt/sources.list.d/mozilla.list; \
+    rm -rf /var/lib/apt/lists/*
+COPY desktop-nginx.conf /etc/gpuworks-desktop/nginx.conf
+COPY --from=desktop-build /src/close-range.so /usr/local/lib/gpuworks-desktop/close-range.so
+COPY --chmod=0755 gpuworks-desktop gpuworks-desktop-login /usr/local/bin/
+COPY --from=licence LICENSE /usr/share/doc/gpuworks-container/
+COPY NOTICE /usr/share/doc/gpuworks-container/
+EXPOSE 6901
+CMD ["/usr/local/bin/gpuworks-desktop"]
 
 FROM base AS torch
 ARG APT_MIRROR=

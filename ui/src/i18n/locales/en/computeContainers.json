@@ -193,6 +193,7 @@
     "official": {
       "torch": "PyTorch + JupyterLab (NVIDIA)",
       "code": "VS Code",
+      "desktop": "Linux desktop",
       "ssh": "SSH only"
     },
     "webPassword": "Web password",

@@ -23,9 +23,10 @@ func TestOfficialImagesAreTheOnesTheRecipeBuilds(t *testing.T) {
 		return strings.Join(found[1:], "")
 	}
 	built := map[string]string{
-		"ssh":   "ssh",
-		"code":  "code" + version(`CODE_SERVER_VERSION=([\d.]+)`),
-		"torch": "torch" + version(`/torch-([\d.]+)%2B`) + "-cuda" + version(`/whl/cu(\d\d)\d`) + "." + version(`/whl/cu\d\d(\d)`),
+		"ssh":     "ssh",
+		"desktop": "desktop",
+		"code":    "code" + version(`CODE_SERVER_VERSION=([\d.]+)`),
+		"torch":   "torch" + version(`/torch-([\d.]+)%2B`) + "-cuda" + version(`/whl/cu(\d\d)\d`) + "." + version(`/whl/cu\d\d(\d)`),
 	}
 	if len(officialImages) != len(built) {
 		t.Errorf("%d images are offered, %d are built", len(officialImages), len(built))
@@ -45,7 +46,7 @@ func TestOfficialImagesAreTheOnesTheRecipeBuilds(t *testing.T) {
 				exposed = found[1]
 			}
 		}
-		if want := map[int]string{0: "22", 8080: "8080", 8888: "8888"}[image.WebPort]; exposed != want {
+		if want := map[int]string{0: "22", 6901: "6901", 8080: "8080", 8888: "8888"}[image.WebPort]; exposed != want {
 			t.Errorf("%s has its web interface at %d, the image listens on %s", image.ID, image.WebPort, exposed)
 		}
 	}

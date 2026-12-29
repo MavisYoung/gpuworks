@@ -52,11 +52,14 @@ Enter any image reference, or choose an official image:
 |---|---|---|
 | SSH | Ubuntu 24.04, everyday tools, Python 3 | none |
 | VS Code | the same plus VS Code in the browser (code-server) | 8080 |
+| Linux desktop | the SSH image plus an XFCE desktop in the browser (KasmVNC), Firefox and Chinese fonts | 6901 |
 | PyTorch + JupyterLab | the SSH image plus PyTorch and JupyterLab; NVIDIA cards only | 8888 |
 
 The official images are for x86 only so far. They are on both Docker Hub and Huawei Cloud SWR, and a node pulls from the one it reaches faster.
 
-The web interface of an official image asks for the password set when the container was created. Without a password it does not start, because an HTTP port may be open to everybody; SSH and the web terminal are not affected. The caches of pip, conda, Hugging Face and ModelScope are in `/workspace` by default, which keeps the system disk small.
+The web interface of an official image asks for the password set when the container was created; the desktop takes any user name with it. Without a password it does not start, because an HTTP port may be open to everybody; SSH and the web terminal are not affected. The caches of pip, conda, Hugging Face and ModelScope are in `/workspace` by default, which keeps the system disk small.
+
+In a container with an NVIDIA card, the card draws the OpenGL programs of the desktop; without one, or with a card of another vendor, the CPU does.
 
 Any Linux image works. It needs neither sshd nor a command that keeps running.
 
@@ -151,7 +154,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 2af0ac254fbca97d8ce9317f34f68f6b09e73bfeec984227e6a6d940f75c688a ## How Many of Each -->
 
-<!-- translation-source-sha256: fee6a2c2bc3dceccf80b21732c5cc56ed0f2e15e7c8a35f3ab21d2e83427bc46 ## What an Image Needs -->
+<!-- translation-source-sha256: 993c70e06d9116dab70c290a66e17402f5db2a85cfeadc8e9c1c77ee674f67ae ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 

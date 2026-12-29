@@ -24,6 +24,7 @@ for id in "$@"; do
 	# Some registries refuse the attestations BuildKit adds.
 	docker build -q --provenance=false --sbom=false --platform linux/amd64 --build-context licence=../.. --target "$id" \
 		${APT_MIRROR:+--build-arg APT_MIRROR="$APT_MIRROR"} ${PIP_INDEX_URL:+--build-arg PIP_INDEX_URL="$PIP_INDEX_URL"} \
+		${MOZILLA_APT:+--build-arg MOZILLA_APT="$MOZILLA_APT"} \
 		${TORCH_WHEELS:+--build-arg TORCH_WHEELS="$TORCH_WHEELS"} -t "$repository:$tag" .
 	docker push -q "$repository:$tag"
 done

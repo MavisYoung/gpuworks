@@ -52,11 +52,14 @@
 |---|---|---|
 | SSH | Ubuntu 24.04、常用工具、Python 3 | 无 |
 | VS Code | 同上，加上浏览器里的 VS Code（code-server） | 8080 |
+| Linux 桌面 | 同 SSH，加上浏览器里的 XFCE 桌面（KasmVNC）、Firefox 和中文字体 | 6901 |
 | PyTorch + JupyterLab | 同 SSH，加上 PyTorch 与 JupyterLab；只支持 NVIDIA 显卡 | 8888 |
 
 官方镜像目前只有 x86 版，在 Docker Hub 和华为云 SWR 上各有一份，节点从连得更快的一处拉取。
 
-官方镜像的网页用新建时设置的密码登录。没有设置密码就不启动网页，因为 HTTP 端口可能对所有人开放；SSH 和网页终端不受影响。pip、conda、Hugging Face 和 ModelScope 的缓存默认放在 `/workspace`，系统盘因此保持很小。
+官方镜像的网页用新建时设置的密码登录，桌面的用户名可以随便填。没有设置密码就不启动网页，因为 HTTP 端口可能对所有人开放；SSH 和网页终端不受影响。pip、conda、Hugging Face 和 ModelScope 的缓存默认放在 `/workspace`，系统盘因此保持很小。
+
+容器有 NVIDIA 显卡时，桌面里的 OpenGL 程序由显卡绘制；没有显卡或使用其他厂商的显卡时由 CPU 绘制。
 
 任何 Linux 镜像都可以用，不需要装 sshd，也不需要一个不退出的启动命令。
 
