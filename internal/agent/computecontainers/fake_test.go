@@ -650,7 +650,7 @@ func newHarness(t *testing.T, tweak ...func(*Config)) *harness {
 		},
 		ShowLimits: func(int, func() error) error { return nil },
 		Quota:      h.quota, Disks: h.disks,
-		Poll: 5 * time.Millisecond, Backoff: 5 * time.Millisecond, FilterEvery: time.Hour,
+		Poll: 5 * time.Millisecond, Backoff: 5 * time.Millisecond, ModelWait: 20 * time.Millisecond, FilterEvery: time.Hour,
 		MeasureEvery: time.Hour, MeasureTick: time.Hour, StatsEvery: time.Hour,
 	}
 	for _, f := range tweak {

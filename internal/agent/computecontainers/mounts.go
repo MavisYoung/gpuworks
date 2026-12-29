@@ -36,19 +36,28 @@ func (m *Manager) mounts(ctx context.Context, spec proto.ComputeContainer, image
 			source, err = m.storageDir(mount, false, unknownUser)
 		}
 		if err != nil {
-			return nil, &failure{proto.ErrorComputeContainerMount, err.Error()}
+			return nil, mountFailure(err)
 		}
 		out = append(out, runtime.Mount{Source: source, Target: mount.Target, ReadOnly: mount.ReadOnly})
 	}
 	for _, model := range spec.Models {
 		info, err := os.Stat(model.HostPath)
 		if !filepath.IsAbs(model.HostPath) || !path.IsAbs(model.Target) || err != nil || !info.IsDir() {
-			return nil, &failure{proto.ErrorComputeContainerModelUnavailable,
-				fmt.Sprintf("model %s: %q is not a directory on this node", model.Name, model.HostPath)}
+			return nil, &notReady{failure{proto.ErrorComputeContainerModelUnavailable,
+				fmt.Sprintf("model %s: %q is not a directory on this node", model.Name, model.HostPath)}, m.cfg.ModelWait}
 		}
 		out = append(out, runtime.Mount{Source: model.HostPath, Target: model.Target, ReadOnly: true})
 	}
 	return out, nil
+}
+
+// mountFailure is a start that ended at one of its directories.
+func mountFailure(err error) error {
+	var lacking *notReady
+	if errors.As(err, &lacking) {
+		return lacking
+	}
+	return &failure{proto.ErrorComputeContainerMount, err.Error()}
 }
 
 // reserved reports whether a shared directory is or holds what the platform
@@ -121,7 +130,7 @@ func (m *Manager) storageRoot(id uint, write bool) (storagefiles.Root, error) {
 	case err != nil:
 		return root, err
 	case !root.Ready || strings.TrimSpace(root.Dir) == "":
-		return root, fmt.Errorf("storage %d is not ready on this node", id)
+		return root, &notReady{failure: failure{proto.ErrorComputeContainerStorageNotReady, fmt.Sprintf("storage %d is not ready on this node", id)}}
 	case write && !root.Writable:
 		return root, fmt.Errorf("storage %d is read-only on this node", id)
 	}

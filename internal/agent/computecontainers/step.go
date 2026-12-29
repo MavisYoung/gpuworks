@@ -311,10 +311,7 @@ func (w *worker) whileFailed(ctx context.Context, spec proto.ComputeContainer, f
 	}
 	// Sizes, isolation and the snapshot may have changed.
 	if w.last != nil {
-		var gen, binding int64
-		if w.last.Container {
-			gen, binding = w.last.Generation, w.last.Binding
-		}
+		gen, binding := w.seen()
 		w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerFailed, Code: f.code, Message: f.message}, gen, binding)
 	}
 	return -1

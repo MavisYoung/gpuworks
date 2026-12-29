@@ -96,6 +96,7 @@
     "COMPUTE_CONTAINER_SNAPSHOT_FAILED": "The container could not be saved as an image.",
     "COMPUTE_CONTAINER_MODEL_UNAVAILABLE": "A model the container mounts is not ready on its node.",
     "COMPUTE_CONTAINER_NODE_LOST": "The node was deleted while the container was on it.",
+    "COMPUTE_CONTAINER_STORAGE_NOT_READY": "A storage is not ready on the node yet. The container starts once it is.",
     "COMPUTE_CONTAINER_WAIT_TIMEOUT": "The GPUs did not come free in time, so the wait has ended.",
     "COMPUTE_CONTAINER_IDLE_STOPPED": "The container was idle for as long as the site allows and was stopped. Its files are kept.",
     "ANALYTICS_RANGE_INVALID": "Invalid time range: {{field}} {{detail}}.",

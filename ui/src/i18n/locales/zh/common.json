@@ -96,6 +96,7 @@
     "COMPUTE_CONTAINER_SNAPSHOT_FAILED": "容器保存为镜像失败。",
     "COMPUTE_CONTAINER_MODEL_UNAVAILABLE": "容器挂载的模型在节点上未就绪。",
     "COMPUTE_CONTAINER_NODE_LOST": "容器所在的节点已被删除。",
+    "COMPUTE_CONTAINER_STORAGE_NOT_READY": "节点上的存储还没有就绪，就绪后自动启动。",
     "COMPUTE_CONTAINER_WAIT_TIMEOUT": "GPU 没有在限定时间内空出，等待已结束。",
     "COMPUTE_CONTAINER_IDLE_STOPPED": "容器闲置时间达到站点上限，已自动停止。文件已保留。",
     "ANALYTICS_RANGE_INVALID": "时间段无效：{{field}} {{detail}}。",
