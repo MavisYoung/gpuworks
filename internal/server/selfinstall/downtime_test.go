@@ -3,6 +3,7 @@ package selfinstall
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -175,14 +176,50 @@ func TestStopWhenAlreadyStoppedDoesNotAppendDuplicateStop(t *testing.T) {
 		t.Fatalf("Stop: %v", err)
 	}
 	entries, err := ReadHistory(h.layout.HistoryPath())
-	if err != nil && !errors.Is(err, errors.New("")) {
-		// History file does not exist yet when nothing was appended.
+	if errors.Is(err, os.ErrNotExist) {
 		return
+	}
+	if err != nil {
+		t.Fatalf("ReadHistory: %v", err)
 	}
 	for _, e := range entries {
 		if e.Action == ActionStop {
 			t.Fatalf("unexpected ActionStop recorded for already-stopped service: %+v", e)
 		}
+	}
+}
+
+func TestConsoleRollbackDoesNotPoisonFutureDowntime(t *testing.T) {
+	h, _ := stageForGuard(t)
+	// Simulate maxUpgradeStarts failures triggering automatic console rollback.
+	var guard StartGuard
+	var err error
+	for n := 0; n <= maxUpgradeStarts; n++ {
+		guard, err = GuardStart(h.layout, "v2.0.0", ModeSystemd, h.now.Add(time.Duration(n+1)*5*time.Second))
+		if err != nil {
+			t.Fatalf("GuardStart(%d): %v", n, err)
+		}
+	}
+	if !guard.RolledBack {
+		t.Fatalf("expected RolledBack=true, got %+v", guard)
+	}
+	entries, err := ReadHistory(h.layout.HistoryPath())
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("ReadHistory = %+v, %v", entries, err)
+	}
+	last := entries[len(entries)-1]
+	if last.DowntimeSeconds == nil {
+		t.Fatalf("console rollback history entry missing DowntimeSeconds: %+v", last)
+	}
+	// Weeks later, operator stops the server via systemctl; priorStoppedAt must
+	// use systemd's InactiveEnterTimestamp, not the ancient console rollback.
+	laterStop := h.now.Add(14 * 24 * time.Hour)
+	now := laterStop.Add(2 * time.Minute)
+	h.run.output["systemctl show -p InactiveEnterTimestamp --value gpuworks"] = laterStop.UTC().Format("Mon 2006-01-02 15:04:05 UTC") + "\n"
+	svc := h.installer.service(ModeSystemd, DefaultServiceUser, h.installer.unitConfig(DefaultServiceUser, ModeSystemd))
+	got, ok := h.installer.priorStoppedAt(context.Background(), svc, now)
+	if !ok || !got.Equal(laterStop.UTC().Truncate(time.Second)) {
+		t.Fatalf("priorStoppedAt after console rollback = (%v, %v), want (%v, true)", got, ok, laterStop.UTC().Truncate(time.Second))
 	}
 }
 

@@ -290,6 +290,9 @@ SQLite 主库的清单读的是一份私有副本，不碰安装目录里的库�
 | `--data DIR` | `./data` | 数据目录 |
 | `--db PATH` | `<data>/gpuworks.db` | 主库路径；副本库是它旁边的 `<PATH>.dqlite` 目录 |
 
+- SQLite：库不存在时新建。副本库：库不存在时拒绝，不新建，副本库由 server 第一次启动时建。
+- 迁移之后与 server 启动做同样的检查：库里有本构建不认识的核心版本标记（较新的构建写下的）时以 `PLUGIN_STATE_TOO_NEW` 拒绝并退出；库里保留审计事件而本构建不记录时以 `AUDIT_REQUIRED` 拒绝。`reset-password`、`plugin` 子命令（`compat` 除外）、`support-bundle` 与扩展命令打开数据库（先补上缺的迁移）之后同样检查，拒绝时退出，命令要做的修改不会发生。
+
 ## gpuworks snapshot-sqlite
 
 在不停止运行中 SQLite server 的前提下，对数据目录取一份一致的热快照：以只读方式对 `gpuworks.db`（以及默认附带的辅助 SQLite 库 `stats.db`、`ux.db`、`logs.db`、`metrics.db`）执行 `VACUUM main INTO` 与完整的 `PRAGMA integrity_check`，连同 `master.key`（`0600`）先写入同级临时目录、落盘同步后再原子重命名到 `--out`（目录权限 `0700`）。
@@ -305,9 +308,6 @@ SQLite 主库的清单读的是一份私有副本，不碰安装目录里的库�
 
 - 仅支持 SQLite 主库；数据目录里存在 `gpuworks.db.dqlite` 时直接拒绝。
 - 源 server 在快照期间保持运行不中断；若中途失败或被中断，只清理临时目录，不会在 `--out` 留下残缺快照。
-
-- SQLite：库不存在时新建。副本库：库不存在时拒绝，不新建，副本库由 server 第一次启动时建。
-- 迁移之后与 server 启动做同样的检查：库里有本构建不认识的核心版本标记（较新的构建写下的）时以 `PLUGIN_STATE_TOO_NEW` 拒绝并退出；库里保留审计事件而本构建不记录时以 `AUDIT_REQUIRED` 拒绝。`reset-password`、`plugin` 子命令（`compat` 除外）、`support-bundle` 与扩展命令打开数据库（先补上缺的迁移）之后同样检查，拒绝时退出，命令要做的修改不会发生。
 
 ## gpuworks reset-password
 

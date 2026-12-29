@@ -421,9 +421,13 @@ func (i *Installer) rollBackStart(pending *PendingUpgrade, mode string, now time
 		cause += "; restoring " + pending.Backup + " failed: " + restoreErr.Error()
 	}
 	stoppedAt, _ := parseRFC3339UTC(pending.StartedAt)
+	var downtimeSec *float64
+	if restoreErr == nil {
+		downtimeSec = downtimeSecondsPtr(stoppedAt, now.UTC())
+	}
 	_ = AppendHistory(i.layout.HistoryPath(), HistoryEntry{
 		Attempt: pending.Attempt, RolledBack: restoreErr == nil, Action: ActionUpgrade, Result: "failed", ReleaseID: pending.To, PreviousReleaseID: pending.From,
-		Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now), StoppedAt: stampOptional(stoppedAt), Error: cause,
+		Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now), StoppedAt: stampOptional(stoppedAt), DowntimeSeconds: downtimeSec, Error: cause,
 	}, 0o600)
 	if restoreErr != nil {
 		// Leave the marker counting: the operator restores by hand, and the
@@ -452,7 +456,7 @@ func (i *Installer) finishJournaledRestore(archive string, pending *PendingUpgra
 		stoppedAt, _ := parseRFC3339UTC(pending.StartedAt)
 		_ = AppendHistory(i.layout.HistoryPath(), HistoryEntry{
 			Attempt: pending.Attempt, RolledBack: true, Action: ActionUpgrade, Result: "failed", ReleaseID: pending.To, PreviousReleaseID: pending.From,
-			Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now), StoppedAt: stampOptional(stoppedAt),
+			Backup: pending.Backup, Mode: mode, By: pending.By, At: stampNow(now), StoppedAt: stampOptional(stoppedAt), DowntimeSeconds: downtimeSecondsPtr(stoppedAt, now.UTC()),
 			Error: fmt.Sprintf("%s did not come up after %d starts", pending.To, maxUpgradeStarts),
 		}, 0o600)
 		_ = os.Remove(i.layout.PendingUpgradePath())

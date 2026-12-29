@@ -55,7 +55,7 @@ func SnapshotSQLiteDataDir(ctx context.Context, dataDir, outDir string) (SQLiteD
 // sibling temp directory, fsynced, and published atomically via os.Rename so
 // an interruption never leaves a partial snapshot at outDir.
 func SnapshotSQLiteDataDirWith(ctx context.Context, dataDir, outDir string, opts SnapshotSQLiteOptions) (SQLiteDataSnapshot, error) {
-	start := time.Now().UTC()
+	start := elapsedClock()
 	if strings.TrimSpace(dataDir) == "" || strings.TrimSpace(outDir) == "" {
 		return SQLiteDataSnapshot{}, errors.New("data directory and output directory are required")
 	}
