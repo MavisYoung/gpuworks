@@ -33,7 +33,10 @@ specs:
     - modelscope:
         repo_id: LLM-Research/Meta-Llama-3.1-8B-Instruct
         revision: 359efdbb8af05b788a4ad4185215c6b8caa9052c
-  weight_bytes: 16069722669
+  # The repository includes original/consolidated.00.pth as well as the
+  # safetensors shards. Only the shards are loaded by vLLM.
+  weight_bytes: 32132582323
+  runtime_weight_bytes: 16060556376
   gpus:
     vendor: iluvatar
     name: '^MR-V100( DUO)?$'
@@ -86,7 +89,8 @@ specs:
     - modelscope:
         repo_id: LLM-Research/Meta-Llama-3.1-8B-Instruct
         revision: 359efdbb8af05b788a4ad4185215c6b8caa9052c
-  weight_bytes: 16069722669
+  weight_bytes: 32132582323
+  runtime_weight_bytes: 16060556376
   gpus:
     vendor: iluvatar
     name: '^MR-V100( DUO)?$'

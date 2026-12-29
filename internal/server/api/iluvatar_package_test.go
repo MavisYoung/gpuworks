@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/bus"
 	"gpuworks.ai/gpuworks/internal/server/deploy"
 	"gpuworks.ai/gpuworks/internal/server/deployment"
@@ -20,6 +21,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/inferencecatalog"
 	"gpuworks.ai/gpuworks/internal/server/placement"
 	"gpuworks.ai/gpuworks/internal/server/planning"
+	"gpuworks.ai/gpuworks/internal/server/scheduler"
 	"gpuworks.ai/gpuworks/internal/server/store"
 	"gpuworks.ai/gpuworks/internal/testenv/memdb"
 )
@@ -247,6 +249,11 @@ func checkIluvatarRejectedPlacements(t *testing.T, resolver string, count int) {
 // template GPU predicate and a full copy of the weights declared by each profile.
 func iluvatarAdmission(t *testing.T, st *store.Store, node *store.Node, model inferencecatalog.InferenceModel, spec inferencecatalog.InferenceSpec) planning.Output {
 	t.Helper()
+	return iluvatarPlanningInput(t, node, model, spec).Evaluate(st)
+}
+
+func iluvatarPlanningInput(t *testing.T, node *store.Node, model inferencecatalog.InferenceModel, spec inferencecatalog.InferenceSpec) planning.Input {
+	t.Helper()
 	meta, err := json.Marshal(model.ModelConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -269,7 +276,7 @@ func iluvatarAdmission(t *testing.T, st *store.Store, node *store.Node, model in
 		PlacementResolver: spec.Placement.Resolver,
 		SpecWeightBytes:   spec.WeightBytes, RuntimeWeightBytes: spec.RuntimeWeightBytes,
 		ValidateGPU: validator,
-	}.Evaluate(st)
+	}
 }
 
 func checkIluvatarAdmission(t *testing.T, st *store.Store, node *store.Node, model inferencecatalog.InferenceModel, spec inferencecatalog.InferenceSpec, want int, allowed bool) {
@@ -305,6 +312,46 @@ func TestIluvatarPackageResolvesEveryProfileOnOneNode(t *testing.T) {
 	}
 	_, pkg := loadIluvatarPackage(t)
 	checkIluvatarPackageProfilesOnNodes(t, st, node, pkg)
+}
+
+// The pinned repositories carry both original/consolidated.00.pth and
+// safetensors. Registration can report the full repository size. A new
+// download needs space for both layouts even though vLLM loads just one.
+func TestIluvatarLlamaStorageAndAdmission(t *testing.T) {
+	_, pkg := loadIluvatarPackage(t)
+	for _, tc := range []struct {
+		id, spec                          string
+		repository, safetensors, freeDisk int64
+		tp                                int
+	}{
+		{"meta-llama/llama-3.1-8b-instruct", "bf16-vllm-iluvatar-mr-v100-tp1", 32132582323, 16060556376, 20 << 30, 1},
+		{"meta-llama/llama-3.1-8b-instruct", "bf16-vllm-iluvatar-mr-v100-tp2", 32132582323, 16060556376, 20 << 30, 2},
+		{"meta-llama/llama-3.2-3b-instruct", "bf16-vllm-iluvatar-mr-v100", 12862518047, 6425529048, 9 << 30, 1},
+	} {
+		t.Run(tc.id+"/"+tc.spec, func(t *testing.T) {
+			model := iluvatarModel(t, pkg, tc.id)
+			spec := iluvatarSpec(t, model, tc.spec)
+			node := &store.Node{GPUVendor: "iluvatar", RuntimeDriver: "docker", OS: "linux", Arch: "amd64"}
+			for i := 0; i < tc.tp; i++ {
+				node.GPUs = append(node.GPUs, store.GPU{Index: i, Name: "MR-V100", ArchID: "MR-V100", Vendor: node.GPUVendor, MemoryTotal: 32 << 30})
+			}
+			input := iluvatarPlanningInput(t, node, *model, *spec)
+			input.Model.WeightBytes = tc.repository
+			got := input.Evaluate(nil)
+			if !got.Result.OK || got.Result.Plan == nil || got.Result.Plan.TP != tc.tp || got.Breakdown.WeightBytes != tc.safetensors {
+				t.Errorf("registered model: ok=%v reason=%s device weights=%d, want TP=%d with %d bytes", got.Result.OK, got.Result.Message.Code, got.Breakdown.WeightBytes, tc.tp, tc.safetensors)
+			}
+			usage, err := json.Marshal([]proto.PathUsage{{Kind: "models", AvailableBytes: tc.freeDisk}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			node.PathUsage = string(usage)
+			input.Model.ID, input.Model.WeightBytes = 0, 0
+			if fresh := input.Evaluate(nil).Result; fresh.OK || fresh.Message.Code != scheduler.ReasonInsufficientDisk {
+				t.Errorf("fresh download: ok=%v reason=%s, want insufficient disk", fresh.OK, fresh.Message.Code)
+			}
+		})
+	}
 }
 
 func TestIluvatarQwen3UsesPinnedWeightsAndEagerChat(t *testing.T) {

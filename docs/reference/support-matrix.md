@@ -126,7 +126,7 @@ agent 随节点状态（每 60 秒）上报厂商工具的拓扑输出，server 
 | 海光 | `hy-smi --showtopo` 的 Link Type 表与各卡 NUMA 行 | 链路矩阵：XGMI 与 HSW（经 HSL 交换芯片，如 8 卡 BW）为高速互联；`PCIE` 不说明路径，按两卡 NUMA 归为同一 NUMA（NODE）或跨 CPU（SYS）。不支持 `--showtopo` 的 hy-smi 只有 NUMA 分组 |
 | 摩尔线程 | `mthreads-gmi topo -m` | 链路矩阵（MT# 与同卡双芯 INT 为高速互联，另有 SPB/MPB/HPB/NODE/SYS）与 CPU 亲和性；不支持 `topo -m` 时回退为各卡的 NUMA 分组 |
 | 沐曦 | `mx-smi topo -m` | 链路矩阵（解析失败时回退为各卡的 NUMA 分组） |
-| 天数智芯 | `ixsmi topo -m` | 链路矩阵、CPU 与 NUMA 亲和性 |
+| 天数智芯 | `ixsmi topo -m` | 链路矩阵、CPU 与 NUMA 亲和性。`IX#` 表示高速互联及链路数，`INTE` 表示板载单级 PCIe 桥（PIX）。无法解析时保留已有矩阵，没有矩阵时按已知 NUMA 节点分组 |
 | AMD | 无链路矩阵 | 只有各卡的 NUMA 分组 |
 | Apple | 不采集 | 一张统一内存卡，无卡间拓扑 |
 

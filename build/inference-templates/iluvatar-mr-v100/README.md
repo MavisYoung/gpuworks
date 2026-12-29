@@ -24,13 +24,16 @@ go run ./cmd/gpuworks-pack-catalog \
 同名用户档位默认返回冲突，确认要替换时用 `?overwrite=true` 或界面确认覆盖。
 这个包不会随系统安装自动导入。
 
-从旧版 30 档升级时，在同一入口上传新包并确认覆盖。原有 30 个档位的 ID、权重、
-镜像和启动参数保持不变，另加一个 DUO 双卡兼容档。
+从旧版 30 档升级时，在同一入口上传新包并确认覆盖。原有 30 个档位的 ID、权重来源、
+镜像和启动参数保持不变，另加一个 DUO 双卡兼容档。已导入旧版 31 档的环境也需覆盖导入，
+才能更新 Llama 的容量估算和 DUO 兼容档的选择规则。
 
 ## 选择档位
 
 - Qwen3-8B 可选单卡或双卡。卡数按单机计算。Agent 通过普通 Docker 授予选中的卡并挂载
   `/usr/local/corex/lib64` 下的驱动库。模板沿用该库路径，设备编号由 Agent 分配。
+- Llama-3.1-8B-Instruct 和 Llama-3.2-3B-Instruct 的仓库同时提供原始权重和 safetensors。
+  下载按完整仓库预留磁盘，显存估算只计入 vLLM 加载的 safetensors 分片和引擎开销。
 - 权重源为 `local` 的档位要求预先登记对应的本地权重。例如 Qwen4-35B-A3B 的 W4A8
   双卡和四卡档使用本地量化权重，登记时请将来源 ID 设为 `Qwen/Qwen4-35B-A3B-W4A8`。
   BF16 和 FP8 均为四卡档，分别使用上游 `Qwen/Qwen4-35B-A3B` 和
@@ -49,8 +52,9 @@ go run ./cmd/gpuworks-pack-catalog \
 
 ### DUO 双卡通信
 
-优先选常规双卡档，保留镜像默认的卡间通信方式。若 Qwen4-35B-A3B W4A8
-双卡的进程在集合通信时超时，可选“共享内存兼容”档。该档沿用相同的本地权重和
+在 MR-V100 DUO 上部署 Qwen4-35B-A3B W4A8 时，省略档位名会选择常规双卡档，
+保留镜像默认的卡间通信方式。若集合通信超时，可在界面选“共享内存兼容”档，或在请求中
+将 `template_spec_name` 设为 `w4a8-vllm-iluvatar-mr-v100-duo-tp2-shm`。该档沿用相同的本地权重和
 关闭思考的设置，仅匹配 MR-V100 DUO。它在固定的 0.31.0 镜像中设置
 `VLLM_ILU_FORCE_NCCL_COMM=1` 和 `NCCL_P2P_DISABLE=1`，让集合通信走
 PyTorch 分布式后端并禁用 GPU 间的 P2P 传输。本次测试中使用了共享内存。
@@ -86,9 +90,13 @@ PyTorch 分布式后端并禁用 GPU 间的 P2P 传输。本次测试中使用�
 这些对照只验证镜像、设备和接口。现场没有 Qwen4 W4A8 本地权重，未验证该模型的
 实际推理效果或吞吐量。
 
-离线测试覆盖目录导入、卡型筛选、DUO 单机整卡调度、NCCL 环境变量及启动参数解析。
+Gemma 3（4B、27B）、Qwen3-VL（4B、8B）、Qwen3.8-27B 和 Qwen4-35B-A3B 的
+11 个档位使用 `--max-num-batched-tokens 256`。该批次预算下尚未验证图片输入。
+
+离线测试覆盖目录导入、卡型筛选、Llama 磁盘与显存估算、DUO 自动选档与整卡调度、
+NCCL 环境变量及启动参数解析。
 真机验证仅覆盖部分档位。可用以下命令重跑目录测试。
 
 ```sh
-go test -count=1 -run '^TestIluvatar' ./internal/server/api
+go test -count=1 -run '^TestIluvatar' ./internal/server/api ./internal/server/deployment
 ```

@@ -1,9 +1,12 @@
 package gpu
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -127,5 +130,33 @@ func TestInvalidateVendorCLIIncludesCommandEnvironments(t *testing.T) {
 			t.Errorf("stdoutOnly=%t: got %q, %v, want %q", stdoutOnly, out, err, want)
 		}
 		waitIdle(t, name)
+	}
+}
+
+func TestPrivateQueryTimeoutLogsOnlyTheToolAndDuration(t *testing.T) {
+	queryTimings(t, 100*time.Millisecond, time.Second, time.Minute)
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	const name = "gpu-private-timeout"
+	dir := fakeCLI(t, name, `echo "sensitive-output"
+echo "sensitive-diagnostic" >&2
+exec /bin/sleep 30`)
+	tool := filepath.Join(dir, name)
+	var queryErr error
+	pending := vendorCLI{name: tool, env: []string{"TEST=sensitive-env"}}.startPrivateQuery([]string{"sensitive-argument"}, func(_ string, _, _ time.Time, err error) {
+		queryErr = err
+	})
+	<-pending.done
+	if !IsCLIUnresponsive(queryErr) {
+		t.Fatalf("driver did not time out: %v", queryErr)
+	}
+	line := logs.String()
+	if strings.Contains(line, "sensitive-") || strings.Contains(line, dir) {
+		t.Fatal("private query timeout logged private data")
+	}
+	if !strings.Contains(line, `"level":"WARN"`) || !strings.Contains(line, `"command":"`+name+`"`) || !strings.Contains(line, `"took":`) {
+		t.Fatal("missing driver timeout warning, tool name or duration")
 	}
 }

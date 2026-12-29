@@ -34,7 +34,10 @@ specs:
     - modelscope:
         repo_id: LLM-Research/Llama-3.2-3B-Instruct
         revision: 4e7231b81c151c73632184994ac9a0149fcb22fd
-  weight_bytes: 6434691515
+  # The repository includes original/consolidated.00.pth as well as the
+  # safetensors shards. Only the shards are loaded by vLLM.
+  weight_bytes: 12862518047
+  runtime_weight_bytes: 6425529048
   gpus:
     vendor: iluvatar
     name: '^MR-V100( DUO)?$'

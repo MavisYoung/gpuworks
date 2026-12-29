@@ -133,6 +133,7 @@ func TestIluvatarDriverVersionIgnoresDiagnostics(t *testing.T) {
 }
 
 func TestIluvatarFindsTheHostSDKWithoutAShellProfile(t *testing.T) {
+	queryTimings(t, 2*time.Second, 5*time.Second, time.Minute)
 	withHostRoot(t, "/usr/local/corex/bin/ixsmi", "/usr/bin/env")
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)

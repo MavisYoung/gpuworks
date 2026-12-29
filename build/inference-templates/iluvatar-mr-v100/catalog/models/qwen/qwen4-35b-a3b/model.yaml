@@ -247,6 +247,7 @@ specs:
     VLLM_ILU_FORCE_NCCL_COMM: '1'
     NCCL_P2P_DISABLE: '1'
   placement:
+    require_spec_name: true
     language: starlark
     resolver: |
       def resolve(gpu):

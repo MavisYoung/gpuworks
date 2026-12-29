@@ -135,16 +135,35 @@ exec /bin/cat "$IXSMI_FIXTURE"
 	}
 }
 
+// Hold the command until the caller has observed the timeout, even on a
+// loaded test host. The short sleep only limits filesystem polling.
+const waitForIxsmiRelease = `
+: > "$IXSMI_GATE/entered"
+while [ ! -e "$IXSMI_GATE/release" ]; do /bin/sleep 0.005; done
+`
+
+func ixsmiGate(t *testing.T) (string, func()) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("IXSMI_GATE", dir)
+	release := sync.OnceFunc(func() {
+		if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0600); err != nil {
+			t.Errorf("release ixsmi: %v", err)
+		}
+	})
+	t.Cleanup(release)
+	return dir, release
+}
+
 // After one empty observation, a slow driver can serve that very answer
 // again. It must not count towards releasing the card a second time.
 func TestIluvatarCannotReleaseACardOnRepeatedCachedAnswers(t *testing.T) {
 	queryTimings(t, 3*time.Second, 5*time.Second, time.Minute)
-	flag := filepath.Join(t.TempDir(), "slow")
-	t.Setenv("IXSMI_SLOW", flag)
+	dir, release := ixsmiGate(t)
 	useIxsmiCase(t, `#!/bin/sh
-if [ -e "$IXSMI_SLOW" ]; then
-  /bin/rm "$IXSMI_SLOW"
-  /bin/sleep 0.65
+if [ -e "$IXSMI_GATE/slow" ]; then
+  /bin/rm "$IXSMI_GATE/slow"
+`+waitForIxsmiRelease+`
   echo "77, vllm, 00000000:36:00.0, 3138"
 fi
 `)
@@ -152,7 +171,7 @@ fi
 	if procs, err := p.ComputeProcesses(t.Context()); err != nil || len(procs) != 0 {
 		t.Fatalf("initial empty observation: %v %v", procs, err)
 	}
-	if err := os.WriteFile(flag, nil, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "slow"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
@@ -163,7 +182,9 @@ fi
 			t.Fatalf("reused empty sample %d as a new observation", i+1)
 		}
 	}
-	got, err := ReadComputeProcesses(t.Context(), p)
+	waitForPath(t, filepath.Join(dir, "entered"))
+	poll := listingWaitContext{Context: t.Context(), release: release}
+	got, err := ReadComputeProcesses(poll, p)
 	if err != nil || !got.Partial || len(got.Processes) != 1 || got.Processes[0].PID != 77 {
 		t.Fatalf("lost the new delayed reading: %+v %v", got, err)
 	}
@@ -397,14 +418,18 @@ func TestIluvatarSDKTracksIxsmiHealth(t *testing.T) {
 	withHostRoot(t, "/usr/local/corex/bin/ixsmi", "/usr/bin/env")
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	if err := os.WriteFile(filepath.Join(dir, "nsenter"), []byte("#!/bin/sh\n/bin/sleep 0.35\necho 5.0.0\n"), 0755); err != nil {
+	queryTimings(t, 80*time.Millisecond, 5*time.Second, time.Minute)
+	gate, release := ixsmiGate(t)
+	script := "#!/bin/sh\n" + waitForIxsmiRelease + "echo 5.0.0\n"
+	if err := os.WriteFile(filepath.Join(dir, "nsenter"), []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	queryTimings(t, 80*time.Millisecond, 3*time.Second, time.Minute)
 	(&IluvatarProber{}).DriverVersion(t.Context())
+	waitForPath(t, filepath.Join(gate, "entered"))
 	if !VendorCLISlow("ixsmi") || VendorCLISlow("env") {
 		t.Fatal("slow SDK query attributed to wrong binary")
 	}
+	release()
 	waitIdle(t, "ixsmi")
 	vendorQueries.Lock()
 	defer vendorQueries.Unlock()

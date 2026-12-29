@@ -306,6 +306,8 @@ func (cli vendorCLI) runQuery(q *vendorQuery, b *vendorBinary, done chan struct{
 	if ctx.Err() != nil {
 		if shared {
 			slog.Warn("gpu query killed at its time limit", "command", name, "args", strings.Join(args, " "), "took", took.Round(time.Second))
+		} else {
+			slog.Warn("private gpu query killed at its time limit", "command", binaryKey(name), "took", took.Round(time.Millisecond))
 		}
 		err = fmt.Errorf("%s: no answer within %s: %w", name, vendorQueryLimit, ErrCLIUnresponsive)
 	} else if shared && took > vendorCLITimeout {
