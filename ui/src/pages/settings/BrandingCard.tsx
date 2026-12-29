@@ -37,9 +37,9 @@ export default function BrandingCard() {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    Promise.all([api.branding(), api.settings()]).then(([value, settings]) => {
+    Promise.all([api.branding(), api.brandingOptions()]).then(([value, choices]) => {
       if (!active) return;
-      setOptions(settings.branding_options);
+      setOptions(choices);
       setSaved(value);
       setDraft(value);
       setLoadError("");

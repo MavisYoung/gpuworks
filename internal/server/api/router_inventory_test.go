@@ -167,6 +167,7 @@ GET /api/v1/benchmarks/{id}/points/{seq}/detail [action=benchmarks.read]
 GET /api/v1/benchmarks/{id}/points/{seq}/timeline [action=benchmarks.read]
 GET /api/v1/benchmarks/{id}/report [action=benchmarks.read]
 GET /api/v1/branding
+GET /api/v1/branding/options [action=settings.read]
 GET /api/v1/community/copies [action=templates.read]
 GET /api/v1/community/plans [action=templates.read]
 GET /api/v1/community/plans/{plan_id} [action=templates.read]

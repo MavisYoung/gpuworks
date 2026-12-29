@@ -86,7 +86,7 @@ component"). Icons come from Hugeicons, the set Zeron draws with, through
 Each person can pick light, dark or the system's theme in the top bar or on
 the sign-in page. The browser remembers this choice. Without one, it uses
 the platform default from `GET /api/v1/branding` (`theme_mode`, with options
-in `GET /api/v1/settings` under `branding_options.theme_modes`). Before the
+in `GET /api/v1/branding/options` under `theme_modes`). Before the
 first paint, `index.html` applies the personal
 choice, then the cached platform default if there is no personal choice, and
 finally light if neither is available. The script and `src/theme/colorMode.ts`
@@ -109,7 +109,7 @@ only a colour leaves that choice intact.
   SVG. It follows a switch without a render. Do not branch on the theme in a
   component; a picture that needs a second version is the exception (`BrandMark`).
 - The brand colour is not always blue: an administrator picks a theme colour in
-  Settings from `GET /api/v1/settings` under `branding_options.theme_colors`, shown as
+  Settings from `GET /api/v1/branding/options` under `theme_colors`, shown as
   `data-theme-color` on the root. As text it is `--fg-brand`; `--brand` is a
   fill and too dark for text on the dark theme; a light fill is `--brand-soft`.
   `--info-*` stays blue and is only for information.

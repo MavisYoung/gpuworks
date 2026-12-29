@@ -17,7 +17,7 @@ type Branding struct {
 	ThemeMode string `json:"theme_mode"`
 }
 
-// BrandingOptions lists the read-only choices in GET /settings.
+// BrandingOptions lists the read-only choices of GET /branding/options.
 type BrandingOptions struct {
 	// ThemeColors are the ids an administrator can choose from, the default
 	// first. A write does not take it.

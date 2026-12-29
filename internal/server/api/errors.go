@@ -209,6 +209,11 @@ const (
 	// ErrorBrandingUnavailable is GET /branding when the stored branding
 	// cannot be read; the route is open, so the answer carries no cause.
 	ErrorBrandingUnavailable = "BRANDING_UNAVAILABLE"
+	// ErrorBrandingSVGInvalid refuses an uploaded SVG logo that is not a
+	// readable SVG document, and ErrorBrandingSVGUnsafe one that carries
+	// scripts or embedded pages (params.found names the first).
+	ErrorBrandingSVGInvalid = "BRANDING_SVG_INVALID"
+	ErrorBrandingSVGUnsafe  = "BRANDING_SVG_UNSAFE"
 	// Telemetry export setting (telemetry_export.go).
 	ErrorTelemetryEndpointInvalid         = "TELEMETRY_ENDPOINT_INVALID"
 	ErrorTelemetryHeaderInvalid           = "TELEMETRY_HEADER_INVALID"

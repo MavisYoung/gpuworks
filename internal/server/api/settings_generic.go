@@ -37,7 +37,6 @@ func (a *apiHandlers) getSettings(w http.ResponseWriter, r *http.Request) {
 	delete(out, store.SettingTemplateRepository.String())
 	// Branding carries an inline logo; it is read through /branding only.
 	delete(out, store.SettingBranding.String())
-	out[brandingOptionsKey] = brandingOptionsJSON()
 	// Data retention has its bounds and status beside it on its own route.
 	delete(out, store.SettingDataRetention.String())
 	// Audit retention is managed through Host.AuditRetention / SetAuditRetention only.
@@ -93,11 +92,6 @@ func (a *apiHandlers) putSetting(w http.ResponseWriter, r *http.Request) {
 	}
 	if key == store.SettingTelemetryExport.String() {
 		writeProductError(w, http.StatusBadRequest, ErrorSettingHasOwnRoute, "telemetry_export is set through PUT /api/v1/telemetry/export", map[string]any{"setting": key, "route": "/api/v1/telemetry/export"})
-		return
-	}
-	if key == brandingOptionsKey {
-		const detail = "branding_options is read-only"
-		writeProductError(w, http.StatusBadRequest, ErrorFieldInvalid, detail, map[string]any{"field": key, "detail": detail})
 		return
 	}
 	if key == store.SettingBranding.String() {

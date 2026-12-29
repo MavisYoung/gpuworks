@@ -99,10 +99,10 @@ def test_branding(page, context, browser, server, artifacts, report, locale):
 
     page.route("**" + BRANDING, hold_get)
     with page.expect_request(lambda r: urlsplit(r.url).path == BRANDING and r.method == "GET"):
-        with page.expect_response(lambda r: urlsplit(r.url).path == "/api/v1/settings"
-                                  and r.request.method == "GET") as settings_read:
+        with page.expect_response(lambda r: urlsplit(r.url).path == BRANDING + "/options"
+                                  and r.request.method == "GET") as options_read:
             page.goto(server.base + "/settings")
-    check_branding_options(settings_read.value.json()["branding_options"])
+    check_branding_options(options_read.value.json())
     expect(page.get_by_role("heading", name=settings["page"]["title"], exact=True)).to_be_visible()
     authenticated = True
     report["preflight"] = "PASS"

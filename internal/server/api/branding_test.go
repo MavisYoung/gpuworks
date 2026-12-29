@@ -166,13 +166,20 @@ func TestBrandingAPI(t *testing.T) {
 		t.Fatalf("partial patch = %d %s, want %s", code, body, partial)
 	}
 
-	if code, body := call(admin, http.MethodPut, "/api/v1/settings/branding_options", `{}`); code != http.StatusBadRequest || !strings.Contains(body, `"code":"FIELD_INVALID"`) {
-		t.Fatalf("write options = %d, want 400 FIELD_INVALID", code)
+	const optionsPath = "/api/v1/branding/options"
+	if code, body := call(member, http.MethodGet, optionsPath, ""); code != http.StatusOK || body != `{`+brandingChoicesJSON+`}` {
+		t.Fatalf("options = %d %s", code, body)
+	}
+	if code, _ := call("", http.MethodGet, optionsPath, ""); code != http.StatusUnauthorized {
+		t.Fatalf("anonymous options = %d, want 401", code)
+	}
+	if code, _ := call(admin, http.MethodPatch, optionsPath, `{}`); code != http.StatusMethodNotAllowed {
+		t.Fatalf("write options = %d, want 405", code)
 	}
 	code, listing := call(member, http.MethodGet, "/api/v1/settings", "")
 	var settings map[string]json.RawMessage
-	if code != http.StatusOK || json.Unmarshal([]byte(listing), &settings) != nil || settings["branding"] != nil || string(settings["branding_options"]) != `{`+brandingChoicesJSON+`}` {
-		t.Fatalf("settings listing = %d, want only the branding choices", code)
+	if code != http.StatusOK || json.Unmarshal([]byte(listing), &settings) != nil || settings["branding"] != nil || settings["branding_options"] != nil {
+		t.Fatalf("settings listing = %d, want no branding", code)
 	}
 	if code, body := call(admin, http.MethodPut, "/api/v1/settings/branding", `{"product_name":"x"}`); code != http.StatusBadRequest || !strings.Contains(body, `"code":"`+ErrorSettingHasOwnRoute+`"`) {
 		t.Fatalf("generic write = %d %s, want 400 %s", code, body, ErrorSettingHasOwnRoute)

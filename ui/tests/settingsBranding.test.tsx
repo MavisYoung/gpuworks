@@ -28,13 +28,13 @@ const b = locale.settings.branding as Record<string, any>;
 type Branding = import("../src/api.ts").Branding;
 const EMPTY: Branding = { product_name: "", console_title: "", login_description: "", logo: "", logo_dark: "", theme_mode: "", theme_color: "" };
 const options = { theme_modes: ["light", "dark", "system"], theme_colors: ["sky", "amber", "cinnabar"] };
-const original = { settings: apiModule.api.settings, branding: apiModule.api.branding, updateBranding: apiModule.api.updateBranding, me: apiModule.api.me };
+const original = { settings: apiModule.api.settings, brandingOptions: apiModule.api.brandingOptions, branding: apiModule.api.branding, updateBranding: apiModule.api.updateBranding, me: apiModule.api.me };
 
 function stub({ role = "admin", load = async () => EMPTY }: { role?: string; load?: () => Promise<Branding> } = {}) {
   const updates: Partial<Branding>[] = [];
   let saveError: Error | null = null;
   apiModule.api.me = (async () => ({ id: 1, username: role, role })) as typeof apiModule.api.me;
-  apiModule.api.settings = async () => ({ branding_options: options });
+  apiModule.api.brandingOptions = async () => options;
   let stored = EMPTY;
   apiModule.api.branding = async () => (stored = await load());
   apiModule.api.updateBranding = async (body) => {
@@ -192,7 +192,7 @@ test("a theme colour previews immediately, and the default is saved as no choice
 
 test("only known swatches appear in the named group and arrows follow server order", async () => {
   stub({ load: async () => ({ ...EMPTY, theme_color: "constructor" }) });
-  apiModule.api.settings = async () => ({ branding_options: { ...options, theme_colors: ["sky", "constructor", "iris", "amber"] } });
+  apiModule.api.brandingOptions = async () => ({ ...options, theme_colors: ["sky", "constructor", "iris", "amber"] });
   const user = renderCard();
   await waitFor(() => assert.equal(saveButton().disabled, false));
   const group = within(screen.getByRole("radiogroup", { name: b.themeColor }));
@@ -477,7 +477,7 @@ test("a fragment selects a settings category and tab: its own key or a card it h
 test("the settings page opens on General, lists its categories in groups and switches by click and keyboard", async () => {
   stub();
   const restoreSettings = apiModule.api.settings;
-  apiModule.api.settings = async () => ({ branding_options: options });
+  apiModule.api.settings = async () => ({});
   try {
     const user = userEvent.setup();
     render(
@@ -547,7 +547,7 @@ test("Chinese appearance terms find the branding card", async () => {
 test("the settings search finds a card by its title, a field or another word, and opens it", async () => {
   stub();
   const restoreSettings = apiModule.api.settings;
-  apiModule.api.settings = async () => ({ branding_options: options });
+  apiModule.api.settings = async () => ({});
   try {
     const user = userEvent.setup();
     render(

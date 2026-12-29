@@ -463,6 +463,7 @@ var coreRouteActions = map[string]auth.Action{
 	"POST /api/v1/telemetry/export/test": auth.ActionSettingsManage,
 	"GET /api/v1/security/settings":      auth.ActionSettingsRead,
 	"PATCH /api/v1/security/settings":    auth.ActionSettingsManage,
+	"GET /api/v1/branding/options":       auth.ActionSettingsRead,
 	"PATCH /api/v1/branding":             auth.ActionSettingsManage,
 	"GET /api/v1/data-retention":         auth.ActionSettingsRead,
 	"PUT /api/v1/data-retention":         auth.ActionSettingsManage,

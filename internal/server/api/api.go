@@ -95,7 +95,7 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 		// Open to the sign-in page; it reveals nothing (see prefetchUpdates).
 		r.Post("/updates/prefetch", a.prefetchUpdates)
 		// Open to the sign-in page, which shows the product name and logo.
-		r.Get("/branding", a.getBranding)
+		r.Get("/branding", compressed(a.getBranding))
 		r.With(a.managementAuth).Get("/auth/me", a.me)
 		a.pluginRoutes(r)
 		a.computeContainerRoutes(r)
@@ -481,7 +481,7 @@ func routerAt(d Deps, now func() time.Time, policies ...auth.SessionPolicy) http
 			r.Post("/telemetry/export/test", a.testTelemetryExport)
 			r.Get("/security/settings", a.getSecuritySettings)
 			r.Patch("/security/settings", a.patchSecuritySettings)
-			r.Patch("/branding", a.patchBranding)
+			a.brandingRoutes(r)
 			r.Get("/data-retention", a.getDataRetention)
 			r.Put("/data-retention", a.putDataRetention)
 			r.Get("/data-retention/status", a.getDataRetentionStatus)
