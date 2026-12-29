@@ -275,12 +275,32 @@ func (t *TenantStore) FailComputeContainerMove(id, message string) error {
 	})
 }
 
-// abandonMove purges the volume made for row, which never got the files of
-// another and is being deleted.
+// abandonMove deletes row, which never got the files of another, with what its
+// node and the source hold for the move: the volume and the image, unless
+// something else came from that.
 func (t *TenantStore) abandonMove(tx *gorm.DB, w *written, row *ComputeContainer) error {
 	t.moveChanged(w, row)
-	if row.VolumeID == "" {
-		return nil
+	if err := deleteComputeContainersTx(tx, []string{row.ID}); err != nil {
+		return err
 	}
-	return t.computeContainerVolumes(t.mark(tx)).Where("id = ?", row.VolumeID).Update("state", ccrow.VolumeDeleting).Error
+	if row.VolumeID != "" {
+		if err := t.computeContainerVolumes(t.mark(tx)).Where("id = ?", row.VolumeID).Update("state", ccrow.VolumeDeleting).Error; err != nil {
+			return err
+		}
+	}
+	if err := t.requireSavedImage(tx, row.Image); err != nil {
+		if errors.Is(err, ccrow.ErrImageMissing) {
+			return nil // it was not saved yet, or deleted since
+		}
+		return err
+	}
+	var image Image
+	if err := tx.Where("image_ref = ?", row.Image).First(&image).Error; err != nil {
+		return err
+	}
+	var used *InUseError
+	if err := t.discardSavedImage(tx, w, image); err != nil && !errors.As(err, &used) {
+		return err
+	}
+	return nil
 }

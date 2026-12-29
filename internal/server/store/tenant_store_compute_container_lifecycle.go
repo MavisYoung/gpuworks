@@ -243,12 +243,10 @@ func (t *TenantStore) deleteComputeContainer(by *Audit, id string) (bool, error)
 		}
 		w.changed(t.computeContainerObject(&row))
 		if row.MovesFrom != "" {
-			if err := t.abandonMove(tx, w, &row); err != nil {
-				return err
-			}
-			row.NodeID = 0 // it has nothing there but the volume
+			removed, err = true, t.abandonMove(tx, w, &row)
+		} else {
+			removed, err = t.markDeleted(tx, &row)
 		}
-		removed, err = t.markDeleted(tx, &row)
 		w.then(func() {
 			if removed {
 				t.s.computeContainerDeleted(t.id, id)

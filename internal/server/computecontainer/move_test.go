@@ -170,10 +170,10 @@ func TestTheFilesArriveBeforeAMovedContainerDoes(t *testing.T) {
 		"the source is away":             {func(f *moveFleet) { f.away = "a" }, nil},
 		"the target is away":             {func(f *moveFleet) { f.away = "b" }, nil},
 		"the source goes away meanwhile": {func(f *moveFleet) { f.cutAt, f.imageErr = "image", errors.New("connection lost") }, []string{image}},
-		"the server relays enough":       {func(f *moveFleet) { f.volumeErr = messages.PeerRelayBusy() }, all([]string{image}, volume)},
+		"the server relays enough":       {func(f *moveFleet) { f.volumeErr = messages.PeerRelayBusy() }, all([]string{image}, volume, erase[0])},
 		"given up meanwhile":             {func(f *moveFleet) { f.givenUp = true }, []string{image}},
 		"the image cannot be copied":     {func(f *moveFleet) { f.imageErr = errors.New("disk full") }, []string{image, "fail: copy the system disk: disk full"}},
-		"the volume cannot be copied":    {func(f *moveFleet) { f.volumeErr = errors.New("disk full") }, all([]string{image}, volume, "fail: copy the data volume: disk full")},
+		"the volume cannot be copied":    {func(f *moveFleet) { f.volumeErr = errors.New("disk full") }, all([]string{image}, volume, erase[0], "fail: copy the data volume: disk full")},
 		"the system disk cannot be saved": {func(f *moveFleet) {
 			f.savedAt, f.old.Snapshot = time.Time{}, ccrow.Snapshot{State: proto.ComputeContainerSnapshotFailed, Message: "disk full"}
 		}, []string{"fail: save the system disk: disk full"}},
@@ -240,5 +240,17 @@ func TestAMoveGoesToAnotherNode(t *testing.T) {
 	}
 	if _, err := ask(dto.ComputeContainerMoveRequest{Name: "No Such"}); err == nil {
 		t.Error("a malformed name is taken")
+	}
+}
+
+func TestAPassedTotalIsNoLongerTold(t *testing.T) {
+	m, total := newMoves(), int64(50)
+	m.begin("cc")
+	told := m.told("cc", dto.ComputeContainerMoveProgress{Step: dto.ComputeContainerMoveVolume, BytesTotal: &total})
+	for _, bytes := range []int64{50, 51} {
+		known := bytes <= total
+		if told(bytes); m.progress("cc").BytesDone != bytes || (m.progress("cc").BytesTotal != nil) != known {
+			t.Errorf("%d of %d bytes are told as %+v", bytes, total, m.progress("cc"))
+		}
 	}
 }

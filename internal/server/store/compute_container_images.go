@@ -39,11 +39,12 @@ func (s *Store) SavedImagesAcrossTenants() ([]ccrow.SavedImage, error) {
 }
 
 // DeletingSavedImagesAcrossTenants are the saved images whose files are still
-// to be removed.
+// to be removed. One that is still copied to a node waits until that has ended,
+// which leaves no files nobody knows of.
 func (s *Store) DeletingSavedImagesAcrossTenants() ([]ccrow.SavedImage, error) {
 	db := s.reader()
 	var rows []ComputeContainerImage
-	if err := acrossTenants(db).db.Where("deleting").Order("image_id").Find(&rows).Error; err != nil {
+	if err := acrossTenants(db).db.Where("deleting AND NOT EXISTS (SELECT 1 FROM image_nodes WHERE image_nodes.image_version_id = compute_container_images.image_id AND image_nodes.state = ?)", ImageStateSyncing).Order("image_id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return loadSavedImages(db, rows)
@@ -130,17 +131,23 @@ func (t *TenantStore) deleteSavedImage(by *Audit, id uint) error {
 		if err != nil || row.Deleting {
 			return err
 		}
-		kinds, err := imageReferenceKinds(tx, []string{image.ImageRef})
-		if err != nil {
-			return err
-		}
-		if refused := imageInUse(kinds); refused != nil {
-			return refused
-		}
 		w.changed(SavedImageAuditObject(ccrow.SavedImage{ID: id, TenantID: uint(t.id), Name: image.Name}))
-		w.then(func() { t.s.publishOwned(t.id, ccrow.TopicFiles, uintKey(id), ccrow.ChangeUpdated) })
-		return t.savedImages(t.mark(tx)).Where("image_id = ?", id).Update("deleting", true).Error
+		return t.discardSavedImage(tx, w, image)
 	})
+}
+
+// discardSavedImage has the nodes remove the files of a saved image, unless
+// something was made from it (*InUseError).
+func (t *TenantStore) discardSavedImage(tx *gorm.DB, w *written, image Image) error {
+	kinds, err := imageReferenceKinds(tx, []string{image.ImageRef})
+	if err != nil {
+		return err
+	}
+	if refused := imageInUse(kinds); refused != nil {
+		return refused
+	}
+	w.then(func() { t.s.publishOwned(t.id, ccrow.TopicFiles, uintKey(image.ID), ccrow.ChangeUpdated) })
+	return t.savedImages(t.mark(tx)).Where("image_id = ?", image.ID).Update("deleting", true).Error
 }
 
 // RemoveSavedImage forgets a saved image that was being deleted, whose files

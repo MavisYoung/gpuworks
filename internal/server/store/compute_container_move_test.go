@@ -181,12 +181,35 @@ func TestAMoveThatFailedIsTriedAgainOrGivenUp(t *testing.T) {
 	f.apply(t, reportOf(stopped, proto.ComputeContainerStopped))
 	retry(proto.ComputeContainerSnapshotRef(from.ID, 3))
 
+	f.saved(t, from.ID, proto.ComputeContainerSnapshotSucceeded)
+	var last Image
+	if err := f.s.DB().Where("image_ref = ?", proto.ComputeContainerSnapshotRef(from.ID, 3)).First(&last).Error; err != nil {
+		t.Fatal(err)
+	}
+	seedRows(t, f.s, &ImageNode{ImageVersionID: last.ID, NodeID: f.nodes[1].ID, State: ImageStateSyncing})
 	if removed, err := ten.DeleteComputeContainer(to.ID); err != nil || !removed {
 		t.Fatalf("give it up: %t, %v", removed, err)
 	}
 	volume, err := f.s.GetComputeContainerVolumeAcrossTenants(to.VolumeID)
 	if err != nil || volume.State != ccrow.VolumeDeleting {
 		t.Errorf("its volume is %+v, %v", volume, err)
+	}
+	images := func(state string) []ccrow.SavedImage {
+		t.Helper()
+		if err := f.s.DB().Model(&ImageNode{}).Where("node_id = ?", f.nodes[1].ID).Update("state", state).Error; err != nil {
+			t.Fatal(err)
+		}
+		list, err := f.s.DeletingSavedImagesAcrossTenants()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	if list := images(ImageStateSyncing); len(list) != 0 {
+		t.Errorf("images are removed while they are copied: %+v", list)
+	}
+	if list := images(ImageStatePresent); len(list) != 1 || len(list[0].NodeIDs) != 2 || list[0].Ref != proto.ComputeContainerSnapshotRef(from.ID, 3) {
+		t.Errorf("of the images %+v are to be removed", list)
 	}
 	if now := f.get(t, from.ID); now.MovingTo != "" || now.VolumeID != from.VolumeID {
 		t.Errorf("the first one is left as %+v", now)

@@ -103,6 +103,18 @@ func (m *moves) at(id string, p dto.ComputeContainerMoveProgress) {
 	}
 }
 
+// told answers what tells how many bytes of p's step are done. A total they pass
+// was measured too early, or counts the holes of files; it is not shown any more.
+func (m *moves) told(id string, p dto.ComputeContainerMoveProgress) func(bytes int64) {
+	return func(bytes int64) {
+		p.BytesDone = bytes
+		if p.BytesTotal != nil && bytes > *p.BytesTotal {
+			p.BytesTotal = nil
+		}
+		m.at(id, p)
+	}
+}
+
 func (m *moves) end(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -209,10 +221,7 @@ func (s *Service) takeSystemDisk(ctx context.Context, nodes moveNodes, cc ccrow.
 	}
 	progress := dto.ComputeContainerMoveProgress{Step: dto.ComputeContainerMoveSystemDisk, BytesTotal: &image.SizeBytes}
 	s.moves.at(cc.ID, progress)
-	err = s.Transfers.CopyImage(ctx, image.ID, nodes.source, nodes.target, func(bytes int64) {
-		progress.BytesDone = bytes
-		s.moves.at(cc.ID, progress)
-	})
+	err = s.Transfers.CopyImage(ctx, image.ID, nodes.source, nodes.target, s.moves.told(cc.ID, progress))
 	if err != nil {
 		return fmt.Errorf("copy the system disk: %w", err)
 	}
@@ -282,11 +291,10 @@ func (s *Service) takeVolume(ctx context.Context, nodes moveNodes, cc ccrow.Comp
 	if err := s.eraseCopy(ctx, nodes.target, *to); err != nil {
 		return fmt.Errorf("empty the new data volume: %w", err)
 	}
-	err = s.Transfers.CopyVolume(ctx, nodes.source, nodes.target, volumeMount(*from), volumeMount(*to), func(bytes int64) {
-		progress.BytesDone = bytes
-		s.moves.at(cc.ID, progress)
-	})
+	err = s.Transfers.CopyVolume(ctx, nodes.source, nodes.target, volumeMount(*from), volumeMount(*to), s.moves.told(cc.ID, progress))
 	if err != nil {
+		// The target would go on waiting for the rest, and keep what it has.
+		s.warn(ctx, "remove the part of a data volume that was copied", s.eraseCopy(ctx, nodes.target, *to), "volume", to.ID)
 		return fmt.Errorf("copy the data volume: %w", err)
 	}
 	return nil
