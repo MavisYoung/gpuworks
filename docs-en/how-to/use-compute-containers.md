@@ -57,7 +57,7 @@ The login is `root` by default. For another user, the image has to have that use
 2. Copy the SSH configuration from the container's details to `~/.ssh/config` on your machine.
 3. Run **Remote-SSH: Connect to Host** in VS Code and choose the container's ID.
 
-`scp`, `sftp`, `rsync` and port forwarding use the same configuration, for example `scp model.bin cc-0123456789ab:/workspace/`. `rsync` has to be installed in the image as well. When an older `scp` reports that the command is not found, add `-s`.
+`scp`, `sftp`, `rsync` and port forwarding use the same configuration, for example `scp model.bin cc-0123456789ab:/workspace/`. `rsync` has to be installed in the image as well.
 
 ## Open a Service in the Browser
 
@@ -160,7 +160,7 @@ With Docker on the systemd cgroup driver, `systemctl daemon-reload` can take the
 
 <!-- translation-source-sha256: 8512c1a3ae3341dd53f6bb39236213c9f9e74f32121f8740878fa79867eb4d45 ## Connect over SSH -->
 
-<!-- translation-source-sha256: f694a7098534c9cfc993abed08c5a7553f9a1b881d8b4db4a3c76ce560fe80d3 ## Connect with VS Code -->
+<!-- translation-source-sha256: 176115fbdecfc30b17e1608aade8c27986161f4f9d17436299a8f27d80a3b8d8 ## Connect with VS Code -->
 
 <!-- translation-source-sha256: 5b37e0de716d51129ff053d1252fccc2208a9e5a113ba0ab0d6dee2b7cf3ca9f ## Open a Service in the Browser -->
 

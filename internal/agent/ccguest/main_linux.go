@@ -26,10 +26,15 @@ func Main(args []string) int {
 		setName("gpuworks-ssh")
 		err = sshd.Serve(sshd.Config{
 			AuthorizedKeys: accessFile(FileAuthorizedKeys), HostKey: accessFile(FileHostKey),
-			SFTP: []string{self, Subcommand, partSFTP}, Started: expendable, Log: log,
+			SFTP: []string{self, Subcommand, partSFTP}, SCP: []string{Path, Subcommand, partSCP},
+			Started: expendable, Log: log,
 		})
 	case partSFTP:
 		err = sshd.ServeSFTP()
+	case partSCP:
+		if sshd.ServeSCP(args[1:]) != nil { // the client was told why
+			return 1
+		}
 	default:
 		err = fmt.Errorf("unknown part %q; the agent runs this inside compute containers", part)
 	}

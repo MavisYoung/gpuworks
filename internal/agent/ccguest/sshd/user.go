@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
 	osuser "os/user"
 	"strconv"
 	"strings"
@@ -140,6 +141,12 @@ func (a account) environment(own ...string) []string {
 		}
 	}
 	return append(out, own...)
+}
+
+// has says whether the shell of a session would find the command name.
+func (account) has(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
 }
 
 // dir is where a session starts: home, if the image has it.

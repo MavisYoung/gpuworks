@@ -36,6 +36,9 @@ type Config struct {
 	// SFTP is the command that runs ServeSFTP. It is a process of its own,
 	// so that it has the rights of the user who logged in.
 	SFTP []string
+	// SCP is the command that runs ServeSCP, with the client's arguments after
+	// it, as the user's shell starts it. Empty leaves scp to the image.
+	SCP []string
 	// Started is told of every process started for a user; nil is nobody.
 	Started func(pid int)
 	Log     *slog.Logger
