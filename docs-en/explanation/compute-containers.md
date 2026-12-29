@@ -138,7 +138,7 @@ Containers are on a bridge of their own. They cannot reach each other, the node 
 - **Internet only**: no internal address either (`10.0.0.0/8`, `100.64.0.0/10`, `172.16.0.0/12`, `192.168.0.0/16`).
 - **Allowlist only**: nothing but the networks on the allowlist.
 
-The allowlist applies in every mode. The node's DNS servers always resolve names. iptables on the node enforces the rules, for every protocol.
+The allowlist applies in every mode. The node's DNS servers always resolve names. iptables on the node enforces the rules, for every protocol; a change reaches running containers within 15 seconds.
 
 A platform administrator can give one container a setting of its own in its details. It replaces the site's rules, including the networks the site denies. It takes effect within seconds, without a restart; for a second or two after a start the site's rules still hold. Users see the setting of their container and cannot change it.
 
@@ -172,4 +172,4 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 13f820c44c261ec734707e27b15c4194adace5d1f2066c0dd2ed863a2644b442 ## Permissions -->
 
-<!-- translation-source-sha256: a91054209f6cf99b1ccb8ac69dbd763630c98ee08db0f566b7fb7814d97c0324 ## Isolation -->
+<!-- translation-source-sha256: f45c3ea34ef89147a6c968dd3d3963ece37a8a6b1c17a0b7dba40e8a66267ff5 ## Isolation -->
