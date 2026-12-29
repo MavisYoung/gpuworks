@@ -417,6 +417,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.CreateVolume":           memberNone,
 	"ComputeContainers.Delete":                 memberNone,
 	"ComputeContainers.DeleteImage":            memberNone,
+	"ComputeContainers.PushImage":              memberNone,
 	"ComputeContainers.DeleteSharedDir":        memberNone,
 	"ComputeContainers.DeleteVolume":           memberNone,
 	"ComputeContainers.RestoreVolume":          memberNone,

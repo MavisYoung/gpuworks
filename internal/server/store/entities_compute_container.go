@@ -153,7 +153,7 @@ type ComputeContainerImage struct {
 	Deleting bool `gorm:"not null;default:false"`
 	// RegistryRef is where it was last pushed or is being pushed to, PushState
 	// how that went ("" for never) and PushMessage why it failed.
-	RegistryRef string `gorm:"type:text;not null;default:''"`
-	PushState   string `gorm:"type:text;not null;default:''"`
-	PushMessage string `gorm:"type:text;not null;default:''"`
+	RegistryRef string `gorm:"size:512;not null;default:''"`
+	PushState   string `gorm:"size:16;not null;default:''"`
+	PushMessage string `gorm:"size:512;not null;default:''"`
 }
