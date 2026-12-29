@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import { brandingReady } from "./branding";
 import { startConsoleManifestRefresh } from "./extensions/featureAccess";
 import consoleI18n, { consoleLanguageReady } from "./i18n";
 import { registerExtensionLocales } from "./extensions";
@@ -14,9 +15,14 @@ import "./pages/models/discovery/discovery.css";
 import "./pages/evaluations/benchmarkReportExport.css";
 import "./pages/settings/updates.css";
 
+// Read while the language loads. Only what people see waits for it.
+const branded = brandingReady();
+
 function Root() {
+  const [open, setOpen] = React.useState(false);
   React.useEffect(startConsoleManifestRefresh, []);
-  return (
+  React.useEffect(() => { void branded.then(() => setOpen(true)); }, []);
+  return open && (
     <BrowserRouter>
       <App />
     </BrowserRouter>

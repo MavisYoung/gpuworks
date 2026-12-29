@@ -92,3 +92,37 @@ test("a shell mounted after a save does not read the branding again", async () =
   assert.equal(attempts, 0);
   assert.equal(screen.getByLabelText("shell").textContent, "Saved");
 });
+
+test("the first render waits for the branding, but not for a slow or failed read", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let ready = false;
+  const start = () => { ready = false; void branding.brandingReady().then(() => { ready = true; }); };
+  const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+
+  let answer!: (value: Branding) => void;
+  api.branding = () => new Promise<Branding>((resolve) => { answer = resolve; });
+  start();
+  await settle();
+  assert.equal(ready, false);
+  answer({ ...EMPTY, theme_mode: "dark", theme_color: "amber" });
+  await settle();
+  assert.equal(ready, true);
+  assert.equal(document.documentElement.dataset.theme, "dark");
+  assert.equal(document.documentElement.dataset.themeColor, "amber");
+
+  branding.resetBrandingForTest();
+  api.branding = () => new Promise<Branding>(() => {});
+  start();
+  t.mock.timers.tick(999);
+  await settle();
+  assert.equal(ready, false);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(ready, true, "a slow read");
+
+  branding.resetBrandingForTest();
+  api.branding = async () => { throw new Error("offline"); };
+  start();
+  await settle();
+  assert.equal(ready, true, "a failed read");
+});

@@ -5,18 +5,34 @@ import { themeTokens } from "../../theme/themeTokens";
 
 export type BenchmarkVisualFormat = "png" | "html";
 
-// Capture the rendered report, including ECharts canvases, without a second
-// report template or a browser-side rendering dependency.
-async function captureBenchmarkReport(root: HTMLElement, format: BenchmarkVisualFormat) {
-	const doc = root.ownerDocument;
-	const view = doc.defaultView!;
-	await doc.fonts?.ready;
+const EXCLUDED = "[data-report-exclude], script, link, iframe, object, embed";
+
+// resize applies a pending recolour at once; flush draws it on the canvas.
+function redrawCharts(root: HTMLElement) {
 	for (const host of root.querySelectorAll<HTMLElement>("[_echarts_instance_]")) {
 		const chart = getInstanceByDom(host);
 		chart?.resize();
 		chart?.getZr().flush();
 	}
+}
+
+// Everything the capture would have to wait for.
+async function settleBenchmarkReport(root: HTMLElement) {
+	const view = root.ownerDocument.defaultView!;
+	await root.ownerDocument.fonts?.ready;
+	redrawCharts(root);
 	await new Promise<void>((resolve) => view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve())));
+	await Promise.all([...root.querySelectorAll("img")]
+		.filter((image) => !image.closest(EXCLUDED) && (!image.complete || !image.naturalWidth))
+		.map((image) => image.decode()));
+}
+
+// Capture the rendered report, including ECharts canvases, without a second
+// report template or a browser-side rendering dependency.
+function captureBenchmarkReport(root: HTMLElement, format: BenchmarkVisualFormat) {
+	const doc = root.ownerDocument;
+	const view = doc.defaultView!;
+	redrawCharts(root);
 	const width = Math.ceil(root.getBoundingClientRect().width);
 	const height = Math.ceil(root.scrollHeight);
 	if (!width || !height) throw new Error("The report is not visible");
@@ -30,7 +46,7 @@ async function captureBenchmarkReport(root: HTMLElement, format: BenchmarkVisual
 	for (let i = 0; i < originals.length; i++) {
 		const original = originals[i];
 		const copy = copies[i] as HTMLElement | SVGElement;
-		if (original.closest("[data-report-exclude], script, link, iframe, object, embed")) {
+		if (original.closest(EXCLUDED)) {
 			copy.remove();
 			continue;
 		}
@@ -52,7 +68,6 @@ async function captureBenchmarkReport(root: HTMLElement, format: BenchmarkVisual
 			copy.replaceWith(image);
 		}
 		if (original instanceof view.HTMLImageElement) {
-			if (!original.complete || !original.naturalWidth) await original.decode();
 			const canvas = doc.createElement("canvas");
 			canvas.width = original.naturalWidth;
 			canvas.height = original.naturalHeight;
@@ -80,7 +95,15 @@ async function captureBenchmarkReport(root: HTMLElement, format: BenchmarkVisual
 
 export async function renderBenchmarkReport(root: HTMLElement, format: BenchmarkVisualFormat): Promise<Blob> {
 	// A report is a document for others: it is light whatever theme its author works in.
-	const { clone, width, height } = await withLightMode(() => captureBenchmarkReport(root, format));
+	await settleBenchmarkReport(root);
+	let captured: ReturnType<typeof captureBenchmarkReport>;
+	try {
+		captured = withLightMode(() => captureBenchmarkReport(root, format));
+	} finally {
+		// Back in the page's own theme before the browser paints.
+		redrawCharts(root);
+	}
+	const { clone, width, height } = captured;
 	const doc = root.ownerDocument;
 	const view = doc.defaultView!;
 	if (format === "html") {

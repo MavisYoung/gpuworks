@@ -83,6 +83,18 @@ export function loadBranding(): Promise<void> {
   return readBranding(true);
 }
 
+/** How long the first render waits for the branding, in milliseconds. */
+const FIRST_RENDER_WAIT = 1000;
+
+/**
+ * brandingReady settles once the branding is in, so that the page opens with
+ * the configured logo, name and colours instead of changing to them. A failed
+ * or slow read does not hold the console back.
+ */
+export function brandingReady(): Promise<void> {
+  return Promise.race([loadBranding(), new Promise<void>((done) => { setTimeout(done, FIRST_RENDER_WAIT); })]);
+}
+
 function readBranding(canRetry: boolean): Promise<void> {
   if (loading) return loading;
   if (current !== EMPTY) return Promise.resolve();

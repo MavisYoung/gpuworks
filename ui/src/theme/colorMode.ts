@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 /** What a person chose: a fixed theme, or whatever the operating system uses. */
 export type ColorPreference = "light" | "dark" | "system";
@@ -24,11 +25,11 @@ let personal = read(STORAGE_KEY);
 let platform = read(DEFAULT_KEY) ?? "light";
 let preview: ColorPreference | undefined;
 const preference = () => personal ?? platform;
-let forcedLight = 0;
+let forcedLight = false;
 let mode = resolve();
 
 function resolve(): ColorMode {
-  if (forcedLight > 0) return "light";
+  if (forcedLight) return "light";
   const choice = preview ?? preference();
   if (choice === "system") return systemDark?.matches ? "dark" : "light";
   return choice;
@@ -96,19 +97,18 @@ export function previewColorMode(next?: ColorPreference) {
 
 /**
  * withLightMode shows the light theme while run works, for a document made
- * from the page's own styles that others read on paper or white pages.
+ * from the page's own styles that others read on paper or white pages. All of
+ * it happens in one task, so the browser never paints the light page: run
+ * must not wait for anything.
  */
-export async function withLightMode<T>(run: () => Promise<T>): Promise<T> {
-  const switched = mode !== "light";
-  forcedLight++;
-  apply();
+export function withLightMode<T>(run: () => T): T {
+  forcedLight = true;
+  flushSync(apply);
   try {
-    // One frame for React and the charts to redraw, one for the browser to paint it.
-    if (switched) await frame().then(frame);
-    return await run();
+    return run();
   } finally {
-    forcedLight--;
-    apply();
+    forcedLight = false;
+    flushSync(apply);
   }
 }
 

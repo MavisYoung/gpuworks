@@ -81,21 +81,6 @@ test("another tab's platform default applies here only without a personal choice
   act(() => setPlatformMode("light"));
 });
 
-test("overlapping reports stay light until the last one is done", async () => {
-  act(() => setColorPreference("dark"));
-  await act(async () => {
-    let finish!: () => void;
-    const first = withLightMode(() => new Promise<void>((done) => { finish = done; }));
-    await withLightMode(async () => {});
-    assert.deepEqual(shown(), LIGHT);
-    // The first report starts its work two frames after the switch.
-    while (!finish) await new Promise((done) => setTimeout(done, 5));
-    finish();
-    await first;
-  });
-  assert.deepEqual(shown(), DARK);
-});
-
 test("a quick second switch keeps transitions off for its own two frames", (t) => {
   const frames: (() => void)[] = [];
   t.mock.method(window, "requestAnimationFrame", (run: () => void) => frames.push(run));
@@ -112,13 +97,15 @@ test("a quick second switch keeps transitions off for its own two frames", (t) =
   })();
 });
 
-test("a report is made in the light theme and the page returns to its own, also after a failure", async () => {
+test("a report is made in the light theme within one task, and the page returns to its own, also after a failure", async () => {
   render(<Mode />);
   act(() => setColorPreference("dark"));
-  await act(async () => { assert.deepEqual(await withLightMode(async () => shown()), LIGHT); });
+  // No await and no act: what run reads must already be rendered, and nothing may be left for a later task.
+  const seen = withLightMode(() => shown());
+  assert.deepEqual(seen, LIGHT);
   assert.deepEqual(shown(), DARK);
   assert.equal(localStorage.getItem("gpuworks.theme"), "dark", "the choice itself is untouched");
-  await act(async () => { await assert.rejects(withLightMode(async () => { throw new Error("too large"); }), /too large/); });
+  assert.throws(() => withLightMode(() => { throw new Error("too large"); }), /too large/);
   assert.deepEqual(shown(), DARK);
 });
 
