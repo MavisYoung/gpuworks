@@ -25,7 +25,7 @@ var metaxVendor = vendorSpec{
 		{Device: 0x4000, Name: "MXC550", Provenance: "mx-smi 3.100.0 on a MetaX host, November 2026: eight MXC550 cards; lspci reports 9999:4000"},
 		{Device: 0x4083, Name: "MXN260", Provenance: "mx-smi 2.3.4 and lspci -nn on a 2-card MetaX N260 host, December 2026: two MXN260 cards; lspci reports 9999:4083"},
 	},
-	arch:           func(archID, _ string) Arch { return Arch{ID: archID, Family: metaxFamily(archID)} },
+	arch: func(archID, _ string) Arch { return Arch{ID: archID, Family: metaxFamily(archID)} },
 
 	// Verified on Docker: single-card isolation on an eight-card MXC550 host
 	// (2026-12-12) and two-card selective render-node grants with 2-rank MCCL

@@ -153,11 +153,11 @@ func TestBuiltinQwen38MetaXN260Profiles(t *testing.T) {
 
 			// Full Materialize + planning.Input.Evaluate check (automatic and manual 2x 64 GiB N260).
 			for _, tc := range []struct {
-				name    string
-				count   int
-				manual  []int
-				memGiB  int64
-				fits    bool
+				name   string
+				count  int
+				manual []int
+				memGiB int64
+				fits   bool
 			}{
 				{name: "auto 2x64GiB N260", count: 2, memGiB: 64, fits: true},
 				{name: "manual 2x64GiB N260", count: 2, manual: []int{0, 1}, memGiB: 64, fits: true},
