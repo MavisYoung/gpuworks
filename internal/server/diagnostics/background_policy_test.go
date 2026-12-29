@@ -78,6 +78,9 @@ func TestBackgroundPolicyReadFailuresCannotInventAgentSettings(t *testing.T) {
 	if err := m.AttachBackground(nil, g, st, "background_debug_policy", nil); !errors.Is(err, st.loadErr) {
 		t.Fatal(err)
 	}
+	if m.BackgroundPolicyNeedsRepair() {
+		t.Fatal("an unavailable database must not prompt an administrator to replace a policy")
+	}
 	st.loadErr = nil
 	for _, raw := range []string{"{", `{"retention_minutes":6,"server_max_mib":8,"agent_max_mib":4}`, `{"enabled":false,"retention_minutes":99,"server_max_mib":8,"agent_max_mib":4}`} {
 		st.raw = raw
@@ -87,6 +90,9 @@ func TestBackgroundPolicyReadFailuresCannotInventAgentSettings(t *testing.T) {
 		if _, ok := m.BackgroundPolicy(); ok || m.BackgroundPolicyApplyFailed() {
 			t.Fatal("settings looked valid before first successful read")
 		}
+		if !m.BackgroundPolicyNeedsRepair() {
+			t.Fatal("a stored policy that never decoded must be repairable")
+		}
 		if _, ok := m.AgentDebugPolicy(); ok {
 			t.Fatal("invalid settings produced an agent policy")
 		}
@@ -94,6 +100,9 @@ func TestBackgroundPolicyReadFailuresCannotInventAgentSettings(t *testing.T) {
 	st.raw = ""
 	if err := g.Refresh(); err != nil {
 		t.Fatal(err)
+	}
+	if m.BackgroundPolicyNeedsRepair() {
+		t.Fatal("a missing row should use the defaults without requesting repair")
 	}
 	st.loadErr = errors.New("transient read failure")
 	if err := g.Refresh(); !errors.Is(err, st.loadErr) {

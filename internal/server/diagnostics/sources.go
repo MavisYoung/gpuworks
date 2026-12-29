@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/logstore"
 	"gpuworks.ai/gpuworks/internal/server/uxrecord"
 	"gpuworks.ai/gpuworks/internal/server/uxstore"
@@ -33,7 +35,7 @@ type SnapshotStore interface {
 // ServerSources is what a diagnostics collection reads of this server.
 type ServerSources struct {
 	Store       SnapshotStore
-	OpenRolling func(ctx context.Context, uuid string, from, to time.Time) (io.ReadCloser, error)
+	OpenRolling func(ctx context.Context, uuid string, from, to time.Time, maxBytes int64) (io.ReadCloser, error)
 	OpenNode    func(ctx context.Context, uuid string, sessions []string) (net.Conn, error)
 	// PreparationNodes are the nodes a deployment's image and models are
 	// prepared on; nil knows none (a server that is not running).
@@ -62,11 +64,38 @@ func (s ServerSources) OpenNodeFiles(ctx context.Context, uuid string, sessions 
 	return s.OpenNode(ctx, uuid, sessions)
 }
 
-func (s ServerSources) OpenNodeRolling(ctx context.Context, uuid string, from, to time.Time) (io.ReadCloser, error) {
+func (s ServerSources) OpenNodeRolling(ctx context.Context, uuid string, from, to time.Time, maxBytes int64) (io.ReadCloser, error) {
 	if s.OpenRolling == nil {
 		return nil, errors.New("the server is not running; nodes cannot be asked")
 	}
-	return s.OpenRolling(ctx, uuid, from, to)
+	return s.OpenRolling(ctx, uuid, from, to, maxBytes)
+}
+
+// Bound the receiver even if a peer ignores MaxBytes. The optional final
+// truncation marker belongs in the manifest, not in the log.
+func copyRollingLogs(w io.Writer, r io.Reader, limit int64) (int64, bool, error) {
+	reader := bufio.NewReaderSize(io.LimitReader(r, limit+1), 32<<10)
+	var written int64
+	for {
+		p, err := reader.ReadSlice(proto.RollingDebugTruncated)
+		cut := err == nil || int64(len(p)) > limit-written
+		if cut {
+			p = p[:len(p)-1]
+		}
+		if len(p) != 0 {
+			n, writeErr := w.Write(p)
+			written += int64(n)
+			if writeErr != nil {
+				return written, false, writeErr
+			}
+		}
+		if cut || errors.Is(err, io.EOF) {
+			return written, cut, nil
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return written, false, err
+		}
+	}
 }
 
 // Legacy recordings have no absolute timestamp. Match their request IDs against

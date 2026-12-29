@@ -19,11 +19,10 @@ const initial = { enabled: true, retention_minutes: 60, server_max_mib: 100, age
   limits };
 
 function mount(state: BackgroundDebugState | null, apply: (next: BackgroundDebugPolicy) => Promise<BackgroundDebugState>) {
-  api.me = (async () => ({ id: 1, username: "admin", role: "admin" })) as typeof api.me;
   api.saveBackgroundDebugPolicy = apply;
   function Host() {
     const [policy, setPolicy] = React.useState(state);
-    return <BackgroundDebugSettings policy={policy} onSaved={setPolicy} />;
+    return <BackgroundDebugSettings isAdmin policy={policy} onSaved={setPolicy} />;
   }
   const user = userEvent.setup();
   render(<I18nextProvider i18n={i18n}><Host /></I18nextProvider>);

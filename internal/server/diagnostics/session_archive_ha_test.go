@@ -106,7 +106,7 @@ type hangingRollingSource struct {
 	opened chan *io.PipeWriter
 }
 
-func (s hangingRollingSource) OpenNodeRolling(context.Context, string, time.Time, time.Time) (io.ReadCloser, error) {
+func (s hangingRollingSource) OpenNodeRolling(context.Context, string, time.Time, time.Time, int64) (io.ReadCloser, error) {
 	r, w := io.Pipe()
 	s.opened <- w
 	return r, nil

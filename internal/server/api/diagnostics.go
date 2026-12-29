@@ -422,7 +422,20 @@ func (a *apiHandlers) getDiagnosticsRequestScope(w http.ResponseWriter, r *http.
 
 func (a *apiHandlers) downloadDebugSession(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	ticket := r.URL.Query().Get("download_id")
+	// The browser streams the attachment outside the page. Signal preparation
+	// only, without exposing any session data or buffering the archive in JS.
+	signal := func(status string) {
+		if len(ticket) != 32 || strings.Trim(ticket, "0123456789abcdef") != "" {
+			return
+		}
+		http.SetCookie(w, &http.Cookie{
+			Name: "gpuworks_debug_download_" + ticket, Value: status, Path: "/", MaxAge: 60,
+			SameSite: http.SameSiteStrictMode, Secure: a.managementCookieSecure(r),
+		})
+	}
 	missing := func() {
+		signal(messages.ErrorDebugSessionNotFound)
 		writeProductError(w, http.StatusNotFound, messages.ErrorDebugSessionNotFound, "no such finished debug session available for download", map[string]any{"session": id})
 	}
 	if a.d.Diagnostics == nil {
@@ -432,7 +445,13 @@ func (a *apiHandlers) downloadDebugSession(w http.ResponseWriter, r *http.Reques
 	f, err := a.d.Diagnostics.OpenSessionArchive(r.Context(), id)
 	var pe *messages.ProductError
 	if errors.As(err, &pe) && pe.Code() == messages.ErrorDebugSessionDownloadBusy {
+		signal(messages.ErrorDebugSessionDownloadBusy)
 		writeErr(w, http.StatusConflict, err)
+		return
+	}
+	if errors.As(err, &pe) && pe.Code() == messages.ErrorDiagnosticsCollectionStorageFull {
+		signal(messages.ErrorDiagnosticsCollectionStorageFull)
+		writeErr(w, http.StatusInsufficientStorage, err)
 		return
 	}
 	if errors.Is(err, os.ErrNotExist) {
@@ -440,12 +459,14 @@ func (a *apiHandlers) downloadDebugSession(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err != nil {
+		signal("failed")
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	defer f.Close()
+	signal("ready")
 	w.Header().Set("Content-Type", "application/gzip")
-	w.Header().Set("Content-Disposition", `attachment; filename="gpuworks-debug-session-`+id+`.tar.gz"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="gpuworks-debug-session-`+f.SessionID()+`.tar.gz"`)
 	w.Header().Set("Cache-Control", "no-store")
 	controller := http.NewResponseController(w)
 	defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()

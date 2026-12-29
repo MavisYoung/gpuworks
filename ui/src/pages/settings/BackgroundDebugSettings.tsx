@@ -1,8 +1,8 @@
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api";
-import { apiErrorText } from "../../apiError";
-import { useIsAdmin } from "../../components/useIsAdmin";
+import { APIError, apiErrorText } from "../../apiError";
+import { HelpTip } from "../../ui-kit/HelpTip";
 import type { BackgroundDebugPolicy, BackgroundDebugState } from "../../diagnosticsApi";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
@@ -41,24 +41,30 @@ function Quantity({ label, value, min, max, unit, onChange, submitted }: {
   </label>;
 }
 
-export default function BackgroundDebugSettings({ policy, onSaved }: {
+export default function BackgroundDebugSettings({ isAdmin, policy, failure, onSaved }: {
+  isAdmin: boolean;
+  failure?: { error: Error; retry: () => void };
   policy: BackgroundDebugState | null; onSaved: (policy: BackgroundDebugState) => void;
 }) {
   const { t } = useTranslation("settings");
   const { t: tc } = useTranslation("common");
-  const isAdmin = useIsAdmin();
   const [draft, setDraft] = useState<BackgroundDebugPolicy | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const loadError = failure?.error;
+  const defaults = loadError instanceof APIError && loadError.status === 503 && loadError.code === "DIAGNOSTICS_UNAVAILABLE"
+    ? loadError.params?.defaults as BackgroundDebugState | undefined : undefined;
+  const limits = policy?.limits ?? defaults?.limits;
   function configure() {
-    if (!policy) return;
-    setDraft(withEnabled(policy, true));
+    const initial = policy ?? defaults;
+    if (!initial || !isAdmin) return;
+    setDraft(withEnabled(initial, policy ? true : initial.enabled));
     setSubmitted(false);
     setError(null);
   }
   async function apply(next: BackgroundDebugPolicy) {
-    if (saving) return;
+    if (!isAdmin || saving) return;
     setSaving(true);
     setError(null);
     try {
@@ -76,23 +82,31 @@ export default function BackgroundDebugSettings({ policy, onSaved }: {
   }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || !policy) return;
+    if (!draft || !limits) return;
     setSubmitted(true);
-    const limits = policy.limits;
     if (!withinLimit(draft.retention_minutes, limits.min_retention_minutes, limits.max_retention_minutes)
       || !withinLimit(draft.server_max_mib, limits.min_capacity_mib, limits.max_server_mib)
       || !withinLimit(draft.agent_max_mib, limits.min_capacity_mib, limits.max_agent_mib)) return;
     void apply(draft);
   }
+  if (!isAdmin || (loadError instanceof APIError && loadError.status === 403)) {
+    return <SettingsSection id="background-debug-settings" title={t("diagnostics.background.title")}>
+      <Notice tone="info" title={t("diagnostics.background.adminOnly")} />
+    </SettingsSection>;
+  }
   const status = !policy ? tc("consoleExtension.loading") : t(policy.enabled ? "diagnostics.background.enabled" : "diagnostics.background.disabled");
-  return <SettingsSection id="background-debug-settings" title={t("diagnostics.background.title")} extra={
+  return <SettingsSection id="background-debug-settings" title={t("diagnostics.background.title")} extra={!failure &&
     <>
       <span className="text-label text-fg-muted">{status}</span>
       {policy && <Switch label={t("diagnostics.background.title")} labelVisibility="sr-only" className="p-0" checked={policy.enabled}
         disabled={!isAdmin || saving} onCheckedChange={next => { if (next) configure(); else disable(); }} />}
     </>
   }>
-    <div className="text-body text-fg-muted">{t("diagnostics.background.description")}</div>
+    {failure ? <Notice tone="danger" title={t("diagnostics.background.loadFailed")} action={<>
+      <Button type="button" variant="secondary" onClick={failure.retry}>{tc("actions.retry")}</Button>
+      {isAdmin && defaults?.limits && <Button type="button" onClick={configure}>{t("diagnostics.background.repair")}</Button>}
+    </>}>{!defaults && apiErrorText(tc, failure.error)}</Notice>
+      : <div className="text-body text-fg-muted">{t("diagnostics.background.description")} <HelpTip content={t("diagnostics.background.descriptionHelp")} /></div>}
     {policy?.enabled && <div aria-live="polite" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
       <span>{t("diagnostics.background.summary", { minutes: policy.retention_minutes, server: policy.server_max_mib, agent: policy.agent_max_mib })}</span>
       {isAdmin && <Button type="button" size="sm" variant="ghost" onClick={configure} disabled={saving}>{t("diagnostics.background.edit")}</Button>}
@@ -100,22 +114,24 @@ export default function BackgroundDebugSettings({ policy, onSaved }: {
     {policy?.local_apply_failed && <Notice tone="warning" title={t("diagnostics.background.localApplyFailed")} />}
     {!!error && !draft && <Notice tone="danger" title={apiErrorText(tc, error)} />}
     <Dialog open={!!draft} onOpenChange={next => { if (!saving && !next) { setDraft(null); setError(null); } }}>
-      {draft && policy && <DialogContent nestedBackdrop size="lg" closeButtonLabel={tc("actions.close")} closeButtonDisabled={saving}
+      {draft && limits && <DialogContent nestedBackdrop size="lg" closeButtonLabel={tc("actions.close")} closeButtonDisabled={saving}
         className="flex max-h-[calc(100dvh-32px)] w-[min(520px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col">
         <DialogHeader className="shrink-0 pe-5">
-          <DialogTitle>{t(policy.enabled ? "diagnostics.background.editTitle" : "diagnostics.background.enableTitle")}</DialogTitle>
-          <DialogDescription>{t("diagnostics.background.saveEffect")}</DialogDescription>
+          <DialogTitle>{t(policy && !policy.enabled ? "diagnostics.background.enableTitle" : "diagnostics.background.editTitle")}</DialogTitle>
+          <DialogDescription>{t(defaults ? "diagnostics.background.repairEffect" : "diagnostics.background.saveEffect")}</DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={save} className="flex min-h-0 flex-col">
           <fieldset disabled={saving} className="m-0 flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain border-0 px-1 py-1">
-            <Quantity label={t("diagnostics.background.retention")} unit="minutes" min={policy.limits.min_retention_minutes} max={policy.limits.max_retention_minutes}
+            {defaults && <Switch label={t("diagnostics.background.title")} checked={draft.enabled}
+              onCheckedChange={enabled => setDraft({ ...draft, enabled })} />}
+            <Quantity label={t("diagnostics.background.retention")} unit="minutes" min={limits.min_retention_minutes} max={limits.max_retention_minutes}
               value={draft.retention_minutes} submitted={submitted} onChange={retention_minutes => setDraft({ ...draft, retention_minutes })} />
             <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="mb-2 text-body font-medium">{t("diagnostics.background.capacity")}</legend>
               <div className="grid min-w-0 grid-cols-2 gap-3">
-                <Quantity label={t("diagnostics.background.server")} unit="mib" min={policy.limits.min_capacity_mib} max={policy.limits.max_server_mib}
+                <Quantity label={t("diagnostics.background.server")} unit="mib" min={limits.min_capacity_mib} max={limits.max_server_mib}
                   value={draft.server_max_mib} submitted={submitted} onChange={server_max_mib => setDraft({ ...draft, server_max_mib })} />
-                <Quantity label={t("diagnostics.background.agent")} unit="mib" min={policy.limits.min_capacity_mib} max={policy.limits.max_agent_mib}
+                <Quantity label={t("diagnostics.background.agent")} unit="mib" min={limits.min_capacity_mib} max={limits.max_agent_mib}
                   value={draft.agent_max_mib} submitted={submitted} onChange={agent_max_mib => setDraft({ ...draft, agent_max_mib })} />
               </div>
               <p className="mb-0 mt-2 text-label text-fg-muted">{t("diagnostics.background.rotate")}</p>
@@ -124,7 +140,9 @@ export default function BackgroundDebugSettings({ policy, onSaved }: {
           </fieldset>
           <DialogFooter className="shrink-0">
             <Button type="button" variant="secondary" disabled={saving} onClick={() => { setDraft(null); setError(null); }}>{tc("actions.cancel")}</Button>
-            <Button type="submit" loading={saving} disabled={saving}>{t(policy.enabled ? "diagnostics.background.save" : "diagnostics.background.enable")}</Button>
+            <Button type="submit" loading={saving} disabled={saving}>
+              {defaults ? t("diagnostics.background.replace") : t(policy?.enabled ? "diagnostics.background.save" : "diagnostics.background.enable")}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>}

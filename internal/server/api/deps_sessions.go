@@ -118,6 +118,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"CatalogPackages.SetMaterials":             memberNone,
 	"CatalogTemplates.Export":                  memberCall, // probes the running instance through the gateway
 	"Diagnostics.BackgroundPolicyApplyFailed":  memberNone,
+	"Diagnostics.BackgroundPolicyNeedsRepair":  memberNone,
 	"Diagnostics.BackgroundPolicy":             memberNone,
 	"Diagnostics.UpdateBackgroundPolicy":       memberNone,
 	"Diagnostics.OpenSessionArchive":           memberCall,

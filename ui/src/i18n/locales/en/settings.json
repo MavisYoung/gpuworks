@@ -261,6 +261,7 @@
         "request-priority": "priority|level",
         "data-retention": "retention|time zone",
         "diagnostics-bundle": "bundle|diagnostics",
+        "background-debug-settings": "rolling|retention|debug",
         "timed-debug": "debug"
       }
     }
@@ -797,15 +798,22 @@
       "notSelected": "None selected",
       "recordOnly": "Only the session summary is available here. The member that ran the session keeps its logs.",
       "download": "Download this session’s logs",
+      "preparing": "Preparing download…",
+      "downloadFailed": "Could not start the download. Try again.",
       "downloadRaw": "The download includes prompts and model replies recorded in this session."
     },
     "background": {
       "title": "Background DEBUG logs",
+      "adminOnly": "Only administrators can view and edit this policy.",
+      "descriptionHelp": "Each server and agent has its own size limit. Older logs are removed first when it fills up. Turning this off leaves unexpired logs available to collect.",
       "localApplyFailed": "The global policy was saved, but this server could not apply it. Check its server log.",
       "loadFailed": "Could not load the background DEBUG policy",
+      "repair": "Reconfigure",
+      "repairEffect": "Review these defaults before replacing the global policy.",
+      "replace": "Replace policy",
       "enabled": "Global policy on",
       "disabled": "Global policy off",
-      "description": "Retain server and agent DEBUG logs for up to one hour. Size limits may shorten retention. Turning this off leaves unexpired logs available to collect.",
+      "description": "Retain server and agent DEBUG logs for up to one hour.",
       "summary": "Up to {{minutes}} min · {{server}} MiB per server · {{agent}} MiB per agent",
       "edit": "Edit configuration",
       "editTitle": "Edit background retention",

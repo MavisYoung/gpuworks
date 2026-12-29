@@ -13,7 +13,11 @@
 //   - a read that fails keeps the value in effect; nothing falls back to the
 //     default because the database did not answer once;
 //   - a save puts its value in effect in the saving process at once, and a
-//     read that began before the save cannot put the older value back;
+//     read that began before the save cannot put the older value back.
+//     The write and local application are serialized with applying reads
+//     of the same setting;
+//   - OnConfirm runs on each accepted read or save, even when the value
+//     is unchanged, so a failed local application can be retried;
 //   - the fallback, the value while the row does not exist, is never written
 //     back by a read; only Seed writes it, and only where the row is absent.
 //
@@ -252,7 +256,9 @@ func (s *Setting[T]) SaveThrough(ctx context.Context, v T, write Write) error {
 	if err != nil {
 		return err
 	}
-	return write(ctx, s.spec.Key, raw, func() { s.saved(v, raw) })
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	return write(ctx, s.spec.Key, raw, func() { s.savedLocked(v, raw) })
 }
 
 // ReplaceWrite is Write for a compare-and-set replace (ReplaceThrough).

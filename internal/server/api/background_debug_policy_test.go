@@ -19,7 +19,10 @@ import (
 	"gpuworks.ai/gpuworks/internal/testenv/memdb"
 )
 
-func TestBackgroundDebugPolicyWireAndPersistence(t *testing.T) {
+const backgroundPolicyRoute = "/api/v1/diagnostics/background-policy"
+
+func backgroundPolicyAPI(t *testing.T) (*store.Store, *diagnostics.Manager, func(string, string, string, int) string) {
+	t.Helper()
 	st, err := store.Open(memdb.DSN(t, ""), bus.New())
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +31,6 @@ func TestBackgroundDebugPolicyWireAndPersistence(t *testing.T) {
 	signer, token := roleTestToken(t, st, "admin")
 	manager := diagnostics.NewManager(t.TempDir(), debuglog.New(slog.DiscardHandler), offlineNodes{}, testScope{st}, slog.New(slog.DiscardHandler))
 	router := Router(Deps{Store: st, AuthSigner: signer, Diagnostics: manager})
-	const route = "/api/v1/diagnostics/background-policy"
 	call := func(method, path, body string, want int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -40,6 +42,12 @@ func TestBackgroundDebugPolicyWireAndPersistence(t *testing.T) {
 		}
 		return strings.TrimSpace(w.Body.String())
 	}
+	return st, manager, call
+}
+
+func TestBackgroundDebugPolicyWireAndPersistence(t *testing.T) {
+	st, manager, call := backgroundPolicyAPI(t)
+	const route = backgroundPolicyRoute
 	if got := call("GET", route, "", http.StatusServiceUnavailable); !strings.Contains(got, `"code":"DIAGNOSTICS_UNAVAILABLE"`) {
 		t.Fatalf("unknown policy advertised as configured: %s", got)
 	}
@@ -109,5 +117,42 @@ func TestBackgroundDebugPolicyWireAndPersistence(t *testing.T) {
 	}
 	if got := call("PUT", "/api/v1/settings/"+store.SettingBackgroundDebugPolicy.String(), "{}", 400); !strings.Contains(got, `"code":"SETTING_HAS_OWN_ROUTE"`) {
 		t.Fatal(got)
+	}
+}
+
+func TestBackgroundDebugPolicyRepairRequiresExplicitSave(t *testing.T) {
+	st, manager, call := backgroundPolicyAPI(t)
+	if got := call("GET", backgroundPolicyRoute, "", 503); strings.Contains(got, "defaults") {
+		t.Fatalf("offered to replace a policy before storage was available: %s", got)
+	}
+	const bad = `{"enabled":false,"retention_minutes":99,"server_max_mib":50,"agent_max_mib":8}`
+	key := store.SettingBackgroundDebugPolicy
+	if err := st.SaveSettingRow(t.Context(), key.String(), bad); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.AttachBackground(nil, replicated.NewGroup(slog.New(slog.DiscardHandler)), st, key.String(), nil); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Code   string `json:"code"`
+		Params struct {
+			Defaults dto.BackgroundDebugPolicy `json:"defaults"`
+		} `json:"params"`
+	}
+	got := call("GET", backgroundPolicyRoute, "", 503)
+	if err := json.Unmarshal([]byte(got), &result); err != nil || result.Code != "DIAGNOSTICS_UNAVAILABLE" ||
+		result.Params.Defaults != backgroundPolicyDTO(diagnostics.DefaultBackgroundPolicy(), false) {
+		t.Fatalf("missing repair defaults and limits: %s", got)
+	}
+	if raw, err := st.LookupSetting(key); err != nil || raw != bad {
+		t.Fatalf("GET replaced the saved policy: %q, %v", raw, err)
+	}
+	if _, ok := manager.AgentDebugPolicy(); ok {
+		t.Fatal("repair defaults reached the agent before saving")
+	}
+	const repaired = `{"enabled":false,"retention_minutes":15,"server_max_mib":50,"agent_max_mib":8}`
+	saved := call("PUT", backgroundPolicyRoute, repaired, 200)
+	if got := call("GET", backgroundPolicyRoute, "", 200); saved != got || !strings.Contains(got, `"enabled":false`) || !strings.Contains(got, `"retention_minutes":15`) {
+		t.Fatalf("explicitly saved settings not restored: %s", got)
 	}
 }

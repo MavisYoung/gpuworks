@@ -291,3 +291,43 @@ func TestRollingConcurrentCaptureAndSnapshotsStayWithinBudget(t *testing.T) {
 		t.Fatalf("concurrent snapshot error=%t, size=%d", unexpected.Load(), total)
 	}
 }
+
+func TestRollingShrinkFreesOnlyExcessLogsBeforePersistingAndEnabling(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for i := range 3 {
+		name := fmt.Sprintf("%019d.log.%d.log", now.Add(time.Duration(i-3)*time.Minute).UnixNano(), i)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("record"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := filepath.Join(dir, "unrelated.log")
+	if err := os.WriteFile(other, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewRolling(dir, false, 12<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	block := filepath.Join(dir, "policy.json.new")
+	if err := os.Mkdir(block, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Configure(true, time.Hour, 4096); err == nil || r.Enabled() {
+		t.Fatalf("failed policy write enabled logging: %v, %v", r.Enabled(), err)
+	}
+	logs, err := filepath.Glob(filepath.Join(dir, "*.log.*.log"))
+	if err != nil || len(logs) != 1 || !strings.HasSuffix(logs[0], ".2.log") {
+		t.Fatalf("shrink failed to release only the two oldest logs: %v, %v", logs, err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("shrink removed unrelated file: %v", err)
+	}
+	if err := os.Remove(block); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Configure(true, time.Hour, 4096); err != nil || !r.Enabled() {
+		t.Fatalf("retry did not persist and enable policy: %v, %v", r.Enabled(), err)
+	}
+}

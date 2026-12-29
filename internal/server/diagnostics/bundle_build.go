@@ -152,13 +152,6 @@ func (m *Manager) buildBundle(ctx, archiveCtx context.Context, b Bundle) (Bundle
 	// cluster did can be read from all of its members' records.
 	m.collectMembers(ctx, b, work, add)
 
-	if m.rolling != nil {
-		stagePart("debug/rolling/server.log", true, func(w io.Writer) (int64, bool, error) {
-			cw := &countingWriter{w: w}
-			cut, err := m.rolling.WriteRecentLogs(ctx, b.From, b.To, cw, debugBudget.Load())
-			return cw.n, cut, err
-		})
-	}
 	sessions := m.sessionsForBundle(b)
 	for _, s := range sessions {
 		if err := archiveCtx.Err(); err != nil {
@@ -178,13 +171,14 @@ func (m *Manager) buildBundle(ctx, archiveCtx context.Context, b Bundle) (Bundle
 			})
 		}
 		if b.IncludeRequestBodies && len(b.Deployments) > 0 {
-			if err := m.sessionRequests(ctx, s, b.Deployments, b.From, b.To, func(r sessionRequest) { localEntry(prefix+"requests/"+r.name, r.path, &debugBudget, add) }); err != nil {
+			if err := m.sessionRequests(ctx, s, func(id uint) bool { return slices.Contains(b.Deployments, id) }, b.From, b.To, func(r sessionRequest) { localEntry(prefix+"requests/"+r.name, r.path, &debugBudget, add) }); err != nil {
 				add(failedItem(prefix+"requests", messages.CheckDiagnosticsItemReadFailed, err, 0), nil)
 			}
 		}
 	}
 
 	// Nodes: the agent log and session files, and a diagnosis.
+	var online []string
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, nodeReadConcurrency)
 	for _, uuid := range b.Nodes {
@@ -192,6 +186,7 @@ func (m *Manager) buildBundle(ctx, archiveCtx context.Context, b Bundle) (Bundle
 			add(skippedItem("nodes/"+uuid, messages.CheckDiagnosticsNodeOffline), nil)
 			continue
 		}
+		online = append(online, uuid)
 		nodeSessions := nodeSessionsFor(sessions, uuid)
 		wg.Add(1)
 		go func(uuid string, nodeSessions []string) {
@@ -206,31 +201,6 @@ func (m *Manager) buildBundle(ctx, archiveCtx context.Context, b Bundle) (Bundle
 				return
 			}
 			m.collectNode(ctx, uuid, nodeSessions, b.From, b.To, work, false, &debugBudget, add)
-			if source, ok := m.sources.(interface {
-				OpenNodeRolling(context.Context, string, time.Time, time.Time) (io.ReadCloser, error)
-			}); ok {
-				stagePart("nodes/"+uuid+"/debug/rolling.log", true, func(w io.Writer) (int64, bool, error) {
-					callCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-					defer cancel()
-					r, err := source.OpenNodeRolling(callCtx, uuid, b.From, b.To)
-					if err != nil {
-						return 0, false, err
-					}
-					defer closeOnCancel(callCtx, r)()
-					// The policy allows at most 1 GiB per Agent. Limit the receiver independently.
-					const limit = int64(MaxAgentMiB) << 20
-					n, err := io.Copy(w, io.LimitReader(ctxReader{callCtx, r}, limit))
-					if err != nil || n < limit {
-						return n, false, err
-					}
-					var extra [1]byte
-					read, err := r.Read(extra[:])
-					if errors.Is(err, io.EOF) {
-						err = nil
-					}
-					return n, read != 0, err
-				})
-			}
 			if b.Doctor {
 				stage("nodes/"+uuid+"/doctor.json", func(w io.Writer) (int64, bool, error) {
 					callCtx, cancel := context.WithTimeout(ctx, doctorTimeout)
@@ -257,6 +227,54 @@ func (m *Manager) buildBundle(ctx, archiveCtx context.Context, b Bundle) (Bundle
 	wg.Wait()
 	if err := archiveCtx.Err(); err != nil {
 		return b, err
+	}
+
+	// Timed captures have priority. Reserve a share for each online node
+	// before exporting the local rolling log, then share the remainder.
+	source, ok := m.sources.(interface {
+		OpenNodeRolling(context.Context, string, time.Time, time.Time, int64) (io.ReadCloser, error)
+	})
+	if !ok {
+		online = nil
+	}
+	if m.rolling != nil {
+		stagePart("debug/rolling/server.log", true, func(w io.Writer) (int64, bool, error) {
+			cw := &countingWriter{w: w}
+			cut, err := m.rolling.WriteRecentLogs(ctx, b.From, b.To, cw, debugBudget.Load()/int64(1+len(online)))
+			return cw.n, cut, err
+		})
+	}
+	if len(online) > 0 {
+		limit := min(int64(MaxAgentMiB)<<20, debugBudget.Load()/int64(len(online)))
+		for _, uuid := range online {
+			name := "nodes/" + uuid + "/debug/rolling.log"
+			if limit == 0 {
+				add(skippedItem(name, messages.CheckDiagnosticsExportLimit), nil)
+				continue
+			}
+			wg.Go(func() {
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+				case <-archiveCtx.Done():
+					return
+				}
+				stagePart(name, true, func(w io.Writer) (int64, bool, error) {
+					callCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+					defer cancel()
+					r, err := source.OpenNodeRolling(callCtx, uuid, b.From, b.To, limit)
+					if err != nil {
+						return 0, false, err
+					}
+					defer closeOnCancel(callCtx, r)()
+					return copyRollingLogs(w, ctxReader{callCtx, r}, limit)
+				})
+			})
+		}
+		wg.Wait()
+		if err := archiveCtx.Err(); err != nil {
+			return b, err
+		}
 	}
 
 	// The related records, credentials cut to their prefix and the secrets

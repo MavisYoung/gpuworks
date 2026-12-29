@@ -65,6 +65,16 @@ func (r *Rolling) Configure(enabled bool, retention time.Duration, maxBytes int6
 	if !enabled {
 		r.enabled.Store(false)
 	}
+	// A full volume may have no space for policy.json.new. Apply only
+	// restrictions before persisting, never an enable or a larger budget.
+	if retention < r.retention || maxBytes < r.maxBytes {
+		r.retention = min(r.retention, retention)
+		r.maxBytes = min(r.maxBytes, maxBytes)
+		r.signal()
+		if err := r.pruneLocked(r.now(), 0); err != nil {
+			return err
+		}
+	}
 	b, err := json.Marshal(p)
 	if err != nil {
 		return err

@@ -37,6 +37,14 @@ func TestRollingDebugWindowAcrossYamux(t *testing.T) {
 	if err != nil || !strings.Contains(string(got), "node error detail") || strings.Contains(string(got), "outside query") {
 		t.Fatalf("window = %s, %v", got, err)
 	}
+	log.Debug("latest event")
+	stream, done = rig.open(t, proto.StreamHeader{Kind: proto.StreamRollingDebugRead, FromUnixNano: from.UnixNano(), ToUnixNano: time.Now().UnixNano(), MaxBytes: 96})
+	got, err = io.ReadAll(stream)
+	_ = stream.Close()
+	waitDone(t, done)
+	if err != nil || !strings.Contains(string(got), "latest event") || strings.Contains(string(got), "node error detail") || !strings.HasSuffix(string(got), "\n\x00") {
+		t.Fatalf("bounded stream should report truncation after the newest complete line, got %q, %v", got, err)
+	}
 	stream, done = rig.open(t, proto.StreamHeader{Kind: proto.StreamRollingDebugRead})
 	_, err = io.ReadAll(stream)
 	_ = stream.Close()

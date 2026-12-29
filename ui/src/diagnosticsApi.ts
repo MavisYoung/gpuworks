@@ -79,6 +79,7 @@ export interface DiagnosticsBundle {
   instance_uuids: string[];
   node_uuids: string[];
   doctor: boolean;
+  include_request_bodies: boolean;
   // running, ready or failed.
   state: string;
   // Why a failed collection failed, when the server knows; error is then
@@ -153,6 +154,6 @@ export interface BackgroundDebugState extends BackgroundDebugPolicy {
   };
 }
 
-export function debugSessionDownloadURL(id: string): string {
-  return `/api/v1/diagnostics/debug-session/${encodeURIComponent(id)}/download`;
+export function debugSessionDownloadURL(id: string, ticket: string): string {
+  return `/api/v1/diagnostics/debug-session/${encodeURIComponent(id)}/download?download_id=${encodeURIComponent(ticket)}`;
 }

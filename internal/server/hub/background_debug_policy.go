@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gpuworks.ai/gpuworks/internal/proto"
 )
@@ -12,6 +13,11 @@ import (
 func (h *Hub) SetDebugPolicySource(read func() (proto.AgentDebugPolicy, bool)) { h.debugPolicy = read }
 
 func (h *Hub) PushDebugPolicy() {
+	_, done, ok := h.sessionWork.begin()
+	if !ok {
+		return
+	}
+	defer done()
 	h.mu.RLock()
 	sessions := make([]*Session, 0, len(h.sessions))
 	for _, s := range h.sessions {
@@ -27,7 +33,7 @@ func (s *Session) requestDebugPolicy() {
 	if s.hub.debugPolicy == nil || !s.HasCap(proto.CapRollingDebug) {
 		return
 	}
-	s.request(&s.debugPolicySync, func() error {
+	s.requestWithBackoff(&s.debugPolicySync, func() error {
 		p, known := s.hub.debugPolicy()
 		if !known {
 			return nil
@@ -36,6 +42,10 @@ func (s *Session) requestDebugPolicy() {
 		if errors.Is(err, proto.ErrRPCUnknownMethod) {
 			return nil
 		}
+		if errors.Is(err, proto.ErrDebugPolicyInvalid) {
+			s.hub.log.Warn("background debug policy rejected", "node", s.NodeUUID, "code", proto.ErrorDebugPolicyInvalid)
+			return nil
+		}
 		return err
-	}, "background debug policy")
+	}, "background debug policy", time.Minute)
 }

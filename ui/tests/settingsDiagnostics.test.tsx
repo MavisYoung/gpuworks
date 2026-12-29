@@ -19,6 +19,7 @@ const apiModule = await import("../src/api.ts");
 const { APIError } = await import("../src/apiError.ts");
 const { default: DebugSessionCard } = await import("../src/pages/settings/DebugSessionCard.tsx");
 const { default: DiagnosticsBundleCard } = await import("../src/pages/settings/DiagnosticsBundleCard.tsx");
+type BackgroundDebugPolicy = import("../src/diagnosticsApi.ts").BackgroundDebugPolicy;
 type DebugSessionState = import("../src/diagnosticsApi.ts").DebugSessionState;
 type DebugSessionStart = import("../src/diagnosticsApi.ts").DebugSessionStart;
 type DiagnosticsBundles = import("../src/diagnosticsApi.ts").DiagnosticsBundles;
@@ -149,7 +150,7 @@ test("a collection that ended with the leader change says so, and a new one can 
   assert.equal(screen.queryByText(d.debug.used), null);
   assert.equal(screen.queryByText(d.debug.requests), null);
   assert.equal(screen.queryByText(d.debug.notSelected), null);
-  assert.equal(screen.queryByRole("link", { name: d.debug.download }), null);
+  assert.equal(screen.queryByRole("button", { name: d.debug.download }), null);
   assert.equal(screen.queryByRole("button", { name: d.debug.stop }), null);
   await waitFor(() => assert.equal((screen.getByRole("button", { name: d.debug.start }) as HTMLButtonElement).disabled, false));
 });
@@ -351,6 +352,11 @@ test("exporting request bodies needs explicit consent for these deployments, eve
   await choose();
   const consent = await screen.findByRole("checkbox", { name: d.bundle.includeRaw });
   assert.equal(consent.getAttribute("aria-checked"), "false");
+  const rawHint = within(consent.closest("label")!.parentElement!).getByRole("button", { name: locale.common.helpTip.label });
+  assert.equal(screen.queryByText(d.bundle.rawHelp), null);
+  await user.hover(rawHint);
+  assert.ok(await screen.findByText(d.bundle.rawHelp));
+  await user.unhover(rawHint);
   await user.click(consent);
   await user.click(screen.getByRole("button", { name: d.bundle.start }));
   await confirm(user);
@@ -360,18 +366,46 @@ test("exporting request bodies needs explicit consent for these deployments, eve
   assert.equal((await screen.findByRole("checkbox", { name: d.bundle.includeRaw })).getAttribute("aria-checked"), "false");
 });
 
-test("a completed session downloads its own archive when its next session and diagnostics targets are empty", async () => {
-  stub({ debug: () => ({ session: {
-    id: "last/s1", started_by: "admin", started_at: "2026-11-02T10:00:00Z", until: "2026-11-02T10:10:00Z", ended_at: "2026-11-02T10:02:00Z",
-    max_bytes: 2 ** 30, deployment_ids: [7], nodes: [], open: false, download_available: true, server_log_bytes: 32, request_bytes: 128, requests: 1,
-  }, limits }) });
-  renderWith(<DebugSessionCard />);
-  const link = await screen.findByRole("link", { name: d.debug.download });
-  assert.equal(link.getAttribute("href"), "/api/v1/diagnostics/debug-session/last%2Fs1/download");
-  assert.ok(screen.getByText(d.debug.downloadRaw));
-  assert.ok(screen.getByRole("button", { name: d.debug.start }).compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING);
-  assert.equal(screen.queryByRole("checkbox", { name: d.bundle.includeRaw }), null);
-});
+for (const lang of ["en", "zh"] as const) {
+  test(`a slow session download stays in settings and can retry a busy or expired archive (${lang})`, async () => {
+    const { i18n, locale } = await createI18n(["settings", "common", "dateRange"], lang);
+    const copy = locale.settings.diagnostics.debug;
+    stub({ debug: () => ({ session: {
+      id: "last/s1", started_by: "admin", started_at: "2026-11-02T10:00:00Z", until: "2026-11-02T10:10:00Z", ended_at: "2026-11-02T10:02:00Z",
+      max_bytes: 2 ** 30, deployment_ids: [7, 8], nodes: ["a", "b"].map(name => ({ name, uuid: name, state: "collecting" })),
+      open: false, download_available: true, server_log_bytes: 32, request_bytes: 128, requests: 1,
+    }, limits }) });
+    const user = userEvent.setup();
+    render(<I18nextProvider i18n={i18n}><DebugSessionCard /></I18nextProvider>);
+    const button = await screen.findByRole("button", { name: copy.download });
+    assert.ok(screen.getByText(copy.downloadRaw));
+    const list = new Intl.ListFormat(lang);
+    assert.ok(screen.getByText(list.format(["qwen-chat", "#8"])));
+    assert.ok(screen.getByText(list.format(["a", "b"])));
+    assert.ok(screen.getByRole("button", { name: copy.start }).compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const attempts = new Set();
+    for (const status of ["DEBUG_SESSION_DOWNLOAD_BUSY", "DEBUG_SESSION_NOT_FOUND", "ready"] as const) {
+      await user.click(button);
+      const frame = document.querySelector("iframe")!;
+      const url = new URL(frame.src);
+      assert.equal(url.pathname, "/api/v1/diagnostics/debug-session/last%2Fs1/download");
+      const id = url.searchParams.get("download_id")!;
+      assert.match(id, /^[a-f0-9]{32}$/);
+      assert.equal(attempts.has(id), false);
+      attempts.add(id);
+      assert.ok(screen.getByText(copy.preparing));
+      assert.equal((button as HTMLButtonElement).disabled, true);
+      await user.click(button);
+      assert.equal(document.querySelector("iframe")?.src, url.href);
+      document.cookie = `gpuworks_debug_download_${id}=${status}; Path=/`;
+      if (status !== "ready") assert.ok(await screen.findByText(locale.common.apiError[status].replace("{{session}}", "last/s1")));
+      await waitFor(() => assert.equal((button as HTMLButtonElement).disabled, false));
+      assert.ok(!document.cookie.includes(id));
+    }
+    assert.equal(screen.queryByText(copy.preparing), null);
+    assert.equal(screen.queryByText(locale.common.apiError.DEBUG_SESSION_DOWNLOAD_BUSY), null);
+  });
+}
 
 test("a locally known session with no downloadable archive keeps its details", async () => {
   stub({ debug: () => ({ session: {
@@ -381,7 +415,7 @@ test("a locally known session with no downloadable archive keeps its details", a
   renderWith(<DebugSessionCard />);
   assert.ok(await screen.findByText(d.debug.requests));
   assert.equal(screen.queryByText(d.debug.recordOnly), null);
-  assert.equal(screen.queryByRole("link", { name: d.debug.download }), null);
+  assert.equal(screen.queryByRole("button", { name: d.debug.download }), null);
 });
 
 test("an unavailable global policy does not report that retention is off or block collecting retained logs", async () => {
@@ -396,6 +430,82 @@ test("an unavailable global policy does not report that retention is off or bloc
   await waitFor(() => assert.equal(calls.bundleStarts.length, 1));
   assert.deepEqual(calls.bundleStarts[0].deployment_ids, []);
   assert.equal(calls.bundleStarts[0].include_request_bodies, false);
+});
+
+const background = locale.settings.diagnostics.background;
+const defaults = {
+  enabled: true, retention_minutes: 60, server_max_mib: 100, agent_max_mib: 30,
+  limits: { min_retention_minutes: 1, max_retention_minutes: 60, min_capacity_mib: 1, max_server_mib: 4096, max_agent_mib: 1024 },
+};
+
+test("an admin can explicitly replace an unreadable policy without presenting defaults as the active settings", async () => {
+  stub({});
+  const writes: BackgroundDebugPolicy[] = [];
+  apiModule.api.backgroundDebugPolicy = async () => { throw new APIError("DIAGNOSTICS_UNAVAILABLE", { defaults }, "unreadable", 503); };
+  apiModule.api.saveBackgroundDebugPolicy = async body => {
+    writes.push(body);
+    if (writes.length === 1) throw new Error("write failed");
+    return { ...body, limits: defaults.limits };
+  };
+  const user = renderWith(<DiagnosticSettingsCards />);
+  const repair = await screen.findByRole("button", { name: background.repair });
+  assert.ok(screen.getByText(background.loadFailed));
+  assert.equal(screen.queryByText(locale.common.apiError.DIAGNOSTICS_UNAVAILABLE), null);
+  assert.equal(screen.queryByText(background.enabled), null);
+  assert.equal(screen.queryByRole("switch", { name: background.title }), null);
+  repair.focus();
+  await user.keyboard("{Enter}");
+  const field = () => screen.getByRole("spinbutton", { name: background.agent }) as HTMLInputElement;
+  assert.ok(await screen.findByText(background.repairEffect));
+  assert.equal(field().value, String(defaults.agent_max_mib));
+  assert.equal(field().max, String(defaults.limits.max_agent_mib));
+  await user.clear(field());
+  await user.keyboard("{Escape}");
+  await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+  assert.equal(document.activeElement === repair, true);
+  assert.equal(writes.length, 0);
+  await user.click(repair);
+  assert.equal(field().value, String(defaults.agent_max_mib));
+  const toggle = screen.getByRole("switch", { name: background.title });
+  toggle.focus();
+  await user.keyboard(" ");
+  await user.clear(field());
+  await user.type(field(), "50");
+  const replace = screen.getByRole("button", { name: background.replace });
+  await user.click(replace);
+  assert.ok(await screen.findByText("write failed"));
+  assert.equal(field().value, "50");
+  assert.deepEqual(writes, [{ enabled: false, retention_minutes: 60, server_max_mib: 100, agent_max_mib: 50 }]);
+  await user.click(replace);
+  assert.ok(await screen.findByText(background.disabled));
+  assert.equal(screen.queryByText(background.loadFailed), null);
+  assert.equal(screen.queryByRole("dialog"), null);
+});
+
+for (const role of ["member", "admin"]) {
+  test(`a denied policy keeps the section without offering a futile retry (${role})`, async () => {
+    stub({ role });
+    let calls = 0;
+    apiModule.api.backgroundDebugPolicy = async () => { calls++; throw new APIError("FORBIDDEN", undefined, "denied", 403); };
+    renderWith(<DiagnosticSettingsCards />);
+    const card = within((await screen.findByRole("heading", { name: background.title })).closest("section")!);
+    assert.ok(await card.findByText(background.adminOnly));
+    assert.equal(calls, role === "admin" ? 1 : 0);
+    assert.equal(card.queryByRole("button", { name: locale.common.actions.retry }), null);
+    assert.equal(card.queryByRole("switch"), null);
+  });
+}
+
+test("a transient read failure offers retry without a replacement policy", async () => {
+  stub({});
+  apiModule.api.backgroundDebugPolicy = async () => { throw new APIError("DIAGNOSTICS_UNAVAILABLE", undefined, "offline", 503); };
+  const user = renderWith(<DiagnosticSettingsCards />);
+  assert.ok(await screen.findByText(background.loadFailed));
+  assert.equal(screen.queryByRole("button", { name: background.repair }), null);
+  apiModule.api.backgroundDebugPolicy = async () => ({ ...defaults, enabled: false });
+  await user.click(screen.getByRole("button", { name: locale.common.actions.retry }));
+  assert.ok(await screen.findByText(background.disabled));
+  assert.equal(screen.queryByText(background.loadFailed), null);
 });
 
 test("a timed capture respects the returned node limit and does not record prompts when deployment is empty", async () => {

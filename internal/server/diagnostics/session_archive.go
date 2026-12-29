@@ -280,7 +280,7 @@ type sessionRequest struct {
 	id, name, path string
 }
 
-func (m *Manager) sessionRequests(ctx context.Context, s DebugSession, deployments []uint, from, to time.Time, visit func(sessionRequest)) error {
+func (m *Manager) sessionRequests(ctx context.Context, s DebugSession, want func(uint) bool, from, to time.Time, visit func(sessionRequest)) error {
 	dir := filepath.Join(m.DebugDir(), s.ID, "requests")
 	info, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -309,7 +309,7 @@ func (m *Manager) sessionRequests(ctx context.Context, s DebugSession, deploymen
 			continue
 		}
 		dep, err := strconv.ParseUint(prefix, 10, strconv.IntSize)
-		if err != nil || dep == 0 || !slices.Contains(s.DeploymentIDs, uint(dep)) || (deployments != nil && !slices.Contains(deployments, uint(dep))) {
+		if err != nil || dep == 0 || !slices.Contains(s.DeploymentIDs, uint(dep)) || (want != nil && !want(uint(dep))) {
 			continue
 		}
 		req := sessionRequest{uint(dep), id, name, filepath.Join(dir, name)}
@@ -362,6 +362,9 @@ func (m *Manager) sessionRequests(ctx context.Context, s DebugSession, deploymen
 		return nil
 	}
 	for dep, requests := range legacy {
+		if want != nil && !want(dep) {
+			continue
+		}
 		candidates := make(map[string]bool, len(requests))
 		for id := range requests {
 			candidates[id] = true
@@ -391,7 +394,7 @@ func (m *Manager) sessionRequests(ctx context.Context, s DebugSession, deploymen
 func (m *Manager) RequestDeployments(ctx context.Context, from, to time.Time) ([]uint, error) {
 	set := map[uint]bool{}
 	for _, s := range m.sessionsIn(from, to) {
-		if err := m.sessionRequests(ctx, s, nil, from, to, func(r sessionRequest) { set[r.deployment] = true }); err != nil {
+		if err := m.sessionRequests(ctx, s, func(id uint) bool { return !set[id] }, from, to, func(r sessionRequest) { set[r.deployment] = true }); err != nil {
 			return nil, err
 		}
 	}
@@ -443,6 +446,8 @@ type SessionArchive struct {
 	closeErr  error
 }
 
+func (a *SessionArchive) SessionID() string { return a.session.ID }
+
 func (a *SessionArchive) Write(ctx context.Context, w io.Writer) error {
 	manifest := struct {
 		DebugSession
@@ -477,7 +482,7 @@ func (m *Manager) OpenSessionArchive(ctx context.Context, id string) (*SessionAr
 	work, err := os.MkdirTemp(m.dir, "session-download-")
 	if err != nil {
 		m.downloadMu.Unlock()
-		return nil, err
+		return nil, classifyStorageError(m.dir, err)
 	}
 	a := &SessionArchive{session: s, dir: work, release: m.downloadMu.Unlock}
 	var serverBudget, nodeBudget atomic.Int64
@@ -500,7 +505,7 @@ func (m *Manager) OpenSessionArchive(ctx context.Context, id string) (*SessionAr
 	}
 	prefix := "debug/" + id + "/"
 	localSessionLog(ctx, prefix+"server.log", filepath.Join(m.DebugDir(), id, "server.log"), &serverBudget, add)
-	err = m.sessionRequests(ctx, s, s.DeploymentIDs, s.StartedAt, *s.EndedAt, func(r sessionRequest) { localEntry(prefix+"requests/"+r.name, r.path, &serverBudget, add) })
+	err = m.sessionRequests(ctx, s, nil, s.StartedAt, *s.EndedAt, func(r sessionRequest) { localEntry(prefix+"requests/"+r.name, r.path, &serverBudget, add) })
 	if err != nil {
 		_ = a.Close()
 		return nil, err

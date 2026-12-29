@@ -21,7 +21,11 @@ func (a *apiHandlers) getBackgroundPolicy(w http.ResponseWriter, _ *http.Request
 	}
 	policy, known := a.d.Diagnostics.BackgroundPolicy()
 	if !known {
-		writeUnavailable(w, ErrorDiagnosticsUnavailable, "background policy could not be read", nil)
+		var params map[string]any
+		if a.d.Diagnostics.BackgroundPolicyNeedsRepair() {
+			params = map[string]any{"defaults": backgroundPolicyDTO(diagnostics.DefaultBackgroundPolicy(), false)}
+		}
+		writeUnavailable(w, ErrorDiagnosticsUnavailable, "background policy could not be read", params)
 		return
 	}
 	writeJSON(w, http.StatusOK, backgroundPolicyDTO(policy, a.d.Diagnostics.BackgroundPolicyApplyFailed()))

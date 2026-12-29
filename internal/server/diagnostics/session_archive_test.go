@@ -329,3 +329,32 @@ func TestMemberRollingExportKeepsNewestRetainedLinesAndHonorsTheMemberBudget(t *
 		t.Fatal("member lost retained DEBUG after disabling new writes")
 	}
 }
+
+func TestTimedSessionAndNodeLogsSurviveBusyServerRollingLog(t *testing.T) {
+	m, _, _ := newManager(t)
+	r, err := debuglog.NewRolling(t.TempDir(), true, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	m.rolling = r
+	m.tee.SetRolling(r)
+	at := time.Now().UTC()
+	s := captureFixture(t, m, "s", at, map[string]string{"requests/7-r.jsonl": "requested exchange"})
+	log := slog.New(m.tee)
+	for range 100 {
+		log.Debug("busy server")
+	}
+	log.Debug("latest event")
+	lowerBound(t, &debugExportBytes, int64(2048))
+	m.SetSources(rollingNodeSources{&fakeSources{nodeTar: map[string][]byte{"n-run": tarOf(t, map[string]string{})}}, []byte("node detail\n")})
+	_, p, err := m.CollectNow(t.Context(), BundleRequest{From: s.StartedAt, To: *s.EndedAt, DeploymentIDs: []uint{7}, NodeUUIDs: []string{"n-run"}, IncludeRequestBodies: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := readArchive(t, p)
+	if files["debug/s/session.json"] == "" || files["debug/s/requests/7-r.jsonl"] != "requested exchange" || files["nodes/n-run/debug/rolling.log"] != "node detail\n" ||
+		!strings.Contains(files["debug/rolling/server.log"], "latest event") {
+		t.Fatal("rolling server log crowded out the requested session, node, or most recent event")
+	}
+}

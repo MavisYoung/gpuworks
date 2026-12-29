@@ -6,8 +6,11 @@ const (
 	// and of the debug session files header Ref names (comma-separated
 	// session ids). The agent chooses the files; the server names no path.
 	StreamDiagnosticsRead = "diagnostics.read"
-	// StreamRollingDebugRead returns only retained DEBUG lines inside the supplied window.
-	StreamRollingDebugRead = "debug.read"
+	// StreamRollingDebugRead returns retained DEBUG lines in the window.
+	// With MaxBytes > 0, keep the newest whole lines. A final NUL (never
+	// present in text logs) tells the reader that older lines were omitted.
+	StreamRollingDebugRead      = "debug.read"
+	RollingDebugTruncated  byte = 0
 )
 
 // RPCDebugStart opens a debug session on the agent: until UntilMS, or until
@@ -20,6 +23,11 @@ const (
 	CapRollingDebug     = "debug.rolling"
 	RPCDebugStart       = "debug.start"
 	RPCDebugStop        = "debug.stop"
+)
+
+const (
+	DebugMaxRetentionMinutes = 60
+	DebugMaxAgentMiB         = 1024
 )
 
 type AgentDebugPolicy struct {

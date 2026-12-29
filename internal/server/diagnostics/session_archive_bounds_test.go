@@ -249,7 +249,7 @@ type rollingNodeSources struct {
 	body []byte
 }
 
-func (s rollingNodeSources) OpenNodeRolling(context.Context, string, time.Time, time.Time) (io.ReadCloser, error) {
+func (s rollingNodeSources) OpenNodeRolling(context.Context, string, time.Time, time.Time, int64) (io.ReadCloser, error) {
 	return io.NopCloser(bytes.NewReader(s.body)), nil
 }
 
@@ -287,7 +287,7 @@ func TestGenericDebugBudgetIsSharedAcrossSelectedAgentsAndServer(t *testing.T) {
 			}
 		}
 	}
-	if debug != total || cuts != 1 || files["debug/s/requests/7-r.jsonl"] != "captured original" || !strings.Contains(files["nodes/n-run/agent.log"], "ordinary") {
+	if debug != total || cuts != 2 || len(files["nodes/n-run/debug/rolling.log"]) != 12 || len(files["nodes/n-pick/debug/rolling.log"]) != 12 || files["debug/s/requests/7-r.jsonl"] != "captured original" || !strings.Contains(files["nodes/n-run/agent.log"], "ordinary") {
 		t.Fatalf("DEBUG %d of %d, cuts %d, items %+v", debug, total, cuts, b.Items)
 	}
 }
@@ -322,5 +322,18 @@ func TestSessionDownloadKeepsNewestWholeLogLinesAndDoesNotSplitRawExchanges(t *t
 	}
 	if a.items[1].Code != messages.CheckDiagnosticsItemTruncated || a.items[0].Code != messages.CheckDiagnosticsExportLimit {
 		t.Fatalf("items=%v", a.items)
+	}
+}
+
+func TestRollingAgentTruncationMarkerOnlyReachesManifest(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		cut  bool
+	}{{"ok\n", false}, {"ok\n\x00", true}, {"ok\nmore", true}, {"\x00", true}} {
+		var out bytes.Buffer
+		n, cut, err := copyRollingLogs(&out, strings.NewReader(tc.body), 3)
+		if err != nil || n != int64(out.Len()) || cut != tc.cut || out.String() != strings.TrimSuffix(tc.body[:min(3, len(tc.body))], "\x00") {
+			t.Errorf("stream %q: log %q, bytes %d, truncated %v, error %v", tc.body, out.String(), n, cut, err)
+		}
 	}
 }

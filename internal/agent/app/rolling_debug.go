@@ -3,10 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
-	"gpuworks.ai/gpuworks/internal/debuglog"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
@@ -18,19 +16,16 @@ func (l *nodeLogs) rpcRollingDebugPolicy(_ context.Context, raw json.RawMessage)
 		proto.AgentDebugPolicy
 		Enabled *bool `json:"enabled"`
 	}
-	if err := json.Unmarshal(raw, &wire); err != nil {
-		return nil, err
-	}
-	if wire.Enabled == nil {
-		return nil, errors.New("debug.policy requires enabled")
+	if err := json.Unmarshal(raw, &wire); err != nil || wire.Enabled == nil {
+		return nil, proto.ErrDebugPolicyInvalid
 	}
 	p := wire.AgentDebugPolicy
 	p.Enabled = *wire.Enabled
-	if p.RetentionMinutes < 1 || p.RetentionMinutes > int(debuglog.MaxRetention/time.Minute) || p.MaxBytes < 1<<20 || p.MaxBytes > debuglog.MaxAgentMiB<<20 {
-		return nil, errors.New("invalid rolling DEBUG retention or capacity")
+	if p.RetentionMinutes < 1 || p.RetentionMinutes > proto.DebugMaxRetentionMinutes || p.MaxBytes < 1<<20 || p.MaxBytes > proto.DebugMaxAgentMiB<<20 {
+		return nil, proto.ErrDebugPolicyInvalid
 	}
 	if err := l.rolling.Configure(p.Enabled, time.Duration(p.RetentionMinutes)*time.Minute, p.MaxBytes); err != nil {
-		return nil, err
+		return nil, proto.ErrDebugPolicyApplyFailed
 	}
 	return p, nil
 }

@@ -186,6 +186,7 @@ type StreamHeader struct {
 	// debug.read selects an inclusive window. No filesystem paths are accepted.
 	FromUnixNano int64 `json:"from_unix_nano,omitempty"`
 	ToUnixNano   int64 `json:"to_unix_nano,omitempty"`
+	MaxBytes     int64 `json:"max_bytes,omitempty"`
 	// Tunnel-only: destination address on the agent host, e.g. 127.0.0.1:38000.
 	Dst string `json:"dst,omitempty"`
 	// Logtail: instance/container identifier.

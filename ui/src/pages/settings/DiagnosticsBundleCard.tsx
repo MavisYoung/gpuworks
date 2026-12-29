@@ -298,12 +298,12 @@ export default function DiagnosticsBundleCard() {
           <div>{t(nodeUUIDs.length ? "diagnostics.bundle.debugNodes" : "diagnostics.bundle.debugServer")}</div>
         </div>
         {scope.error && deploymentIDs.length > 0 && <Notice tone="danger" title={apiErrorText(tCommon, scope.error)} />}
-        {rawAvailable && <div>
+        {rawAvailable && <div className="flex items-center gap-1">
           <label className="inline-flex items-center gap-2">
             <Checkbox disabled={!isAdmin} checked={!!rawConsent} aria-label={t("diagnostics.bundle.includeRaw")} onCheckedChange={value => { setCheckedScope(value ? scopeKey : ""); }} />
             {t("diagnostics.bundle.includeRaw")}
           </label>
-          <div className="text-label text-fg-muted">{t("diagnostics.bundle.rawHelp")}</div>
+          <HelpTip content={t("diagnostics.bundle.rawHelp")} />
         </div>}
         <ConfirmPopover title={t(scopeEmpty ? "diagnostics.bundle.startConfirmEmpty" : "diagnostics.bundle.startConfirm")} onConfirm={start} trigger={
           <Button className="self-start" aria-live="polite" disabled={!isAdmin || running || busy} aria-busy={busy || running}>

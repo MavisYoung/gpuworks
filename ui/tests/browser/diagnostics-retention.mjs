@@ -17,7 +17,7 @@ const sessionsPath = '/api/v1/diagnostics/debug-session';
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, locale: locale === 'zh' ? 'zh-CN' : 'en-US', timezoneId: 'UTC' });
-  await context.addInitScript(lang => localStorage.setItem('i18nextLng', lang), locale);
+  await context.addInitScript(lang => { if (window === window.top) localStorage.setItem('gpuworks.locale', lang); }, locale);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -102,6 +102,8 @@ try {
   } finally {
     await rmdir(policyWritePath);
   }
+  await bgCard.getByText(background.localApplyFailed, { exact: true }).waitFor({ state: 'hidden' });
+  assert.ok(!(await get(policyPath)).local_apply_failed);
   const [disabled] = await Promise.all([responseFor(policyPath, 'PUT'), bgCard.getByRole('switch', { name: background.title }).click()]);
   assert.ok(disabled.ok());
   const disabledPolicy = await get(policyPath);
@@ -119,7 +121,7 @@ try {
   const { session: ended } = await stopped.json();
   assert.equal(ended.id, session.id);
   assert.ok(!ended.record_only && ended.download_available);
-  const sessionArchive = await archive(timed.getByRole('link', { name: debug.download, exact: true }), 'session');
+  const sessionArchive = await archive(timed.getByRole('button', { name: debug.download, exact: true }), 'session');
   assert.equal(sessionArchive.manifest.id, session.id);
   const pack = page.locator('#diagnostics-bundle');
   await pack.getByText(bundle.emptyScope).waitFor();

@@ -338,6 +338,21 @@ func TestDiagnosticsBundleRoutes(t *testing.T) {
 		t.Fatalf("start session: %d %s", startSession.Code, startSession.Body)
 	}
 	download := "/api/v1/diagnostics/debug-session/" + session.Session.ID + "/download"
+	const ticket = "0123456789abcdef0123456789abcdef"
+	tracked := download + "?download_id=" + ticket
+	checkStatus := func(rec *httptest.ResponseRecorder, status string) {
+		t.Helper()
+		for _, c := range rec.Result().Cookies() {
+			if c.Name == "gpuworks_debug_download_"+ticket && c.Value == status && c.MaxAge == 60 && c.SameSite == http.SameSiteStrictMode && c.Path == "/" && !c.HttpOnly {
+				return
+			}
+		}
+		t.Errorf("missing short-lived preparation status %q", status)
+	}
+	if rec := call(admin, http.MethodGet, download+"?download_id=invalid", ""); strings.Contains(rec.Header().Get("Set-Cookie"), "gpuworks_debug_download_") {
+		t.Fatal("invalid download id set a cookie")
+	}
+	checkStatus(call(admin, http.MethodGet, tracked, ""), "DEBUG_SESSION_NOT_FOUND")
 	if rec := call(admin, http.MethodGet, download, ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("active download: %d", rec.Code)
 	}
@@ -351,10 +366,12 @@ func TestDiagnosticsBundleRoutes(t *testing.T) {
 	if rec := call(admin, http.MethodGet, download, ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"DEBUG_SESSION_DOWNLOAD_BUSY"`) {
 		t.Fatalf("overlapping download = %d %s", rec.Code, rec.Body)
 	}
+	checkStatus(call(admin, http.MethodGet, tracked, ""), "DEBUG_SESSION_DOWNLOAD_BUSY")
 	if err := held.Close(); err != nil {
 		t.Fatal(err)
 	}
-	recSession := call(admin, http.MethodGet, download, "")
+	recSession := call(admin, http.MethodGet, tracked, "")
+	checkStatus(recSession, "ready")
 	if recSession.Code != http.StatusOK || recSession.Header().Get("Content-Type") != "application/gzip" || !strings.Contains(recSession.Header().Get("Content-Disposition"), session.Session.ID+".tar.gz") || !strings.HasPrefix(recSession.Body.String(), "\x1f\x8b") {
 		t.Fatalf("session download status %d headers %v", recSession.Code, recSession.Header())
 	}

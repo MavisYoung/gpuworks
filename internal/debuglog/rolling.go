@@ -17,22 +17,30 @@ import (
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/logging"
+	"gpuworks.ai/gpuworks/internal/proto"
 )
 
 const (
 	ServerMaxBytes int64 = 100 << 20
 	AgentMaxBytes  int64 = 30 << 20
-	MaxRetention         = time.Hour
+	MaxRetention         = proto.DebugMaxRetentionMinutes * time.Minute
 	MaxServerMiB         = 4096
-	MaxAgentMiB          = 1024
+	MaxAgentMiB          = proto.DebugMaxAgentMiB
 )
+
+type segmentFile interface {
+	io.WriteSeeker
+	io.Closer
+	Truncate(int64) error
+}
 
 type rollingFile struct {
 	name          string
 	at            time.Time
+	first, last   time.Time // record time bounds, unknown for segments loaded on startup
 	legacyRequest bool
 	size          int64
-	file          *os.File // nil after close or eviction
+	file          segmentFile // nil after close or eviction
 }
 
 type Rolling struct {
@@ -144,6 +152,12 @@ func (r *Rolling) newFileLocked(at time.Time) (*rollingFile, error) {
 	return part, nil
 }
 
+func (r *Rolling) closeCurrentLocked() {
+	_ = r.current.file.Close()
+	r.current.file = nil
+	r.current = nil
+}
+
 func (r *Rolling) signal() {
 	select {
 	case r.wake <- struct{}{}:
@@ -252,9 +266,7 @@ func (o rollingOutput) Write(p []byte) (int, error) {
 		p = []byte("time=" + now.UTC().Format(time.RFC3339Nano) + " level=DEBUG msg=\"omitted oversized DEBUG record\"\n")
 	}
 	if r.current != nil && (r.current.size+int64(len(p)) > min(1<<20, r.maxBytes/8) || now.Sub(r.current.at) >= min(time.Minute, r.retention/10)) {
-		_ = r.current.file.Close()
-		r.current.file = nil
-		r.current = nil
+		r.closeCurrentLocked()
 	}
 	current := r.current
 	if err := r.pruneLocked(now, growth(current, int64(len(p)))); err != nil {
@@ -273,8 +285,27 @@ func (o rollingOutput) Write(p []byte) (int, error) {
 		}
 		r.current = f
 	}
-	n, err := r.current.file.Write(p)
-	r.written(r.current, n)
+	part := r.current
+	n, err := part.file.Write(p)
+	if n > 0 && n < len(p) {
+		_, seekErr := part.file.Seek(part.size, io.SeekStart)
+		if seekErr == nil && part.file.Truncate(part.size) == nil {
+			return 0, err
+		}
+		// If rollback fails, charge the partial write but never append to it.
+		r.closeCurrentLocked()
+	}
+	if n == len(p) {
+		if ts, err := logTimestamp(p); err == nil {
+			if part.first.IsZero() || ts.Before(part.first) {
+				part.first = ts
+			}
+			if ts.After(part.last) {
+				part.last = ts
+			}
+		}
+	}
+	r.written(part, n)
 	return n, err
 }
 

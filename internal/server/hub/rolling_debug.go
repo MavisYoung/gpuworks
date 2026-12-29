@@ -9,7 +9,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
-func (h *Hub) OpenNodeRolling(ctx context.Context, nodeUUID string, from, to time.Time) (io.ReadCloser, error) {
+func (h *Hub) OpenNodeRolling(ctx context.Context, nodeUUID string, from, to time.Time, maxBytes int64) (io.ReadCloser, error) {
 	s := h.session(nodeUUID)
 	if s == nil {
 		return nil, errors.New("node not connected: " + nodeUUID)
@@ -17,10 +17,10 @@ func (h *Hub) OpenNodeRolling(ctx context.Context, nodeUUID string, from, to tim
 	if !s.HasCap(proto.CapRollingDebug) {
 		return nil, proto.ErrRPCUnknownMethod
 	}
-	if from.IsZero() || to.Before(from) {
+	if from.IsZero() || to.Before(from) || maxBytes <= 0 {
 		return nil, errors.New("invalid rolling DEBUG window")
 	}
-	stream, err := s.openStream(ctx, proto.StreamHeader{Kind: proto.StreamRollingDebugRead, FromUnixNano: from.UnixNano(), ToUnixNano: to.UnixNano()})
+	stream, err := s.openStream(ctx, proto.StreamHeader{Kind: proto.StreamRollingDebugRead, FromUnixNano: from.UnixNano(), ToUnixNano: to.UnixNano(), MaxBytes: maxBytes})
 	if err != nil {
 		return nil, err
 	}

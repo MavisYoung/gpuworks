@@ -28,9 +28,10 @@ func (r *Rolling) snapshot(ctx context.Context, from, to time.Time) ([]rollingFi
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if !f.legacyRequest && f.size > 0 {
-			out = append(out, rollingFile{name: f.name, size: f.size})
+		if f.legacyRequest || f.size == 0 || f.first.After(to) || (!f.last.IsZero() && f.last.Before(from)) {
+			continue
 		}
+		out = append(out, rollingFile{name: f.name, size: f.size})
 	}
 	return out, nil
 }
@@ -118,22 +119,39 @@ func (r *Rolling) WriteRecentLogs(ctx context.Context, from, to time.Time, w io.
 	return truncated, err
 }
 
+func logTimestamp(line []byte) (time.Time, error) {
+	field, _, _ := bytes.Cut(line, []byte(" "))
+	return time.Parse(time.RFC3339Nano, string(bytes.TrimPrefix(field, []byte("time="))))
+}
+
 func logLines(ctx context.Context, src io.Reader, from, to time.Time, visit func([]byte) error) error {
-	sc := bufio.NewScanner(src)
-	sc.Buffer(make([]byte, 4096), maxDebugLine+4096)
-	for sc.Scan() {
+	reader := bufio.NewReaderSize(src, maxDebugLine)
+	oversized := false
+	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		line := sc.Bytes()
-		field, _, _ := bytes.Cut(line, []byte(" "))
-		ts, err := time.Parse(time.RFC3339Nano, string(bytes.TrimPrefix(field, []byte("time="))))
+		line, err := reader.ReadSlice('\n')
+		switch err {
+		case io.EOF:
+			return nil // Never turn an interrupted final write into a complete record.
+		case bufio.ErrBufferFull:
+			oversized = true
+			continue
+		case nil:
+		default:
+			return err
+		}
+		if oversized {
+			oversized = false
+			continue
+		}
+		ts, err := logTimestamp(line)
 		if err != nil || ts.Before(from) || ts.After(to) {
 			continue
 		}
-		if err := visit(append(line, '\n')); err != nil {
+		if err := visit(line); err != nil {
 			return err
 		}
 	}
-	return sc.Err()
 }

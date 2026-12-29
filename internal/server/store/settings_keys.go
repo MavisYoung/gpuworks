@@ -108,7 +108,7 @@ const (
 	// generic settings routes neither list nor accept it.
 	SettingDataRetention SettingKey = "data_retention"
 
-	// SettingBackgroundDebugPolicy holds the rolling DEBUG policy shared by servers and agents.
+	// SettingBackgroundDebugPolicy stores diagnostics.BackgroundPolicy as JSON for servers and agents.
 	// Ownership: platform.
 	SettingBackgroundDebugPolicy SettingKey = "background_debug_policy"
 

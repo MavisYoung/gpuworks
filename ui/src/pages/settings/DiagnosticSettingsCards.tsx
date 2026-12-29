@@ -1,33 +1,31 @@
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { api } from "../../api";
-import { apiErrorText } from "../../apiError";
+import { useIsAdmin } from "../../components/useIsAdmin";
 import type { BackgroundDebugState } from "../../diagnosticsApi";
-import { Button } from "../../components/ui/button";
-import { Notice } from "../../ui-kit/Notice";
 import BackgroundDebugSettings from "./BackgroundDebugSettings";
 import DebugSessionCard from "./DebugSessionCard";
 import DiagnosticsBundleCard from "./DiagnosticsBundleCard";
 
 export default function DiagnosticSettingsCards() {
-  const { t } = useTranslation("common");
+  const isAdmin = useIsAdmin();
   const [policy, setPolicy] = useState<BackgroundDebugState | null>(null);
   const [error, setError] = useState<Error | null>(null);
-  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!isAdmin || error || (policy && !policy.local_apply_failed)) return;
     let active = true;
-    setError(null);
-    api.backgroundDebugPolicy().then(
+    const load = () => api.backgroundDebugPolicy().then(
       saved => { if (active) setPolicy(saved); },
-      e => { if (active) setError(e); },
+      e => { if (active) { setPolicy(null); setError(e); } },
     );
-    return () => { active = false; };
-  }, [attempt]);
+    const timer = policy ? setTimeout(load, 5000) : undefined;
+    if (!policy) void load();
+    return () => { active = false; clearTimeout(timer); };
+  }, [isAdmin, error, policy]);
   return <>
     <DiagnosticsBundleCard />
     <DebugSessionCard />
-    {error
-      ? <div id="background-debug-settings"><Notice tone="danger" title={t("settings:diagnostics.background.loadFailed")} action={<Button onClick={() => setAttempt(attempt + 1)}>{t("actions.retry")}</Button>}>{apiErrorText(t, error)}</Notice></div>
-      : <BackgroundDebugSettings policy={policy} onSaved={setPolicy} />}
+    <BackgroundDebugSettings isAdmin={isAdmin} policy={policy}
+      failure={error ? { error, retry: () => setError(null) } : undefined}
+      onSaved={saved => { setPolicy(saved); setError(null); }} />
   </>;
 }

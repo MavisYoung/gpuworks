@@ -7,13 +7,13 @@ import { NumberInput } from "../../ui-kit/NumberInput";
 import { Notice } from "../../ui-kit/Notice";
 import { Facts } from "../../ui-kit/Facts";
 import { Badge } from "../../components/ui/badge";
-import { Button, buttonVariants } from "../../components/ui/button";
+import { Button } from "../../components/ui/button";
 import { TableHeader, TableHead, TableBody, TableRow, TableCell } from "../../components/ui/table";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
 import { api, usePolling } from "../../api";
-import { apiErrorText } from "../../apiError";
+import { apiErrorText, productMessageText } from "../../apiError";
 import { useIsAdmin } from "../../components/useIsAdmin";
 import { formatBytes } from "../../format";
 import { nodeDisplayName } from "../../nodeDisplay";
@@ -34,7 +34,8 @@ function nodeStateTag(t: (k: string) => string, node: DebugSessionNode) {
 }
 
 export default function DebugSessionCard() {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
+  const list = new Intl.ListFormat(i18n.language);
   const { t: tCommon } = useTranslation("common");
   const isAdmin = useIsAdmin();
   const state = usePolling(() => api.debugSession(), 5000);
@@ -45,6 +46,34 @@ export default function DebugSessionCard() {
   const [deploymentIDs, setDeploymentIDs] = useState<number[]>([]);
   const [nodeUUIDs, setNodeUUIDs] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+
+  const downloadFrame = useRef<HTMLIFrameElement>(null);
+  const [pending, setPending] = useState<{ ticket: string; session: string } | null>(null);
+  const [downloadError, setDownloadError] = useState<{ code: string; session: string } | null>(null);
+
+  function download(session: string) {
+    if (pending || !downloadFrame.current) return;
+    const ticket = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+    setDownloadError(null);
+    setPending({ ticket, session });
+    downloadFrame.current.src = debugSessionDownloadURL(session, ticket);
+  }
+
+  useEffect(() => {
+    if (!pending) return;
+    const key = `gpuworks_debug_download_${pending.ticket}=`;
+    const deadline = Date.now() + 6 * 60_000;
+    // A native download never fires a successful frame load. The response cookie
+    // reports preparation only; the browser continues streaming the attachment.
+    const timer = setInterval(() => {
+      const code = document.cookie.split("; ").find(item => item.startsWith(key))?.slice(key.length);
+      if (!code && Date.now() < deadline) return;
+      document.cookie = `${key}; Max-Age=0; Path=/; SameSite=Strict`;
+      setPending(null);
+      if (code !== "ready") setDownloadError({ code: code || "failed", session: pending.session });
+    }, 500);
+    return () => clearInterval(timer);
+  }, [pending]);
 
   const limits = state.data?.limits;
   const session = state.data?.session ?? null;
@@ -94,8 +123,8 @@ export default function DebugSessionCard() {
       ...(s.record_only ? [] : [
         { key: "used", label: t("diagnostics.debug.used"), value: <>{formatBytes(s.server_log_bytes + s.request_bytes)} / {formatBytes(s.max_bytes)}</> },
         { key: "requests", label: t("diagnostics.debug.requests"), value: <>{s.requests}</> },
-        { key: "deployments", label: t("diagnostics.debug.deployments"), value: (s.deployment_ids ?? []).map(id => deployments.data?.items.find(d => d.id === id)?.name ?? `#${id}`).join("、") || t("diagnostics.debug.notSelected") },
-        { key: "nodes", label: t("diagnostics.debug.nodes"), value: (s.nodes ?? []).map(node => node.name || node.uuid).join("、") || t("diagnostics.debug.notSelected") },
+        { key: "deployments", label: t("diagnostics.debug.deployments"), value: list.format((s.deployment_ids ?? []).map(id => deployments.data?.items.find(d => d.id === id)?.name ?? `#${id}`)) || t("diagnostics.debug.notSelected") },
+        { key: "nodes", label: t("diagnostics.debug.nodes"), value: list.format((s.nodes ?? []).map(node => node.name || node.uuid)) || t("diagnostics.debug.notSelected") },
       ]),
     ]} />
   );
@@ -187,12 +216,17 @@ export default function DebugSessionCard() {
           )}
           {session.download_available && isAdmin && (
             <div className="flex flex-wrap items-center gap-3">
-              <a className={buttonVariants({ variant: "secondary" })} href={debugSessionDownloadURL(session.id)}>{t("diagnostics.debug.download")}</a>
+              <Button type="button" variant="secondary" loading={!!pending} onClick={() => download(session.id)} aria-live="polite">
+                {t(pending ? "diagnostics.debug.preparing" : "diagnostics.debug.download")}
+              </Button>
               {session.requests > 0 && <span className="text-label text-fg-muted">{t("diagnostics.debug.downloadRaw")}</span>}
             </div>
           )}
         </div>
       )}
+      {isAdmin && <iframe ref={downloadFrame} hidden title={t("diagnostics.debug.download")} />}
+      {downloadError && <Notice tone="danger" title={downloadError.code === "failed" ? t("diagnostics.debug.downloadFailed")
+        : productMessageText(tCommon, { code: downloadError.code, params: { session: downloadError.session }, message: t("diagnostics.debug.downloadFailed") })} />}
       {open && isAdmin && (
         <ConfirmPopover title={t("diagnostics.debug.stopConfirm")} onConfirm={stop} trigger={
           <Button variant="destructive" loading={busy}>{t("diagnostics.debug.stop")}</Button>

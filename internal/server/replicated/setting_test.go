@@ -503,16 +503,34 @@ func (r *delayedFirstSave) SaveSettingRow(ctx context.Context, key, value string
 }
 
 func TestConcurrentSavesLeaveTheLastCommitInEffect(t *testing.T) {
+	t.Run("Save", func(t *testing.T) { checkSaveOrder(t, false) })
+	t.Run("SaveThrough", func(t *testing.T) { checkSaveOrder(t, true) })
+}
+
+func checkSaveOrder(t *testing.T, through bool) {
+	t.Helper()
 	g, _ := newGroup()
 	rows := &delayedFirstSave{Rows: cluster(t, 1)[0], committed: make(chan struct{}), release: make(chan struct{})}
 	s := mustSetting(t, g, rows, replicated.Spec[int]{Key: key, Codec: intCodec})
+	save := func(v int) error {
+		if !through {
+			return s.Save(t.Context(), v)
+		}
+		return s.SaveThrough(t.Context(), v, func(ctx context.Context, key, raw string, committed func()) error {
+			if err := rows.SaveSettingRow(ctx, key, raw); err != nil {
+				return err
+			}
+			committed()
+			return nil
+		})
+	}
 	first, second := make(chan error, 1), make(chan error, 1)
-	go func() { first <- s.Save(t.Context(), 1) }()
+	go func() { first <- save(1) }()
 	<-rows.committed
 	started := make(chan struct{})
 	go func() {
 		close(started)
-		second <- s.Save(t.Context(), 2)
+		second <- save(2)
 	}()
 	<-started
 	select {

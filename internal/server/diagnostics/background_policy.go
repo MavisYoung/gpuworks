@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -15,9 +14,9 @@ import (
 )
 
 const (
-	MaxRetentionMinutes = int(debuglog.MaxRetention / time.Minute)
+	MaxRetentionMinutes = proto.DebugMaxRetentionMinutes
 	MaxServerMiB        = debuglog.MaxServerMiB
-	MaxAgentMiB         = debuglog.MaxAgentMiB
+	MaxAgentMiB         = proto.DebugMaxAgentMiB
 )
 
 type BackgroundPolicy struct {
@@ -49,13 +48,13 @@ func (p BackgroundPolicy) validated() (BackgroundPolicy, error) {
 
 type backgroundSettings struct {
 	setting     *replicated.Setting[BackgroundPolicy]
-	saveMu      sync.Mutex
 	applyFailed atomic.Bool
 }
 
 // BackgroundPolicies is the management API for the shared logging policy.
 type BackgroundPolicies interface {
 	BackgroundPolicy() (BackgroundPolicy, bool)
+	BackgroundPolicyNeedsRepair() bool
 	BackgroundPolicyApplyFailed() bool
 	UpdateBackgroundPolicy(context.Context, BackgroundPolicy, replicated.Write) (BackgroundPolicy, error)
 }
@@ -144,6 +143,17 @@ func (m *Manager) BackgroundPolicy() (BackgroundPolicy, bool) {
 	return m.background.setting.Confirmed()
 }
 
+// BackgroundPolicyNeedsRepair distinguishes an undecodable initial row from a
+// failed read. A missing row already confirms the default policy.
+func (m *Manager) BackgroundPolicyNeedsRepair() bool {
+	s := m.background.setting
+	if s == nil || s.ReadErr() != nil {
+		return false
+	}
+	_, known := s.Confirmed()
+	return !known
+}
+
 // BackgroundPolicyApplyFailed reports this member's last attempt to apply a known declaration.
 func (m *Manager) BackgroundPolicyApplyFailed() bool {
 	return m.background.applyFailed.Load()
@@ -165,9 +175,5 @@ func (m *Manager) UpdateBackgroundPolicy(ctx context.Context, p BackgroundPolicy
 	if m.background.setting == nil {
 		return p, errors.New("background diagnostics storage is unavailable")
 	}
-	// Serialize the row writes with their post-commit callbacks so that an older
-	// save cannot apply after a newer one has already reached the agents.
-	m.background.saveMu.Lock()
-	defer m.background.saveMu.Unlock()
 	return p, m.background.setting.SaveThrough(ctx, p, write)
 }

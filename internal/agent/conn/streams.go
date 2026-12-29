@@ -463,7 +463,15 @@ func (c *Conn) handleRollingDebug(ctx context.Context, hdr proto.StreamHeader, s
 		_ = stream.Reset()
 		return
 	}
-	if err := c.rollingDebug.WriteLogs(ctx, time.Unix(0, hdr.FromUnixNano), time.Unix(0, hdr.ToUnixNano), stream); err != nil {
+	limit := hdr.MaxBytes
+	if limit == 0 {
+		limit = proto.DebugMaxAgentMiB << 20
+	}
+	cut, err := c.rollingDebug.WriteRecentLogs(ctx, time.Unix(0, hdr.FromUnixNano), time.Unix(0, hdr.ToUnixNano), stream, min(limit, proto.DebugMaxAgentMiB<<20))
+	if err == nil && cut && hdr.MaxBytes > 0 {
+		_, err = stream.Write([]byte{proto.RollingDebugTruncated})
+	}
+	if err != nil {
 		_ = stream.Reset()
 		return
 	}

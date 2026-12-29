@@ -22,9 +22,7 @@ func fullDiagnosticText(s string) string {
 			return u.String()
 		})
 	}
-	if strings.ContainsAny(s, " =:'\"") || strings.Contains(s, "sk-") || strings.Contains(s, "hf_") {
-		s = RedactScript(s)
-	}
+	s = redactDiagnostic(s)
 	if len(s) > 8192 {
 		return s[:8192] + "…"
 	}
@@ -56,5 +54,29 @@ func TestPlainDiagnosticTitlesMatchFullRedaction(t *testing.T) {
 		if plainDiagnosticMessage(phrase) {
 			t.Fatalf("ambiguous input used the title fast path: %q", phrase)
 		}
+	}
+}
+
+func TestDiagnosticTextMasksPrivateKeysHeadersAndPlatformTokens(t *testing.T) {
+	for _, input := range []string{
+		"gwp_hidden" + strings.Repeat("a", 37), "header gwp_hidden-1234567890ABCDEFG",
+		"Bearer hidden", "Basic hidden", "basic\thidden", "bearer\thidden",
+		"Cookie: session=hidden; other=hidden", "Set-Cookie: session=hidden; HttpOnly",
+		"x-aPi-kEy: hidden", "nodeToken=hidden", "sessionCookie=hidden", "master_key=hidden",
+		`{"clientSecret":"hidden","tokens":["hidden"]}`,
+	} {
+		if got := DiagnosticText(input); strings.Contains(got, "hidden") {
+			t.Errorf("credential in %q survived: %q", input, got)
+		}
+	}
+	for _, kind := range []string{"OPENSSH", "EC", "ENCRYPTED", "DSA", "RSA"} {
+		input := "-----BEGIN " + kind + " PRIVATE KEY-----\nhidden\n-----END " + kind + " PRIVATE KEY-----"
+		if got := DiagnosticText(input); strings.Contains(got, "hidden") {
+			t.Errorf("%s private key survived: %q", kind, got)
+		}
+	}
+	const usage = "max_tokens=512 prompt_tokens=23 tokenizer=fast"
+	if got := DiagnosticText(usage); got != usage {
+		t.Fatalf("token usage lost: %q", got)
 	}
 }
