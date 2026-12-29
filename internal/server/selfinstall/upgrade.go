@@ -354,10 +354,17 @@ func (i *Installer) runUpgrade(ctx context.Context, req UpgradeRequest, inst ins
 	i.io.Say("backing up the database, master key and current binary")
 	backup, err := i.createBackup(ctx, report.From)
 	if err != nil {
-		// Nothing has been replaced yet, so the previous version is put back in
-		// charge rather than left stopped because its snapshot failed.
-		if startErr := svc.Start(ctx); startErr != nil {
-			i.io.Warn("warning: could not restart the service: %v", startErr)
+		// Nothing has been replaced yet: remove any cold backup written in
+		// this aborted run so retrying with the same path succeeds, and put
+		// the previous version back in charge.
+		if req.ColdBackup != "" {
+			_ = os.Remove(req.ColdBackup)
+			report.ColdBackup = ""
+		}
+		if wasActive {
+			if startErr := svc.Start(context.WithoutCancel(ctx)); startErr != nil {
+				i.io.Warn("warning: could not restart the service: %v", startErr)
+			}
 		}
 		return fmt.Errorf("create the pre-upgrade backup: %w", err)
 	}
@@ -367,6 +374,10 @@ func (i *Installer) runUpgrade(ctx context.Context, req UpgradeRequest, inst ins
 		// hooks: a refusal then removes the snapshot and starts the previous
 		// version with nothing changed.
 		if err := i.checkBeforeSteps(ctx, svc, staged, wasActive, account, report); err != nil {
+			if req.ColdBackup != "" {
+				_ = os.Remove(req.ColdBackup)
+				report.ColdBackup = ""
+			}
 			return err
 		}
 	}

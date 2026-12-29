@@ -87,6 +87,29 @@ func (i *Installer) preflightColdBackup(raw string, hasExisting bool) (string, e
 	return path, nil
 }
 
+// resolveColdBackupDataRoot returns the resolved directory path to walk for
+// i.layout.DataDir. Because <dir>/data may be a symlink to another filesystem
+// (docs/reference/install-layout.md), resolving symlinks before filepath.WalkDir
+// ensures both size estimation and archiving descend into the real directory
+// rather than archiving a single symlink entry and silently skipping all data.
+func (i *Installer) resolveColdBackupDataRoot() (string, bool, error) {
+	info, err := os.Stat(i.layout.DataDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if !info.IsDir() {
+		return "", false, fmt.Errorf("data path %s is not a directory", i.layout.DataDir)
+	}
+	root, err := filepath.EvalSymlinks(i.layout.DataDir)
+	if err != nil {
+		return "", false, err
+	}
+	return root, true, nil
+}
+
 // coldBackupBytes returns the uncompressed byte size of the files a cold backup
 // will archive (conservative estimate for free-space preflight).
 func (i *Installer) coldBackupBytes() (uint64, error) {
@@ -96,19 +119,18 @@ func (i *Installer) coldBackupBytes() (uint64, error) {
 			total += uint64(info.Size())
 		}
 	}
-	if _, err := os.Stat(i.layout.DataDir); errors.Is(err, os.ErrNotExist) {
-		return total, nil
-	} else if err != nil {
-		return 0, err
+	dataRoot, exists, err := i.resolveColdBackupDataRoot()
+	if err != nil || !exists {
+		return total, err
 	}
-	err := filepath.WalkDir(i.layout.DataDir, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(dataRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if path == i.layout.DataDir {
+		if path == dataRoot {
 			return nil
 		}
-		rel, err := filepath.Rel(i.layout.DataDir, path)
+		rel, err := filepath.Rel(dataRoot, path)
 		if err != nil {
 			return err
 		}
@@ -264,23 +286,22 @@ func addColdBackupFile(tw *tar.Writer, src, name string, fallbackMod time.Time) 
 }
 
 func (i *Installer) addColdBackupDataDir(ctx context.Context, tw *tar.Writer) error {
-	if _, err := os.Stat(i.layout.DataDir); errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
+	dataRoot, exists, err := i.resolveColdBackupDataRoot()
+	if err != nil || !exists {
 		return err
 	}
 	// Always prefix the archived data tree with "data" (matching backup.go) so
 	// custom --data directories whose basename is "gpuworks" never collide with
 	// the top-level binary entry in the tar archive.
 	const dataBase = "data"
-	return filepath.WalkDir(i.layout.DataDir, func(path string, d fs.DirEntry, err error) error {
+	return filepath.WalkDir(dataRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(i.layout.DataDir, path)
+		rel, err := filepath.Rel(dataRoot, path)
 		if err != nil {
 			return err
 		}

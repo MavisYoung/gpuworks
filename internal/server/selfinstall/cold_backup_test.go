@@ -283,6 +283,82 @@ func TestUpgradeWithColdBackupIncludesReplicaHelperAndStats(t *testing.T) {
 	}
 }
 
+func TestColdBackupArchivesRealFilesWhenDataDirIsSymlink(t *testing.T) {
+	base := t.TempDir()
+	realData := filepath.Join(base, "real-data")
+	if err := os.MkdirAll(realData, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	srvDir := filepath.Join(base, "server")
+	if err := os.MkdirAll(srvDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dataLink := filepath.Join(srvDir, "data")
+	if err := os.Symlink(realData, dataLink); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, srvDir)
+	h.layout.DataDir = dataLink
+	h.installer = New(h.layout, h.deps, h.io)
+	h.writeExistingInstall("v1.0.0")
+	h.installSelf("new binary")
+	payload := strings.Repeat("real-db-bytes-", 200)
+	writeFile(t, filepath.Join(realData, "gpuworks.db"), payload, 0o600)
+	writeFile(t, filepath.Join(realData, "stats.db"), "stats-bytes", 0o600)
+	writeFile(t, filepath.Join(realData, "images", "skip.bin"), "skip-me", 0o644)
+
+	measured, err := h.installer.coldBackupBytes()
+	if err != nil {
+		t.Fatalf("coldBackupBytes: %v", err)
+	}
+	if measured < uint64(len(payload)) {
+		t.Fatalf("coldBackupBytes() = %d, want at least %d (symlinked DataDir was not descended)", measured, len(payload))
+	}
+
+	coldPath := filepath.Join(t.TempDir(), "symlink-data.tgz")
+	req := h.quiet()
+	req.Addr, req.AddrSet = "", false
+	req.ColdBackup = coldPath
+	if _, err := h.installer.Install(context.Background(), req); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	members := readArchive(t, coldPath)
+	if got := members["data/gpuworks.db"]; got != payload {
+		t.Fatalf("archived data/gpuworks.db len = %d, want %d", len(got), len(payload))
+	}
+	if got := members["data/stats.db"]; got != "stats-bytes" {
+		t.Fatalf("archived data/stats.db = %q, want stats-bytes", got)
+	}
+	if _, ok := members["data/master.key"]; !ok {
+		t.Fatalf("archived symlinked data dir missing data/master.key: %v", members)
+	}
+	for name := range members {
+		if strings.HasPrefix(name, "data/images") {
+			t.Fatalf("symlinked data dir cold backup should exclude %q", name)
+		}
+	}
+}
+
+func TestUpgradePreMutationAbortRemovesOrphanColdBackup(t *testing.T) {
+	h := newHarness(t, t.TempDir())
+	h.writeExistingInstall("v1.0.0")
+	h.offline()
+	// Make createBackup fail after createColdBackup by making backups/ a file.
+	_ = os.RemoveAll(h.layout.BackupsDir)
+	writeFile(t, h.layout.BackupsDir, "not a dir", 0o600)
+
+	archive := h.writeArchive("v2.0.0", []byte("new binary"))
+	coldPath := filepath.Join(t.TempDir(), "upgrade-orphan.tgz")
+	req := archiveReq(archive)
+	req.ColdBackup = coldPath
+	if _, err := h.installer.Upgrade(context.Background(), req); err == nil {
+		t.Fatal("expected Upgrade error when backups/ is not a directory")
+	}
+	if _, err := os.Stat(coldPath); !os.IsNotExist(err) {
+		t.Fatalf("orphan cold backup %s left behind after Upgrade pre-mutation abort", coldPath)
+	}
+}
+
 func TestUpgradeWithColdBackupRollbackPreservesColdBackup(t *testing.T) {
 	h := newHarness(t, t.TempDir())
 	h.writeExistingInstall("v1.0.0")
