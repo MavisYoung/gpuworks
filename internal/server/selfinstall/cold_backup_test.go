@@ -339,6 +339,30 @@ func TestColdBackupArchivesRealFilesWhenDataDirIsSymlink(t *testing.T) {
 	}
 }
 
+func TestColdBackupFailsOnDanglingDataDirSymlink(t *testing.T) {
+	srvDir := t.TempDir()
+	dataLink := filepath.Join(srvDir, "data")
+	missingTarget := filepath.Join(t.TempDir(), "does-not-exist")
+	if err := os.Symlink(missingTarget, dataLink); err != nil {
+		t.Fatalf("symlink data dir: %v", err)
+	}
+
+	h := newHarness(t, srvDir)
+	h.layout.DataDir = dataLink
+	h.installer = New(h.layout, h.deps, h.io)
+
+	if _, err := h.installer.coldBackupBytes(); err == nil || !strings.Contains(err.Error(), "broken symlink") {
+		t.Fatalf("coldBackupBytes() err = %v, want broken symlink error", err)
+	}
+	coldPath := filepath.Join(t.TempDir(), "dangling.tgz")
+	if err := h.installer.createColdBackup(context.Background(), coldPath); err == nil || !strings.Contains(err.Error(), "broken symlink") {
+		t.Fatalf("createColdBackup() err = %v, want broken symlink error", err)
+	}
+	if _, err := os.Stat(coldPath); !os.IsNotExist(err) {
+		t.Fatalf("cold backup %s should not be created on dangling data symlink", coldPath)
+	}
+}
+
 func TestUpgradePreMutationAbortRemovesOrphanColdBackup(t *testing.T) {
 	h := newHarness(t, t.TempDir())
 	h.writeExistingInstall("v1.0.0")

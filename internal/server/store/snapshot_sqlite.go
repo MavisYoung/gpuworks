@@ -175,17 +175,13 @@ func checkSnapshotOutputOutsideData(absData, absOut string) error {
 	if snapshotPathWithin(absData, absOut) {
 		return fmt.Errorf("output directory %s must be outside data directory %s", absOut, absData)
 	}
-	realData, err := filepath.EvalSymlinks(absData)
-	if err != nil {
-		return nil
-	}
-	realParent, err := filepath.EvalSymlinks(filepath.Dir(absOut))
-	if err != nil {
-		return nil
-	}
-	realOut := filepath.Join(realParent, filepath.Base(absOut))
-	if snapshotPathWithin(realData, realOut) {
-		return fmt.Errorf("output directory %s resolves inside data directory %s", absOut, realData)
+	realData, dataErr := filepath.EvalSymlinks(absData)
+	realParent, parentErr := filepath.EvalSymlinks(filepath.Dir(absOut))
+	if dataErr == nil && parentErr == nil {
+		realOut := filepath.Join(realParent, filepath.Base(absOut))
+		if snapshotPathWithin(realData, realOut) {
+			return fmt.Errorf("output directory %s resolves inside data directory %s", absOut, realData)
+		}
 	}
 	return nil
 }

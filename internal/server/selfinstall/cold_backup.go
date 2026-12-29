@@ -95,6 +95,9 @@ func (i *Installer) preflightColdBackup(raw string, hasExisting bool) (string, e
 func (i *Installer) resolveColdBackupDataRoot() (string, bool, error) {
 	info, err := os.Stat(i.layout.DataDir)
 	if errors.Is(err, os.ErrNotExist) {
+		if linfo, lerr := os.Lstat(i.layout.DataDir); lerr == nil && linfo.Mode()&os.ModeSymlink != 0 {
+			return "", false, fmt.Errorf("data path %s is a broken symlink", i.layout.DataDir)
+		}
 		return "", false, nil
 	}
 	if err != nil {
