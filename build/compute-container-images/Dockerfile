@@ -132,6 +132,10 @@ COPY --from=desktop-build /src/close-range.so /usr/local/lib/gpuworks-desktop/cl
 COPY --chmod=0755 gpuworks-desktop gpuworks-desktop-login /usr/local/bin/
 COPY --from=licence LICENSE /usr/share/doc/gpuworks-container/
 COPY NOTICE /usr/share/doc/gpuworks-container/
+# Names NVIDIA's EGL library to the programs that look for one. The NVIDIA
+# Container Toolkit adds this file only when it is Docker's runtime, not for
+# --gpus; without a card the library is missing and skipped.
+COPY desktop-nvidia-egl.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
 EXPOSE 6901
 CMD ["/usr/local/bin/gpuworks-desktop"]
 

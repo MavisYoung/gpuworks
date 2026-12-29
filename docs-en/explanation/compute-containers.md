@@ -59,7 +59,7 @@ The official images are for x86 only so far. They are on both Docker Hub and Hua
 
 The web interface of an official image asks for the password set when the container was created; the desktop takes any user name with it. Without a password it does not start, because an HTTP port may be open to everybody; SSH and the web terminal are not affected. The caches of pip, conda, Hugging Face and ModelScope are in `/workspace` by default, which keeps the system disk small.
 
-In a container with an NVIDIA card, the card draws the OpenGL programs of the desktop; without one, or with a card of another vendor, the CPU does.
+In a container with an NVIDIA card, the card draws the OpenGL programs of the desktop; without one, or with a card of another vendor, the CPU does. The CPU draws the windows of Vulkan programs.
 
 Any Linux image works. It needs neither sshd nor a command that keeps running.
 
@@ -156,7 +156,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 2af0ac254fbca97d8ce9317f34f68f6b09e73bfeec984227e6a6d940f75c688a ## How Many of Each -->
 
-<!-- translation-source-sha256: e27a5b1fb472d4f1a4713cecfe33b6eb5110f84a72952d1e3fe18f0457aec87e ## What an Image Needs -->
+<!-- translation-source-sha256: 4bc5da06b505c378e9ceb39c45d88bd2056047ea3f7950551fa0a56e664d996e ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 

@@ -33,7 +33,7 @@ func copiesOf(image string) []string {
 var officialImages = []dto.ComputeContainerOfferImage{
 	{ID: "torch", Image: officialRepository + ":torch2.13.0-cuda12.9-r1", WebPort: 8888, RunProgram: true, Vendor: accelerator.VendorNVIDIA},
 	{ID: "code", Image: officialRepository + ":code4.146.0-r1", WebPort: 8080, RunProgram: true},
-	{ID: "desktop", Image: officialRepository + ":desktop-r1", WebPort: 6901, RunProgram: true},
+	{ID: "desktop", Image: officialRepository + ":desktop-r2", WebPort: 6901, RunProgram: true},
 	{ID: "ssh", Image: officialRepository + ":ssh-r1"},
 }
 

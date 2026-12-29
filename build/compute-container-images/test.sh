@@ -69,6 +69,7 @@ until_ok curl -fsS --noproxy '*' -u 'any:correct horse' "$url/" || fail "the des
 [ "$(desktop -b "$tmp/jar" -H 'Origin: http://elsewhere.example')" = 403 ] || fail "a page of another address uses the login"
 until_ok docker exec "${ids[-1]}" pgrep -x xfdesktop || fail "the desktop's session does not start"
 docker exec -e DISPLAY=:1 "${ids[-1]}" glxinfo -B >/dev/null || fail "OpenGL in the desktop"
+docker exec "${ids[-1]}" grep -q libEGL_nvidia.so.0 /usr/share/glvnd/egl_vendor.d/10_nvidia.json || fail "an NVIDIA card would not be found"
 ok "the desktop behind its password"
 
 start access "$torch_image"
