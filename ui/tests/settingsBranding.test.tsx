@@ -82,7 +82,7 @@ test("an admin sets a product name and header title; the shell follows the save"
   await user.keyboard("Acme AI");
   const title = screen.getByPlaceholderText(b.consoleTitlePlaceholder);
   await user.type(title, "Old");
-  await user.click(screen.getAllByRole("button", { name: locale.common.picker.clear })[1]);
+  await user.click(screen.getAllByRole("button", { name: locale.common.picker.clear })[0]);
   await user.keyboard("Acme 算力平台");
   await user.type(screen.getByPlaceholderText(locale.common.branding.defaultLoginDescription), "first{Enter}second");
   assert.equal(api.updates.length, 0, "typing alone does not save");
@@ -90,6 +90,17 @@ test("an admin sets a product name and header title; the shell follows the save"
   await waitFor(() => assert.deepEqual(api.updates, [{ product_name: "Acme AI", console_title: "Acme 算力平台", login_description: "first\nsecond" }]));
   assert.ok(await screen.findByText(b.saved));
   assert.equal(screen.getByRole("status", { name: "shell" }).textContent, "Acme AI|Acme 算力平台");
+});
+
+test("the top bar title comes before the browser and sign-in title, whose other uses are in its help", async () => {
+  stub();
+  const user = renderCard();
+  await waitFor(() => assert.equal(saveButton().disabled, false));
+  const names = screen.getAllByRole("textbox").map((input) => (input as HTMLInputElement).labels?.[0]?.textContent);
+  assert.deepEqual(names, [b.consoleTitle, b.productName, b.loginDescription]);
+  const row = screen.getByText(b.productName).parentElement!;
+  await user.hover(within(row).getByRole("button", { name: i18n.t("common:helpTip.label") }));
+  await waitFor(() => assert.ok(screen.getAllByRole("tooltip").some((tip) => tip.textContent === b.productNameHelp)));
 });
 
 test("a stored logo shows in the preview and restoring the default clears it", async () => {
@@ -274,7 +285,7 @@ test("appearance and text stay locked until the submitted branding returns", asy
   const clears = screen.getAllByRole("button", { name: locale.common.picker.clear });
   assert.equal(clears.length, 2);
   for (const clear of clears) assert.ok(clear.matches(":disabled"));
-  assert.deepEqual(fields.map((field) => field.value), ["A", "B", "C"]);
+  assert.deepEqual(fields.map((field) => field.value), ["B", "A", "C"]);
   finish({ ...initial, theme_color: "amber" });
   await waitFor(() => assert.ok(!screen.queryByText(b.previewing)));
   for (const control of [...screen.getAllByRole("radio"), ...fields, ...clears]) assert.ok(!control.matches(":disabled"));

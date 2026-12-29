@@ -1,6 +1,7 @@
 import { message } from "../../ui-kit/feedback";
 import { ConsoleIcon } from "../../ui-kit/consoleIcons";
 import { AutoTextarea } from "../../ui-kit/AutoTextarea";
+import { HelpTip } from "../../ui-kit/HelpTip";
 import { Notice } from "../../ui-kit/Notice";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
@@ -113,22 +114,6 @@ export default function BrandingCard() {
             disabled={disabled} previewing={previewingMode || colorChanged}
           />}
           <div className="flex flex-col gap-1.5">
-            <label className="text-body" htmlFor="branding-productName">{t("branding.productName")}</label>
-            <div className="flex items-center gap-1">
-              <Input ref={product} id="branding-productName" disabled={disabled}
-                value={draft?.product_name ?? ""}
-                placeholder={DEFAULT_PRODUCT_NAME}
-                maxLength={PRODUCT_NAME_MAX}
-                onChange={(event) => edit({ product_name: event.target.value })}
-              />
-
-              {draft?.product_name && <Button variant="ghost" size="sm" disabled={disabled} aria-label={tCommon("picker.clear")}
-                iconOnly onClick={() => { edit({ product_name: "" }); product.current?.focus(); }}><ConsoleIcon.close /></Button>}
-              <span className="whitespace-nowrap text-label text-fg-muted">{draft?.product_name?.length ?? 0} / {PRODUCT_NAME_MAX}</span>
-            </div>
-            <span className="text-label text-fg-muted">{t("branding.productNameHint")}</span>
-          </div>
-          <div className="flex flex-col gap-1.5">
             <label className="text-body" htmlFor="branding-consoleTitle">{t("branding.consoleTitle")}</label>
             <div className="flex items-center gap-1">
               <Input ref={title} id="branding-consoleTitle" disabled={disabled}
@@ -142,7 +127,24 @@ export default function BrandingCard() {
                 iconOnly onClick={() => { edit({ console_title: "" }); title.current?.focus(); }}><ConsoleIcon.close /></Button>}
               <span className="whitespace-nowrap text-label text-fg-muted">{draft?.console_title?.length ?? 0} / {CONSOLE_TITLE_MAX}</span>
             </div>
-            <span className="text-label text-fg-muted">{t("branding.consoleTitleHint")}</span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-1">
+              <label className="text-body" htmlFor="branding-productName">{t("branding.productName")}</label>
+              <HelpTip content={t("branding.productNameHelp")} />
+            </div>
+            <div className="flex items-center gap-1">
+              <Input ref={product} id="branding-productName" disabled={disabled}
+                value={draft?.product_name ?? ""}
+                placeholder={DEFAULT_PRODUCT_NAME}
+                maxLength={PRODUCT_NAME_MAX}
+                onChange={(event) => edit({ product_name: event.target.value })}
+              />
+
+              {draft?.product_name && <Button variant="ghost" size="sm" disabled={disabled} aria-label={tCommon("picker.clear")}
+                iconOnly onClick={() => { edit({ product_name: "" }); product.current?.focus(); }}><ConsoleIcon.close /></Button>}
+              <span className="whitespace-nowrap text-label text-fg-muted">{draft?.product_name?.length ?? 0} / {PRODUCT_NAME_MAX}</span>
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <label className="text-body" htmlFor="branding-loginDescription">{t("branding.loginDescription")}</label>

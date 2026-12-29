@@ -21,7 +21,7 @@ export interface SettingsCard {
 export const SHOW_TEMPLATE_REPOSITORY_SETTINGS = false;
 
 export const SETTINGS_CARDS: readonly SettingsCard[] = [
-  { anchor: "branding", category: "general", titleKey: "branding.title", termKeys: ["branding.logo", "branding.themeMode", "branding.themeColor", "branding.productName", "branding.consoleTitle", "branding.loginDescription"] },
+  { anchor: "branding", category: "general", titleKey: "branding.title", termKeys: ["branding.logo", "branding.themeMode", "branding.themeColor", "branding.consoleTitle", "branding.productName", "branding.loginDescription"] },
   { anchor: "experience", category: "general", titleKey: "experience.title", termKeys: ["experience.reset", "experience.changePassword"] },
   { anchor: "access-address", category: "access", titleKey: "accessAddress.title", termKeys: ["accessAddress.url", "accessAddress.check", "accessAddress.convergence"] },
   { anchor: "listen", category: "access", titleKey: "listen.title", termKeys: ["listen.console", "listen.agent", "listen.gateway"] },
