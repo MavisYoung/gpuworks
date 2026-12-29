@@ -196,8 +196,18 @@ func (s *Service) evaluateLaunchPreflight(ctx context.Context, eng deploy.Engine
 }
 
 // PreflightDistributedEdit validates the command the edited deployment would
-// use on every rank before the API plans or persists the change.
+// use on every rank before the API plans or persists the change. Non-default
+// tenant refusals are scrubbed with tenantRefusal so host RDMA rail netdevs,
+// compute-network names, and addresses never leak across tenant boundaries.
 func (s *Service) PreflightDistributedEdit(ctx context.Context, dep *store.Deployment, req *dto.DeployRequest, eng deploy.Engine, launch deploy.Materialized, snapshot deploy.CatalogSelection, model *store.Model) error {
+	err := s.preflightDistributedEdit(ctx, dep, req, eng, launch, snapshot, model)
+	if err != nil && dep != nil && dep.TenantID != 0 && dep.TenantID != store.DefaultTenantID {
+		return tenantRefusal(err)
+	}
+	return err
+}
+
+func (s *Service) preflightDistributedEdit(ctx context.Context, dep *store.Deployment, req *dto.DeployRequest, eng deploy.Engine, launch deploy.Materialized, snapshot deploy.CatalogSelection, model *store.Model) error {
 	dp, err := deploy.PlacementDataParallel(eng.Name(), launch.Quick.DP, launch.TemplateResidual, launch.UserResidual)
 	if err != nil {
 		return err

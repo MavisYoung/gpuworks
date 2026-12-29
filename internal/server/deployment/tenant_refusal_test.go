@@ -9,6 +9,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
+	"gpuworks.ai/gpuworks/internal/server/deploy"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/placement"
 	"gpuworks.ai/gpuworks/internal/server/store"
@@ -156,5 +157,71 @@ func TestTenantRankTransportInvalidHidesRailsAndIPs(t *testing.T) {
 		if strings.Contains(product.Error(), secret) {
 			t.Fatalf("create refusal text leaked %q: %s", secret, product.Error())
 		}
+	}
+
+	// Non-default tenant distributed edit refusal (PUT /api/v1/deployments/{id})
+	// must also scrub available rails and raw English prose, while default-tenant
+	// edits preserve available rails for platform operators.
+	autoReq := req
+	autoReq.ContainerOverrides = nil
+	autoReq.Name = "tenant-kunlun-edit"
+	created, err := svc.Create(t.Context(), Caller{Tenant: store.TenantID(2), Account: 9}, autoReq)
+	if err != nil {
+		t.Fatalf("create auto-populated deployment: %v", err)
+	}
+	storedDep, err := svc.d.Store.GetDeployment(created.ID)
+	if err != nil {
+		t.Fatalf("get stored deployment: %v", err)
+	}
+	eng, err := deploy.SelectEngine(storedDep.Engine)
+	if err != nil {
+		t.Fatalf("select engine: %v", err)
+	}
+	nodeA, err := svc.d.Store.NodeWithGPUs("node-a")
+	if err != nil {
+		t.Fatalf("load node-a: %v", err)
+	}
+	runEdit := func(dep *store.Deployment, editReq dto.DeployRequest) error {
+		t.Helper()
+		launch, err := svc.MaterializeEditedLaunch(eng.Name(), &editReq, dep, model, deploy.CatalogSelection{}, nodeA, deploy.LaunchConfig{})
+		if err != nil {
+			t.Fatalf("materialize edited launch: %v", err)
+		}
+		return svc.PreflightDistributedEdit(t.Context(), dep, &editReq, eng, launch, deploy.CatalogSelection{}, model)
+	}
+	badEditReq := req
+	badEditReq.Name = storedDep.Name
+	editErr := runEdit(storedDep, badEditReq)
+	var editProduct *messages.ProductError
+	if !errors.As(editErr, &editProduct) || editProduct.Code() != messages.ErrorRankTransportEnvInvalid {
+		t.Fatalf("tenant edit err = %v, want %s", editErr, messages.ErrorRankTransportEnvInvalid)
+	}
+	if _, leaked := editProduct.Params()["available"]; leaked {
+		t.Fatalf("tenant edit refusal leaked available param: %+v", editProduct.Params())
+	}
+	if editProduct.Params()["node"] != "node-a" {
+		t.Fatalf("tenant edit refusal node = %v, want node-a", editProduct.Params()["node"])
+	}
+	if editProduct.Error() != tenantRefusalText {
+		t.Fatalf("tenant edit refusal text = %q, want %q", editProduct.Error(), tenantRefusalText)
+	}
+	for _, secret := range []string{"ens1f0", "ens1f1", "enp8s0f0", "enp8s0f1", "198.51.100.10", "198.51.100.20"} {
+		if strings.Contains(editProduct.Error(), secret) {
+			t.Fatalf("tenant edit refusal text leaked %q: %s", secret, editProduct.Error())
+		}
+	}
+
+	// Default-tenant edit retains available rails for platform administrators.
+	adminDep := *storedDep
+	adminDep.TenantID = store.DefaultTenantID
+	adminEditReq := req
+	adminEditReq.Name = storedDep.Name
+	adminErr := runEdit(&adminDep, adminEditReq)
+	var adminProduct *messages.ProductError
+	if !errors.As(adminErr, &adminProduct) || adminProduct.Code() != messages.ErrorRankTransportEnvInvalid {
+		t.Fatalf("default-tenant edit err = %v, want %s", adminErr, messages.ErrorRankTransportEnvInvalid)
+	}
+	if got, _ := adminProduct.Params()["available"].(string); got != "ens1f0, ens1f1" {
+		t.Fatalf("default-tenant edit available = %q, want %q", got, "ens1f0, ens1f1")
 	}
 }
