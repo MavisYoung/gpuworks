@@ -23,7 +23,7 @@ import (
 type client struct {
 	conn *ssh.ServerConn
 	user account
-	sftp []string
+	cfg  Config
 
 	mu        sync.Mutex
 	listeners map[string]net.Listener // those the client asked for, by their name
@@ -102,7 +102,7 @@ func (s *session) request(req *ssh.Request) bool {
 		return ssh.Unmarshal(req.Payload, &m) == nil && s.start([]string{"-c", m.Command})
 	case "subsystem":
 		var m struct{ Name string }
-		return ssh.Unmarshal(req.Payload, &m) == nil && m.Name == "sftp" && s.run(s.sftp[0], s.sftp)
+		return ssh.Unmarshal(req.Payload, &m) == nil && m.Name == "sftp" && s.run(s.cfg.SFTP[0], s.cfg.SFTP)
 	}
 	return false
 }
@@ -177,6 +177,9 @@ func (s *session) run(path string, argv []string) bool {
 		return false
 	}
 	s.proc = cmd.Process
+	if s.cfg.Started != nil {
+		s.cfg.Started(s.proc.Pid)
+	}
 	go func() {
 		err := cmd.Wait()
 		if s.master != nil {

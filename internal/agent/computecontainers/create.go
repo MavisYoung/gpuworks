@@ -64,7 +64,7 @@ func (w *worker) workload(ctx context.Context, spec proto.ComputeContainer, imag
 		Mounts: append(mounts, runtime.Mount{Source: access, Target: proto.ComputeContainerAccessDir, ReadOnly: true},
 			runtime.Mount{Source: guest, Target: ccguest.Path, ReadOnly: true}),
 		ShmBytes:   spec.ShmBytes,
-		Resources:  runtime.ResourceLimits{CPUMillis: spec.CPUMillis, MemoryBytes: spec.MemoryBytes, PidsLimit: spec.PidsLimit},
+		Resources:  runtime.ResourceLimits{CPUMillis: spec.CPUMillis, MemoryBytes: spec.MemoryBytes, PidsLimit: spec.PidsLimit, OOMScoreAdj: ccguest.OOMScoreAdj},
 		Network:    runtime.Network(ccnet.Network),
 		Hostname:   hostname(spec),
 		KeepStdin:  true,

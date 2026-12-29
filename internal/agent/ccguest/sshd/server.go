@@ -36,7 +36,9 @@ type Config struct {
 	// SFTP is the command that runs ServeSFTP. It is a process of its own,
 	// so that it has the rights of the user who logged in.
 	SFTP []string
-	Log  *slog.Logger
+	// Started is told of every process started for a user; nil is nobody.
+	Started func(pid int)
+	Log     *slog.Logger
 }
 
 // Serve serves until the listener fails.
@@ -115,7 +117,7 @@ func login(c net.Conn, config *ssh.ServerConfig, cfg Config) {
 	if err != nil {
 		return
 	}
-	client := &client{conn: conn, user: user, sftp: cfg.SFTP, listeners: map[string]net.Listener{}}
+	client := &client{conn: conn, user: user, cfg: cfg, listeners: map[string]net.Listener{}}
 	defer client.stopListening()
 	go client.globalRequests(requests)
 	for nch := range channels {

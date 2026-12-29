@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -196,6 +197,7 @@ func (i *initProcess) startProgram(argv []string) {
 		i.ended(code)
 		return
 	}
+	expendable(pid)
 	i.program = pid
 }
 
@@ -216,6 +218,12 @@ func spawn(argv []string, input bool) (int, error) {
 	return syscall.ForkExec(path, argv, &syscall.ProcAttr{
 		Env: os.Environ(), Files: []uintptr{in.Fd(), os.Stdout.Fd(), os.Stderr.Fd()}, Sys: &syscall.SysProcAttr{Setsid: true},
 	})
+}
+
+// expendable gives a process of the user's, and what it starts from now on,
+// the usual chance to be killed when memory runs out (OOMScoreAdj).
+func expendable(pid int) {
+	_ = os.WriteFile("/proc/"+strconv.Itoa(pid)+"/oom_score_adj", []byte("0"), 0)
 }
 
 // setName names this process, as ps and the node see it (endedPrefix).
