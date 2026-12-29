@@ -5,7 +5,6 @@ package sshd
 import (
 	"bytes"
 	"encoding/pem"
-	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -151,6 +150,6 @@ func TestSCPKeepsToItsDirectory(t *testing.T) {
 		t.Error("half a file is taken for a whole one")
 	}
 	if err := serveSCP([]string{"-f", "-t", inside}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
-		t.Error(fmt.Sprint("both sides at once"))
+		t.Error("both sides at once")
 	}
 }
