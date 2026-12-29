@@ -562,3 +562,15 @@ test("the sticky footer rule in layers.css still finds a centred dialog's Dialog
     unmount();
   }
 });
+
+test("the tooltip wrapping rule in layers.css still matches a Zeron Tooltip popup", async () => {
+  const layers = readFileSync(new URL("../src/theme/layers.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const match = [...layers.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
+    ([, sel, body]) => /\[role=["']?tooltip["']?\]/.test(sel) && /overflow-wrap:\s*anywhere\b/.test(body),
+  );
+  assert.ok(match, "layers.css sets overflow-wrap: anywhere on [role=\"tooltip\"]");
+  const selector = match[1].trim();
+  render(<Tooltip defaultOpen content="SHA256:CgS1MGKwAUOux83pNhKeYC7XU1LHovPJG2G9dqw4VJk"><button type="button">Status</button></Tooltip>);
+  const tip = await screen.findByRole("tooltip");
+  assert.equal(tip.matches(selector), true);
+});

@@ -57,6 +57,8 @@ export { Select, SelectContent, SelectItem, SelectTrigger } from "../ui-kit/Sele
 export { Pager } from "../ui-kit/Pager";
 export { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+// The framed table of the console, for a table ResourceTable cannot draw (a fixed set of facts, a short list in a dialog).
+export { FramedTable } from "../ui-kit/FramedTable";
 export { Field, FieldDescription, FieldError, FieldLabel } from "../components/ui/field";
 export { Container, ContainerBody, ContainerHeader } from "../components/ui/container";
 export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../components/ui/accordion";
