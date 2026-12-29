@@ -18,11 +18,11 @@ See the [configuration reference](../reference/configuration.md#算力容器的-
 
 1. Under **Compute containers → SSH keys**, add your public key: the line in `~/.ssh/id_ed25519.pub` on your machine. If there is none, run `ssh-keygen -t ed25519` first.
 2. On the **Containers** tab choose **New container** and fill in the name, image, GPU model and count. A count of 0 uses the CPU only.
-3. Choose what to run:
-   - **Nothing**: the image's program does not start; log in and start what you need. Choose this for development.
-   - **The image's program**: the Jupyter an image comes with, for example.
-   - **A command**: `/bin/sh` runs what you enter.
-4. Choose a data volume. It is mounted at `/workspace` and stays when the container is deleted, so keep files you need for long there.
+3. Choose a data volume. It is mounted at `/workspace` and stays when the container is deleted, so keep files you need for long there.
+4. Choose what to **Run at start**. SSH and the web terminal work whichever you choose:
+   - **Nothing**: log in and start what you need. Choose this for development.
+   - **The image's program**: the image's `ENTRYPOINT` and `CMD`, for example the Jupyter it comes with.
+   - **A command**: `/bin/sh` runs it, and it can have several lines. It replaces the image's program.
 5. Add a port for each service in the container that you want to reach from a browser.
 6. Choose **Create and start**. When not enough GPUs are free, wait in the queue or take one of the other models and counts offered.
 
@@ -99,7 +99,7 @@ Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The rest
 
 <!-- translation-source-sha256: b00fbc290e97216c6883d4204a8dd22a08695644ecb601c94d1a74faa9b779b0 ## Open Nodes and Entries (Administrators) -->
 
-<!-- translation-source-sha256: 4a315f4a1051568df642c85b14c3780d7eb5da3151f8aa596a36b1d2691bef3f ## Create a Container -->
+<!-- translation-source-sha256: 22882249dd309b88dcff912396f1818c3feff9cc7940eae868d81c551eb24831 ## Create a Container -->
 
 <!-- translation-source-sha256: 9f9cf6559f5a0ed62a7c27038e86e0f64b3b5101c4c5c7c3ef6192343f42bccd ## Connect over SSH -->
 

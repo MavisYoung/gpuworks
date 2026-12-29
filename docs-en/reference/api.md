@@ -3789,7 +3789,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 9a8b7e5e822f67106dfab9d6f9199a0c911262027157eeeca57f3ea446b82c87 ## Web Terminal -->
 
-<!-- translation-source-sha256: a01a46a215fc1ec3d7f115ebc997b824c34d15fe41c388bcc1cb5a1341d5d1a7 ## Compute containers -->
+<!-- translation-source-sha256: aa9092950d4b3b6cf164829e55b80d94888095d844ebe52844c168c0668c1e03 ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 

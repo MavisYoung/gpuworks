@@ -258,9 +258,9 @@ test("a container runs the image's program or a command only when asked to", asy
   await user.click(within(dialog).getByRole("tab", { name: t.create.launchCommand }));
   await user.click(submit);
   assert.ok(await within(dialog).findByText(t.create.commandRequired));
-  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.create.command}`) }), "python serve.py | tee log");
+  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.create.command}`) }), "cd /workspace{Enter}python serve.py | tee log");
   await user.click(submit);
-  assert.deepEqual(await sent(2), { run_program: undefined, entrypoint: ["/bin/sh", "-c", "python serve.py | tee log"] });
+  assert.deepEqual(await sent(2), { run_program: undefined, entrypoint: ["/bin/sh", "-c", "cd /workspace\npython serve.py | tee log"] });
 });
 
 test("data volumes offer what each one's actions list", async () => {
