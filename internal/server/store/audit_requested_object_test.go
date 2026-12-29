@@ -35,6 +35,7 @@ func TestRequestedAuditObjects(t *testing.T) {
 		auditObjectSSHKey:            {[]string{"4"}, []string{"ssh-ed25519"}},
 		auditObjectSavedImage:        {[]string{"12"}, []string{"mine"}},
 		auditObjectSharedDir:         {[]string{"4"}, []string{"datasets"}},
+		auditObjectTerminalSession:   {[]string{"4"}, []string{"sess-1"}},
 		auditObjectEvent:             {nil, []string{"1"}},
 		"gadget":                     {nil, []string{"1"}},
 	} {

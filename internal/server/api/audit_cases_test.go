@@ -38,6 +38,9 @@ var auditCases = map[string][]auditCase{
 	"POST /api/v1/auth/password": {ownCase(func(t *testing.T, _ *tokenRig) (string, string) {
 		return "/api/v1/auth/password", signInBody(t, map[string]string{"current_password": testPassword, "new_password": "gpuworks-new-test-password-2026"})
 	})},
+	"POST /api/v1/auth/step-up": {ownCase(func(t *testing.T, _ *tokenRig) (string, string) {
+		return "/api/v1/auth/step-up", signInBody(t, map[string]string{"password": testPassword})
+	})},
 	"POST /api/v1/auth/mfa/totp/enrollment": {enrollmentCase},
 	"POST /api/v1/auth/mfa/totp": {ownCase(func(t *testing.T, rig *tokenRig) (string, string) {
 		e := startTOTP(t, rig.st, store.DefaultTenantID, 1, time.Now())

@@ -94,8 +94,8 @@ test("each switch states its risk on the page and keeps the limits behind its he
   const user = renderCard();
   await waitFor(() => assert.ok(!disabled(toggle())));
   const marks = screen.getAllByRole("button", { name: locale.common.helpTip.label });
-  assert.equal(marks.length, 3);
-  for (const [i, help] of [s.previewNetworkHelp, s.inferenceOpenAccessHelp, s.containerHostAccessHelp].entries()) {
+  assert.equal(marks.length, 4);
+  for (const [i, help] of [s.previewNetworkHelp, s.inferenceOpenAccessHelp, s.containerHostAccessHelp, s.stepUpHelp].entries()) {
     assert.equal(Boolean(screen.queryByText(help)), false);
     await user.hover(marks[i]);
     await waitFor(() => assert.ok(screen.getAllByRole("tooltip").some((tip) => tip.textContent === help)));
@@ -283,4 +283,16 @@ test("without the fragment the card does not move the page", () => {
   } finally {
     proto.scrollIntoView = originalScroll;
   }
+});
+
+test("changing step_up_mode patches only step_up_mode", async () => {
+  const api = stub({ load: async () => ({ ...off, step_up_mode: "off" }) });
+  const user = renderCard();
+  await waitFor(() => assert.ok(!disabled(toggle())));
+  const select = screen.getByLabelText(s.stepUpMode);
+  await user.click(select);
+  await user.click(await screen.findByText(s.stepUpPassword));
+  assert.equal(api.updates.length, 0);
+  await saveAndExpectNewSavedToast(user);
+  await waitFor(() => assert.deepEqual(api.updates, [{ step_up_mode: "password" }]));
 });

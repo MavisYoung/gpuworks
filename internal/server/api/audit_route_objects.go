@@ -20,6 +20,7 @@ var auditRouteNames = map[string]string{
 	"POST /api/v1/auth/mfa/totp/enrollment": auth.AuditMFAEnrollStart,
 	"POST /api/v1/auth/mfa/totp":            auth.AuditMFAEnrollConfirm,
 	"POST /api/v1/auth/mfa/{method}/remove": auth.AuditMFARemove,
+	"POST /api/v1/auth/step-up":             auth.AuditStepUp,
 	"POST /api/v1/notices/read":             auth.AuditNoticesRead,
 
 	"POST /api/v1/users":                                auth.AuditUserCreate,
@@ -78,6 +79,7 @@ var auditRouteObjects = map[string]string{
 	"/api/v1/slurm/clusters/{uuid}":              "slurm_cluster",
 	"/api/v1/storages/{id}":                      "storage",
 	"/api/v1/tenants/{id}":                       "tenant",
+	"/api/v1/terminal/sessions/{id}":             "terminal_session",
 	"/api/v1/users/{id}":                         "user",
 	"/api/v1/ssh-keys/{id}":                      "ssh_key",
 	"/api/v1/compute-containers/{id}":            "compute_container",

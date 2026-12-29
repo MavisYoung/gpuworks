@@ -25,6 +25,8 @@ import { Suspense, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import SessionBoundary from "./components/SessionBoundary";
 import ClusterUpgradeBoundary from "./components/ClusterUpgradeScreen";
+import StepUpDialog from "./components/StepUpDialog";
+import { cancelStepUp } from "./stepUp";
 import UserMenu from "./components/UserMenu";
 import { StorageDetailRedirect } from "./pages/storage/storageLinks";
 import { NetworkDetailRedirect } from "./pages/networks/networkLinks";
@@ -92,6 +94,7 @@ export default function App() {
   // After signing out, a tenant's user lands on their tenant's sign-in page,
   // the path /auth/me gave; the default tenant's /login keeps the address.
   const signedOut = useCallback((signInPath?: string) => {
+    cancelStepUp();
     signOutPlayground();
     // The default tenant's page is where the console already goes; only a
     // path of this console is followed.
@@ -102,6 +105,7 @@ export default function App() {
       <FeedbackHost />
       <SessionBoundary onLogout={signedOut}>
         {(logout) => <AppErrorBoundary>
+          <StepUpDialog />
           <Routes>
             <Route path="/login" element={<Navigate to="/" replace />} />
             <Route path="/t/:slug/login" element={<Navigate to="/" replace />} />
