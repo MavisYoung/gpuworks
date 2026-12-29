@@ -514,7 +514,7 @@
       "editTitle": "Edit proxy",
       "httpProxyHint": "For http:// addresses. Enter the username and password below.",
       "httpsProxyHint": "For https:// addresses. Enter at least one proxy (one covers both protocols).",
-      "noProxyHint": "Addresses that bypass the proxy, separated by commas.", "noProxyHelp": "The node agent automatically adds loopback and management node addresses.",
+      "noProxyHint": "Addresses that bypass the proxy, separated by commas.", "noProxyHelp": "Supports hostnames, IPs, CIDRs and domain suffixes, e.g. registry.corp,10.0.0.0/8,.corp. The node agent automatically adds loopback and management node addresses.",
       "username": "User name",
       "password": "Password",
       "passwordKeepHelp": "A password is stored; leave empty to keep it.",
