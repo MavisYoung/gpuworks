@@ -4,22 +4,25 @@
 
 | 网页导入文件 | 模型和精度 | 一台节点 | 两台节点 |
 | --- | --- | --- | --- |
-| qwen06-oam.tgz | Qwen3-0.6B，原版 BF16，FP16 计算，SWR XRE r3 | 1 / 2 / 4 / 8 卡 | 每机 1 / 2 / 4 / 8 卡 |
-| qwen27-oam.tgz | Qwen3.8-27B，原版 BF16，FP16 计算；两套多卡档位固定 SWR XRE r2（整卡与 r3 一致），单卡档（`bf16-vllm-kunlun-oam-qwen27-single-card`）固定 Docker Hub XRE r1 | 1 / 2 / 4 / 8 卡 | 每机 1 / 2 / 4 / 8 卡 |
-| qwen4-oam.tgz | Qwen4-35B-A3B，原版 FP8，FP16 计算，SWR XRE r2 | 1 卡 | — |
-| 可选的 flash-oam.tgz | Qwen3.8-Flash-Next，原版 BF16，BF16 计算，另备已验证的定制 Qwen4Exp 镜像 | 8 卡 | 每机 4 卡 |
+| qwen06-oam.tgz | Qwen3-0.6B，原版 BF16，FP16 计算，SWR XRE r4 | 1 / 2 / 4 / 8 卡 | 每机 1 / 2 / 4 / 8 卡 |
+| qwen27-oam.tgz | Qwen3.8-27B，原版 BF16，FP16 计算；两套多卡档位固定 SWR XRE r4（`trial` 启用原生性能钩子，`debug32` 保持关闭对照），单卡档（`bf16-vllm-kunlun-oam-qwen27-single-card`）固定 Docker Hub XRE r1 | 1 / 2 / 4 / 8 卡 | 每机 1 / 2 / 4 / 8 卡 |
+| qwen4-oam.tgz | Qwen4-35B-A3B，原版 FP8，FP16 计算，SWR XRE r4 | 1 卡 | — |
+| 可选的 flash-oam.tgz | Qwen3.8-Flash-Next，原版 BF16，BF16 计算，原生 SWR XRE r4 已提供单机八卡 Dense 与 MTP3 档（见 `kunlun-oam-flash-256k`）；双机需另备定制镜像 | 8 卡 | 每机 4 卡 |
 
-27B 多卡试用档（`bf16-vllm-kunlun-oam-parallel-trial`）默认最大活跃序列为 32、每批 token 为 8192、上下文为 auto，开启前缀缓存和分块预填充，显存利用率为 0.85，使用 `FULL_AND_PIECEWISE` `[1, 2, 4, 8, 16, 32]` 捕获并启用 BKCL 推理集合通信优化与 `Q38_IDXSEL` / `XPU_USE_FAST_SWIGLU`；`debug32` 档保留保守的 0.70 显存利用率与 `PIECEWISE [1]` 作为排障对照。两档默认保持 SWR `xre5.0.21.46-vllm0.25.1-r2`（`r3` 仅在 VF 场景增加带种子采样 CPU 回退，整卡解码行为与 `r2` 相同）。27B 模板默认未启用 MTP。其原版权重 revision 为 `1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0`。
+27B 多卡试用档（`bf16-vllm-kunlun-oam-parallel-trial`）固定 SWR `xre5.0.21.46-vllm0.25.1-r4`，默认最大活跃序列为 32、每批 token 为 8192、上下文为 auto，开启前缀缓存和分块预填充，显存利用率为 0.85，使用 `FULL_AND_PIECEWISE` `[1, 2, 4, 8, 16, 32]` 捕获，启用 BKCL 推理集合通信优化（`BKCL_SKIP_STREAM_SYNC=0`）、`Q38_IDXSEL` / `XPU_USE_FAST_SWIGLU` 与已验证的 `r4` 原生运行时性能钩子（`ENABLE_KUNLUN_PERF_PATCHES=1`、`KL_OPT_KL_LINEAR=1`、`KL_OPT_KL_LMHEAD=1`、`KL_OPT_FUSED_SNR=1`、`KL_OPT_DIRECT_RMS_GATED=1`、`KL_OPT_PACKED_GDN=1`、`KL_OPT_FAST_EXP=1`、`KL_OPT_MTP_VERIFIER=0`）；`debug32` 档同样指向 `xre5.0.21.46-vllm0.25.1-r4`，但保持关闭 `ENABLE_KUNLUN_PERF_PATCHES` 并沿用保守的 0.70 显存利用率与 `PIECEWISE [1]` 作为排障对照。27B 模板默认未启用 MTP。单卡回退档（`bf16-vllm-kunlun-oam-qwen27-single-card`）保持 Docker Hub `xre5.0.21.46-vllm0.25.1-r1` 不变。其原版权重 revision 为 `1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0`。
 
-Flash-Next revision 为 `de4b8e4d43b917e7706784d8bb445c9af86a3540`。使用公开镜像时请导入 [kunlun-oam-flash-256k](../kunlun-oam-flash-256k/README.md) 中的单机八卡 BF16 分段图档。可选导入包是定制镜像的 Dense/MTP3 配方，跨机配置、重启恢复、长文本质量与性能均须现场测量。公开 r2 跑此配方时首条聊天可能因缺少 SHORT_CONV 复制函数而失败。
+Flash-Next revision 为 `de4b8e4d43b917e7706784d8bb445c9af86a3540`。使用原生 `r4` 镜像时请导入 [kunlun-oam-flash-256k](../kunlun-oam-flash-256k/README.md) 中的单机八卡 BF16 分段图档或 MTP3 档（两档均需 `--no-enable-prefix-caching`，在 `r3`/`r4` 上开启前缀缓存会触发 `SHORT_CONV` 断言）。可选独立导入包是定制镜像的跨机 Dense/MTP3 配方，跨机配置、重启恢复、长文本质量与性能均须现场测量。
 
 27B 归档（模型 `qwen/qwen3.8-27b`）包含三个试用规格：`bf16-vllm-kunlun-oam-parallel-trial`、`bf16-vllm-kunlun-oam-parallel-debug32` 与 `bf16-vllm-kunlun-oam-qwen27-single-card`。单卡档仅允许单机一张卡。32 序列档（`bf16-vllm-kunlun-oam-parallel-debug32`）允许自动选一张卡，原有试用档（`bf16-vllm-kunlun-oam-parallel-trial`）保留自动选择多张卡的行为。模板导入按名称更新。曾导入 2K 短文本试用档的客户，可在推理模板详情中删除用户规格 `bf16-vllm-kunlun-oam-short-throughput`；已有部署引用时先查看引用并安排迁移。请保留多卡规格 `bf16-vllm-kunlun-oam-parallel-trial`。
 
 ## 镜像摘要与真机验证记录
 
-- **SWR `xre5.0.21.46-vllm0.25.1-r2` 匿名拉取核验（2026-12-28）**：`swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:xre5.0.21.46-vllm0.25.1-r2` 的 OCI manifest 摘要为 `sha256:9a4bc028df50a8e65ab74f6bc58cc77b69c32ec5537a052e4217d91d9b528aa0`，config 摘要为 `sha256:a39a71380f695545ce61797b548de2a3758158ef9cb4b6df9f56fad2ecb03545`（无凭据 OCI v2 manifest `GET` 与 config/layer blob `HEAD` 均返回 `HTTP 200`）。
-- **已验证拓扑**：2026-12-25 在单机 8× 96 GiB P800 OAM 上以 `xre5.0.21.46-vllm0.25.1-r3` 完成 `qwen/qwen3.8-27b` 单机 TP8 真机验证（整卡解码路径与 `r2` 一致，`r3` 仅针对 VF 设备增加带种子 CPU 采样回退）；2026-12-28 在 8× 96 GiB P800 OAM 核验中复核了单机 TP8 覆盖范围与非 TP8 余量风险。
-- **待真机验证拓扑与显存余量提示**：`bf16-vllm-kunlun-oam-parallel-trial` 在 `--gpu-memory-utilization 0.85`、`--max-num-batched-tokens 8192` 与 `FULL_AND_PIECEWISE` `[1, 2, 4, 8, 16, 32]` 下的 `1×1`（单张 96 GiB 卡承载约 51.77 GiB 权重）、`1×2`、`1×4` 以及双机拓扑均**待直接真机验证**。若在较小卡数拓扑上遇到图捕获显存不足（OOM），请改选保守的排障对照规格 `bf16-vllm-kunlun-oam-parallel-debug32`（`--gpu-memory-utilization 0.7`、`PIECEWISE [1]`）。
+- **镜像与摘要**：`swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:xre5.0.21.46-vllm0.25.1-r4`（在 `r3` 之上仅新增 0.02 MiB 单层可选性能钩子，未设 `ENABLE_KUNLUN_PERF_PATCHES=1` 时保持完全惰性）。内部制品库已验证 OCI manifest 摘要为 `sha256:4e0e0e9d14272f0a47f70a2cb012d36c7c57c8c96aef2cd92dc6c90d4c9d994a`；**华为云 SWR 镜像同步尚待完成**，发布同步后须复核无凭据 OCI v2 manifest `GET` 与 blob `HEAD`。
+- **原生 `r4` 真机验证（2026-12-28，单机 8× 96 GiB P800 OAM，TP8，零挂载 / zero bind-mount）**：
+  - 下述单用户解码交互速度 `tok/s/u` 由观测 `TPOT` 推导（`1000 / TPOT(ms)`，不含 TTFT，不同于墙钟总吞吐除以并发）；总吞吐 `agg tok/s` 为墙钟窗口观测值；投机解码 `accept_len` 为引擎上报的每步平均接受 token 数（非 chunk 推导比例）。
+  - **Non-MTP（对应 `bf16-vllm-kunlun-oam-parallel-trial` 默认配置）**：`C=1` 推导单用户解码交互速度 `76.05 tok/s/u`（观测 `TPOT = 13.15 ms`，`TTFT = 311.0 ms`）；`C=8` 墙钟总输出 `449.93 agg tok/s`；`C=16` 墙钟总输出 `795.00 agg tok/s`；`C=32` 墙钟总输出 `1,243.06 agg tok/s`；4/4 严格功能与稳定性门禁全部通过（PASS）。
+  - **MTP3（同镜像原生 `r4` 零挂载对照验证；当前模板默认不启用 MTP）**：`C=1` 推导单用户解码交互速度 `77.44 tok/s/u`（观测 `TPOT = 12.91 ms`，引擎上报 `accept_len = 2.43`）；`C=16` 墙钟总输出 `649.54 agg tok/s`（引擎上报 `accept_len = 2.55`）；4/4 严格功能与稳定性门禁全部通过（PASS）。
+- **待真机验证拓扑与显存余量提示**：`bf16-vllm-kunlun-oam-parallel-trial` 在 `--gpu-memory-utilization 0.85`、`--max-num-batched-tokens 8192` 与 `FULL_AND_PIECEWISE` `[1, 2, 4, 8, 16, 32]` 下的 `1×1`（单张 96 GiB 卡承载约 51.77 GiB 权重）、`1×2`、`1×4` 以及双机拓扑均**待直接真机验证**。若在较小卡数拓扑上遇到图捕获显存不足（OOM），请改选保守的排障对照规格 `bf16-vllm-kunlun-oam-parallel-debug32`（`--gpu-memory-utilization 0.7`、`PIECEWISE [1]`，未启用 `ENABLE_KUNLUN_PERF_PATCHES`）。
 
 PCIe 现场专用镜像的 eager、FULL_DECODE_ONLY 与固定卡对 131072 上下文配方依赖各自的镜像和设备拓扑。公开 r1 在 OAM 上的实际上下文容量、跨机集合通信、正确出字与性能均待真机验证。
 

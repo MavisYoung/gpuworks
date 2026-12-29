@@ -61,6 +61,11 @@ func renderFlashNextTP8Catalog(t *testing.T, recipeDir string) string {
 }
 
 func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
+	const (
+		vllmR4Image   = "swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:xre5.0.21.46-vllm0.25.1-r4"
+		vllmR1Image   = "gpuworks/gpuworks-runner:xre5.0.21.46-vllm0.25.1-r1"
+		sglangR2Image = "swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-runner:xre5.49.0.0-sglang0.5.22-r2"
+	)
 	type specExpectation struct {
 		accept       []placement.GPU
 		reject       []placement.GPU
@@ -80,6 +85,7 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 			specs:  3,
 			specCases: map[string]specExpectation{
 				"bf16-vllm-kunlun-oam-qwen06-single-host": {
+					wantImage: vllmR4Image,
 					accept: []placement.GPU{
 						oamGPU(1, 2, 2, 1, 1, 96, false),
 						oamGPU(1, 4, 0, 1, 1, 96, false),
@@ -93,6 +99,7 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 					},
 				},
 				"bf16-vllm-kunlun-oam-qwen06-two-host": {
+					wantImage: vllmR4Image,
 					accept: []placement.GPU{
 						oamGPU(2, 1, 2, 1, 1, 96, false),
 						oamGPU(2, 4, 8, 1, 1, 96, false),
@@ -106,6 +113,7 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 					},
 				},
 				"bf16-vllm-kunlun-oam-qwen06-single-card": {
+					wantImage: vllmR4Image,
 					accept: []placement.GPU{
 						oamGPU(1, 1, 1, 1, 1, 96, false),
 					},
@@ -123,6 +131,7 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 			specs:  3,
 			specCases: map[string]specExpectation{
 				"bf16-vllm-kunlun-oam-parallel-trial": {
+					wantImage: vllmR4Image,
 					accept: []placement.GPU{
 						oamGPU(1, 1, 1, 1, 1, 96, true),
 						oamGPU(1, 1, 0, 1, 1, 96, false),
@@ -139,6 +148,7 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 					},
 				},
 				"bf16-vllm-kunlun-oam-parallel-debug32": {
+					wantImage: vllmR4Image,
 					accept: []placement.GPU{
 						oamGPU(1, 1, 0, 1, 1, 96, true),
 						oamGPU(1, 4, 4, 1, 1, 96, false),
@@ -152,6 +162,7 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 					},
 				},
 				"bf16-vllm-kunlun-oam-qwen27-single-card": {
+					wantImage: vllmR1Image,
 					accept: []placement.GPU{
 						oamGPU(1, 1, 1, 1, 1, 96, false),
 					},
@@ -166,10 +177,24 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 		{
 			dir:    "kunlun-oam-flash-256k",
 			models: 2,
-			specs:  3,
+			specs:  4,
 			specCases: map[string]specExpectation{
-				"bf16-vllm-kunlun-oam-tp8-piecewise-r2": {
+				"bf16-vllm-kunlun-oam-tp8-piecewise-r4": {
 					wantShmBytes: 17179869184,
+					wantImage:    vllmR4Image,
+					accept: []placement.GPU{
+						oamGPU(1, 8, 8, 1, 1, 96, false),
+						oamGPU(1, 8, 0, 1, 1, 96, false),
+					},
+					reject: []placement.GPU{
+						oamGPU(1, 4, 4, 1, 1, 96, false),
+						oamGPU(2, 4, 8, 1, 1, 96, false),
+						oamGPU(1, 8, 8, 1, 1, 48, false),
+					},
+				},
+				"bf16-vllm-kunlun-oam-tp8-mtp3-r4": {
+					wantShmBytes: 17179869184,
+					wantImage:    vllmR4Image,
 					accept: []placement.GPU{
 						oamGPU(1, 8, 8, 1, 1, 96, false),
 						oamGPU(1, 8, 0, 1, 1, 96, false),
@@ -214,6 +239,7 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 			specs:  1,
 			specCases: map[string]specExpectation{
 				"fp8-vllm-kunlun-oam-qwen4-single-card": {
+					wantImage: vllmR4Image,
 					accept: []placement.GPU{
 						oamGPU(1, 1, 1, 1, 1, 96, false),
 						oamGPU(1, 1, 0, 1, 1, 96, false),
@@ -233,6 +259,7 @@ func TestKunlunOAMOptionalPackagesImportAndResolve(t *testing.T) {
 			specCases: map[string]specExpectation{
 				"w4a8-sglang-kunlun-oam-tp8-dspark-512k": {
 					wantShmBytes: 68719476736,
+					wantImage:    sglangR2Image,
 					accept: []placement.GPU{
 						oamGPU(1, 8, 8, 1, 1, 96, false),
 						oamGPU(1, 8, 0, 1, 1, 96, false),
