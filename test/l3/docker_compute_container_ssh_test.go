@@ -55,7 +55,7 @@ func (n *computeNode) sshCase(t *testing.T, image string) {
 				t.Errorf("exit code = %d", *n.last(spec.ID).ProgramExitCode)
 			}
 			// The image's user is not root, whoever asks.
-			if got := n.overSSH(t, spec.ID, client, host.PublicKey(), "id -un; echo $FROM_CONSOLE"); got != "dev\nyes" {
+			if got := n.overSSH(t, spec.ID, client, host.PublicKey(), "id -un; echo $FROM_CONSOLE; cat /proc/self/oom_score_adj"); got != "dev\nyes\n0" {
 				t.Errorf("over SSH = %q", got)
 			}
 			began := time.Now()

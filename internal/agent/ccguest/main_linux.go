@@ -26,7 +26,7 @@ func Main(args []string) int {
 		setName("gpuworks-ssh")
 		err = sshd.Serve(sshd.Config{
 			AuthorizedKeys: accessFile(FileAuthorizedKeys), HostKey: accessFile(FileHostKey),
-			SFTP: []string{self, Subcommand, partSFTP}, Log: log,
+			SFTP: []string{self, Subcommand, partSFTP}, Started: expendable, Log: log,
 		})
 	case partSFTP:
 		err = sshd.ServeSFTP()

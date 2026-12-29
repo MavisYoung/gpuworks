@@ -250,7 +250,15 @@ func TestDockerComputeContainersInADisposableDaemon(t *testing.T) {
 			st := n.last(c.ID)
 			return st.State == proto.ComputeContainerRunning && st.ProgramExitCode != nil && *st.ProgramExitCode == 137
 		})
-		n.exec(t, computecontainers.ContainerName(c.ID), "true")
+		// So is one of a terminal or of SSH, and never the platform's.
+		name := computecontainers.ContainerName(c.ID)
+		const outgrow = "echo 0 >/proc/self/oom_score_adj; x=xxxxxxxxxxxxxxxx; while :; do x=$x$x; done"
+		if err := n.command("exec", name, "sh", "-c", outgrow).Run(); err == nil {
+			t.Error("a process outgrew the memory limit")
+		}
+		if got := n.exec(t, name, "cat /proc/1/oom_score_adj; cat /proc/1/comm"); got != "-900\ngw-ended:137" || n.last(c.ID).State != proto.ComputeContainerRunning {
+			t.Errorf("after two kills: %q, %+v", got, n.last(c.ID))
+		}
 		c.Desired = proto.ComputeContainerDesiredDeleted
 		n.apply(c)
 		n.until(t, "removed", func() bool { return n.last(c.ID).Removed })
@@ -321,6 +329,7 @@ CMD ["true"]
 		const volume = "vol-00000000000d"
 		mount := &d.Mounts[0]
 		mount.Rel, mount.Format, mount.LimitBytes = proto.ComputeContainerVolumeRel(volume), proto.ComputeContainerVolumeDisk, 128<<20
+		d.MemoryBytes = 512 << 20 // more than is written: the case is about the disk, not about memory
 		name := computecontainers.ContainerName(d.ID)
 		image := filepath.Join(n.storage, mount.Rel, "disk.img")
 		const fill = "dd if=/dev/zero of=/workspace/big bs=1M count=200 2>&1 | grep -c 'No space left' || true"

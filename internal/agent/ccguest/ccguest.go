@@ -46,6 +46,11 @@ func Command(program []string) []string {
 	return slices.Concat([]string{Path, Subcommand, partInit}, program)
 }
 
+// OOMScoreAdj is what the container is started with. When it is out of memory
+// the kernel then kills something of the user's and not this program, which
+// would end the container. What the user runs is set back to 0 (expendable).
+const OOMScoreAdj = -900
+
 // endedPrefix starts the init process's name (/proc/<pid>/comm) once the
 // program ended; its exit code follows. The name is all the node reads of the
 // container for it: no command is run and no file of the container's opened.

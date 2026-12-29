@@ -79,8 +79,9 @@ func (m *Manager) DialTunnel(ctx context.Context, id string, port int) (net.Conn
 
 // shellCommand prefers bash and falls back to sh. No login shell, for the
 // reason the SSH server's is none either (ccguest/sshd): a login would lose
-// the image's PATH.
-var shellCommand = []string{"/bin/sh", "-c", "if [ -x /bin/bash ]; then exec /bin/bash; fi; exec /bin/sh"}
+// the image's PATH. Like the SSH server's, the shell and what runs in it give
+// up the protection the container starts with (ccguest.OOMScoreAdj).
+var shellCommand = []string{"/bin/sh", "-c", "echo 0 2>/dev/null >/proc/self/oom_score_adj; if [ -x /bin/bash ]; then exec /bin/bash; fi; exec /bin/sh"}
 
 // TerminalSession is the command of a terminal in the container of the
 // compute container ref names (its ID or its container's name), and what ends the

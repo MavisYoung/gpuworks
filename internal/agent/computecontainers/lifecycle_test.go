@@ -24,7 +24,7 @@ func TestCreatedOnceWithItsNetworkLimitsAccessAndCards(t *testing.T) {
 	if cc.Name != ccName || cc.HostNetwork || len(cc.Ports) != 0 || cc.Network != "gpuworks-compute-containers" || cc.Hostname != "alice-dev" || !cc.KeepStdin {
 		t.Fatalf("workload = %+v", cc)
 	}
-	if cc.Resources.CPUMillis != 4000 || cc.Resources.MemoryBytes != 8<<30 || cc.Resources.PidsLimit != 4096 || cc.ShmBytes != 1<<30 {
+	if cc.Resources.CPUMillis != 4000 || cc.Resources.MemoryBytes != 8<<30 || cc.Resources.PidsLimit != 4096 || cc.Resources.OOMScoreAdj >= 0 || cc.ShmBytes != 1<<30 {
 		t.Fatalf("limits = %+v shm %d", cc.Resources, cc.ShmBytes)
 	}
 	for k, v := range map[string]string{
