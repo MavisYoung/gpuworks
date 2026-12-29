@@ -37,3 +37,21 @@ docker build --build-context licence=../.. --target torch --build-arg APT_MIRROR
 ```
 
 The mirrors are used while building only; the PyTorch wheels are checked against the digests of PyTorch's own files. `test.sh` starts containers in the local docker and checks the points above.
+
+## Publish
+
+The tags are in `internal/server/computecontainer/official_images.go`; a published tag never changes, a new build gets the
+next `-rN`. Run `test.sh` first, and for `torch` also a training step on a real GPU. Then, logged in to Huawei SWR:
+
+```sh
+./publish.sh swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-compute-container ssh code torch
+```
+
+Copy what is there to Docker Hub and quay.io instead of building again, so that every registry has the same digest:
+
+```sh
+crane copy --platform linux/amd64 swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-compute-container:<tag> \
+  docker.io/gpuworks/gpuworks-compute-container:<tag>
+```
+
+Nodes pull from Docker Hub or SWR, whichever is faster for them, so both must be public before a server offers a new tag.
