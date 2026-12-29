@@ -50,9 +50,8 @@ export default function ContainerPorts({ container, publicPorts, onChanged }: { 
     {
       key: "visibility", title: t("port.visibility"), width: 130,
       render: (_: unknown, row) => {
-        if (row.protocol !== "http") return "—";
+        if (!canEdit || row.protocol !== "http") return visibilityOptions(t, true).find((option) => option.value === row.visibility)?.label;
         const options = visibilityOptions(t, publicPorts);
-        if (!canEdit) return options.find((option) => option.value === row.visibility)?.label;
         return <OptionSelect size="sm" aria-label={t("port.visibilityOf", { port: row.port })} value={row.visibility} options={options}
           onChange={(value) => value === "password" ? setPasswordOf(row.port) : void attempt(() => computeContainerApi.setPortVisibility(container.id, row.port, { visibility: value as PortVisibility }))} />;
       },
