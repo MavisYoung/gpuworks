@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type Branding } from "./api";
 import { setPlatformMode, useColorMode } from "./theme/colorMode";
-import { applyThemeColor, previewThemeColor } from "./theme/themeColor";
+import { applyThemeColor } from "./theme/themeColor";
 
 /** DEFAULT_PRODUCT_NAME is the product name when none is configured. */
 export const DEFAULT_PRODUCT_NAME = "GPUWorks";
@@ -68,11 +68,6 @@ export function setBranding(next: Branding, clearPersonalMode = false) {
   applyThemeColor(current.theme_color);
   setPlatformMode(current.theme_mode || "light", clearPersonalMode);
   emit();
-}
-
-/** A save can have replaced the original colour by the time a preview ends. */
-export function restoreBrandColor() {
-  previewThemeColor(current.theme_color);
 }
 
 /**

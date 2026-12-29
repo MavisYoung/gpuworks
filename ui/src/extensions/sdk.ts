@@ -71,6 +71,17 @@ export { FileUpload } from "../ui-kit/FileUpload";
 export { default as CopyButton, useCopy } from "../components/CopyButton";
 export type { CopyOptions } from "../components/CopyButton";
 
+// Charts and canvases, which cannot read the theme's CSS variables. EChart
+// draws an ECharts option and redraws it when the page turns light or dark. A
+// page that paints for itself reads the mode shown with useColorMode;
+// chartOption resolves an option's colours (var(--chart-1) and the like) for a
+// mode. All three only read the theme: a person picks it in the top bar.
+export { default as EChart } from "../pages/analytics/EChart";
+export { chartOption } from "../theme/chartTheme";
+export type { EChartsOption } from "echarts";
+export { useColorMode } from "../theme/colorMode";
+export type { ColorMode } from "../theme/colorMode";
+
 // The overlay contract itself.
 export type {
   ConsoleExtension, ExtensionHeaderItem, ExtensionLocales, ExtensionNavGroup, ExtensionNavItem, ExtensionRoute,
