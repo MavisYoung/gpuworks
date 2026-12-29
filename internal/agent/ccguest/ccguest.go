@@ -26,6 +26,7 @@ const (
 	partInit = "init"
 	partSSH  = "ssh"
 	partSFTP = "sftp"
+	partSCP  = "scp"
 )
 
 // Path is where the container has the agent's executable.

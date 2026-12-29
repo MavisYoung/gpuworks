@@ -54,7 +54,7 @@ ssh -J gw@gpu.example.com:2222 root@cc-0123456789ab
 2. 把容器详情里的 SSH 配置复制到自己电脑的 `~/.ssh/config`。
 3. 在 VS Code 里运行 **Remote-SSH: Connect to Host**，选择这个容器的编号。
 
-`scp`、`sftp`、`rsync` 和端口转发也使用同一份配置，例如 `scp model.bin cc-0123456789ab:/workspace/`。`rsync` 需要镜像里也装有它；较旧的 `scp` 提示找不到命令时，加上 `-s`。
+`scp`、`sftp`、`rsync` 和端口转发也使用同一份配置，例如 `scp model.bin cc-0123456789ab:/workspace/`。`rsync` 需要镜像里也装有它。
 
 ## 从浏览器打开容器里的服务
 

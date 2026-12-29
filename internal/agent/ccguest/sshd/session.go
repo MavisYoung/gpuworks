@@ -99,12 +99,22 @@ func (s *session) request(req *ssh.Request) bool {
 		return s.start(nil)
 	case "exec":
 		var m struct{ Command string }
-		return ssh.Unmarshal(req.Payload, &m) == nil && s.start([]string{"-c", m.Command})
+		return ssh.Unmarshal(req.Payload, &m) == nil && s.start([]string{"-c", s.command(m.Command)})
 	case "subsystem":
 		var m struct{ Name string }
 		return ssh.Unmarshal(req.Payload, &m) == nil && m.Name == "sftp" && s.run(s.cfg.SFTP[0], s.cfg.SFTP)
 	}
 	return false
+}
+
+// command is what the shell gets for the client's: scp is this program's where
+// the image has none (ServeSCP).
+func (s *session) command(text string) string {
+	args, isSCP := strings.CutPrefix(text, "scp ")
+	if !isSCP || len(s.cfg.SCP) == 0 || s.user.has("scp") {
+		return text
+	}
+	return strings.Join(s.cfg.SCP, " ") + " " + args
 }
 
 // accepted are the variables a client may set, those a stock sshd accepts and

@@ -26,13 +26,22 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 )
 
-const sftpArgument = "serve-sftp-for-the-test"
+const (
+	sftpArgument = "serve-sftp-for-the-test"
+	scpArgument  = "serve-scp-for-the-test"
+)
 
-// TestMain makes this binary the sftp server too, as the agent's is.
+// TestMain makes this binary the sftp server and scp too, as the agent's is.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == sftpArgument {
 		if err := ServeSFTP(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == scpArgument {
+		if ServeSCP(os.Args[2:]) != nil {
 			os.Exit(1)
 		}
 		return
@@ -85,7 +94,8 @@ func newServer(t *testing.T) *server {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = serve(l, Config{AuthorizedKeys: s.keys, HostKey: hostFile, SFTP: []string{os.Args[0], sftpArgument}, Log: slog.New(slog.DiscardHandler)})
+		_ = serve(l, Config{AuthorizedKeys: s.keys, HostKey: hostFile, SFTP: []string{os.Args[0], sftpArgument},
+			SCP: []string{os.Args[0], scpArgument}, Log: slog.New(slog.DiscardHandler)})
 	}()
 	t.Cleanup(func() { _ = l.Close(); <-done })
 	return s
