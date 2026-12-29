@@ -230,6 +230,11 @@ func TestKunlunDeviceFaultBlocksGrantWhileOperatorEnablePersists(t *testing.T) {
 	if legacy.CanTakeWork() {
 		t.Error("a card identified from its architecture must refuse the same device fault")
 	}
+	legacy.Name, legacy.ArchID, legacy.ComputeCapability = "", "", ""
+	node := Node{Framework: "xre", OS: "linux", Arch: "amd64", RuntimeDriver: "docker"}
+	if node.CardTakesWork(legacy) || fmt.Sprint(node.CardSchedulingActions(legacy)) != "[stopped]" {
+		t.Fatalf("framework-only Kunlun fault is actionable: allowed=%v actions=%v", node.CardTakesWork(legacy), node.CardSchedulingActions(legacy))
+	}
 	if _, err := s.SetCardScheduling(uuid, ident, CardSchedulingSchedulable); !errors.Is(err, ErrCardGrantBlocked) {
 		t.Errorf("enable during a device grant fault: %v", err)
 	}
@@ -239,6 +244,11 @@ func TestKunlunDeviceFaultBlocksGrantWhileOperatorEnablePersists(t *testing.T) {
 	}
 	if len(groups) != 1 || groups[0].Cards != 0 || groups[0].Unusable != 1 {
 		t.Errorf("fleet advertised a card the device grant refuses: %+v", groups)
+	}
+	for _, code := range []string{accelerator.HealthMemoryUncorrectable, accelerator.HealthInventoryInvalid} {
+		if g := report(code); g.CanTakeWork() || fmt.Sprint(g.SchedulingActions()) != "[stopped]" {
+			t.Errorf("%s must prevent manual re-enablement", code)
+		}
 	}
 	if c := report(accelerator.HealthTelemetryUnavailable); !c.CanTakeWork() {
 		t.Error("a telemetry warning must not block device grants")

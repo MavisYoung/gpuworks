@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/proto"
+	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/bus"
 	"gpuworks.ai/gpuworks/internal/server/planning"
 	"gpuworks.ai/gpuworks/internal/server/store"
@@ -362,5 +364,13 @@ func TestCardSchedulingRejectsKunlunDeviceFault(t *testing.T) {
 	code, out := callNode(t, a.setCardScheduling, http.MethodPut, "drain-a", "/gpus/scheduling", `{"pcie_bdf":"0000:21:00.0","scheduling":"schedulable"}`)
 	if code != http.StatusConflict || !strings.Contains(out, `"CARD_GRANT_BLOCKED"`) {
 		t.Fatalf("enable faulted card = %d %s", code, out)
+	}
+	code, out = callNode(t, a.setCardScheduling, http.MethodPut, "drain-a", "/gpus/scheduling", `{"pcie_bdf":"0000:21:00.0","scheduling":"stopped"}`)
+	var node dto.Node
+	if code != http.StatusOK || json.Unmarshal([]byte(out), &node) != nil || len(node.GPUs) != 1 {
+		t.Fatalf("stop faulted card = %d %s", code, out)
+	}
+	if g := node.GPUs[0]; !g.SchedulingStopped || g.Schedulable || slices.Contains(g.SchedulingActions, "schedulable") {
+		t.Fatalf("stopped faulted card must not allow scheduling: %+v", g)
 	}
 }

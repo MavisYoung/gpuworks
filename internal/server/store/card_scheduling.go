@@ -87,7 +87,7 @@ func (s *Store) setCardScheduling(ctx context.Context, audit *Audit, nodeUUID, i
 			if !accelerator.CardUsable(card.Ownership) {
 				return ErrCardNotOwned
 			}
-			if card.grantBlocked() {
+			if card.grantBlockedOn(&node) {
 				return ErrCardGrantBlocked
 			}
 			if mismatch := node.CardRuntimeRefusal(card); mismatch != nil {
@@ -134,6 +134,10 @@ func (s *Store) setCardScheduling(ctx context.Context, audit *Audit, nodeUUID, i
 // makes no business decisions). A reader that holds the node asks
 // Node.CardSchedulingActions, which also accounts for the host's runtime.
 func (g GPU) SchedulingActions() []string {
+	return g.schedulingActionsOn(nil)
+}
+
+func (g GPU) schedulingActionsOn(n *Node) []string {
 	if !accelerator.CardUsable(g.Ownership) {
 		return nil
 	}
@@ -141,7 +145,7 @@ func (g GPU) SchedulingActions() []string {
 	if !g.SchedulingStopped {
 		actions = append(actions, string(CardSchedulingStopped))
 	}
-	if !g.HeldByHolder() && !g.grantBlocked() && (g.SchedulingStopped || !g.CanTakeWork()) {
+	if !g.HeldByHolder() && !g.grantBlockedOn(n) && (g.SchedulingStopped || !g.canTakeWorkOn(n)) {
 		actions = append(actions, string(CardSchedulingSchedulable))
 	}
 	return actions
@@ -155,7 +159,7 @@ func (n *Node) CardSchedulingActions(g GPU) []string {
 	if n.CardRuntimeRefusal(g) != nil {
 		return nil
 	}
-	return g.SchedulingActions()
+	return g.schedulingActionsOn(n)
 }
 
 // cardRuntimeRefusalError turns the host mismatch into the structured refusal

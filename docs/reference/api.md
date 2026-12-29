@@ -707,7 +707,7 @@ macOS 忽略 `no_systemd`。
 节点的 `uncordon` 说明此时设为 `schedulable` 的结果，由 server 判定：`allowed`；`confirm`（平台有停止调度的原因，下一次上报会再次停止）；`refused`（扩展保持中，`cordon_message` 是扩展给出的 `{code, params, message}`）。
 扩展保持的卡：扩展模块还可以把单张卡保持在停止调度状态。被保持的卡在节点下一次上报时（或扩展立即应用时）不再接受新部署，卡上 `schedulable` 为假，`scheduling_held_by` 为扩展的来源名，`scheduling_hold` 是扩展给出的 `{code, params, message}`，`scheduling_actions` 只给 `stopped`；节点本身不停止调度，卡上已运行的实例照常服务。它高于管理员的启用、低于管理员的禁用：保持期间 `PUT /api/v1/nodes/{uuid}/gpus/scheduling` 设为 `schedulable` 回 409（`code` 与 `params` 由扩展给出，没有给 code 时为 `CARD_SCHEDULING_HELD`），设为 `stopped` 照常生效；保持结束后卡按管理员的决定或平台判定接受部署。调度器的拒绝原因为 `gpus_held`（参数 `gpus`、`count`、`node`）。
 
-如果设备驱动拒绝分配故障卡，卡的 `schedulable` 为 `false`，`scheduling_actions` 不提供 `schedulable`。此时请求启用调度返回 HTTP 409 和 `CARD_GRANT_BLOCKED`，仍可禁用调度。故障期间保留管理员之前的调度设置，故障解除后按该设置判断是否接收新部署。
+如果 Agent 拒绝授予故障卡，卡的 `schedulable` 为 `false`，`scheduling_actions` 不提供 `schedulable`。此时请求启用调度返回 HTTP 409 和 `CARD_GRANT_BLOCKED`，仍可禁用调度。故障期间保留管理员之前的调度设置，故障解除后按该设置判断是否接收新部署。
 
 `PATCH /api/v1/nodes/{uuid}/runtime` 设置节点的容器运行时偏好 `{runtime: auto|docker|nerdctl|udocker}`，由 agent 接受后保存。节点的 `runtime_choices` 列出这个节点可以设置的值，按展示顺序：Mac 只有 `auto`，其他节点是全部四种；**Kubernetes 节点没有这个字段**（实例是集群里的 Pod，没有运行时可选），对它设置返回 409 `NODE_RUNTIME_KUBE_NODE`。非法值回 400 `NODE_RUNTIME_INVALID`。
 

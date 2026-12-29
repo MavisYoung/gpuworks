@@ -239,15 +239,18 @@ func (g *GPU) BeforeSave(*gorm.DB) error {
 // Why not is told by Ownership, HealthStatus and HealthCode, each of which
 // names something an operator can act on; a boolean could not.
 func (g GPU) CanTakeWork() bool {
-	return cardTakesWork(g.Ownership, g.HealthStatus, g.HeldOutsidePlatform(), g.SchedulingStopped, g.SchedulingAllowedAt != nil, g.HeldByHolder() || g.grantBlocked())
+	return g.canTakeWorkOn(nil)
 }
 
-func (g GPU) grantBlocked() bool {
+func (g GPU) canTakeWorkOn(n *Node) bool {
+	return cardTakesWork(g.Ownership, g.HealthStatus, g.HeldOutsidePlatform(), g.SchedulingStopped, g.SchedulingAllowedAt != nil, g.HeldByHolder() || g.grantBlockedOn(n))
+}
+
+func (g GPU) grantBlockedOn(n *Node) bool {
 	if g.HealthCode == "" {
 		return false
 	}
-	vendor := accelerator.InferVendor(g.Vendor, g.Name, g.ArchID, g.ComputeCapability)
-	return accelerator.DeviceGrantBlocked(vendor, g.HealthCode)
+	return accelerator.DeviceGrantBlocked(n.VendorOf(g), g.HealthCode)
 }
 
 // CardRuntimeRefusal is why this node's runtime does not carry the card, or
@@ -277,7 +280,7 @@ func cardRuntimeRefusal(vendor string, host accelerator.HostRuntime, native bool
 // operator allowing a card (card_scheduling.go) does not reach the host
 // contract, which planning refuses whatever the card's state.
 func (n *Node) CardTakesWork(g GPU) bool {
-	return g.CanTakeWork() && n.CardRuntimeRefusal(g) == nil
+	return g.canTakeWorkOn(n) && n.CardRuntimeRefusal(g) == nil
 }
 
 // cardTakesWork is CanTakeWork from the columns, also used by the fleet
