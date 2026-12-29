@@ -83,7 +83,7 @@ test("app.css uses no light-dark(): the console supports Chrome 121 and Firefox 
 // generated from it, and it may only replace variables Zeron has.
 test("the console's greys are generated from palette.json and replace existing variables", async () => {
   execFileSync(process.execPath, [new URL("../../scripts/generate-theme-palette.mjs", import.meta.url).pathname, "--check"]);
-  const { gray, chart, themeColors } = JSON.parse(readFileSync(new URL("../src/theme/palette.json", import.meta.url), "utf8"));
+  const { gray, chart } = JSON.parse(readFileSync(new URL("../src/theme/palette.json", import.meta.url), "utf8"));
   for (const mode of ["light", "dark"] as const) {
     assert.deepEqual(Object.keys({ ...gray[mode], ...chart[mode] }).filter((name) => !(name in zeronTokens[mode])), [], mode);
   }

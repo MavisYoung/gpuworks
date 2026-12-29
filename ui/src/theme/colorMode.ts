@@ -39,6 +39,7 @@ const frame = () => new Promise<void>((done) => {
   else done();
 });
 
+let switches = 0;
 function apply() {
   mode = resolve();
   if (typeof document !== "undefined" && document.documentElement.dataset.theme !== mode) {
@@ -49,7 +50,9 @@ function apply() {
     root.classList.toggle("dark", mode === "dark");
     root.classList.toggle("light", mode === "light");
     root.style.colorScheme = mode;
-    void frame().then(frame).then(() => root.classList.remove("theme-switching"));
+    const turn = ++switches;
+    // A second switch within these frames keeps the class until its own are over.
+    void frame().then(frame).then(() => { if (turn === switches) root.classList.remove("theme-switching"); });
   }
   listeners.forEach((listener) => listener());
 }

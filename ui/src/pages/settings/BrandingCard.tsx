@@ -80,7 +80,9 @@ export default function BrandingCard() {
     setSaving(true);
     try {
       // Leave fields edited in another session alone, including either logo.
-      const changes = Object.entries(draft).filter(([key, value]) => saved[key as keyof Branding] !== value);
+      // The server drops the dark logo when a new light one arrives alone, so name it even if it is the same file again.
+      const changes = Object.entries(draft).filter(([key, value]) =>
+        saved[key as keyof Branding] !== value || (key === "logo_dark" && value !== "" && draft.logo !== saved.logo));
       const result = await api.updateBranding(Object.fromEntries(changes));
       setSaved(result);
       setDraft(result);

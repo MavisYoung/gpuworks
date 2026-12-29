@@ -132,6 +132,43 @@ test("removing dark artwork previews the fallback only in the header until saved
   assert.equal(header(), logo);
 });
 
+// The server clears the dark logo when a new light one arrives without it.
+test("uploading the same dark logo again after replacing the light one saves both", async (t) => {
+  Object.assign(URL, { createObjectURL: () => "blob:test/logo", revokeObjectURL: () => {} });
+  // jsdom's reader is not a global here and refuses Node's Blob.
+  const reader = Object.getOwnPropertyDescriptor(globalThis, "FileReader");
+  Object.defineProperty(globalThis, "FileReader", { configurable: true, value: class {
+    result = "";
+    onload?: () => void;
+    readAsDataURL(blob: Blob) {
+      void blob.text().then((text) => { this.result = `data:${blob.type};base64,${window.btoa(text)}`; this.onload?.(); });
+    }
+  } });
+  t.after(() => { if (reader) Object.defineProperty(globalThis, "FileReader", reader); else delete (globalThis as { FileReader?: unknown }).FileReader; });
+  const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" fill="${fill}"/>`;
+  const url = (fill: string) => `data:image/svg+xml;base64,${window.btoa(svg(fill))}`;
+  const api = stub({ load: async () => ({ ...EMPTY, logo: url("red"), logo_dark: url("white") }) });
+  const user = userEvent.setup();
+  const { container } = render(<I18nextProvider i18n={i18n}><BrandingCard /></I18nextProvider>);
+  const preview = (mode: string) => container.querySelector(`[data-logo-mode=${mode}] img`)?.getAttribute("src");
+  const replace = async (button: string, fill: string, mode: string) => {
+    await user.click(await screen.findByRole("button", { name: button }));
+    await user.upload(container.querySelector("input[type=file]") as HTMLInputElement, new File([svg(fill)], "logo.svg", { type: "image/svg+xml" }));
+    const image = await screen.findByAltText(b.crop.image);
+    const dialog = screen.getByRole("dialog");
+    assert.equal(dialog.querySelector(".logo-crop-stage")?.getAttribute("data-logo-mode"), mode);
+    fireEvent.load(image);
+    await user.click(within(dialog).getByRole("button", { name: b.crop.confirm }));
+    await waitFor(() => assert.equal(preview(mode), url(fill)));
+    await waitFor(() => assert.equal(Boolean(screen.queryByRole("dialog")), false));
+  };
+  await replace(b.replaceLightLogo, "blue", "light");
+  assert.equal(preview("dark"), url("blue"), "a new light logo drops the dark one");
+  await replace(b.uploadDarkLogo, "white", "dark");
+  await user.click(saveButton());
+  await waitFor(() => assert.deepEqual(api.updates, [{ logo: url("blue"), logo_dark: url("white") }]));
+});
+
 test("a theme colour previews immediately, and the default is saved as no choice", async () => {
   const api = stub();
   const user = renderCard();

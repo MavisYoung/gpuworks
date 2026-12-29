@@ -18,9 +18,9 @@ function MiniConsole({ mode, palette }: { mode: ColorMode; palette: ThemePalette
       fill={gray["fg-subtle"]} strokeLinecap="round">
       <path d="M15 25h23 M15 53h23 M15 67h23" stroke={gray["fg-subtle"]} opacity=".28" strokeWidth="5" />
       <path d="M15 39h23" stroke={accent.brand} strokeWidth="5" />
-      <rect x="53" y="13" width="184" height="124" rx="var(--radius-lg)" fill={gray["surface-floating"]} stroke={gray.border} />
+      <rect x="53" y="13" width="184" height="124" style={{ rx: "var(--radius-lg)" }} fill={gray["surface-floating"]} stroke={gray.border} />
       <path d="M70 31h37" stroke={gray["fg-subtle"]} opacity=".45" strokeWidth="7" />
-      <rect x="175" y="24" width="38" height="15" rx="var(--radius-sm)" fill={accent["primary-action"]} />
+      <rect x="175" y="24" width="38" height="15" style={{ rx: "var(--radius-sm)" }} fill={accent["primary-action"]} />
       <path d="M69 57h29 M69 75h29 M69 93h29 M69 111h29" stroke={accent["fg-brand"]} strokeWidth="5" />
       <path d="M117 57h65 M117 75h81 M117 93h65 M117 111h81" stroke={gray["fg-subtle"]} opacity=".18" strokeWidth="5" />
     </svg>

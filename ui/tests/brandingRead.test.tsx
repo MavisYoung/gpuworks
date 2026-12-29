@@ -82,3 +82,13 @@ test("a late initial read cannot replace a saved colour", async () => {
   assert.equal(document.documentElement.dataset.themeColor, "cinnabar");
   assert.equal(window.localStorage.getItem("gpuworks.theme-color"), "cinnabar");
 });
+
+test("a shell mounted after a save does not read the branding again", async () => {
+  let attempts = 0;
+  api.branding = async () => { attempts++; return EMPTY; };
+  branding.setBranding({ ...EMPTY, product_name: "Saved" });
+  render(<I18nextProvider i18n={i18n}><ShellBrand /></I18nextProvider>);
+  await branding.loadBranding();
+  assert.equal(attempts, 0);
+  assert.equal(screen.getByLabelText("shell").textContent, "Saved");
+});

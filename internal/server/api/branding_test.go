@@ -209,26 +209,30 @@ func TestBrandingAPI(t *testing.T) {
 	}
 }
 
-func TestBrandingModeAudit(t *testing.T) {
+func TestBrandingThemeAudit(t *testing.T) {
 	st, memory := auditedStore(t)
 	rig := newTokenRigOn(t, st)
 	for _, step := range []struct {
-		mode   string
-		events int
+		field, value string
+		events       int
 	}{
-		{"light", 0},
-		{"system", 1},
-		{"system", 0},
-		{"", 1},
+		{"theme_mode", "light", 0},
+		{"theme_mode", "system", 1},
+		{"theme_mode", "system", 0},
+		{"theme_mode", "", 1},
+		{"theme_color", "sky", 0},
+		{"theme_color", "amber", 1},
+		{"theme_color", "amber", 0},
+		{"theme_color", "sky", 1},
 	} {
 		before := len(memory.Events())
-		rec := rig.do(rig.session, http.MethodPatch, "/api/v1/branding", `{"theme_mode":"`+step.mode+`"}`)
+		rec := rig.do(rig.session, http.MethodPatch, "/api/v1/branding", `{"`+step.field+`":"`+step.value+`"}`)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("patch mode %q = %d", step.mode, rec.Code)
+			t.Fatalf("patch %s %q = %d", step.field, step.value, rec.Code)
 		}
 		rows := memory.Events()[before:]
 		if len(rows) != step.events {
-			t.Fatalf("patch mode %q recorded %d events, want %d", step.mode, len(rows), step.events)
+			t.Fatalf("patch %s %q recorded %d events, want %d", step.field, step.value, len(rows), step.events)
 		}
 		for _, row := range rows {
 			if row.ObjectKind != "setting" || row.ObjectID != "branding" || row.Result != auditlog.ResultOK {
@@ -384,6 +388,11 @@ func TestBrandingLogoContentType(t *testing.T) {
 	if rec := rig.do(rig.session, http.MethodPatch, path, get.Body.String()); rec.Code != 200 || st.Branding() != legacy {
 		t.Fatal("unchanged previous values must round trip")
 	}
+	// The bytes every JPEG file starts with, then its JFIF marker.
+	const jpeg = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=="
+	if err := validBrandingLogo(jpeg); err != nil {
+		t.Fatalf("a JPEG logo was refused: %v", err)
+	}
 	for _, field := range []string{"logo", "logo_dark"} {
 		for _, invalid := range []string{"data:image/png;base64,Ag==", "data:image/webp;base64,AQ==", "data:image/jpeg;base64,UklGRhwAAABXRUJQVlA4TBAAAAAvAAAAAAfQ/+h//wMR0f8A"} {
 			body := fmt.Sprintf(`{"product_name":"Uncommitted","%s":"%s"}`, field, invalid)
@@ -395,6 +404,34 @@ func TestBrandingLogoContentType(t *testing.T) {
 			if st.Branding() != legacy || len(memory.Events()) != 0 {
 				t.Fatal("invalid logo changed the branding or audit log")
 			}
+		}
+	}
+}
+
+// A row that does not decode reads as the default. Any save replaces it, even
+// one that asks for the default.
+func TestBrandingPatchRepairsCorruptValue(t *testing.T) {
+	st, memory := auditedStore(t)
+	rig := newTokenRigOn(t, st)
+	for _, step := range []struct {
+		body string
+		want store.Branding
+	}{
+		{`{"product_name":"Acme"}`, store.Branding{ProductName: "Acme"}},
+		{`{"product_name":""}`, store.Branding{}},
+	} {
+		if err := st.SetSetting(store.SettingBranding, `{"product_name":`); err != nil {
+			t.Fatal(err)
+		}
+		before := len(memory.Events())
+		if rec := rig.do(rig.session, http.MethodPatch, "/api/v1/branding", step.body); rec.Code != http.StatusOK {
+			t.Fatalf("patch %s = %d", step.body, rec.Code)
+		}
+		if raw := st.GetSetting(store.SettingBranding); !json.Valid([]byte(raw)) || st.Branding() != step.want {
+			t.Fatalf("patch %s left %q", step.body, raw)
+		}
+		if n := len(memory.Events()) - before; n != 1 {
+			t.Fatalf("patch %s recorded %d events, want one", step.body, n)
 		}
 	}
 }

@@ -20,12 +20,16 @@ export default function BrandingLogoField({ logo, darkLogo, disabled, onChange }
   const { t } = useTranslation("settings");
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<ColorMode>("light");
-  const [picked, setPicked] = useState<{ file: File; mode: ColorMode }>();
+  const [picked, setPicked] = useState<File>();
+  // Kept after the dialog closes, so its surface does not change while it fades out.
+  const [pickedMode, setPickedMode] = useState<ColorMode>("light");
 
   function pick(file: File | undefined, mode: ColorMode) {
     if (disabled || !file) return;
-    if (file.type.startsWith("image/")) setPicked({ file, mode });
-    else message.error(t("branding.logoError.notImage"));
+    if (file.type.startsWith("image/")) {
+      setPicked(file);
+      setPickedMode(mode);
+    } else message.error(t("branding.logoError.notImage"));
   }
 
   function upload(mode: ColorMode, label: string, accessibleName?: string) {
@@ -87,10 +91,10 @@ export default function BrandingLogoField({ logo, darkLogo, disabled, onChange }
         </div>
       )}
       <span className="text-label text-fg-muted">{t("branding.logoHint")} <HelpTip content={t("branding.logoHelp")} /></span>
-      <LogoCropModal file={picked?.file ?? null} mode={picked?.mode}
+      <LogoCropModal file={picked ?? null} mode={pickedMode}
         onCancel={() => setPicked(undefined)}
         onConfirm={(src) => {
-          onChange(picked?.mode === "dark" ? { logo, logo_dark: src } : { logo: src, logo_dark: "" });
+          onChange(pickedMode === "dark" ? { logo, logo_dark: src } : { logo: src, logo_dark: "" });
           setPicked(undefined);
         }} />
     </div>

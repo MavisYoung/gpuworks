@@ -179,6 +179,7 @@ URL fragments select a category or tab: `#general`, `#access`, `#inference`, `#i
 - **Branding** is editable only by administrators. Set the logo, product name, top bar title, and sign-in page introduction. Leave fields empty to use the built-in defaults.
   - **Default appearance** applies to browsers without a personal choice, including on the sign-in page. Saving a new default clears the administrator’s personal choice in this browser. Changing only the theme color preserves that choice.
   - **Theme color** options are Sky blue (default), Turquoise, Greenery, Olive, Amber, Cinnabar, Violet, and Iris. The triangle in the built-in logo follows the theme color. Uploaded logos keep their original colors.
+  - After uploading a logo, you can add an optional **dark mode logo**. Without one, dark mode uses the same logo. Replacing the logo also removes its dark mode logo; upload it again if needed.
   - The whole page previews the appearance and theme color as you choose them. Save to apply the changes. Leaving the section without saving cancels the preview. You can switch appearance in the top bar during a preview and keep your draft.
   - Selecting an image opens a cropping page with the whole image selected by default. Drag, zoom, or select a new crop; select “Crop to a square” to lock a 1:1 ratio and preview the actual sidebar appearance.
   - After confirmation, the browser resizes the image to within 256 pixels and compresses it. Small, uncropped SVG files are kept unchanged.
@@ -263,7 +264,7 @@ Every action on a page uses a REST endpoint under `/api/v1`. See [Complete REST 
 
 <!-- translation-source-sha256: ae2188fd71d9ec003dd3a54d2335c625de686d735c83cf6769dd1f204ac19a56 ## Administration -->
 
-<!-- translation-source-sha256: 5ad9144ad5390c443e910ae869a8c80b32ff930883bf290e3d89fe1e70e868ef ### Settings -->
+<!-- translation-source-sha256: 6437daeac7cba7d7c8f2df8b44588eb513445bafdf14b9b52f9dd83ddae0937b ### Settings -->
 
 <!-- translation-source-sha256: 04542ee877955cacdd78f381a1d9c1a5386c2a3213b4b8eee639a716d0049038 ## Mapping to the API -->
 

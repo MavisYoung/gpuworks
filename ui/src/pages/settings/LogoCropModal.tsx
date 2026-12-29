@@ -14,7 +14,7 @@ import { Notice } from "../../ui-kit/Notice";
 /** The logo's target surface is independent of the administrator's theme. */
 export function logoSurface(mode: ColorMode) {
   const tokens = themeTokens[mode];
-  return { backgroundColor: tokens["surface-base"], borderColor: tokens.border, color: tokens.border };
+  return { backgroundColor: tokens["surface-base"], borderColor: tokens.border, color: tokens["fg-default"], "--logo-checker": tokens.border } as CSSProperties;
 }
 
 const toPercent = (crop: LogoCrop): PercentCrop => ({

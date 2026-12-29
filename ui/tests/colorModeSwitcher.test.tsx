@@ -16,7 +16,7 @@ Object.defineProperty(globalThis, "localStorage", { value: dom.window.localStora
 const { act, cleanup, render, screen } = await import("@testing-library/react");
 const userEvent = (await import("@testing-library/user-event")).default;
 const { default: ColorModeSwitcher } = await import("../src/components/ColorModeSwitcher.tsx");
-const { setColorPreference, useColorMode, withLightMode } = await import("../src/theme/colorMode.ts");
+const { setColorPreference, setPlatformMode, useColorMode, withLightMode } = await import("../src/theme/colorMode.ts");
 const { BrandMark, DEFAULT_LOGO, DEFAULT_LOGO_DARK } = await import("../src/branding.tsx");
 
 const root = document.documentElement;
@@ -66,6 +66,50 @@ test("another tab's choice applies here; an unknown value means light", () => {
   assert.deepEqual(shown(), DARK);
   changed("sepia");
   assert.deepEqual(shown(), LIGHT);
+});
+
+test("another tab's platform default applies here only without a personal choice", () => {
+  const changed = (value: string) => {
+    localStorage.setItem("gpuworks.theme-default", value);
+    act(() => { window.dispatchEvent(new dom.window.StorageEvent("storage", { key: "gpuworks.theme-default", newValue: value })); });
+  };
+  changed("dark");
+  assert.deepEqual(shown(), LIGHT, "the personal choice wins");
+  act(() => setPlatformMode("light", true));
+  changed("dark");
+  assert.deepEqual(shown(), DARK);
+  act(() => setPlatformMode("light"));
+});
+
+test("overlapping reports stay light until the last one is done", async () => {
+  act(() => setColorPreference("dark"));
+  await act(async () => {
+    let finish!: () => void;
+    const first = withLightMode(() => new Promise<void>((done) => { finish = done; }));
+    await withLightMode(async () => {});
+    assert.deepEqual(shown(), LIGHT);
+    // The first report starts its work two frames after the switch.
+    while (!finish) await new Promise((done) => setTimeout(done, 5));
+    finish();
+    await first;
+  });
+  assert.deepEqual(shown(), DARK);
+});
+
+test("a quick second switch keeps transitions off for its own two frames", (t) => {
+  const frames: (() => void)[] = [];
+  t.mock.method(window, "requestAnimationFrame", (run: () => void) => frames.push(run));
+  const nextFrame = async () => { frames.splice(0).forEach((run) => run()); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+  const off = () => root.classList.contains("theme-switching");
+  return (async () => {
+    setColorPreference("dark");
+    await nextFrame();
+    setColorPreference("light");
+    await nextFrame();
+    assert.equal(off(), true);
+    await nextFrame();
+    assert.equal(off(), false);
+  })();
 });
 
 test("a report is made in the light theme and the page returns to its own, also after a failure", async () => {

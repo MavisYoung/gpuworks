@@ -85,6 +85,7 @@ export function loadBranding(): Promise<void> {
 
 function readBranding(canRetry: boolean): Promise<void> {
   if (loading) return loading;
+  if (current !== EMPTY) return Promise.resolve();
   clearTimeout(retry);
   const request = api.branding().then(
     (value) => { if (loading === request && current === EMPTY) setBranding(value); },
