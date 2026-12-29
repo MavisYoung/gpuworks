@@ -30,7 +30,7 @@ func (computeContainerNodes) CallNode(context.Context, string, string, any) (jso
 func (computeContainerNodes) OpenComputeContainerTunnel(context.Context, string, string, int) (net.Conn, error) {
 	return nil, errors.New("no tunnel")
 }
-func (computeContainerNodes) ImagePullPlan(uint, string) ([]proto.ImagePullCandidate, error) {
+func (computeContainerNodes) ImagePullPlan(uint, string, []string) ([]proto.ImagePullCandidate, error) {
 	return nil, nil
 }
 

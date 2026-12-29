@@ -54,6 +54,8 @@
 | VS Code | 同上，加上浏览器里的 VS Code（code-server） | 8080 |
 | PyTorch + JupyterLab | 同 SSH，加上 PyTorch 与 JupyterLab；只支持 NVIDIA 显卡 | 8888 |
 
+官方镜像目前只有 x86 版，在 Docker Hub 和华为云 SWR 上各有一份，节点从连得更快的一处拉取。
+
 官方镜像的网页用新建时设置的密码登录。没有设置密码就不启动网页，因为 HTTP 端口可能对所有人开放；SSH 和网页终端不受影响。pip、conda、Hugging Face 和 ModelScope 的缓存默认放在 `/workspace`，系统盘因此保持很小。
 
 容器运行镜像自己的启动命令，创建时也可以另外指定。启动命令结束，容器就停止。`ubuntu`、`pytorch/pytorch` 这类默认命令是 shell 或 Python 解释器的镜像，在 docker 节点上会一直运行；nerdctl 节点做不到，要指定一个不退出的命令，例如 `sleep infinity`。

@@ -168,8 +168,9 @@ type Nodes interface {
 	// OpenComputeContainerTunnel connects to a TCP port inside a container, as seen
 	// from inside it.
 	OpenComputeContainerTunnel(ctx context.Context, nodeUUID, id string, port int) (net.Conn, error)
-	// ImagePullPlan is where a node pulls an image from, in order.
-	ImagePullPlan(nodeID uint, image string) ([]proto.ImagePullCandidate, error)
+	// ImagePullPlan is where a node pulls an image from, in order; copies are
+	// further references of the same image.
+	ImagePullPlan(nodeID uint, image string, copies []string) ([]proto.ImagePullCandidate, error)
 }
 
 // Transfers copy between two connected nodes, directly or, where the site

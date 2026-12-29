@@ -54,6 +54,8 @@ Enter any image reference, or choose an official image:
 | VS Code | the same plus VS Code in the browser (code-server) | 8080 |
 | PyTorch + JupyterLab | the SSH image plus PyTorch and JupyterLab; NVIDIA cards only | 8888 |
 
+The official images are for x86 only so far. They are on both Docker Hub and Huawei Cloud SWR, and a node pulls from the one it reaches faster.
+
 The web interface of an official image asks for the password set when the container was created. Without a password it does not start, because an HTTP port may be open to everybody; SSH and the web terminal are not affected. The caches of pip, conda, Hugging Face and ModelScope are in `/workspace` by default, which keeps the system disk small.
 
 A container runs its image's own command, or one given when it is created. When that command ends, the container stops. Images whose default command is a shell or the Python interpreter, such as `ubuntu` and `pytorch/pytorch`, keep running on docker nodes. nerdctl nodes cannot do this: give a command that does not end, such as `sleep infinity`.
@@ -141,7 +143,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 2af0ac254fbca97d8ce9317f34f68f6b09e73bfeec984227e6a6d940f75c688a ## How Many of Each -->
 
-<!-- translation-source-sha256: 5b60f7d67ee27295e935883827926f6f00bd4f6d724f25c5705098f1a25bdc3c ## What an Image Needs -->
+<!-- translation-source-sha256: feee6778120f6b05976d71a0a67b8986a4aa755977ed68d74dc333128f4c805c ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 

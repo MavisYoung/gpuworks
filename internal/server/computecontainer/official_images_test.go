@@ -50,3 +50,19 @@ func TestOfficialImagesAreTheOnesTheRecipeBuilds(t *testing.T) {
 		}
 	}
 }
+
+// Every offered image can be pulled from the other registries under its tag;
+// nothing else is taken for one of them.
+func TestAnOfficialImageHasItsCopies(t *testing.T) {
+	for _, image := range officialImages {
+		_, tag, _ := strings.Cut(image.Image, ":")
+		if got := copiesOf(image.Image); len(got) != 1 || got[0] != "swr.cn-southwest-2.myhuaweicloud.com/gpuworks/gpuworks-compute-container:"+tag {
+			t.Errorf("%s has the copies %v", image.Image, got)
+		}
+	}
+	for _, other := range []string{"ubuntu:24.04", "gpuworks/gpuworks-compute-container-x:1", "example.com/" + officialRepository + ":ssh-r1"} {
+		if got := copiesOf(other); got != nil {
+			t.Errorf("%s has the copies %v", other, got)
+		}
+	}
+}
