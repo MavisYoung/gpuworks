@@ -48,6 +48,10 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 		CPUMillis: cc.CPUMillis, MemoryBytes: cc.MemoryBytes, ShmBytes: cc.ShmBytes, PidsLimit: pidsLimit,
 		Access: proto.ComputeContainerAccess{AuthorizedKeys: authorizedKeys(cc), SSHHostKey: in.HostKey, WebPasswordHash: cc.WebPasswordHash},
 	}
+	if cc.Reach.Mode != ccrow.NetworkSite {
+		own := nodeReach(cc.Reach)
+		out.Reach = &own
+	}
 	if cc.State == proto.ComputeContainerWaiting {
 		// A created container waits stopped: it has no cards until the claim.
 		out.Desired = proto.ComputeContainerDesiredStopped
@@ -127,5 +131,9 @@ func cards(held []ccrow.Card) (indexes []int, idents []string) {
 // network is the network of a node's compute containers; serverPorts are the
 // server's own TCP ports when it runs on that node.
 func network(p ccrow.Policy, serverPorts []int) *proto.ComputeContainerNetwork {
-	return &proto.ComputeContainerNetwork{Pool: p.ContainerNetwork, Allow: p.AllowNetworks, Deny: p.Denied(), NodePorts: serverPorts}
+	return &proto.ComputeContainerNetwork{Pool: p.ContainerNetwork, ComputeContainerReach: nodeReach(p.Reach()), NodePorts: serverPorts}
+}
+
+func nodeReach(r ccrow.Reach) proto.ComputeContainerReach {
+	return proto.ComputeContainerReach{Allow: r.Allow, Deny: r.Denied()}
 }

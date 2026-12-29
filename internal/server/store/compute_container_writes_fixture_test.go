@@ -81,6 +81,10 @@ func (t testTenant) RestoreComputeContainerVolume(id, name string) error {
 	return t.writes().RestoreComputeContainerVolume(id, name)
 }
 
+func (t testTenant) SetComputeContainerReach(id string, r ccrow.Reach) (ccrow.ComputeContainer, error) {
+	return t.writes().SetComputeContainerReach(id, r)
+}
+
 func (t testTenant) SetComputeContainerSSHKeys(id string, userID uint, ids []uint) (ccrow.ComputeContainer, error) {
 	return t.writes().SetComputeContainerSSHKeys(id, userID, ids)
 }

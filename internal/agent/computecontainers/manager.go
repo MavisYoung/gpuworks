@@ -20,6 +20,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"reflect"
 	"sort"
 	"sync"
 	"time"
@@ -329,6 +330,9 @@ func (m *Manager) upsertLocked(spec proto.ComputeContainer) {
 	}
 	snapshot := snapshotSeq(old.Snapshot) != snapshotSeq(spec.Snapshot)
 	w.spec, w.known = spec, true
+	if !reflect.DeepEqual(old.Reach, spec.Reach) {
+		m.net.changed()
+	}
 	if lifecycle {
 		w.fresh = true
 		if old.Generation != spec.Generation || spec.Desired == proto.ComputeContainerDesiredDeleted {

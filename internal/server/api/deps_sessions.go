@@ -445,6 +445,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Save":                   memberNone,
 	"ComputeContainers.SaveSharedDir":          memberNone,
 	"ComputeContainers.SetKeys":                memberNone,
+	"ComputeContainers.SetReach":               memberNone,
 	"ComputeContainers.SetPolicy":              memberNone,
 	"ComputeContainers.SetPortVisibility":      memberNone,
 	"ComputeContainers.SetQuota":               memberNone,

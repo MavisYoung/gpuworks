@@ -183,6 +183,9 @@ func (t *TenantStore) createComputeContainerRows(tx *gorm.DB, w ccrow.ComputeCon
 	for pos, p := range w.Ports {
 		rows = append(rows, portRow(w.ID, pos, p))
 	}
+	if err := t.createNetworks(tx, w.ID, w.Reach); err != nil {
+		return err
+	}
 	if err := t.attachSSHKeys(tx, w.ID, sshKeyIDs(w.Keys)); err != nil {
 		return err
 	}

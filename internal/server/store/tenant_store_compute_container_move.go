@@ -86,7 +86,7 @@ func (t *TenantStore) moveComputeContainer(by *Audit, id string, m ccrow.Move) (
 		now := time.Now().UTC()
 		row := ComputeContainer{
 			ID: newID, TenantID: t.id, UserID: from.UserID, Name: w.Name, Template: from.Template, NodeID: m.Want.NodeID,
-			Desired: proto.ComputeContainerDesiredRunning, State: proto.ComputeContainerMoving, MovesFrom: from.ID,
+			Desired: proto.ComputeContainerDesiredRunning, State: proto.ComputeContainerMoving, MovesFrom: from.ID, NetworkMode: from.NetworkMode,
 			Generation: 1, Binding: 1, StartSeq: 1,
 			Image: proto.ComputeContainerSnapshotRef(from.ID, from.SnapshotSeq), RunProgram: from.RunProgram, VolumeID: volume, SSHUser: from.SSHUser, WebPasswordHash: from.WebPasswordHash,
 			WantVendor: m.Want.Vendor, WantModel: m.Want.Model, WantCount: m.Want.Count, WantNodeID: m.Want.NodeID,

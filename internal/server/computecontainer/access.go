@@ -38,15 +38,18 @@ type Action string
 
 // The actions.
 const (
-	ActionStart    Action = "start"
-	ActionMove     Action = "move"
-	ActionStop     Action = "stop"
-	ActionRestart  Action = "restart"
-	ActionDelete   Action = "delete"
-	ActionSave     Action = "save_image"
-	ActionPorts    Action = "edit_ports"
-	ActionKeys     Action = "edit_ssh_keys"
-	ActionKeep     Action = "keep"
+	ActionStart   Action = "start"
+	ActionMove    Action = "move"
+	ActionStop    Action = "stop"
+	ActionRestart Action = "restart"
+	ActionDelete  Action = "delete"
+	ActionSave    Action = "save_image"
+	ActionPorts   Action = "edit_ports"
+	ActionKeys    Action = "edit_ssh_keys"
+	ActionKeep    Action = "keep"
+	// ActionNetwork is the site's administrators' alone: it can open what the
+	// site's policy closes.
+	ActionNetwork  Action = "edit_network"
 	ActionConnect  Action = "connect"
 	ActionLogs     Action = "logs"
 	ActionOpenPort Action = "open_port"
@@ -109,5 +112,9 @@ func Actions(c Caller, cc ccrow.ComputeContainer) []Action {
 	if !c.Reaches(cc) {
 		return nil
 	}
-	return allowed(cc)
+	out := allowed(cc)
+	if c.PlatformAdmin && len(out) > 0 {
+		out = append(out, ActionNetwork)
+	}
+	return out
 }

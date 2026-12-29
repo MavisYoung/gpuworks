@@ -306,6 +306,7 @@ served PUT /api/v1/apikeys/{prefix}/priority
 served PUT /api/v1/apikeys/{prefix}/scope
 served PUT /api/v1/compute-container-policy
 served PUT /api/v1/compute-container-shared-dirs/{id}
+served PUT /api/v1/compute-containers/{id}/network
 served PUT /api/v1/compute-containers/{id}/ssh-keys
 served PUT /api/v1/data-retention
 served PUT /api/v1/deployments/{id}/dgpu

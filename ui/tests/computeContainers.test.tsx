@@ -514,6 +514,34 @@ test("everybody changes their own keys on a container and sees the others'", asy
   await waitFor(() => assert.deepEqual(calls.find((call) => call[0] === "setKeys"), ["setKeys", "cc-0123456789ab", [7, 8]]));
 });
 
+test("one container's network is set by whom the server lets, and a list the mode has no use for is not asked", async () => {
+  serve([container({ actions: ["edit_network"], network: { mode: "internet", allow_networks: ["10.0.8.0/24"], deny_networks: [] } })]);
+  computeContainerApi.setNetwork = async (id, network) => { calls.push(["setNetwork", id, network]); return container(); };
+  const user = mount("/compute-containers?detail=cc-0123456789ab");
+  const drawer = await screen.findByRole("dialog");
+  const section = await within(drawer).findByRole("region", { name: t.reach.title });
+  assert.ok(within(section).getByText(t.reach.modes.internet) && within(section).getByText("10.0.8.0/24"));
+  await user.click(within(section).getByRole("button", { name: t.reach.edit }));
+  const dialog = await screen.findByRole("dialog", { name: t.reach.edit });
+  const choose = async (mode: string) => {
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: mode }));
+  };
+  await choose(t.reach.modes.allowlist);
+  assert.equal(within(dialog).queryByRole("textbox", { name: new RegExp(`^${t.reach.deny}`) }), null);
+  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.reach.allow}`) }), "{End}{Enter}10.0.9.0/24");
+  await user.click(within(dialog).getByRole("button", { name: t.reach.save }));
+  await waitFor(() => assert.deepEqual(calls.find((call) => call[0] === "setNetwork"), ["setNetwork", "cc-0123456789ab", { mode: "allowlist", allow_networks: ["10.0.8.0/24", "10.0.9.0/24"], deny_networks: [] }]));
+});
+
+test("an owner sees the network of the container and does not change it", async () => {
+  serve([container()]);
+  mount("/compute-containers?detail=cc-0123456789ab");
+  const section = await within(await screen.findByRole("dialog")).findByRole("region", { name: t.reach.title });
+  assert.ok(within(section).getByText(t.reach.modes.site));
+  assert.equal(within(section).queryByRole("button"), null);
+});
+
 test("data volumes offer what each one's actions list", async () => {
   computeContainerApi.volumes = async () => ({
     items: [volume(), volume({ id: "ccv-2", name: "old", state: "trashed", purge_at: "2027-01-01T00:00:00Z", actions: ["restore", "purge"] })], total: 2,

@@ -369,6 +369,7 @@ type fakeHost struct {
 	rules     map[string][]string // parent chain -> rules
 	restores  []string
 	rules6    string // the last IPv6 load
+	addresses string // what inspecting containers says
 	netErr    error
 	filterErr error
 }
@@ -380,6 +381,11 @@ func (h *fakeHost) run(_ context.Context, stdin, name string, args ...string) (s
 	switch {
 	case name == "ip":
 		return "default via 10.0.0.1 dev eth0\n", nil
+	case strings.HasPrefix(line, "docker inspect"):
+		if h.addresses == "" {
+			return "Error: No such object", errors.New("exit status 1")
+		}
+		return h.addresses, nil
 	case strings.HasPrefix(line, "docker network inspect"):
 		if h.netErr != nil {
 			return h.netErr.Error(), h.netErr

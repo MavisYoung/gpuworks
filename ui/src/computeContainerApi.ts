@@ -9,10 +9,19 @@ export type ComputeContainerState =
 
 export type ComputeContainerAction =
   | "start" | "stop" | "restart" | "delete" | "save_image" | "move"
-  | "edit_ports" | "edit_ssh_keys" | "keep" | "connect" | "logs" | "open_port";
+  | "edit_ports" | "edit_ssh_keys" | "edit_network" | "keep" | "connect" | "logs" | "open_port";
 
 export type PortProtocol = "http" | "tcp";
 export type PortVisibility = "public" | "private" | "password";
+
+/** What containers reach; `site` is one container's alone and follows the site's policy. */
+export type NetworkMode = "site" | "open" | "internet" | "allowlist";
+
+export interface ComputeContainerReach {
+  mode: NetworkMode;
+  allow_networks: string[];
+  deny_networks: string[];
+}
 
 export interface ComputeContainerPort {
   port: number;
@@ -111,6 +120,7 @@ export interface ComputeContainer {
   snapshot: { name: string; state: string; code?: string; message?: string; size_bytes: number } | null;
   /** The keys that open it over SSH, each with the account it belongs to. */
   ssh_keys: ComputeContainerSSHKey[];
+  network: ComputeContainerReach;
   /** Empty while the site has no SSH gateway. */
   ssh_command: string;
   ssh_config: string;
@@ -284,7 +294,7 @@ export interface ComputeContainerPolicy {
   image_limit_bytes: number;
   volume_trash_hours: number;
   public_ports: boolean;
-  network_mode: "open" | "internet" | "allowlist";
+  network_mode: Exclude<NetworkMode, "site">;
   allow_networks: string[];
   deny_networks: string[];
   container_network: string;
@@ -380,6 +390,7 @@ export const computeContainerApi = {
   addPort: (id: string, request: PortRequest) => sendJSON<ComputeContainer>("POST", `${one(containers, id)}/ports`, request),
   /** What the image runs by itself, as one shell line; empty when it runs nothing. */
   imageProgram: (image: string) => sendJSON<{ command: string }>("POST", `${containers}/image-program`, { image }),
+  setNetwork: (id: string, network: ComputeContainerReach) => sendJSON<ComputeContainer>("PUT", `${one(containers, id)}/network`, network),
   /** Replaces the caller's own keys on the container; other accounts' stay. */
   setSSHKeys: (id: string, keys: number[]) => sendJSON<ComputeContainer>("PUT", `${one(containers, id)}/ssh-keys`, { ssh_key_ids: keys }),
   setPortVisibility: (id: string, port: number, change: { visibility: PortVisibility; password?: string }) =>

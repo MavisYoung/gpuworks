@@ -140,6 +140,8 @@ Containers are on a bridge of their own. They cannot reach each other, the node 
 
 The allowlist applies in every mode. The node's DNS servers always resolve names. iptables on the node enforces the rules, for every protocol.
 
+A platform administrator can give one container a setting of its own in its details. It replaces the site's rules, including the networks the site denies. It takes effect within seconds, without a restart; for a second or two after a start the site's rules still hold. Users see the setting of their container and cannot change it.
+
 The platform names the subnet of the bridge and does not leave it to Docker, which takes one of 172.16.0.0/12 and can cut a node off from a site that uses those addresses: a node takes the first `/22` of `container_network` (`100.96.0.0/16` by default) that overlaps none of its routes, and refuses to start the container, saying why, when there is none. When the rules cannot be put in place, the container is marked as not isolated.
 
 Containers share the node's kernel. This isolation suits people of one organization who trust each other; it is not a security boundary against strangers.
@@ -170,4 +172,4 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 13f820c44c261ec734707e27b15c4194adace5d1f2066c0dd2ed863a2644b442 ## Permissions -->
 
-<!-- translation-source-sha256: ca74248d0d9a7b4a398165adddb1e4adc1cdf544e079eec501d091502f5b1331 ## Isolation -->
+<!-- translation-source-sha256: a91054209f6cf99b1ccb8ac69dbd763630c98ee08db0f566b7fb7814d97c0324 ## Isolation -->

@@ -2445,11 +2445,11 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 
 ## 算力容器
 
-算力容器是一个人独占整卡的开发容器（[ADR 0173](../adr/0173-native-compute-containers.md)）。成员只看到自己的容器与数据卷，别人的回 404 `COMPUTE_CONTAINER_NOT_FOUND`；租户管理员对本租户的、平台管理员对所有租户的容器与数据卷有主人的全部权限。每个容器的 `actions[]` 是调用方此刻能做的动作（`start`、`stop`、`restart`、`delete`、`save_image`、`move`、`edit_ports`、`edit_ssh_keys`、`keep`、`connect`、`logs`、`open_port`）。
+算力容器是一个人独占整卡的开发容器（[ADR 0173](../adr/0173-native-compute-containers.md)）。成员只看到自己的容器与数据卷，别人的回 404 `COMPUTE_CONTAINER_NOT_FOUND`；租户管理员对本租户的、平台管理员对所有租户的容器与数据卷有主人的全部权限。每个容器的 `actions[]` 是调用方此刻能做的动作（`start`、`stop`、`restart`、`delete`、`save_image`、`move`、`edit_ports`、`edit_ssh_keys`、`edit_network`、`keep`、`connect`、`logs`、`open_port`）。
 
 | Method | Path | 说明 | 鉴权 |
 |---|---|---|---|
-| GET | `/api/v1/compute-containers` | 容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（多个用逗号分隔）、`q`（在名称、ID、镜像里查找，不分大小写）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、能用 SSH 登录它的公钥 `ssh_keys[]`（`id`、`name`、`fingerprint`、所属账号 `owner_id` 与 `owner`）、运行中的程序退出后的 `program_exit_code`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon` | JWT |
+| GET | `/api/v1/compute-containers` | 容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（多个用逗号分隔）、`q`（在名称、ID、镜像里查找，不分大小写）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、能用 SSH 登录它的公钥 `ssh_keys[]`（`id`、`name`、`fingerprint`、所属账号 `owner_id` 与 `owner`）、能访问的网络 `network`、运行中的程序退出后的 `program_exit_code`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon` | JWT |
 | POST | `/api/v1/compute-containers` | 新建并启动：`{"name":"train","image":"…","gpu":{"vendor":"nvidia","model":"H200","count":2},"volume":{"name":"data","storage_id":1},"ports":[{"port":8888}],"wait":true}`。`gpu.node_uuid` 与 `gpu.gpu_indexes` 指定节点和卡，省略时由平台选；`run_program` 为 `true` 时运行镜像自带的程序，`false` 时不运行，省略时只有带网页的官方镜像运行；给出 `entrypoint` 或 `command` 时运行它们指定的程序；`ssh_key_ids` 是自己账号里能用 SSH 登录它的公钥，省略时一把也没有；`size` 的 `cpu_millis` 与 `memory_bytes` 指定 CPU 与内存，省略时按卡数用站点默认，上限见 `offers` 的 `max_per_gpu`；端口的 `protocol` 默认 `http`，`visibility` 默认 `public`，站点关闭公开端口后一律按 `private` 处理并显示。`web_password` 是官方镜像网页的登录密码（8 到 128 字节），只存哈希。返回 201。现在没有空卡且没有 `wait` 时 409 `COMPUTE_CONTAINER_NO_FREE_CARDS`，并在 `start_options[]` 列出能立即启动的选择；有空卡但节点内存已分给其他容器时 409 `COMPUTE_CONTAINER_NO_FREE_MEMORY`，同样带 `start_options[]`；`wait` 时进入 `waiting`。超出配额 409 `COMPUTE_CONTAINER_QUOTA_EXCEEDED`，没有节点能运行 409 `COMPUTE_CONTAINER_NO_NODE`（`params.reason`），字段无效 400 `COMPUTE_CONTAINER_REQUEST_INVALID`（`params.field`、`params.reason`） | JWT |
 | GET | `/api/v1/compute-containers/offers` | 可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡；`per_gpu` 是每张卡配的 CPU 与内存，`max_per_gpu` 是每张卡最多能申请多少，节点的 `gpus_by_memory` 是按 `per_gpu` 它的内存够几张卡用；`usable_nodes` 是现在能放算力容器的节点数，`cpu_only` 与 `max_cpu_only` 是不用卡的容器的默认与最多，`public_ports` 是站点是否允许公开端口，`max_keep_hours` 是一次最多保持运行多少小时，`volume_limit_bytes` 与 `volume_hard_limit` 是新数据卷的默认上限与默认是否硬限制，`images[]` 是官方镜像（`web_port` 是它的网页端口，新建时给了 `web_password` 才启动；`run_program` 是新建时省略它的结果；`vendor` 是它支持的唯一厂商，省略为不限） | JWT |
 | POST | `/api/v1/compute-containers/image-program` | 镜像自带的启动命令：`{"image":"…"}` 返回 `{"command":"…"}`，是 `ENTRYPOINT` 加 `CMD` 写成的一行 shell 命令，镜像没有时为空。由一个能运行容器的节点读取，优先问已有这个镜像的节点；读不到时 409 `COMPUTE_CONTAINER_IMAGE_UNREAD`（`params.detail`） | JWT |
@@ -2466,6 +2466,7 @@ RunPod 需要开放端口或补平台公钥时，先返回 409 `INSTANCE_RESTART
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | 取消一个端口 | JWT |
 | POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | 从浏览器打开一个 HTTP 端口。公开端口返回 `{"url":…}`，直接打开；其他的返回 `{"url":…,"ticket":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | 登录会话（不接受平台令牌） |
 | POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | 从浏览器打开一个 HTTP 端口。公开端口返回 `{"url":…}`，直接打开；仅自己可见的返回 `{"url":…,"ticket":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | 登录会话（不接受平台令牌） |
+| PUT | `/api/v1/compute-containers/{id}/network` | 单独设置这个容器能访问的网络 `{"mode":"internet","allow_networks":["10.0.8.0/24"],"deny_networks":[]}`，代替站点的规则；`mode` 是 `open`、`internet`、`allowlist`，含义与站点策略的 `network_mode` 相同，`site` 恢复按站点规则。几秒内生效，不用重启；仅平台管理员。填错 400 `COMPUTE_CONTAINER_POLICY_INVALID`（`params.detail`） | 登录会话 |
 | PUT | `/api/v1/compute-containers/{id}/ssh-keys` | 更换调用方自己在这个容器上的公钥 `{"ssh_key_ids":[7]}`，其他账号的不变；立即生效，不用重启。管理员用它把自己的公钥加到别人的容器上，主人能看到。不是自己账号的公钥 404 `COMPUTE_CONTAINER_NOT_FOUND` | JWT |
 | GET | `/api/v1/compute-containers/{id}/logs` | 容器日志流（SSE），同实例日志 | JWT |
 | GET | `/api/v1/compute-containers/{id}/terminal` | 容器里的网页终端（WS upgrade），可带 `rows`、`cols`；消息格式同节点终端。每个容器最多 8 个，不占节点终端的名额；有输入或输出就不算空闲。全站关闭网页终端时 403 | 登录会话（不接受平台令牌） |
@@ -3167,6 +3168,7 @@ Playground 与 `/v1` 网关的边界、外部模型命名 `external:<config-id>:
 | POST | `/api/v1/compute-containers/{id}/keep` | `compute_containers.operate` | 租户 | 成员 |
 | GET | `/api/v1/compute-containers/{id}/logs` | `compute_containers.read` | 租户 | 成员 |
 | POST | `/api/v1/compute-containers/{id}/move` | `compute_containers.operate` | 租户 | 成员 |
+| PUT | `/api/v1/compute-containers/{id}/network` | `compute_containers.configure` | 平台 | 管理员 |
 | POST | `/api/v1/compute-containers/{id}/ports` | `compute_containers.operate` | 租户 | 成员 |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | `compute_containers.operate` | 租户 | 成员 |

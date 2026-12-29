@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -55,9 +56,16 @@ func TestAMovedComputeContainerHasItsOwnFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	reach := ccrow.Reach{Mode: ccrow.NetworkOpen, Allow: []string{"10.0.8.0/24", "10.0.9.0/24"}, Deny: []string{"10.0.0.0/8"}}
+	if set, err := ten.SetComputeContainerReach(from.ID, reach); err != nil || !reflect.DeepEqual(set.Reach, reach) {
+		t.Fatalf("it reaches %+v, %v", set.Reach, err)
+	}
 	to, err := ten.MoveComputeContainer(from.ID, f.moveTo(f.nodes[1]))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(to.Reach, reach) {
+		t.Errorf("elsewhere it reaches %+v", to.Reach)
 	}
 	if len(to.Keys) != 2 {
 		t.Errorf("it opens to %+v, not to the keys of its owner and the administrator", to.Keys)

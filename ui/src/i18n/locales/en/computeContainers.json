@@ -416,6 +416,30 @@
       "failed": "Push failed: {{message}}"
     }
   },
+  "reach": {
+    "title": "What it can reach",
+    "edit": "Set for this container",
+    "editHelp": "A setting of its own replaces the site's rules, including the networks the site denies. It takes effect within seconds, without a restart.",
+    "save": "Save",
+    "saved": "The network setting is in force",
+    "mode": "What containers can reach",
+    "modes": {
+      "site": "As the site",
+      "open": "Everything",
+      "internet": "Internet only",
+      "allowlist": "Allowed networks only"
+    },
+    "help": {
+      "site": "By the rules in Settings → Compute containers → Network",
+      "open": "All but the denied networks",
+      "internet": "No internal address but the allowed networks",
+      "allowlist": "Nothing else, not even the internet"
+    },
+    "allow": "Allowed networks",
+    "allowHelp": "One per line, such as 10.0.8.0/24; up to 32",
+    "deny": "Denied networks",
+    "denyHelp": "One per line, such as 192.168.0.0/16"
+  },
   "keys": {
     "own": "SSH keys",
     "choose": "Choose keys",

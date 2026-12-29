@@ -43,7 +43,7 @@ const computePool = "100.96.0.0/16"
 //	docker run -d --privileged --name gw-l3-dind --memory 3g --cpus 3 docker:29-dind
 //	docker save busybox:1.36 | docker exec -i gw-l3-dind docker load
 //	CGO_ENABLED=0 go test -tags=docker -c -o /tmp/l3.test ./test/l3
-//	docker exec gw-l3-dind sh -c "apk add util-linux e2fsprogs e2fsprogs-extra; echo l3 > /etc/machine-id;
+//	docker exec gw-l3-dind sh -c "apk add iproute2 busybox-extras util-linux e2fsprogs e2fsprogs-extra; echo l3 > /etc/machine-id;
 //	  for i in \$(seq 0 63); do [ -e /dev/loop\$i ] || mknod /dev/loop\$i b 7 \$i; done"
 //	docker cp /tmp/l3.test gw-l3-dind:/l3.test
 //	docker exec -e GPUWORKS_L3_IN_DISPOSABLE_DAEMON=1 gw-l3-dind /l3.test -test.v \
@@ -166,6 +166,47 @@ func TestDockerComputeContainersInADisposableDaemon(t *testing.T) {
 		n.until(t, "the allowed port", func() bool { return n.reaches(nameA, url) })
 		n.m.ApplyUpdate(t.Context(), nil, &proto.ComputeContainerNetwork{Pool: computePool})
 		n.until(t, "the port closed again", func() bool { return !n.reaches(nameA, url) })
+		if st := n.last(a.ID); st.Unisolated != "" {
+			t.Errorf("unisolated = %q", st.Unisolated)
+		}
+	})
+
+	t.Run("a network of one container's own", func(t *testing.T) {
+		// A host of the site, behind the node.
+		n.sh(t, `ip netns add site; ip link add gwsite type veth peer name eth0 netns site
+			ip addr add 192.0.2.1/24 dev gwsite; ip link set gwsite up
+			ip -n site addr add 192.0.2.2/24 dev eth0; ip -n site link set eth0 up; ip -n site route add default via 192.0.2.1
+			mkdir -p /tmp/site && echo site > /tmp/site/index.html
+			ip netns exec site busybox-extras httpd -h /tmp/site -p 8002`)
+		const host = "http://192.0.2.2:8002/"
+		deny := proto.ComputeContainerReach{Deny: []string{"0.0.0.0/0"}}
+		site := func(r proto.ComputeContainerReach) {
+			n.m.ApplyUpdate(t.Context(), nil, &proto.ComputeContainerNetwork{Pool: computePool, ComputeContainerReach: r})
+		}
+		both := func(what string, wantA, wantB bool) {
+			t.Helper()
+			n.until(t, what, func() bool { return n.reaches(nameA, host) == wantA && n.reaches(nameB, host) == wantB })
+		}
+		both("the site's host from both", true, true)
+		a.Reach = &deny
+		n.apply(a)
+		both("one closed off", false, true)
+		site(deny)
+		both("the site closed", false, false)
+		a.Reach = &proto.ComputeContainerReach{Deny: deny.Deny, Allow: []string{"192.0.2.2/32"}}
+		n.apply(a)
+		both("one opened where the site is closed", true, false)
+		if peer := "http://" + n.exec(t, nameB, "ip -4 addr show eth0 | awk '/inet /{print $2}' | cut -d/ -f1") + ":8001/"; n.reaches(nameA, peer) {
+			t.Error("one with a network of its own reaches another container")
+		}
+		n.stop(t, &a)
+		n.start(t, &a)
+		both("the same after a start", true, false)
+		a.Reach = nil
+		n.apply(a)
+		both("the site's rules again", false, false)
+		site(proto.ComputeContainerReach{})
+		both("the site open again", true, true)
 		if st := n.last(a.ID); st.Unisolated != "" {
 			t.Errorf("unisolated = %q", st.Unisolated)
 		}

@@ -168,7 +168,7 @@ func (s *Service) show(c Caller, policy ccrow.Policy, n names, cc ccrow.ComputeC
 	if sn := cc.Snapshot; sn.Seq > 0 {
 		out.Snapshot = &dto.ComputeContainerSnapshot{Name: sn.Name, State: sn.State, Code: sn.Code, Message: sn.Message, SizeBytes: sn.SizeBytes}
 	}
-	out.MovingTo = cc.MovingTo
+	out.MovingTo, out.Network = cc.MovingTo, showReach(cc.Reach)
 	if cc.MovesFrom != "" {
 		out.Move = &dto.ComputeContainerMove{From: cc.MovesFrom, ComputeContainerMoveProgress: s.moves.progress(cc.ID)}
 	}

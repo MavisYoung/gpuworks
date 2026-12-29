@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -21,21 +20,10 @@ const (
 	OpenList  = "list"  // those of Policy.Nodes
 )
 
-// What compute containers reach (Policy.NetworkMode). Policy.AllowNetworks
-// stay open in every mode.
-const (
-	NetworkOpen      = "open"      // everything but Policy.DenyNetworks
-	NetworkInternet  = "internet"  // no private address either
-	NetworkAllowlist = "allowlist" // nothing else
-)
-
-// maxAllowNetworks: a node cuts each out of what it denies, which takes up to
-// 32 packet filter rules.
-const maxAllowNetworks = 32
-
-// privateNetworks are the addresses that are not of the internet: private ones
-// (RFC 1918) and those of carriers (RFC 6598), which clouds use inside.
-var privateNetworks = []string{"10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16"}
+// Reach is what the site's compute containers reach that have none of their own.
+func (p Policy) Reach() Reach {
+	return Reach{Mode: p.NetworkMode, Allow: p.AllowNetworks, Deny: p.DenyNetworks}
+}
 
 // Policy is what administrators decide about compute containers: the value of the
 // setting "compute containers", read and written whole.
@@ -187,45 +175,13 @@ func (p Policy) Check() error {
 		(len(p.ImageRepository) > 200 || !repositoryRE.MatchString(p.ImageRepository) || !strings.ContainsAny(host, ".:")) {
 		return fmt.Errorf("image_repository: %q is not a repository with its registry and without a tag, such as registry.example.com/team/saved", p.ImageRepository)
 	}
-	switch p.NetworkMode {
-	case NetworkOpen, NetworkInternet, NetworkAllowlist:
-	default:
-		return fmt.Errorf("network_mode must be %s, %s or %s", NetworkOpen, NetworkInternet, NetworkAllowlist)
-	}
-	if err := checkNetworks("allow_networks", p.AllowNetworks, maxAllowNetworks); err != nil {
-		return err
-	}
-	if err := checkNetworks("deny_networks", p.DenyNetworks, 256); err != nil {
+	if err := p.Reach().Check(); err != nil {
 		return err
 	}
 	if n, err := netip.ParsePrefix(p.ContainerNetwork); err != nil || !n.Addr().Is4() || n.Bits() < 8 || n.Bits() > 28 {
 		return fmt.Errorf("container_network: %q is not an IPv4 prefix of 8 to 28 bits, such as 100.96.0.0/16", p.ContainerNetwork)
 	}
 	return nil
-}
-
-func checkNetworks(field string, list []string, most int) error {
-	if len(list) > most {
-		return fmt.Errorf("%s holds more than %d prefixes", field, most)
-	}
-	for _, n := range list {
-		if prefix, err := netip.ParsePrefix(n); err != nil || !prefix.Addr().Is4() {
-			return fmt.Errorf("%s: %q is not an IPv4 prefix such as 10.0.0.0/8", field, n)
-		}
-	}
-	return nil
-}
-
-// Denied are the prefixes a node refuses compute containers by the mode; those
-// of AllowNetworks come before them.
-func (p Policy) Denied() []string {
-	switch p.NetworkMode {
-	case NetworkInternet:
-		return append(slices.Clone(privateNetworks), p.DenyNetworks...)
-	case NetworkAllowlist:
-		return []string{"0.0.0.0/0"}
-	}
-	return p.DenyNetworks
 }
 
 // DecodePolicy reads the setting's value: a JSON object laid over the

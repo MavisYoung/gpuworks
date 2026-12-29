@@ -74,6 +74,8 @@ type TenantWrites interface {
 	RemoveComputeContainerPort(id string, port int) (ccrow.ComputeContainer, error)
 	SetComputeContainerPortVisibility(id string, port int, visibility, passwordHash string) (ccrow.ComputeContainer, error)
 
+	// SetComputeContainerReach makes r what compute container id reaches.
+	SetComputeContainerReach(id string, r ccrow.Reach) (ccrow.ComputeContainer, error)
 	// SetComputeContainerSSHKeys makes ids those of the account's keys that log
 	// in to the compute container; other accounts' stay.
 	SetComputeContainerSSHKeys(id string, userID uint, ids []uint) (ccrow.ComputeContainer, error)

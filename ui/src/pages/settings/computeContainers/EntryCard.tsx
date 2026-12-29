@@ -7,7 +7,8 @@ import { FormField } from "../../../ui-kit/form/FormField";
 import { Notice } from "../../../ui-kit/Notice";
 import EntryFields from "./EntryFields";
 import PolicyCard, { type PolicyProps } from "./PolicyCard";
-import { lines, usePolicyForm } from "./usePolicyForm";
+import { lines } from "../../computeContainers/ReachFields";
+import { usePolicyForm } from "./usePolicyForm";
 
 /** How long after a change the server is asked what became of it. */
 const SETTLE_MS = 1500;

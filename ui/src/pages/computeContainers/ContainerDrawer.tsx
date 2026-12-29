@@ -10,6 +10,7 @@ import ContainerAccess from "./ContainerAccess";
 import { StateBadge } from "./containerDisplay";
 import ContainerFacts from "./ContainerFacts";
 import ContainerLogs from "./ContainerLogs";
+import ContainerNetwork from "./ContainerNetwork";
 import ContainerNotices from "./ContainerNotices";
 import ContainerPorts from "./ContainerPorts";
 import DrawerActions from "./DrawerActions";
@@ -55,6 +56,7 @@ export default function ContainerDrawer({ id, actions, pollMs, onOpen, onClose, 
       <DrawerActions container={container} actions={actions} onStartWith={site ? () => setDialog("start") : undefined} onKeep={() => setDialog("keep")} onSave={() => setDialog("save")} onMove={site ? () => setDialog("move") : undefined} onDeleted={onClose} />
       <ContainerAccess container={container} onChanged={changed} />
       {site && <ContainerPorts container={container} publicPorts={site.public_ports} onChanged={changed} />}
+      <ContainerNetwork container={container} onChanged={changed} />
       <ContainerFacts container={container} />
     </div>
   );

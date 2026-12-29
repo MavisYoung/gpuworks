@@ -584,6 +584,7 @@ var routeSessionClasses = map[string]sessionClass{
 	"PUT /api/v1/users/{id}/compute-container-quota":             routeControlPlane,
 	"PUT /api/v1/compute-container-policy":                       routeControlPlane,
 	"PUT /api/v1/compute-container-shared-dirs/{id}":             routeControlPlane,
+	"PUT /api/v1/compute-containers/{id}/network":                routeSessionDisplay,
 	"PUT /api/v1/compute-containers/{id}/ssh-keys":               routeSessionDisplay,
 	"PUT /serve/*":                                               routeSession,
 	"PUT /v1/*":                                                  routeSession,

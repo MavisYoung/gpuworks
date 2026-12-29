@@ -135,6 +135,8 @@ type ComputeContainer struct {
 	Env        []Env
 	Mounts     []Mount
 	Ports      []Port
+	// Reach is what it reaches, NetworkSite for what the site's others do.
+	Reach Reach
 	// Keys are the keys that log in to it over SSH: some of its owner's, and
 	// those administrators added of their own.
 	Keys     []sshkeys.Key

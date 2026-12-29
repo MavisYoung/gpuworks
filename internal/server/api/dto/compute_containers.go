@@ -212,6 +212,8 @@ type ComputeContainer struct {
 	// SSHKeys are the keys that log in to it over SSH, administrators' own
 	// included.
 	SSHKeys []ComputeContainerSSHKey `json:"ssh_keys"`
+
+	Network ComputeContainerReach `json:"network"`
 	// SSHCommand and SSHConfig are empty while the site has no SSH gateway.
 	SSHCommand string `json:"ssh_command"`
 	SSHConfig  string `json:"ssh_config"`
@@ -243,6 +245,15 @@ type ComputeContainerSSHKey struct {
 	Fingerprint string `json:"fingerprint"`
 	OwnerID     uint   `json:"owner_id"`
 	Owner       string `json:"owner"`
+}
+
+// ComputeContainerReach is what a compute container reaches: as the site's
+// policy says (mode site) or, instead of it, what its own mode, one of the
+// policy's network_mode, and lists say.
+type ComputeContainerReach struct {
+	Mode          string   `json:"mode"`
+	AllowNetworks []string `json:"allow_networks"`
+	DenyNetworks  []string `json:"deny_networks"`
 }
 
 // ComputeContainerSSHKeysRequest names those of the caller's keys that log in

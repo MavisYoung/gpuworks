@@ -156,6 +156,11 @@ func (a *AuditedTenantComputeContainers) SetComputeContainerPortVisibility(id st
 	return a.t.setComputeContainerPortVisibility(&a.by, id, port, visibility, passwordHash)
 }
 
+// SetComputeContainerReach makes r what compute container id reaches.
+func (a *AuditedTenantComputeContainers) SetComputeContainerReach(id string, r ccrow.Reach) (ccrow.ComputeContainer, error) {
+	return a.t.setComputeContainerReach(&a.by, id, r)
+}
+
 // SetComputeContainerSSHKeys makes ids those of account userID's keys that log
 // in to the compute container; other accounts' keys stay. One the account has
 // not is sshkeys.ErrMissing.

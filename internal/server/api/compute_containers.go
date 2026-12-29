@@ -44,6 +44,7 @@ type ComputeContainers interface {
 	Keep(c computecontainer.Caller, id string, hours int) (computecontainer.Row, error)
 	AddPort(c computecontainer.Caller, id string, req dto.ComputeContainerPortRequest) (computecontainer.Row, error)
 	SetPortVisibility(c computecontainer.Caller, id string, port int, visibility, password string) (computecontainer.Row, error)
+	SetReach(c computecontainer.Caller, id string, req dto.ComputeContainerReach) (computecontainer.Row, error)
 	SetKeys(c computecontainer.Caller, id string, ids []uint) (computecontainer.Row, error)
 	RemovePort(c computecontainer.Caller, id string, port int) (computecontainer.Row, error)
 	OpenPort(c computecontainer.Caller, login, id string, port int) (computecontainer.Row, dto.ComputeContainerPortOpen, error)
@@ -103,6 +104,7 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 	r.Post("/compute-containers/{id}/ports", a.addComputeContainerPort)
 	r.Patch("/compute-containers/{id}/ports/{port}", a.updateComputeContainerPort)
 	r.Delete("/compute-containers/{id}/ports/{port}", a.removeComputeContainerPort)
+	r.Put("/compute-containers/{id}/network", a.setComputeContainerReach)
 	r.Put("/compute-containers/{id}/ssh-keys", a.setComputeContainerSSHKeys)
 	r.Get("/compute-containers/{id}/logs", a.computeContainerLogs)
 
@@ -335,6 +337,16 @@ func (a *apiHandlers) updateComputeContainerPort(w http.ResponseWriter, r *http.
 func (a *apiHandlers) removeComputeContainerPort(w http.ResponseWriter, r *http.Request) {
 	a.changeComputeContainer(w, r, func(c computecontainer.Caller, id string) (computecontainer.Row, error) {
 		return a.d.ComputeContainers.RemovePort(c, id, pathPort(r))
+	})
+}
+
+func (a *apiHandlers) setComputeContainerReach(w http.ResponseWriter, r *http.Request) {
+	var req dto.ComputeContainerReach
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	a.changeComputeContainer(w, r, func(c computecontainer.Caller, id string) (computecontainer.Row, error) {
+		return a.d.ComputeContainers.SetReach(c, id, req)
 	})
 }
 

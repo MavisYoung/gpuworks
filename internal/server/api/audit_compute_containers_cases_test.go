@@ -45,6 +45,7 @@ func init() {
 		"PATCH /api/v1/compute-containers/{id}/ports/{port}":     {proto.ComputeContainerRunning, "/ports/8888", `{"visibility":"public"}`},
 		"DELETE /api/v1/compute-containers/{id}/ports/{port}":    {proto.ComputeContainerRunning, "/ports/8888", ""},
 		"POST /api/v1/compute-containers/{id}/ports/{port}/open": {proto.ComputeContainerRunning, "/ports/8888/open", ""},
+		"PUT /api/v1/compute-containers/{id}/network":            {proto.ComputeContainerRunning, "/network", `{"mode":"internet"}`},
 		"PUT /api/v1/compute-containers/{id}/ssh-keys":           {proto.ComputeContainerRunning, "/ssh-keys", `{"ssh_key_ids":[]}`},
 		"GET /api/v1/compute-containers/{id}/terminal":           {proto.ComputeContainerRunning, "/terminal", ""},
 	} {
@@ -56,7 +57,11 @@ func init() {
 				send:    map[bool]func(*testing.T, auditCaseRun) (*httptest.ResponseRecorder, string){true: sendTerminalWebSocket}[c.suffix == "/terminal"],
 				request: func(t *testing.T, rig *tokenRig) (string, string, auditCaseObject) {
 					computeContainerDoors(rig)
+					site := rig.session
 					tenant, owner := auditTenantActor(t, rig, second)
+					if c.suffix == "/network" { // which only the site's administrator sets
+						rig.session = site
+					}
 					cc := seedComputeContainer(t, rig.st, tenant, owner, openComputeContainerNode(t, rig.st), "train")
 					reportComputeContainer(t, rig.st, cc, proto.ComputeContainerRunning)
 					if c.suffix == "/keep" { // offered to an idle container

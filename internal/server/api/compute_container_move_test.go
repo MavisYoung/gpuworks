@@ -27,14 +27,14 @@ func TestAContainerIsMovedOverTheAPI(t *testing.T) {
 
 	rec := site.do(ann, "POST", path+"/move", `{"name":"there"}`)
 	moved := site.decode(rec, http.StatusCreated)
-	if moved.ID == cc.ID || moved.Name != "there" || moved.NodeUUID != "cc-node-2" || moved.State != proto.ComputeContainerMoving || strings.Join(moved.Actions, " ") != "delete edit_ports" {
+	if moved.ID == cc.ID || moved.Name != "there" || moved.NodeUUID != "cc-node-2" || moved.State != proto.ComputeContainerMoving || strings.Join(moved.Actions, " ") != "delete edit_ports edit_ssh_keys" {
 		t.Errorf("the new one is %+v", moved)
 	}
 	if want := `"move":{"from":"` + cc.ID + `","step":"","bytes_done":0,"bytes_total":null}`; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("%s is not in %s", want, rec.Body)
 	}
 	old := site.decode(site.do(ann, "GET", path, ""), http.StatusOK)
-	if old.MovingTo != moved.ID || old.Move != nil || strings.Join(old.Actions, " ") != "edit_ports logs" {
+	if old.MovingTo != moved.ID || old.Move != nil || strings.Join(old.Actions, " ") != "edit_ports edit_ssh_keys logs" {
 		t.Errorf("the first one is %+v", old)
 	}
 	site.want(site.do(ann, "POST", path+"/start", `{}`), http.StatusConflict, "COMPUTE_CONTAINER_STATE_CONFLICT")

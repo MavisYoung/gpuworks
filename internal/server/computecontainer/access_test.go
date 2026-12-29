@@ -19,8 +19,12 @@ func TestAdministratorsMayDoWhateverTheOwnerMay(t *testing.T) {
 			"tenant admin": {TenantID: 1, UserID: 11, TenantAdmin: true},
 			"site admin":   {TenantID: 2, UserID: 12, PlatformAdmin: true},
 		} {
+			want := want
+			if c.PlatformAdmin {
+				want = append(slices.Clone(want), ActionNetwork)
+			}
 			if got := Actions(c, cc); !slices.Equal(got, want) || len(got) == 0 {
-				t.Errorf("%s, %s: %v, the owner %v", state, name, got, want)
+				t.Errorf("%s, %s: %v, want %v", state, name, got, want)
 			}
 		}
 		for name, c := range map[string]Caller{

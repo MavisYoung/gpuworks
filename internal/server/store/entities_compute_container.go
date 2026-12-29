@@ -70,6 +70,9 @@ type ComputeContainer struct {
 	// MovesFrom is the compute container this one takes the files of, "" once
 	// it has them.
 	MovesFrom string `gorm:"size:16;not null;default:''"`
+	// NetworkMode is ccrow.Network*: "" for one that reaches what the site's
+	// policy says, any other for one with ComputeContainerNetwork rows of its own.
+	NetworkMode string `gorm:"size:16;not null;default:''"`
 }
 
 // The lists of ComputeContainerArg.List.
@@ -123,6 +126,23 @@ type ComputeContainerPort struct {
 	PasswordHash string `gorm:"size:192;not null;default:''"`
 	// EntryPort is its port of the entry pool while open there, 0 otherwise.
 	EntryPort int `gorm:"not null"`
+}
+
+// The lists of ComputeContainerNetwork.List.
+const (
+	computeContainerAllow = "allow"
+	computeContainerDeny  = "deny"
+)
+
+// ComputeContainerNetwork is one prefix a compute container with a network mode
+// of its own may, or may not, reach.
+//
+// Ownership: tenant, from ComputeContainer.
+type ComputeContainerNetwork struct {
+	ComputeContainerID string `gorm:"primaryKey;size:16"`
+	List               string `gorm:"primaryKey;size:16"`
+	Pos                int    `gorm:"primaryKey;autoIncrement:false"`
+	Prefix             string `gorm:"size:18;not null"`
 }
 
 // ComputeContainerSSHKey lets an account log in to a compute container over SSH

@@ -342,6 +342,7 @@ var routeEffects = map[string]aihelper.Effect{
 	"PUT /api/v1/users/{id}/compute-container-quota":             effectIrreversible,
 	"PUT /api/v1/compute-container-policy":                       effectIrreversible,
 	"PUT /api/v1/compute-container-shared-dirs/{id}":             effectIrreversible,
+	"PUT /api/v1/compute-containers/{id}/network":                effectIrreversible,
 	"PUT /api/v1/compute-containers/{id}/ssh-keys":               effectIrreversible,
 	"QUERY /api/v1/playground/v1/*":                              effectIrreversible,
 }

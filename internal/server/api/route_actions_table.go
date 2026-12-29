@@ -55,6 +55,7 @@ var coreRouteActions = map[string]auth.Action{
 	"POST /api/v1/compute-containers/{id}/ports":             auth.ActionComputeContainersOperate,
 	"PATCH /api/v1/compute-containers/{id}/ports/{port}":     auth.ActionComputeContainersOperate,
 	"DELETE /api/v1/compute-containers/{id}/ports/{port}":    auth.ActionComputeContainersOperate,
+	"PUT /api/v1/compute-containers/{id}/network":            auth.ActionComputeContainersConfigure,
 	"PUT /api/v1/compute-containers/{id}/ssh-keys":           auth.ActionComputeContainersOperate,
 	"GET /api/v1/compute-containers/{id}/logs":               auth.ActionComputeContainersRead,
 	"GET /api/v1/compute-containers/{id}/terminal":           auth.ActionComputeContainersConnect,

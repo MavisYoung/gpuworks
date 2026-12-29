@@ -155,6 +155,9 @@ type ComputeContainer struct {
 	// mounts read-only at ComputeContainerAccessDir and rewrites it in place: a
 	// change needs no restart, and a committed image does not contain it.
 	Access ComputeContainerAccess `json:"access"`
+	// Reach is what this one reaches instead of what ComputeContainerNetwork
+	// says; nil for that. It can change while the container runs.
+	Reach *ComputeContainerReach `json:"reach,omitempty"`
 
 	// Snapshot asks for the container to be committed to an image; nil
 	// for none. The agent commits once per Snapshot.Seq and reports the
@@ -219,11 +222,17 @@ type ComputeContainerNetwork struct {
 	// Pool is the IPv4 prefix the node takes the compute containers' own subnet from
 	// when it creates their network.
 	Pool string `json:"pool,omitempty"`
+	// What those reach that have no ComputeContainer.Reach.
+	ComputeContainerReach
+	NodePorts []int `json:"node_ports,omitempty"`
+}
+
+// ComputeContainerReach is what compute containers may not reach.
+type ComputeContainerReach struct {
 	// Allow are the prefixes they reach although Deny covers them. An agent
 	// that does not know Allow keeps to Deny alone, which only denies more.
-	Allow     []string `json:"allow,omitempty"`
-	Deny      []string `json:"deny,omitempty"`
-	NodePorts []int    `json:"node_ports,omitempty"`
+	Allow []string `json:"allow,omitempty"`
+	Deny  []string `json:"deny,omitempty"`
 }
 
 // ComputeContainerSnapshot is one snapshot the server asks for.
