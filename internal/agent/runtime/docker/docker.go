@@ -352,7 +352,7 @@ func (d *Driver) Stop(ctx context.Context, id string) error {
 
 // Remove force-deletes a container.
 func (d *Driver) Remove(ctx context.Context, id string) error {
-	if err := d.checkPendingRun(ctx, id); err != nil {
+	if handled, err := d.checkPendingRun(ctx, id); handled {
 		return err
 	}
 	return d.remove(ctx, id)
@@ -368,7 +368,7 @@ func (d *Driver) remove(ctx context.Context, id string) error {
 
 // Status inspects a container.
 func (d *Driver) Status(ctx context.Context, id string) (runtime.Status, error) {
-	if err := d.checkPendingRun(ctx, id); err != nil {
+	if _, err := d.checkPendingRun(ctx, id); err != nil {
 		return runtime.Status{}, err
 	}
 	format := "{{.State.Running}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}"
