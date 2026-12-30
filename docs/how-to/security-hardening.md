@@ -29,7 +29,7 @@ GPUWorks 由控制面 `gpuworks` 与计算节点 `gpuworks-agent` 两个静态�
 >
 > 1. **分端口与反代隔离**：将管理控制台与 `/v1` 推理网关拆至不同监听端口，管理面放 VPN / 内网或 IP 白名单 + HTTPS 反代之后，并正确配置 `trusted_proxies` 防止登录限流误伤全员。
 > 2. **强制两步验证与二次确认**：为所有管理员账号绑定 TOTP，并在「设置 → 安全」开启 `step_up_mode`（`totp` 或 `password_and_totp`）。
-> 3. **关闭或限时开放 Web Terminal**：在 `server.yaml` 将 `webterm_max_mode` 设为 `off`（或至少 `container` 并在节点本机禁用宿主机终端，按需临时 `--enable-host 30m`）。
+> 3. **控制面与计算节点双向关闭 Web Terminal**：在控制面 `server.yaml` 将 `webterm_max_mode` 设为 `off` 并重启；同时在计算节点安装时传 `--enable-web-terminal-host no --enable-web-terminal-container no`，或在存量节点免重启执行 `sudo gpuworks-agent web-terminal --disable-host --disable-container`（确需保留容器排障时至少将控制面收紧为 `container`、节点禁用宿主机终端，按需临时 `--enable-host 30m`）。
 > 4. **锁死容器宿主机访问与升级入口**：保持 `allow_container_host_access: false`，公网环境将 `console_upgrade` 设为 `off`（或至少保持默认 `signed_only`，严禁设为 `all`）。
 > 5. **最小权限令牌与审计巡检**：按需签发最小范围平台令牌，定期巡检审计日志并熟悉文末 30 秒止血步骤。
 
