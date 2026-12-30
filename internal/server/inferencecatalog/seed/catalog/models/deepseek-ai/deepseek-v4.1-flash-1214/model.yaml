@@ -1751,6 +1751,30 @@ specs:
     SGLANG_OPT_SKIP_GLUED_REPLAY_VIEW: '1'
   pre_start_script: |
     . /opt/hyhal/env.sh
+    # r5's vision gate still uses the old shared-expert API. Keep the kernel
+    # argument names, but pass only routed slots to EPLB. Remove on runner upgrade.
+    python3 - <<'GPUWORKS_PATCH'
+    from pathlib import Path
+
+    path = Path("/usr/local/lib/python3.10/dist-packages/sglang/srt/multimodal/dsv41/vl_routing.py")
+    original = text = path.read_text()
+    for old, new in (
+        ("num_shared_topk_slots = config.num_shared_topk_slots",
+         "num_shared_topk_slots = num_fused_shared_experts = config.num_shared_topk_slots"),
+        ("num_shared = config.num_fused_shared_experts",
+         "num_shared = config.num_shared_topk_slots"),
+        ("replace(config, top_k=routed_count, num_fused_shared_experts=0)",
+         "replace(config, top_k=routed_count, shared_experts=type(config.shared_experts)())"),
+    ):
+        if text.count(old) + text.count(new) != 1:
+            raise SystemExit(f"Unexpected r5 vision routing source in {path}: {old}")
+        text = text.replace(old, new)
+    if text != original:
+        compile(text, str(path), "exec")
+        tmp = path.with_suffix(".py.tmp")
+        tmp.write_text(text)
+        tmp.replace(path)
+    GPUWORKS_PATCH
   placement:
     language: starlark
     resolver: |
