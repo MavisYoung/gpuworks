@@ -104,6 +104,11 @@ precedence over the preview and leaves the draft intact. Saving a changed
 default clears the administrator's personal choice in this browser. Saving
 only a colour leaves that choice intact.
 
+A saved default appearance or theme colour reaches the other tabs of the same
+browser through the `storage` event; a preview stays in its own tab. A tab
+that is previewing keeps its preview and shows the saved value when it ends.
+Other browsers follow on their next load.
+
 - Write a colour once, as a Zeron variable: `var(--fg-default)` in CSS, a
   Tailwind class, or `colors` from `src/theme/tokens.ts` in an inline style or
   SVG. It follows a switch without a render. Do not branch on the theme in a
@@ -549,7 +554,7 @@ Resource names that open a drawer use the native link button variant (`variant="
 
 <!-- translation-source-sha256: c09c9a51811d90bd7eaf7c3356f7d5cabe5c3be13bb9bada385ddf5588e6ef83 ## Pinned source and synchronization -->
 
-<!-- translation-source-sha256: 7baf3752a945edfb1e5bfba0d9448f21cbf077034a6ee4de01c5d8f7f85798b8 ## Light and dark theme -->
+<!-- translation-source-sha256: 177ef0339a5a852439b51cc953b30ef9f70fea297eab06ddbba3e2a54a3de391 ## Light and dark theme -->
 
 <!-- translation-source-sha256: 197eb60124cfd82a80918ca6eab5905143a750efe743f3aa086e7892e061a555 ## Verification -->
 

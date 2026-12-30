@@ -104,6 +104,11 @@ precedence over the preview and leaves the draft intact. Saving a changed
 default clears the administrator's personal choice in this browser. Saving
 only a colour leaves that choice intact.
 
+A saved default appearance or theme colour reaches the other tabs of the same
+browser through the `storage` event; a preview stays in its own tab. A tab
+that is previewing keeps its preview and shows the saved value when it ends.
+Other browsers follow on their next load.
+
 - Write a colour once, as a Zeron variable: `var(--fg-default)` in CSS, a
   Tailwind class, or `colors` from `src/theme/tokens.ts` in an inline style or
   SVG. It follows a switch without a render. Do not branch on the theme in a
