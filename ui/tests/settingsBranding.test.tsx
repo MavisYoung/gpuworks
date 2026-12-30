@@ -604,3 +604,16 @@ test("dropping a PNG on upload opens the crop dialog and keeps the draft", async
   await user.click(screen.getByRole("button", { name: locale.settings.common.cancel }));
   assert.equal((screen.getByLabelText(b.productName) as HTMLInputElement).value, "Draft");
 });
+
+test("a refused SVG names the logo it is about", async () => {
+  const api = stub();
+  const user = renderCard();
+  await waitFor(() => assert.equal(productInput().disabled, false));
+  await user.type(productInput(), "Acme");
+  for (const [field, slot] of [["logo", "Light mode logo"], ["logo_dark", "Dark mode logo"]]) {
+    api.failSaveWith(new APIError("BRANDING_SVG_UNSAFE", { field, found: "<iframe>" }, "refused", 400));
+    await user.click(saveButton());
+    assert.ok(await screen.findByText(new RegExp(`^Failed to save: ${slot}: This SVG file contains <iframe>`)));
+    await waitFor(() => assert.equal(saveButton().disabled, false));
+  }
+});

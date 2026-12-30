@@ -316,6 +316,10 @@
       "reset": "重置",
       "confirm": "确定"
     },
+    "logoRefused": {
+      "logo": "浅色模式 Logo：{{detail}}",
+      "logo_dark": "深色模式 Logo：{{detail}}"
+    },
     "logoError": {
       "notImage": "请选择图片文件",
       "unreadable": "无法读取这张图片，请换一张试试",

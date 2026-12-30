@@ -23,7 +23,7 @@ func TestBrandingConditionalRead(t *testing.T) {
 	get := func(header ...string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/branding", nil)
 		for i := 0; i < len(header); i += 2 {
-			req.Header.Set(header[i], header[i+1])
+			req.Header.Add(header[i], header[i+1])
 		}
 		rec := httptest.NewRecorder()
 		rig.h.ServeHTTP(rec, req)
@@ -41,6 +41,9 @@ func TestBrandingConditionalRead(t *testing.T) {
 				t.Fatalf("If-None-Match %s (%s) = %d with %d bytes", match, encoding, rec.Code, rec.Body.Len())
 			}
 		}
+	}
+	if rec := get("If-None-Match", `"other"`, "If-None-Match", etag); rec.Code != http.StatusNotModified {
+		t.Fatalf("a tag on the second If-None-Match line = %d", rec.Code)
 	}
 	if rec := get("If-None-Match", `"other"`); rec.Code != http.StatusOK || rec.Body.String() != first.Body.String() {
 		t.Fatalf("a stale tag = %d", rec.Code)

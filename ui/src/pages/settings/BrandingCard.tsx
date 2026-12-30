@@ -8,7 +8,7 @@ import { Button } from "../../components/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type Branding, type BrandingOptions } from "../../api";
-import { apiErrorText } from "../../apiError";
+import { APIError, apiErrorText } from "../../apiError";
 import { useIsAdmin } from "../../components/useIsAdmin";
 import { previewLogos, DEFAULT_PRODUCT_NAME, restoreBrandColor, setBranding } from "../../branding";
 import { previewColorMode, useIsPreviewingColorMode } from "../../theme/colorMode";
@@ -90,7 +90,9 @@ export default function BrandingCard() {
       setBranding(result, modeChanged);
       message.success(t("branding.saved"));
     } catch (error) {
-      message.error(t("error.save", { detail: apiErrorText(tCommon, error) }));
+      const detail = apiErrorText(tCommon, error);
+      const field = error instanceof APIError && error.code.startsWith("BRANDING_SVG_") ? error.params?.field : undefined;
+      message.error(t("error.save", { detail: field === "logo" || field === "logo_dark" ? t(`branding.logoRefused.${field}`, { detail }) : detail }));
     } finally {
       setSaving(false);
     }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -20,8 +21,10 @@ func TestCheckSVGAcceptsDesignToolExports(t *testing.T) {
 		"sketch": `<?xml version="1.0" encoding="UTF-8"?><svg ` + svgNS + ` xmlns:xlink="http://www.w3.org/1999/xlink"><title>标志 on</title><use xlink:href="#p"/><!-- <script> in a comment --></svg>`,
 		"illustrator": `<?xml version="1.0" encoding="iso-8859-1"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
 	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+	<!-- <!ATTLIST in a comment> -->
 	<!ENTITY ns_xlink 'http://www.w3.org/1999/xlink'>
 ]><svg xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;"><style type="text/css"><![CDATA[.a{fill:#fff}]]></style><path class="a" d="M0 0"/></svg>`,
+		"links":    `<svg ` + svgNS + `><a href="https://example.com/javascript:"><title>javascript: is text</title></a><image href="data:image/png;base64,AA=="/></svg>`,
 		"inkscape": `<svg:svg xmlns:svg="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" inkscape:onion="1"><svg:g/></svg:svg>`,
 	} {
 		if err := checkSVG([]byte(svg)); err != nil {
@@ -41,6 +44,24 @@ func TestCheckSVGRefusals(t *testing.T) {
 		"markup in an entity": {`<!DOCTYPE svg [<!ENTITY x "<script>alert(1)</script>">]><svg ` + svgNS + `>&x;</svg>`, "<!ENTITY>"},
 		"escaped entity":      {`<!DOCTYPE svg [<!ENTITY x "&#60;script/>">]><svg ` + svgNS + `>&x;</svg>`, "<!ENTITY>"},
 		"parameter entity":    {`<!DOCTYPE svg [<!ENTITY % x SYSTEM "http://example.com/x">]><svg ` + svgNS + `/>`, "<!ENTITY>"},
+		"default attribute":   {`<!DOCTYPE svg [<!ATTLIST svg onload CDATA "alert(1)">]><svg ` + svgNS + `/>`, "<!ATTLIST>"},
+		"hidden attribute":    {`<!DOCTYPE svg [<!ATTLIST svg onload CDATA '<!ENTITY a "x">'>]><svg ` + svgNS + `/>`, "<!ATTLIST>"},
+		"element declaration": {`<!DOCTYPE svg [<!ELEMENT svg ANY>]><svg ` + svgNS + `/>`, "<!ELEMENT>"},
+		"long entity":         {`<!DOCTYPE svg [<!ENTITY a "` + strings.Repeat("x", 257) + `">]><svg ` + svgNS + `>&a;</svg>`, "<!ENTITY>"},
+		"style sheet":         {`<?xml-stylesheet type="text/xsl" href="#x"?><svg ` + svgNS + `/>`, "<?xml-stylesheet?>"},
+		"style sheet inside":  {`<svg ` + svgNS + `><?xml-stylesheet href="x"?></svg>`, "<?xml-stylesheet?>"},
+		"in the DOCTYPE":      {`<!DOCTYPE svg [<?xml-stylesheet href="x"?>]><svg ` + svgNS + `/>`, "<?xml-stylesheet>"},
+		"iframe":              {`<svg ` + svgNS + `><iframe xmlns="http://www.w3.org/1999/xhtml" src="x"/></svg>`, "<iframe>"},
+		"object":              {`<svg ` + svgNS + `><object/></svg>`, "<object>"},
+		"embed":               {`<svg ` + svgNS + `><embed/></svg>`, "<embed>"},
+		"meta refresh":        {`<svg ` + svgNS + ` xmlns:h="http://www.w3.org/1999/xhtml"><h:meta http-equiv="refresh"/></svg>`, "<meta>"},
+		"other XHTML":         {`<!DOCTYPE svg [<!ENTITY h "http://www.w3.org/1999/xhtml">]><svg ` + svgNS + `><base xmlns="&h;" href="x"/></svg>`, "<base>"},
+		"script link":         {`<svg ` + svgNS + ` xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href=" Java&#10;Script:alert(1)"/></svg>`, "javascript:"},
+		"animated link":       {`<svg ` + svgNS + `><a><animate attributeName="href" values="x; javascript:alert(1)"/></a></svg>`, "javascript:"},
+		"long name":           {`<svg ` + svgNS + ` on` + strings.Repeat("a", 200) + `="x"/>`, "on" + strings.Repeat("a", 62) + "…"},
+		"two DOCTYPEs":        {`<!DOCTYPE svg [<!ENTITY a "x">]><!DOCTYPE svg><svg ` + svgNS + `/>`, ""},
+		"late DOCTYPE":        {`<svg ` + svgNS + `><!DOCTYPE svg></svg>`, ""},
+		"stray declaration":   {`<!ENTITY a "x"><svg ` + svgNS + `/>`, ""},
 		"not XML":             {`\x89PNG`, ""},
 		"unclosed":            {`<svg ` + svgNS + `><g></svg>`, ""},
 		"truncated":           {`<svg ` + svgNS + `><g>`, ""},
@@ -58,6 +79,24 @@ func TestCheckSVGRefusals(t *testing.T) {
 		} else if !errors.As(err, &unsafe) || unsafe.found != tc.found {
 			t.Errorf("%s = %v, want a refusal of %s", name, err, tc.found)
 		}
+	}
+}
+
+// The largest logo that repeats the longest entity stays cheap to read.
+func TestCheckSVGBoundsEntityExpansion(t *testing.T) {
+	head := `<!DOCTYPE svg [<!ENTITY a "` + strings.Repeat("x", 256) + `">]><svg ` + svgNS + `><title>`
+	const tail = `</title></svg>`
+	svg := []byte(head + strings.Repeat("&a;", (brandingLogoMaxBytes-len(head)-len(tail))/3) + tail)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if err := checkSVG(svg); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&after)
+	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 64 {
+		t.Fatalf("reading a %d KiB SVG allocated %d MiB", len(svg)>>10, used)
+	} else {
+		t.Logf("%d KiB file, %d MiB allocated", len(svg)>>10, used)
 	}
 }
 
