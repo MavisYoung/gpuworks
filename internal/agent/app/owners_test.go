@@ -122,6 +122,7 @@ var streamOwners = map[string]owner{
 	proto.StreamLogtail:                ownLogs,
 	proto.StreamComputeContainerTunnel: ownComputeContainer,
 	proto.StreamDiagnosticsRead:        ownLogs,
+	proto.StreamRollingDebugRead:       ownLogs,
 	proto.StreamPeerRelaySend:          ownRelay,
 	proto.StreamPeerRelayReceive:       ownRelay,
 	proto.StreamCtrl:                   ownElsewhere,
