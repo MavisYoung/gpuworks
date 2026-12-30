@@ -18,7 +18,9 @@ export function followCard(card: HTMLElement): () => void {
     window.removeEventListener("keydown", stop);
   };
   const timer = window.setTimeout(stop, SETTLE_MS);
-  observer.observe(document.body);
+  // The page scrolls in a box of its own, so the body may keep its size: what
+  // grows is one of the boxes around the card.
+  for (let box = card.parentElement; box; box = box.parentElement) observer.observe(box);
   window.addEventListener("wheel", stop, { passive: true });
   window.addEventListener("touchmove", stop, { passive: true });
   window.addEventListener("keydown", stop);
