@@ -335,7 +335,7 @@ function RenameModal({ apiKey, onClose, onSaved }: { apiKey: ApiKey; onClose: ()
   const busy = form.formState.isSubmitting;
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending.current) onClose(); }}>
-      <DialogContent closeButtonLabel={t("actions.close")} closeButtonDisabled={busy}>
+      <DialogContent nestedBackdrop closeButtonLabel={t("actions.close")} closeButtonDisabled={busy}>
         <DialogHeader><DialogTitle>{t("rename.title")}</DialogTitle></DialogHeader>
         <form ref={root} noValidate onSubmit={formSubmit(form, () => root.current, submit)}>
           <FormField control={form.control} name="name" label={t("table.name")} required>
