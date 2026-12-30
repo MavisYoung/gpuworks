@@ -385,6 +385,8 @@ func (h *fakeHost) run(_ context.Context, stdin, name string, args ...string) (s
 		return h.resolv, nil
 	case name == "ip":
 		return "default via 10.0.0.1 dev eth0\n", nil
+	case strings.HasPrefix(line, "docker info"):
+		return "cgroupfs\n", nil
 	case strings.HasPrefix(line, "docker inspect"):
 		if h.addresses == "" {
 			return "Error: No such object", errors.New("exit status 1")
@@ -610,7 +612,7 @@ func newHarness(t *testing.T, tweak ...func(*Config)) *harness {
 		t.Fatal(err)
 	}
 	h.cfg = Config{
-		Executable: executable, ProcRoot: h.proc,
+		Executable: executable, ProcRoot: h.proc, HostRoot: t.TempDir(),
 		Driver: func() runtime.Driver { return h.d }, Report: h.rec.report, StateDir: t.TempDir(),
 		StorageRoot: func(id uint) (storagefiles.Root, error) {
 			if id != 2 {

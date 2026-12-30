@@ -19,8 +19,12 @@ func (s *Service) NodeState(nodeID uint) ([]proto.ComputeContainer, *proto.Compu
 		return nil, nil, err
 	}
 	policy := s.Store.ComputeContainerPolicy()
+	machines, err := s.setMachines()
+	if err != nil {
+		return nil, nil, err
+	}
 	bodies, err := s.bodies(set, policy)
-	return bodies, network(policy, s.ServerPorts()), err
+	return bodies, network(policy, s.ServerPorts(), machines), err
 }
 
 // bodies renders the compute containers of set, all on one node or each on its own.
@@ -32,6 +36,10 @@ func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.Comput
 	if err != nil {
 		return nil, err
 	}
+	peers, err := s.peersOf(set.ComputeContainers)
+	if err != nil {
+		return nil, err
+	}
 	models := map[uint]map[uint]string{} // by model, by node
 	out := make([]proto.ComputeContainer, 0, len(set.ComputeContainers))
 	for _, cc := range set.ComputeContainers {
@@ -39,11 +47,16 @@ func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.Comput
 			continue
 		}
 		in := surroundings{Shared: shared, ModelPaths: map[uint]string{}, Policy: policy}
+		if cc.Set != nil {
+			in.Set = peers[cc.Set.ID]
+		}
 		if in.HostKey, err = s.HostKey(cc.ID); err != nil {
 			return nil, err
 		}
 		if v, ok := set.Volumes[cc.VolumeID]; ok {
 			in.Volume = &v
+		} else if in.Set != nil {
+			in.Volume = in.Set.volume
 		}
 		for _, m := range cc.Mounts {
 			if m.Kind != ccrow.MountModel {
@@ -116,11 +129,16 @@ func (s *Service) setOf(cc ccrow.ComputeContainer) (ccrow.NodeSet, error) {
 }
 
 // networksChanged tells the connected nodes that run compute containers about their
-// network once the site's prefixes differ from told, those of the last look; nil
+// network once what they may reach differs from told, those of the last look; nil
 // is the first look, which sends nothing, as in keySync. A node that cannot be
 // told now reads them with its next full state.
 func (s *Service) networksChanged(ctx context.Context, told **proto.ComputeContainerNetwork) {
-	now := network(s.Store.ComputeContainerPolicy(), s.ServerPorts())
+	machines, err := s.setMachines()
+	if err != nil {
+		s.warn(ctx, "read the nodes with a container on their network", err)
+		return // looked at again with the next pass
+	}
+	now := network(s.Store.ComputeContainerPolicy(), s.ServerPorts(), machines)
 	if *told == nil || reflect.DeepEqual(*told, now) {
 		*told = now
 		return

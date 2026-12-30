@@ -31,6 +31,8 @@ type surroundings struct {
 	HostKey    string
 	Pull       []proto.ImagePullCandidate
 	Policy     ccrow.Policy
+	// Set is what the members of its set have in common, nil without one.
+	Set *peers
 }
 
 // placed reports whether a node holds cc, or is to create it.
@@ -47,6 +49,9 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 		RunProgram: cc.RunProgram, Privileged: cc.Privileged, Entrypoint: cc.Entrypoint, Command: cc.Command, Env: containerEnv(in.Policy, cc),
 		CPUMillis: cc.CPUMillis, MemoryBytes: cc.MemoryBytes, ShmBytes: cc.ShmBytes, PidsLimit: pidsLimit,
 		Access: proto.ComputeContainerAccess{AuthorizedKeys: authorizedKeys(cc), SSHHostKey: in.HostKey, WebPasswordHash: cc.WebPasswordHash},
+	}
+	if in.Set != nil {
+		in.Set.addTo(&out, cc)
 	}
 	if cc.Reach.Mode != ccrow.NetworkSite {
 		own := nodeReach(cc.Reach)
@@ -102,11 +107,17 @@ func volumeMount(v ccrow.Volume) proto.ComputeContainerMount {
 		Volume: true, Format: v.Format, LimitBytes: v.LimitBytes}
 }
 
-// containerEnv is the site's environment under the user's own; the agent adds the platform's own
+// containerEnv is the site's environment, over it what the module of its set gives
+// it, and over that the user's own; the agent adds the platform's own
 // variables. Nothing secret belongs here: a saved image contains it.
 func containerEnv(p ccrow.Policy, cc ccrow.ComputeContainer) map[string]string {
 	env := make(map[string]string, len(p.Env)+len(cc.Env))
 	maps.Copy(env, p.Env)
+	if cc.Set != nil {
+		for _, e := range cc.Set.Env {
+			env[e.Name] = e.Value
+		}
+	}
 	for _, e := range cc.Env {
 		env[e.Name] = e.Value
 	}
@@ -129,9 +140,10 @@ func cards(held []ccrow.Card) (indexes []int, idents []string) {
 }
 
 // network is the network of a node's compute containers; serverPorts are the
-// server's own TCP ports when it runs on that node.
-func network(p ccrow.Policy, serverPorts []int) *proto.ComputeContainerNetwork {
-	return &proto.ComputeContainerNetwork{Pool: p.ContainerNetwork, ComputeContainerReach: nodeReach(p.Reach()), NodePorts: serverPorts}
+// server's own TCP ports when it runs on that node, machines the addresses of the
+// nodes that have a container on their own network.
+func network(p ccrow.Policy, serverPorts []int, machines []string) *proto.ComputeContainerNetwork {
+	return &proto.ComputeContainerNetwork{Pool: p.ContainerNetwork, ComputeContainerReach: nodeReach(p.Reach()), NodePorts: serverPorts, Machines: machines}
 }
 
 func nodeReach(r ccrow.Reach) proto.ComputeContainerReach {

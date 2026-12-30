@@ -91,6 +91,7 @@ func (s *Service) Run(ctx context.Context, b *bus.Bus) {
 				}
 				s.claimWaiting(ctx, all)
 				s.assignEntryPorts(ctx)
+				s.networksChanged(ctx, &denied)
 			}
 		case <-pass.C:
 			for id := range unsent {
@@ -131,6 +132,9 @@ func (s *Service) claimWaiting(ctx context.Context, all bool) {
 			_, err := s.InTenant(cc.TenantID).StopComputeContainer(cc.ID, proto.ErrorComputeContainerWaitTimeout, "the GPUs asked for did not come free in time")
 			s.warn(ctx, "end a compute container's wait", err, "compute_container", cc.ID)
 			continue
+		}
+		if cc.Set != nil {
+			continue // its module claims for all members
 		}
 		claim, ok, err := pass.waitingClaim(ctx, policy, cc, all)
 		s.warn(ctx, "plan the claim of a waiting compute container", err, "compute_container", cc.ID)
@@ -196,15 +200,22 @@ func (s *Service) sweepIdle(ctx context.Context) {
 	}
 	usage := s.usageReader(ctx, running)
 	changed := map[string]*time.Time{}
+	why := fmt.Sprintf("it was idle for %d hours", policy.IdleHours)
+	var due []ccrow.ComputeContainer // members of sets
 	for _, cc := range running {
 		step := Idle(policy, cc, usage(cc), s.Now().UTC())
 		switch {
 		case step.Set:
 			changed[cc.ID] = step.Since
+		case step.Stop && cc.Set != nil:
+			due = append(due, cc)
 		case step.Stop:
-			_, err := s.InTenant(cc.TenantID).StopComputeContainer(cc.ID, proto.ErrorComputeContainerIdle, fmt.Sprintf("it was idle for %d hours", policy.IdleHours))
+			_, err := s.InTenant(cc.TenantID).StopComputeContainer(cc.ID, proto.ErrorComputeContainerIdle, why)
 			s.warn(ctx, "stop an idle compute container", err, "compute_container", cc.ID)
 		}
+	}
+	for set, cc := range setsToStop(running, due) {
+		s.warn(ctx, "stop an idle set of compute containers", s.InTenant(cc.TenantID).StopComputeContainerSet(set, proto.ErrorComputeContainerIdle, why), "set", set)
 	}
 	if len(changed) > 0 {
 		s.warn(ctx, "note which compute containers are idle", s.Store.SetComputeContainersIdleAcrossTenants(changed), "count", len(changed))

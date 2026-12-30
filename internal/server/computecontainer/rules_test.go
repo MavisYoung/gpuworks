@@ -115,7 +115,7 @@ func TestWhatANodeRefuses(t *testing.T) {
 		ccrow.NetworkAllowlist: {"0.0.0.0/0"},
 	} {
 		p.NetworkMode = mode
-		if n := network(p, nil); !slices.Equal(n.Deny, want) || !slices.Equal(n.Allow, p.AllowNetworks) {
+		if n := network(p, nil, nil); !slices.Equal(n.Deny, want) || !slices.Equal(n.Allow, p.AllowNetworks) {
 			t.Errorf("%s: %+v", mode, n)
 		}
 	}

@@ -36,7 +36,7 @@ func TestDockerInAContainerStaysOffTheSitesAddresses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "docker", "daemon.json")
-			if err := configureDocker(file, "", "10.0.0.2,10.0.0.3", []netip.Prefix{netip.MustParsePrefix(tc.own)}); err != nil {
+			if err := configureDocker(file, "", "10.0.0.2,10.0.0.3", []netip.Prefix{netip.MustParsePrefix(tc.own)}, false); err != nil {
 				t.Fatal(err)
 			}
 			var got struct {
@@ -64,7 +64,7 @@ func TestDockerInAContainerStaysOffTheSitesAddresses(t *testing.T) {
 
 func TestTheUsersDockerConfigurationStays(t *testing.T) {
 	file := write(t, filepath.Join(t.TempDir(), "daemon.json"), "{}")
-	if err := configureDocker(file, "", "", nil); err != nil {
+	if err := configureDocker(file, "", "", nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, file); got != "{}" {

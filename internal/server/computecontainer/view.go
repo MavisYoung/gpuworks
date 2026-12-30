@@ -181,7 +181,7 @@ func (s *Service) show(c Caller, policy ccrow.Policy, n names, cc ccrow.ComputeC
 			out.ProgramExitCode, out.LimitsHidden = st.ProgramExitCode, st.LimitsHidden
 		}
 	}
-	for _, a := range Actions(c, cc) {
+	for _, a := range s.actions(c, cc) {
 		out.Actions = append(out.Actions, string(a))
 	}
 	for _, k := range cc.Keys {

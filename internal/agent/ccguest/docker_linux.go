@@ -40,11 +40,12 @@ const (
 // is taken from by default.
 var innerNetworks = []netip.Prefix{netip.MustParsePrefix("100.127.0.0/16"), netip.MustParsePrefix("100.126.0.0/16")}
 
-func prepareDocker(volume, dns string) error {
+// onHost says that the container is on its node's network.
+func prepareDocker(volume, dns string, onHost bool) error {
 	if !hasCapability(capSysAdmin) {
 		return nil
 	}
-	return errors.Join(forgetRunning("/"), nestCgroups(cgroupRoot, "/proc/self/cgroup"), configureDocker(dockerConfig, volume, dns, ownPrefixes()))
+	return errors.Join(forgetRunning("/"), nestCgroups(cgroupRoot, "/proc/self/cgroup"), configureDocker(dockerConfig, volume, dns, ownPrefixes(), onHost))
 }
 
 // forgetRunning removes what Docker noted about running containers when this one
@@ -113,8 +114,10 @@ func nestCgroups(root, self string) error {
 }
 
 // configureDocker writes a configuration for Docker unless there is one: that is
-// the user's.
-func configureDocker(file, volume, dns string, own []netip.Prefix) error {
+// the user's. On the node's network Docker must leave alone what the node's own
+// runtime made there, the bridge and the packet filter: its containers then run
+// with --network host.
+func configureDocker(file, volume, dns string, own []netip.Prefix, onHost bool) error {
 	if _, err := os.Lstat(file); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -127,8 +130,13 @@ func configureDocker(file, volume, dns string, own []netip.Prefix) error {
 		Pools    []pool   `json:"default-address-pools,omitempty"`
 		DNS      []string `json:"dns,omitempty"`
 		DataRoot string   `json:"data-root,omitempty"`
+		Bridge   string   `json:"bridge,omitempty"`
+		Filter   *bool    `json:"iptables,omitempty"`
+		Filter6  *bool    `json:"ip6tables,omitempty"`
 	}{}
-	if inner, ok := innerNetwork(own); ok {
+	if onHost {
+		config.Bridge, config.Filter, config.Filter6 = "none", new(bool), new(bool)
+	} else if inner, ok := innerNetwork(own); ok {
 		bridge := netip.PrefixFrom(inner.Addr().Next(), 24)
 		config.BIP, config.Pools = bridge.String(), []pool{{Base: inner.String(), Size: 24}}
 	}

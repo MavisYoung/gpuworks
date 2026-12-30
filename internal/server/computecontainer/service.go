@@ -29,8 +29,10 @@ type Config struct {
 	HostAccess func() bool
 	// HostKey is the SSH host key of a container (ccentry.ContainerHostKey).
 	HostKey func(container string) (string, error)
-	Log     *slog.Logger
-	Now     func() time.Time
+	// NodeAddresses are all addresses of nodes, by node ID.
+	NodeAddresses func(ids []uint) (map[uint][]string, error)
+	Log           *slog.Logger
+	Now           func() time.Time
 }
 
 // InTenant is a store's own InTenant as Config wants it, whatever types the
@@ -51,6 +53,7 @@ type Service struct {
 	fleet *fleetView
 	live  *liveReports
 	moves *moves
+	sets  *setModules
 }
 
 // New makes a Service.
@@ -64,10 +67,13 @@ func New(c Config) *Service {
 	if c.HostAccess == nil {
 		c.HostAccess = func() bool { return false }
 	}
+	if c.NodeAddresses == nil {
+		c.NodeAddresses = func([]uint) (map[uint][]string, error) { return map[uint][]string{}, nil }
+	}
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &Service{Config: c, fleet: newFleetView(c.nodes, c.Now), live: newLiveReports(), moves: newMoves()}
+	return &Service{Config: c, fleet: newFleetView(c.nodes, c.Now), live: newLiveReports(), moves: newMoves(), sets: &setModules{}}
 }
 
 // WithStore is s over another handle of the same store, sharing what s keeps
@@ -103,7 +109,7 @@ func (s *Service) Allow(c Caller, id string, a Action) (ccrow.ComputeContainer, 
 	if err != nil {
 		return cc, err
 	}
-	if slices.Contains(Actions(c, cc), a) {
+	if slices.Contains(s.actions(c, cc), a) {
 		return cc, nil
 	}
 	return cc, stateConflict(cc)
@@ -126,9 +132,10 @@ type ListQuery struct {
 }
 
 // List is a page of the compute containers c may see, newest first, and how
-// many there are.
+// many there are. A set's are left to its module, unless this build has none
+// of that name.
 func (s *Service) List(c Caller, q ListQuery) ([]dto.ComputeContainer, int64, error) {
-	f := ccrow.Filter{States: q.States, Search: q.Search, Offset: q.Offset, Limit: q.Limit}
+	f := ccrow.Filter{States: q.States, Search: q.Search, Offset: q.Offset, Limit: q.Limit, NotOf: s.sets.names}
 	if q.Mine || !c.administers(c.TenantID) {
 		f.UserID = c.UserID
 	}

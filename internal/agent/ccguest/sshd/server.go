@@ -2,8 +2,9 @@
 
 // Package sshd is the SSH server of a compute container (ADR 0173): shells,
 // commands, sftp, port and agent forwarding, for the keys the node put into
-// the container. It listens on the container's loopback only, where the
-// platform's gateway reaches it.
+// the container. It listens on the container's loopback, where the platform's
+// gateway reaches it, and for a container on its node's network on the address
+// its peers use.
 package sshd
 
 import (
@@ -33,6 +34,8 @@ type Config struct {
 	// AuthorizedKeys and HostKey are files, the first read at every login.
 	AuthorizedKeys string
 	HostKey        string
+	// Address is where it listens besides the loopback, "" for nowhere.
+	Address string
 	// SFTP is the command that runs ServeSFTP. It is a process of its own,
 	// so that it has the rights of the user who logged in.
 	SFTP []string
@@ -44,11 +47,26 @@ type Config struct {
 	Log     *slog.Logger
 }
 
-// Serve serves until the listener fails.
+// Serve serves until the listener on the loopback fails, which the platform's
+// gateway uses. The other one is for containers that belong together; without it
+// this one is reached all the same.
 func Serve(cfg Config) error {
-	l, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(proto.ComputeContainerSSHPort)))
+	port := strconv.Itoa(proto.ComputeContainerSSHPort)
+	l, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", port))
 	if err != nil {
 		return err
+	}
+	if cfg.Address != "" {
+		more, err := net.Listen("tcp", net.JoinHostPort(cfg.Address, port))
+		if err != nil {
+			cfg.Log.Warn("other containers cannot log in to this one", "err", err)
+		} else {
+			go func() {
+				if err := serve(more, cfg); err != nil {
+					cfg.Log.Warn("other containers cannot log in to this one any more", "err", err)
+				}
+			}()
+		}
 	}
 	return serve(l, cfg)
 }

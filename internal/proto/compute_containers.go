@@ -23,6 +23,11 @@ const CapComputeContainers = "compute_containers"
 // ComputeContainer.Privileged; an older one would run them without.
 const CapPrivilegedComputeContainers = "compute_containers.privileged"
 
+// CapHostNetworkComputeContainers: the agent also runs those with
+// ComputeContainer.HostNetwork and knows ComputeContainer.Prepare; an older one
+// would start them on the compute containers' own network, each when it can.
+const CapHostNetworkComputeContainers = "compute_containers.host_network"
+
 // TStatusComputeContainer carries one ComputeContainerStatus (agent -> server).
 const TStatusComputeContainer = "status.compute_container"
 
@@ -77,6 +82,7 @@ const (
 	ComputeContainerWaiting      = "waiting"
 	ComputeContainerPending      = "pending"
 	ComputeContainerPulling      = "pulling"
+	ComputeContainerPrepared     = "prepared"
 	ComputeContainerStarting     = "starting"
 	ComputeContainerRunning      = "running"
 	ComputeContainerStopping     = "stopping"
@@ -88,7 +94,7 @@ const (
 
 // ComputeContainerStates are all of them.
 func ComputeContainerStates() []string {
-	return []string{ComputeContainerMoving, ComputeContainerWaiting, ComputeContainerPending, ComputeContainerPulling, ComputeContainerStarting, ComputeContainerRunning,
+	return []string{ComputeContainerMoving, ComputeContainerWaiting, ComputeContainerPending, ComputeContainerPulling, ComputeContainerPrepared, ComputeContainerStarting, ComputeContainerRunning,
 		ComputeContainerStopping, ComputeContainerStopped, ComputeContainerFailed, ComputeContainerSnapshotting, ComputeContainerDeleting}
 }
 
@@ -138,6 +144,14 @@ type ComputeContainer struct {
 	// Privileged: the container runs with every capability and device of the
 	// node. The server sends it to agents with CapPrivilegedComputeContainers.
 	Privileged bool `json:"privileged,omitempty"`
+	// HostNetwork: the container is on the node's own network and not on the
+	// compute containers'. The server sends it to agents with
+	// CapHostNetworkComputeContainers, for at most one container a node.
+	HostNetwork *ComputeContainerHostNetwork `json:"host_network,omitempty"`
+	// Prepare: have the image on the node, report ComputeContainerPrepared and
+	// go no further until a body without it comes. It says nothing about a
+	// container that exists.
+	Prepare bool `json:"prepare,omitempty"`
 	// Entrypoint and Command override the image's; empty keeps them.
 	Entrypoint []string          `json:"entrypoint,omitempty"`
 	Command    []string          `json:"command,omitempty"`
@@ -171,6 +185,33 @@ type ComputeContainer struct {
 	// outcome with that Seq; a body still carrying a Seq the agent already
 	// reported is not committed again.
 	Snapshot *ComputeContainerSnapshot `json:"snapshot,omitempty"`
+}
+
+// ComputeContainerHostNetwork is what a container on its node's own network has
+// to do with others. All of it but RDMA can change while the container runs.
+type ComputeContainerHostNetwork struct {
+	// Address is the node's address the peers use; the container's SSH server
+	// listens there too, on ComputeContainerSSHPort.
+	Address string `json:"address"`
+	// RDMA gives the container the node's RDMA devices.
+	RDMA bool `json:"rdma,omitempty"`
+	// Peers are the containers it belongs together with, itself included. It
+	// reaches the nodes of these and of no others that have one.
+	Peers []ComputeContainerPeer `json:"peers,omitempty"`
+	// PeerKey is the private SSH key, in PEM, they log in to each other with.
+	// Its public half is one of Access.AuthorizedKeys.
+	PeerKey string `json:"peer_key,omitempty"`
+}
+
+// ComputeContainerPeer is a container on its node's network.
+type ComputeContainerPeer struct {
+	// Name is what the others call it (ssh <name>).
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	// HostKey is the public key of its SSH server, as authorized_keys has one.
+	HostKey string `json:"host_key"`
+	// NodeAddresses are all addresses of its node.
+	NodeAddresses []string `json:"node_addresses,omitempty"`
 }
 
 // ComputeContainerMount is a directory below a storage's root, bound at Target.
@@ -207,7 +248,9 @@ type ComputeContainerModelMount struct {
 
 // ComputeContainerAccessDir is where a container finds its
 // ComputeContainerAccess, one file each: authorized_keys (one key a line),
-// ssh_host_key, web_password_hash.
+// ssh_host_key, web_password_hash. One on its node's network also has peer_key,
+// ssh_config and known_hosts, for ssh to its peers, and ssh_listen, the further
+// address its SSH server listens on.
 const ComputeContainerAccessDir = "/etc/gpuworks/access"
 
 // ComputeContainerAccess is what lets the user in.
@@ -232,6 +275,10 @@ type ComputeContainerNetwork struct {
 	// What those reach that have no ComputeContainer.Reach.
 	ComputeContainerReach
 	NodePorts []int `json:"node_ports,omitempty"`
+	// Machines are the addresses of the nodes that have a container on their
+	// own network (ComputeContainer.HostNetwork). No compute container but its
+	// peers reaches one.
+	Machines []string `json:"machines,omitempty"`
 }
 
 // ComputeContainerReach is what compute containers may not reach.
