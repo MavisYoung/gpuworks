@@ -1495,6 +1495,7 @@ var migrations = []migration{
 	{Version: 351, Name: "compute_container_networks", Apply: addComputeContainerNetworks},
 	{Version: 352, Name: "compute_container_privileged", Apply: addComputeContainerPrivileged},
 	{Version: 353, Name: "compute_container_sets", Apply: addComputeContainerSets},
+	{Version: 354, Name: "api_key_lifecycle", Apply: addAPIKeyLifecycle},
 }
 
 // modelFileNetworkColumns are the columns migrations 76 and 77 added to

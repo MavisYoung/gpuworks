@@ -42,14 +42,16 @@ func (req apiKeyScopeRequest) scope(w http.ResponseWriter) (store.APIKeyScope, b
 	return store.APIKeyScope{Restricted: !all, DeploymentIDs: req.DeploymentIDs}, true
 }
 
-// writeAPIKeyScopeError maps a store refusal of a scope.
-func writeAPIKeyScopeError(w http.ResponseWriter, err error) {
+// writeAPIKeyError maps errors from key management, including deployment grants.
+func writeAPIKeyError(w http.ResponseWriter, err error) {
 	var unknown *store.UnknownDeploymentsError
 	switch {
 	case errors.As(err, &unknown):
 		writeProductError(w, http.StatusBadRequest, ErrorAPIKeyDeploymentUnknown, err.Error(), map[string]any{"ids": unknown.IDs})
 	case errors.Is(err, store.ErrAPIKeyScopeEmpty):
 		writeProductError(w, http.StatusBadRequest, ErrorAPIKeyScopeInvalid, err.Error(), nil)
+	case errors.Is(err, store.ErrAPIKeyStateChanged):
+		writeProductError(w, http.StatusConflict, ErrorAPIKeyStateChanged, err.Error(), nil)
 	case errors.Is(err, store.ErrNotFound):
 		writeProductError(w, http.StatusNotFound, ErrorAPIKeyNotFound, "no live API key has this prefix", nil)
 	default:
@@ -88,9 +90,11 @@ func (a *apiHandlers) apiKeyDTOs(r *http.Request) ([]dto.APIKey, error) {
 			deployments = append(deployments, dto.APIKeyDeployment{ID: g.DeploymentID, Name: g.Name, ServedName: g.ServedName})
 		}
 		out = append(out, dto.APIKey{
-			ID:     k.ID,
-			UserID: k.UserID,
-			Name:   k.Name, Prefix: k.Prefix, LastUsed: utcTimePtr(k.LastUsed), Created: utcTime(k.CreatedAt), Revoked: utcTimePtr(k.RevokedAt),
+			ID:        k.ID,
+			UserID:    k.UserID,
+			CanRotate: claims.Offers(auth.ActionAPIKeysManage) && k.CanRotate(claims.UserID),
+			CanEnable: claims.Offers(auth.ActionAPIKeysManage) && k.CanEnable(claims.UserID, claims.May(auth.ActionAPIKeysManageAll)),
+			Name:      k.Name, Prefix: k.Prefix, LastUsed: utcTimePtr(k.LastUsed), Created: utcTime(k.CreatedAt), Revoked: utcTimePtr(k.RevokedAt),
 			AllDeployments: !k.Restricted, Deployments: deployments, Priority: apiKeyPriorityDTO(k, names),
 		})
 	}
@@ -118,11 +122,7 @@ func (a *apiHandlers) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Name = strings.TrimSpace(req.Name)
-	if req.Name == "" {
-		writeProductError(w, http.StatusBadRequest, ErrorAPIKeyNameRequired, "API key name is required", nil)
-		return
-	}
-	if !validateName(w, req.Name) {
+	if !validateAPIKeyName(w, req.Name) {
 		return
 	}
 	scope, ok := req.scope(w)
@@ -170,7 +170,7 @@ func (a *apiHandlers) createAPIKey(w http.ResponseWriter, r *http.Request) {
 			writeAPIKeyPriorityError(w, err)
 			return
 		}
-		writeAPIKeyScopeError(w, err)
+		writeAPIKeyError(w, err)
 		return
 	}
 	// The full key is returned exactly once.
@@ -197,9 +197,13 @@ func (a *apiHandlers) setAPIKeyScope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.inTenant(r).SetAPIKeyScope(a.audit(r), prefix, scope); err != nil {
-		writeAPIKeyScopeError(w, err)
+		writeAPIKeyError(w, err)
 		return
 	}
+	a.writeAPIKey(w, r, prefix)
+}
+
+func (a *apiHandlers) writeAPIKey(w http.ResponseWriter, r *http.Request, prefix string) {
 	keys, err := a.apiKeyDTOs(r)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
@@ -211,7 +215,7 @@ func (a *apiHandlers) setAPIKeyScope(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeAPIKeyScopeError(w, store.ErrNotFound)
+	writeAPIKeyError(w, store.ErrNotFound)
 }
 
 func (a *apiHandlers) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +246,7 @@ func (a *apiHandlers) requireAPIKeyOwner(w http.ResponseWriter, r *http.Request,
 		err = store.ErrNotFound
 	}
 	if err != nil {
-		writeAPIKeyScopeError(w, err)
+		writeAPIKeyError(w, err)
 		return false
 	}
 	return true

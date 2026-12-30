@@ -14,7 +14,9 @@ type APIKey struct {
 	Created  time.Time  `json:"created_at"`
 	// Revoked is when the key was revoked; a revoked key never authenticates
 	// and is listed so its past usage keeps a name.
-	Revoked *time.Time `json:"revoked_at,omitempty"`
+	Revoked   *time.Time `json:"revoked_at,omitempty"`
+	CanEnable bool       `json:"can_enable,omitempty"`
+	CanRotate bool       `json:"can_rotate,omitempty"`
 	// AllDeployments: the key may call every deployment. Otherwise only
 	// Deployments, which may have become empty when they were all deleted.
 	AllDeployments bool               `json:"all_deployments"`

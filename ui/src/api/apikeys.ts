@@ -29,6 +29,8 @@ export interface ApiKey {
   created_at: string;
   /** When the key was revoked; a revoked key no longer authenticates. */
   revoked_at?: string;
+  can_enable?: boolean;
+  can_rotate?: boolean;
   /** The key may call every deployment; otherwise only `deployments`. */
   all_deployments: boolean;
   /** Empty when all_deployments, or when every granted deployment is gone. */

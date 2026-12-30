@@ -40,9 +40,11 @@ export default function APIKeysPage() {
   const { t } = useTranslation("apikeys");
   const { actions, manifest } = useConsoleActions();
   const [params, setParams] = useSearchParams();
-  // A create can finish after access is withdrawn. Its one-time result is kept
-  // outside the platform tab so it stays visible until the user dismisses it.
-  const [platformSecret, setPlatformSecret] = useState<string | null>(null);
+  // Keep a one-time result visible even if a tab loses access while the request runs.
+  // Two requests can finish on different tabs. Do not replace a secret
+  // the user has not yet saved with the next response.
+  const [secrets, setSecrets] = useState<string[]>([]);
+  const showSecret = (value: string) => setSecrets((current) => [...current, value]);
   const keysShown = manifestGrants(manifest, "apikeys.read");
   const platformShown = actions.has("platform_tokens.manage");
   const tab = platformShown && params.get("tab") === "platform" ? "platform" : "inference";
@@ -62,26 +64,26 @@ export default function APIKeysPage() {
             {platformShown && <TabItem value="platform" label={t("platform.title")} />}
           </TabsList>
           {/* Browser history can change the tab while a draft or one-time secret is open. */}
-          <TabPanel value="inference" keepMounted><InferenceKeys /></TabPanel>
-          {platformShown && <TabPanel value="platform" keepMounted><PlatformTokensCard onCreated={setPlatformSecret} /></TabPanel>}
+          <TabPanel value="inference" keepMounted><InferenceKeys onSecret={showSecret} /></TabPanel>
+          {platformShown && <TabPanel value="platform" keepMounted><PlatformTokensCard onCreated={showSecret} /></TabPanel>}
         </Tabs>
       ) : platformShown && (
         <>
           <h2 className="mb-2 text-body font-semibold">{t("platform.title")}</h2>
-          <PlatformTokensCard onCreated={setPlatformSecret} />
+          <PlatformTokensCard onCreated={showSecret} />
         </>
       )}
-      <SecretModal secret={platformSecret} onClose={() => setPlatformSecret(null)} />
+      <SecretModal secret={secrets[0] ?? null} onClose={() => setSecrets((current) => current.slice(1))} />
     </>
   );
 }
 
-function InferenceKeys() {
+function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
   const { t, i18n } = useTranslation("apikeys");
   const language = i18n.resolvedLanguage ?? "en";
   const { data, refetch, loading, error, updatedAt } = usePolling<List<ApiKey>>(api.apiKeys, 15000);
   const [createOpen, setCreateOpen] = useState(false);
-  const [secret, setSecret] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<ApiKey | null>(null);
   const [showRevoked, setShowRevoked] = useState(false);
   const [editing, setEditing] = useState<ApiKey | null>(null);
   // Token usage is a convenience beside the keys: while it loads, or if it
@@ -94,7 +96,15 @@ function InferenceKeys() {
   const mayManage = actions.has("apikeys.manage");
   const priorityClasses = usePriorityClasses(manifestGrants(manifest, "priority_classes.read"));
   const opensUsage = manifestGrants(manifest, "usage.read");
-  const usageByPrefix = new Map((usage.data?.items ?? []).map((u) => [u.prefix, u]));
+  // Key and usage polls can straddle a rotation. Only fall back to the
+  // prefix for a response from a server that omits the stable ID.
+  const summaries = usage.data?.items ?? [];
+  const byID = new Map(summaries.filter((u) => u.api_key_id).map((u) => [u.api_key_id, u]));
+  const byPrefix = new Map(summaries.map((u) => [u.prefix, u]));
+  const countsFor = (k: ApiKey) => {
+    const current = byPrefix.get(k.prefix);
+    return k.id ? (byID.get(k.id) ?? (current?.api_key_id ? undefined : current)) : current;
+  };
   const keys = data?.items ?? [];
   const revokedCount = keys.filter((k) => k.revoked_at).length;
   const shown = showRevoked ? keys : keys.filter((k) => !k.revoked_at);
@@ -110,7 +120,7 @@ function InferenceKeys() {
     return (
       <Tooltip content={t("tokens.tooltip", { input: fmtInt(counts.prompt_tokens), cached: fmtInt(counts.cached_tokens), output: fmtInt(counts.completion_tokens) })}>
         {opensUsage
-          ? <Link to={`/analytics/usage?keyPrefix=${encodeURIComponent(k.prefix)}&range=${range}`} aria-label={t("tokens.open", { tokens: text, name: k.name })}>{text}</Link>
+          ? <Link to={`/analytics/usage?${k.id ? "key=" + k.id : "keyPrefix=" + encodeURIComponent(k.prefix)}&range=${range}`} aria-label={t("tokens.open", { tokens: text, name: k.name })}>{text}</Link>
           : <span>{text}</span>}
       </Tooltip>
     );
@@ -123,11 +133,11 @@ function InferenceKeys() {
       {k.name || "—"}
       {k.user_id === 0 && <HelpTip label={t("ownership.legacyLabel")} content={t("ownership.legacyHelp")} />}
     </span> },
-    { key: "prefix", title: t("table.prefix"), width: 180, render: (_: unknown, k: ApiKey) => <code className="font-mono text-body">{k.prefix}</code> },
+    { key: "prefix", title: t("table.prefix"), width: 152, render: (_: unknown, k: ApiKey) => <code className="font-mono text-body">{k.prefix}</code> },
     {
       key: "status",
       title: t("table.status"),
-      width: 160,
+      width: 120,
       sortValue: (k) => (k.revoked_at ? 1 : 0),
       render: (_: unknown, k: ApiKey) =>
         k.revoked_at ? (
@@ -139,20 +149,20 @@ function InferenceKeys() {
         ),
     },
     { key: "scope", title: t("table.scope"), width: 240, render: (_: unknown, k: ApiKey) => <KeyScopeCell apiKey={k} /> },
-    { key: "priority", title: t("table.priority"), width: 220, render: (_: unknown, k: ApiKey) => <KeyPriorityCell apiKey={k} classes={priorityClasses} onChanged={refetch} /> },
+    { key: "priority", title: t("table.priority"), width: 188, render: (_: unknown, k: ApiKey) => <KeyPriorityCell apiKey={k} classes={priorityClasses} onChanged={refetch} /> },
     {
       key: "tokens_today",
       title: t("table.tokensToday"),
       width: 130,
-      sortValue: (k) => tokensOf(usageByPrefix.get(k.prefix)?.today),
-      render: (_: unknown, k: ApiKey) => tokensCell(k, usageByPrefix.get(k.prefix)?.today, "today"),
+      sortValue: (k) => tokensOf(countsFor(k)?.today),
+      render: (_: unknown, k: ApiKey) => tokensCell(k, countsFor(k)?.today, "today"),
     },
     {
       key: "tokens_7d",
       title: t("table.tokens7d"),
       width: 150,
-      sortValue: (k) => tokensOf(usageByPrefix.get(k.prefix)?.last_7_days),
-      render: (_: unknown, k: ApiKey) => tokensCell(k, usageByPrefix.get(k.prefix)?.last_7_days, "7d"),
+      sortValue: (k) => tokensOf(countsFor(k)?.last_7_days),
+      render: (_: unknown, k: ApiKey) => tokensCell(k, countsFor(k)?.last_7_days, "7d"),
     },
     { key: "last_used", title: t("table.lastUsed"), width: 180, sortValue: (k) => k.last_used, render: (_: unknown, k: ApiKey) => formatTime(k.last_used, t("never")) },
     { key: "created_at", title: t("table.createdAt"), width: 180, sortValue: (k) => k.created_at, render: (_: unknown, k: ApiKey) => formatTime(k.created_at) },
@@ -161,11 +171,51 @@ function InferenceKeys() {
     columns.push({
       key: "action",
       role: "actions",
-      width: 110,
-      render: (_: unknown, k: ApiKey) =>
-        k.revoked_at ? null : (
-          <span className="inline-flex items-center gap-0.5">
-            <TableAction icon="edit" label={t("scope.edit")} aria-label={t("scope.editAria", { name: k.name })} onClick={() => setEditing(k)} />
+      width: 148,
+      render: (_: unknown, k: ApiKey) => (
+        <span className="inline-flex items-center gap-0.5">
+          <TableAction icon="edit" label={t("actions.rename")} onClick={() => setRenaming(k)} />
+          {k.revoked_at && k.can_enable && (
+            <ConfirmPopover
+              key={k.revoked_at}
+              title={t("enable.confirm", { name: k.name })}
+              confirmText={t("actions.enable")}
+              onConfirm={async () => {
+                try {
+                  await api.enableApiKey(k.prefix, k.revoked_at!);
+                  message.success(t("enable.success"));
+                } finally {
+                  refetch();
+                }
+              }}
+              trigger={<TableAction icon="check" label={t("actions.enable")} />}
+            >
+              {t("enable.warning")}
+            </ConfirmPopover>
+          )}
+          {!k.revoked_at && <>
+            <TableAction icon="settings" label={t("scope.edit")} aria-label={t("scope.editAria", { name: k.name })} onClick={() => setEditing(k)} />
+            {k.can_rotate && (
+              <ConfirmPopover
+                destructive
+                title={t("rotate.confirm", { name: k.name })}
+                confirmText={t("actions.rotate")}
+                onConfirm={async () => {
+                  try {
+                    const result = await api.rotateApiKey(k.prefix);
+                    onSecret(result.key);
+                  } catch (error) {
+                    message.error(t("rotate.failed", { detail: (error as Error).message }));
+                  } finally {
+                    refetch();
+                    usage.refetch();
+                  }
+                }}
+                trigger={<TableAction icon="refresh" label={t("actions.rotate")} />}
+              >
+                {t("rotate.warning")}
+              </ConfirmPopover>
+            )}
             <ConfirmPopover
               destructive
               title={t("revoke.confirm", { name: k.name })}
@@ -182,8 +232,9 @@ function InferenceKeys() {
               }}
               trigger={<TableAction icon="block" danger label={t("actions.revoke")} />}
             />
-          </span>
-        ),
+          </>}
+        </span>
+      ),
     });
   }
 
@@ -226,11 +277,13 @@ function InferenceKeys() {
         onClose={() => setCreateOpen(false)}
         onCreated={(key) => {
           setCreateOpen(false);
-          setSecret(key);
+          onSecret(key);
           refetch();
         }}
       />
-      <SecretModal secret={secret} onClose={() => setSecret(null)} />
+      {mayManage && renaming && (
+        <RenameModal apiKey={renaming} onClose={() => setRenaming(null)} onSaved={refetch} />
+      )}
       <KeyScopeModal
         apiKey={mayManage ? editing : null}
         onClose={() => setEditing(null)}
@@ -240,6 +293,47 @@ function InferenceKeys() {
         }}
       />
     </>
+  );
+}
+
+function RenameModal({ apiKey, onClose, onSaved }: { apiKey: ApiKey; onClose: () => void; onSaved: () => void }) {
+  const { t } = useTranslation("apikeys");
+  const root = useRef<HTMLFormElement>(null);
+  const pending = useRef(false);
+  const form = useForm<{ name: string }>({
+    resolver: zodResolver(z.object({ name: z.string().trim().min(1, t("create.nameRequired")) })),
+    defaultValues: { name: apiKey.name },
+    mode: "onChange",
+  });
+  const submit = async ({ name }: { name: string }) => {
+    if (pending.current) return;
+    pending.current = true;
+    try {
+      await api.renameApiKey(apiKey.prefix, name);
+      onSaved();
+      onClose();
+    } catch (error) {
+      message.error((error as Error).message);
+    } finally {
+      pending.current = false;
+    }
+  };
+  const busy = form.formState.isSubmitting;
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !pending.current) onClose(); }}>
+      <DialogContent closeButtonLabel={t("actions.close")} closeButtonDisabled={busy}>
+        <DialogHeader><DialogTitle>{t("rename.title")}</DialogTitle></DialogHeader>
+        <form ref={root} noValidate onSubmit={formSubmit(form, () => root.current, submit)}>
+          <FormField control={form.control} name="name" label={t("table.name")} required>
+            {(field) => <Input {...field} />}
+          </FormField>
+          <DialogFooter>
+            <Button variant="ghost" disabled={busy} onClick={onClose}>{t("actions.cancel")}</Button>
+            <Button type="submit" variant="primary" loading={busy}>{t("actions.save")}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

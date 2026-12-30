@@ -51,14 +51,24 @@ func (t *TenantStore) RevokeUserAPIKeys(a Audit, id uint) (*User, int, error) {
 		if err := t.users(tx).First(&out, id).Error; err != nil {
 			return sessionLookupError(err)
 		}
-		if err := t.keys(tx).Where("user_id = ? AND revoked_at IS NULL", out.ID).Pluck("prefix", &prefixes).Error; err != nil {
+		// A bulk revocation also withdraws the right to undo an earlier
+		// self-revocation. Count and announce only keys that were live.
+		const affected = "user_id = ? AND (revoked_at IS NULL OR revoked_by_owner)"
+		var rows []APIKey
+		if err := t.keys(tx).Where(affected, out.ID).Select("prefix", "revoked_at").Find(&rows).Error; err != nil {
 			return err
 		}
-		if len(prefixes) == 0 {
+		if len(rows) == 0 {
 			rec.unchanged()
 			return nil
 		}
-		if err := t.keys(tx).Where("user_id = ? AND revoked_at IS NULL", out.ID).Update("revoked_at", time.Now().UTC()).Error; err != nil {
+		prefixes = nil
+		for _, k := range rows {
+			if k.RevokedAt == nil {
+				prefixes = append(prefixes, k.Prefix)
+			}
+		}
+		if err := t.keys(tx).Where(affected, out.ID).Updates(map[string]any{"revoked_at": gorm.Expr("COALESCE(revoked_at, ?)", time.Now().UTC()), "revoked_by_owner": false}).Error; err != nil {
 			return err
 		}
 		rec.afterCommit(func() {
