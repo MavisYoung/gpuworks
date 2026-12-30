@@ -26,6 +26,14 @@ func (s *Store) SetMembersAcrossTenants(ids []string) (map[string][]ccrow.Comput
 	return out, err
 }
 
+// SetsAcrossTenants are the sets of module that have members.
+func (s *Store) SetsAcrossTenants(module string) ([]string, error) {
+	var ids []string
+	err := acrossTenants(s.reader()).db.Model(&ComputeContainer{}).Distinct("set_id").
+		Where("set_id <> '' AND set_module = ?", module).Order("set_id").Pluck("set_id", &ids).Error
+	return ids, err
+}
+
 // SetNodesAcrossTenants are the nodes with a container on their own network: those
 // members of sets have now.
 func (s *Store) SetNodesAcrossTenants() ([]uint, error) {

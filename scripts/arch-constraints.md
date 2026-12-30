@@ -1045,6 +1045,7 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `cross_tenant_compute_containers.go` `ListComputeContainersAcrossTenants`（a）：管理员的整台安装列表。
 - `cross_tenant_compute_containers.go` `NodeComputeContainersAcrossTenants`（a）：组装一个节点上所有租户计算容器的下发内容。
 - `cross_tenant_compute_container_sets.go` `SetMembersAcrossTenants`（a）：给节点下发成员时要知道同组的其他成员；模块读成员后由服务按调用者的权限筛选。
+- `cross_tenant_compute_container_sets.go` `SetsAcrossTenants`（a）：模块核对自己有哪些组还有成员，只返回编号。
 - `cross_tenant_compute_container_sets.go` `SetNodesAcrossTenants`（a）：普通算力容器不能访问有组的机器，机器清单不分租户。
 - `tenant_store_compute_container_sets.go` `newSetID`（c）：组的编号在全平台唯一，新建前查所有租户。
 - `node_delete_compute_containers.go` `forsakeNodeComputeContainers`（c）：删节点时处理其上所有租户的计算容器。

@@ -249,7 +249,7 @@ h.FinishSignIn(w, r, "acme", acc.Outcome("acme", subject, profile, handle))
 3. `NodeGroups().Among(ids)` 说明候选节点里哪些能互相通信；选定后 `NodeGroups().Of(ids)` 给出每台的地址与环境变量，第一个是 0 号。
 4. `Create(ctx, caller, NewSet{ID, Request, Orders, SetLimits})`：`ID` 由模块起，在全部模块里唯一；`Orders` 是每个成员的节点、地址、RDMA 与环境变量；`Wait` 为真时机器不齐就排队。机器不齐时返回的错误包着 `*ccrow.BusyError`。
 
-排队中的一组由模块在 leader 上反复调用 `Claim`（每次可以换别的节点），核心只负责到期结束等待。`Start`、`Stop`、`Restart`、`Delete`、`Keep`、`Replace` 对整组或其中一个成员做；`Members(caller, ids...)` 一次读多组，只返回调用者有权看的成员。处理函数用 `api.WriteComputeContainerError` 回答错误，状态码与核心的算力容器接口相同。
+排队中的一组由模块在 leader 上反复调用 `Claim`（`Waiting()` 按排队先后列出）（每次可以换别的节点），核心只负责到期结束等待。`Start`、`Stop`、`Restart`、`Delete`、`Keep`、`Replace` 对整组或其中一个成员做；`Members(caller, ids...)` 一次读多组，只返回调用者有权看的成员；`IDs()` 列出还有成员的组，供模块清理自己的记录；`GPUPercent` 给出成员的 GPU 平均利用率。处理函数用 `api.WriteComputeContainerError` 回答错误，状态码与核心的算力容器接口相同。
 
 `Machines` 读全部节点，核心把一次读取共用 2 秒；页面打开时或选机时调用，不要按事件调用。
 

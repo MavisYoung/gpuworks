@@ -249,7 +249,7 @@ One creation, in order:
 3. `NodeGroups().Among(ids)` says which of the candidates can talk to each other. With the nodes chosen, `NodeGroups().Of(ids)` gives each one's address and environment; the first is number 0.
 4. `Create(ctx, caller, NewSet{ID, Request, Orders, SetLimits})`: the module makes the `ID`, unique across all modules; `Orders` has each member's node, address, RDMA and environment; with `Wait` the set queues when machines are missing. The error for missing machines wraps `*ccrow.BusyError`.
 
-While a set is queued, the module calls `Claim` on the leader again and again, with other nodes if it likes; the core only ends the wait at the deadline. `Start`, `Stop`, `Restart`, `Delete`, `Keep` and `Replace` act on the whole set or one of its members. `Members(caller, ids...)` reads several sets at once and returns only members the caller may see. Handlers answer errors with `api.WriteComputeContainerError`, whose statuses are those of the core's compute container API.
+While a set is queued, the module calls `Claim` on the leader again and again (`Waiting()` lists the sets, the longest wait first), with other nodes if it likes; the core only ends the wait at the deadline. `Start`, `Stop`, `Restart`, `Delete`, `Keep` and `Replace` act on the whole set or one of its members. `Members(caller, ids...)` reads several sets at once and returns only members the caller may see; `IDs()` lists the sets that still have members, for the module to clean up its own rows; `GPUPercent` gives the mean GPU utilization of members. Handlers answer errors with `api.WriteComputeContainerError`, whose statuses are those of the core's compute container API.
 
 `Machines` reads every node, and the core shares one read for 2 seconds. Call it for an open page or when choosing machines, not for each event.
 
@@ -784,7 +784,7 @@ The core's part of the first five pushed tables (`availability`, `fleet_capacity
 
 <!-- translation-source-sha256: 2943f81690cda9ea5bf5f35a0039d7d1e8340998af623c72f252ab2b4f93de83 ## Node identity and node inventory -->
 
-<!-- translation-source-sha256: d68bbd80223484559c5f3ec9cb3843681a4a5a1e1cf5376379db2a74ad50b369 ### Sets of compute containers -->
+<!-- translation-source-sha256: e6a6b816bad554b95b328184da6490eb4a177c2c838b2e3bc94604ea9b93df14 ### Sets of compute containers -->
 
 <!-- translation-source-sha256: 967c9d2742004fac83ef10a9a94fa17d65f43847c01859a6016f938b7937ba01 ### The management server's host identity -->
 

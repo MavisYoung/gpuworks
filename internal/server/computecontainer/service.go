@@ -47,10 +47,11 @@ func WritesIn[ID ~uint, T TenantWrites](of func(ID) T) func(tenantID uint) Tenan
 }
 
 // Service answers for compute containers. What it keeps in memory can be lost
-// at any time: the last look at the fleet and the nodes' last measurements.
+// at any time: the last looks at the fleet and the nodes' last measurements.
 type Service struct {
 	Config
-	fleet *fleetView
+	fleet *recent[[]Node]
+	usage *recent[map[string]map[int]float64] // of the cards, by node UUID and card number
 	live  *liveReports
 	moves *moves
 	sets  *setModules
@@ -73,7 +74,11 @@ func New(c Config) *Service {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &Service{Config: c, fleet: newFleetView(c.nodes, c.Now), live: newLiveReports(), moves: newMoves(), sets: &setModules{}}
+	usage := func(ctx context.Context) (map[string]map[int]float64, error) {
+		return c.Metrics.GPUPercent(ctx, c.Now().Add(-usageWindow))
+	}
+	return &Service{Config: c, fleet: &recent[[]Node]{look: c.nodes, now: c.Now, lasts: fleetFor},
+		usage: &recent[map[string]map[int]float64]{look: usage, now: c.Now, lasts: usageFor}, live: newLiveReports(), moves: newMoves(), sets: &setModules{}}
 }
 
 // WithStore is s over another handle of the same store, sharing what s keeps

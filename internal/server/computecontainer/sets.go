@@ -195,47 +195,6 @@ func (x *Sets) claim(ctx context.Context, policy ccrow.Policy, cc ccrow.ComputeC
 	return out, nil
 }
 
-// Members are the members of the sets ids that c may see, by set and in their
-// order.
-func (x *Sets) Members(c Caller, ids ...string) (map[string][]Member, error) {
-	sets, err := x.s.Store.SetMembersAcrossTenants(ids)
-	if err != nil {
-		return nil, err
-	}
-	var rows []ccrow.ComputeContainer
-	for _, members := range sets {
-		for _, m := range members {
-			if m.Set.Module == x.module && c.Reaches(m) {
-				rows = append(rows, m)
-			}
-		}
-	}
-	shown, err := x.s.Show(c, rows...)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string][]Member{}
-	for i, m := range rows {
-		out[m.Set.ID] = append(out[m.Set.ID], Member{ComputeContainer: shown[i], Pos: m.Set.Pos, NodeID: m.NodeID, WaitNodeID: m.WaitNodeID,
-			Address: m.Set.Address, RDMA: m.Set.RDMA, KeepUntil: m.KeepUntil,
-			NodeOnline: shown[i].NodeUUID != "" && x.s.Nodes.HasCap(shown[i].NodeUUID, proto.CapComputeContainers)})
-	}
-	return out, nil
-}
-
-// Member is one member of a set as its module sees it.
-type Member struct {
-	dto.ComputeContainer
-	Pos    int
-	NodeID uint
-	// WaitNodeID is the node it waits for.
-	WaitNodeID uint
-	NodeOnline bool
-	Address    string
-	RDMA       bool
-	KeepUntil  *time.Time
-}
-
 // rows are the members of set id when c may change them.
 func (x *Sets) rows(c Caller, id string) ([]ccrow.ComputeContainer, error) {
 	sets, err := x.s.Store.SetMembersAcrossTenants([]string{id})

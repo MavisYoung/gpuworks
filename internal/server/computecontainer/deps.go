@@ -136,6 +136,8 @@ type Store interface {
 	NodeComputeContainersAcrossTenants(nodeID uint) (ccrow.NodeSet, error)
 	// SetMembersAcrossTenants are the members of sets, by set, in their order.
 	SetMembersAcrossTenants(sets []string) (map[string][]ccrow.ComputeContainer, error)
+	// SetsAcrossTenants are the sets of module that have members.
+	SetsAcrossTenants(module string) ([]string, error)
 	// SetNodesAcrossTenants are the nodes with a container on their own network.
 	SetNodesAcrossTenants() ([]uint, error)
 	ApplyComputeContainerReportAcrossTenants(r ccrow.Report) error

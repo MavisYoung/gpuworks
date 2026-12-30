@@ -23,8 +23,9 @@ type networkFleet struct {
 func (f *networkFleet) ComputeContainerPolicy() ccrow.Policy {
 	return ccrow.Policy{DenyNetworks: f.denied}
 }
-func (f *networkFleet) SetNodesAcrossTenants() ([]uint, error) { return f.sets, nil }
-func (f *networkFleet) HasCap(node, _ string) bool             { return node != f.away }
+func (f *networkFleet) SetsAcrossTenants(string) ([]string, error) { return nil, nil }
+func (f *networkFleet) SetNodesAcrossTenants() ([]uint, error)     { return f.sets, nil }
+func (f *networkFleet) HasCap(node, _ string) bool                 { return node != f.away }
 func (f *networkFleet) PushToNode(node string, u proto.StateUpdate) error {
 	f.told[node] = u.ComputeContainerNetwork
 	return nil

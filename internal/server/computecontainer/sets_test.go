@@ -294,6 +294,43 @@ func TestASetWaitsUntilItsModuleClaims(t *testing.T) {
 	}
 }
 
+type cardUse map[string]map[int]float64
+
+func (u cardUse) GPUPercent(context.Context, time.Time) (map[string]map[int]float64, error) {
+	return u, nil
+}
+
+func TestAModuleReadsItsSets(t *testing.T) {
+	x := newSetSite(t)
+	if err := x.create("first", nil, false, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"b-waits", "a-waits"} {
+		if err := x.create(id, nil, true, 1, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ids, err := x.sets.IDs(); err != nil || !slices.Equal(ids, []string{"a-waits", "b-waits", "first"}) {
+		t.Errorf("sets %v, %v", ids, err)
+	}
+	if ids, err := x.sets.Waiting(); err != nil || !slices.Equal(ids, []string{"b-waits", "a-waits"}) {
+		t.Errorf("waiting %v, %v", ids, err)
+	}
+	other := x.svc.SetsOf("other")
+	if ids, err := other.IDs(); err != nil || len(ids) != 0 {
+		t.Errorf("another module's sets %v, %v", ids, err)
+	}
+	if ids, err := other.Waiting(); err != nil || len(ids) != 0 {
+		t.Errorf("another module's waiting sets %v, %v", ids, err)
+	}
+	members := x.members(t, x.alice, "first")
+	x.config.Metrics = cardUse{members[0].NodeUUID: {0: 90, 1: 70}}
+	got, err := computecontainer.New(x.config).SetsOf("acme").GPUPercent(t.Context(), members)
+	if err != nil || len(got) != 1 || got[members[0].ID] != 80 {
+		t.Errorf("use %v, %v", got, err)
+	}
+}
+
 func TestAMemberMovesToAnotherNode(t *testing.T) {
 	x := newSetSite(t)
 	if err := x.create("train", onStorage(x.local, "work"), false, 0, 1); err != nil {
