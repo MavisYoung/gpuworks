@@ -97,8 +97,9 @@ func (t *TenantStore) startComputeContainer(by *Audit, id string, claim ccrow.Cl
 
 // ClaimWaitingComputeContainer claims for a waiting compute container in its
 // place in the queue; claim.Wait is not needed. Errors: ccrow.ErrState when it
-// no longer waits, *BusyError when its turn has not come, *QuotaError and
-// ErrTenantDisabled, which also stop it keeping cards from others.
+// no longer waits, *BusyError when its turn has not come, *QuotaError,
+// ErrTenantDisabled and ErrUserDisabled, which also stop it keeping cards from
+// others.
 func (t *TenantStore) ClaimWaitingComputeContainer(id string, claim ccrow.Claim) (ccrow.ComputeContainer, error) {
 	claim.Wait = nil
 	if ahead, idle, err := t.stillBusy(id, claim); err != nil {
@@ -161,7 +162,7 @@ func (t *TenantStore) stillBusy(id string, claim ccrow.Claim) (ahead int, busy b
 // lift.
 func refusedForOwner(err error) bool {
 	var quota *ccrow.QuotaError
-	return errors.As(err, &quota) || errors.Is(err, ErrTenantDisabled)
+	return errors.As(err, &quota) || errors.Is(err, ErrTenantDisabled) || errors.Is(err, ErrUserDisabled)
 }
 
 func (t *TenantStore) releaseWaitNode(id string) error {
@@ -178,6 +179,7 @@ func (t *TenantStore) restartComputeContainer(by *Audit, id string) (ccrow.Compu
 			return unchanged, ccrow.ErrState
 		}
 		row.StartSeq++
+		row.IdleSince = nil // who restarts it uses it
 		row.State, row.Code, row.Message = proto.ComputeContainerPending, "", ""
 		row.UpdatedAt = time.Now().UTC()
 		return bodyChanged, t.saveComputeContainer(tx, row)

@@ -39,6 +39,7 @@ var childEntities = map[string]any{
 	"NoticeRead":                NoticeRead{},
 	"ComputeContainerArg":       ComputeContainerArg{},
 	"ComputeContainerEnv":       ComputeContainerEnv{},
+	"ComputeContainerSSHKey":    ComputeContainerSSHKey{},
 	"ComputeContainerMount":     ComputeContainerMount{},
 	"ComputeContainerPort":      ComputeContainerPort{},
 	"ComputeContainerBoundCard": ComputeContainerBoundCard{},

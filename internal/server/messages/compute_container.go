@@ -13,12 +13,16 @@ const (
 	ErrorComputeContainerNameTaken = "COMPUTE_CONTAINER_NAME_TAKEN"
 	// ErrorComputeContainerState: its state does not allow the action (params state).
 	ErrorComputeContainerState = "COMPUTE_CONTAINER_STATE_CONFLICT"
-	// ErrorComputeContainerQuota: params kind (gpus, compute containers), used,
+	// ErrorComputeContainerQuota: params kind (gpus, compute_containers, volumes,
+	// saved_images), used,
 	// want, limit.
 	ErrorComputeContainerQuota = "COMPUTE_CONTAINER_QUOTA_EXCEEDED"
 	// ErrorComputeContainerNoCards: no node has the cards now (params count, model,
 	// ahead). The answer carries start_options.
 	ErrorComputeContainerNoCards = "COMPUTE_CONTAINER_NO_FREE_CARDS"
+	// ErrorComputeContainerNoMemory: as ErrorComputeContainerNoCards, where a node has
+	// the cards but not the memory now.
+	ErrorComputeContainerNoMemory = "COMPUTE_CONTAINER_NO_FREE_MEMORY"
 	// ErrorComputeContainerNoNode: no node can ever take it as asked (params
 	// reason: a compute container.Node* word, the commonest one).
 	ErrorComputeContainerNoNode = "COMPUTE_CONTAINER_NO_NODE"
@@ -44,6 +48,9 @@ const (
 	// ErrorComputeContainerPolicyInvalid: the site's policy holds a value out of its
 	// bounds (params detail).
 	ErrorComputeContainerPolicyInvalid = "COMPUTE_CONTAINER_POLICY_INVALID"
+	// ErrorComputeContainerImageUnread: no node could read what the image runs
+	// by itself (params detail). It can still be used.
+	ErrorComputeContainerImageUnread = "COMPUTE_CONTAINER_IMAGE_UNREAD"
 	// ErrorSSHKeyInvalid: params reason (format, options, weak, type).
 	ErrorSSHKeyInvalid = "SSH_KEY_INVALID"
 	// ErrorSSHKeyTaken: the account has this key already.

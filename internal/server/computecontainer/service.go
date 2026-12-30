@@ -19,17 +19,13 @@ type Config struct {
 	Nodes    Nodes
 	Metrics  Metrics
 	Entry    Entry // nil while the site has none
-	// EntryPool are the server's ports the HTTP ports of compute containers are
-	// reached at, none when each has a host name.
-	EntryPool ccrow.PortRange
-	// EntryUnserved are the ports of EntryPool this server could not listen on;
-	// nil for none. They are given to no container.
-	EntryUnserved func() []int
 	// ServerPorts are the server's own TCP ports. Compute containers may reach them
 	// on any node: the server may run on it, and elsewhere nothing answers.
 	ServerPorts func() []int
-	Log         *slog.Logger
-	Now         func() time.Time
+	// HostKey is the SSH host key of a container (ccentry.ContainerHostKey).
+	HostKey func(container string) (string, error)
+	Log     *slog.Logger
+	Now     func() time.Time
 }
 
 // InTenant is a store's own InTenant as Config wants it, whatever types the
@@ -114,7 +110,8 @@ type VolumeRow = ccrow.Volume
 type ListQuery struct {
 	// Mine narrows an administrator's list to the caller's own.
 	Mine   bool
-	State  string // "" for all
+	States []string // any of them; none for all
+	Search string   // contained in the name, the ID or the image
 	Offset int
 	Limit  int
 }
@@ -122,7 +119,7 @@ type ListQuery struct {
 // List is a page of the compute containers c may see, newest first, and how
 // many there are.
 func (s *Service) List(c Caller, q ListQuery) ([]dto.ComputeContainer, int64, error) {
-	f := ccrow.Filter{State: q.State, Offset: q.Offset, Limit: q.Limit}
+	f := ccrow.Filter{States: q.States, Search: q.Search, Offset: q.Offset, Limit: q.Limit}
 	if q.Mine || !c.administers(c.TenantID) {
 		f.UserID = c.UserID
 	}
@@ -141,10 +138,12 @@ func (s *Service) List(c Caller, q ListQuery) ([]dto.ComputeContainer, int64, er
 // quota is an account's own quota, or the site's.
 func (s *Service) quota(tenantID, userID uint, p ccrow.Policy) (ccrow.Quota, error) {
 	q, own, err := s.InTenant(tenantID).ComputeContainerQuota(userID)
-	if err != nil || own {
-		return q, err
+	site := p.Quota()
+	if err != nil || !own {
+		return site, err
 	}
-	return p.Quota(), nil
+	q.MaxVolumes, q.MaxSavedImages = site.MaxVolumes, site.MaxSavedImages
+	return q, nil
 }
 
 // warn logs a background failure; the pass that met it is repeated.

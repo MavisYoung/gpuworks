@@ -224,6 +224,34 @@ func (m *Manager) Begin(req Request) (*Session, error) {
 	return s, nil
 }
 
+// Admits is why Begin would refuse req now, nil when it would not. It takes no
+// slot and records nothing.
+func (m *Manager) Admits(req Request) error {
+	cfg := m.sessions.TerminalSettings()
+	if !cfg.Enabled {
+		return ErrDisabled
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.full(cfg, req)
+}
+
+// full is the limit that leaves req no slot, nil when there is one. The caller
+// holds mu.
+func (m *Manager) full(cfg Settings, req Request) error {
+	switch {
+	case req.ComputeContainer && m.perComputeContainer[req.Ref] >= maxPerComputeContainer:
+		return ErrComputeContainerBusy
+	case req.ComputeContainer:
+		return nil
+	case m.total >= cfg.MaxGlobal:
+		return ErrClusterBusy
+	case m.perNode[req.NodeUUID] >= cfg.MaxPerNode:
+		return ErrNodeBusy
+	}
+	return nil
+}
+
 // Disconnect terminates one live session by id with reason, reporting whether
 // a live session with that id was found.
 func (m *Manager) Disconnect(id uint, reason string) bool {
@@ -256,18 +284,12 @@ func (m *Manager) DisconnectAll(reason string) int {
 func (m *Manager) reserve(cfg Settings, req Request) (release func(), err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.full(cfg, req); err != nil {
+		return nil, err
+	}
 	if req.ComputeContainer {
-		if m.perComputeContainer[req.Ref] >= maxPerComputeContainer {
-			return nil, ErrComputeContainerBusy
-		}
 		m.perComputeContainer[req.Ref]++
 		return func() { m.giveBack(m.perComputeContainer, req.Ref, 0) }, nil
-	}
-	if m.total >= cfg.MaxGlobal {
-		return nil, ErrClusterBusy
-	}
-	if m.perNode[req.NodeUUID] >= cfg.MaxPerNode {
-		return nil, ErrNodeBusy
 	}
 	m.perNode[req.NodeUUID]++
 	m.total++

@@ -30,7 +30,7 @@ import { chromium } from "playwright-core";
 import { setCheckPreferences, themeScreenshot } from "./check-theme.mjs";
 import { textContrast } from "./text-contrast.mjs";
 import { tableLinkFindings } from "./table-link-rules.mjs";
-import { compareControls, controlFindings, SELECTORS } from "./control-rules.mjs";
+import { compareControls, controlFindings, SELECTORS, showsNotFound } from "./control-rules.mjs";
 import { formFindings } from "./form-rules.mjs";
 import { checkRules } from "./rule-fixtures.mjs";
 import { compareStyles, explainedBoxes, groupChanges, groupsHtml, readStyles } from "./style-diff.mjs";
@@ -277,7 +277,9 @@ async function run() {
             if (comesLater(candidate, state)) { pending = candidate; break; }
             await pass(candidate);
           }
-          if (match) {
+          // A page the base build does not have is new: nothing to compare it
+          // with. It is listed as not compared, and its own rules still apply.
+          if (match && !(await ref.page.evaluate(showsNotFound))) {
             await ref.page.mouse.move(0, 0);
             entry.base = `${file}.base.png`;
             await themeScreenshot(ref.page, theme, join(out, "shots", entry.base));

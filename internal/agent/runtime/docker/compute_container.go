@@ -37,7 +37,20 @@ func (d *Driver) StartContainer(ctx context.Context, id string) error {
 
 // Commit commits a container to ref (docker commit --pause=<pause>).
 func (d *Driver) Commit(ctx context.Context, id, ref string, pause bool) error {
-	out, err := outputMutating(ctx, commitTimeout, "commit", "--pause="+strconv.FormatBool(pause), id, ref)
+	image, err := containerImage(ctx, id)
+	if err != nil {
+		return err
+	}
+	config, err := output(ctx, 30*time.Second, "image", "inspect", "--format", "{{json .Config}}", image)
+	if err != nil {
+		return err
+	}
+	changes, err := runtime.ImageCommandChanges(lastLine(config))
+	if err != nil {
+		return err
+	}
+	args := append([]string{"commit", "--pause=" + strconv.FormatBool(pause)}, changes...)
+	out, err := outputMutating(ctx, commitTimeout, append(args, id, ref)...)
 	if err != nil {
 		return fmt.Errorf("docker commit: %w: %s", err, strings.TrimSpace(out))
 	}
@@ -75,13 +88,19 @@ func (d *Driver) WritableLayerSize(ctx context.Context, id string) (int64, error
 	return n, nil
 }
 
+// containerImage is the image the container was created from.
+func containerImage(ctx context.Context, id string) (string, error) {
+	out, err := output(ctx, 10*time.Second, "container", "inspect", "--format", "{{.Image}}", id)
+	return lastLine(out), err
+}
+
 // ContainerImageLayers counts the layers of the container's image.
 func (d *Driver) ContainerImageLayers(ctx context.Context, id string) (int, error) {
-	out, err := output(ctx, 10*time.Second, "container", "inspect", "--format", "{{.Image}}", id)
+	image, err := containerImage(ctx, id)
 	if err != nil {
 		return 0, err
 	}
-	out, err = output(ctx, 30*time.Second, "image", "inspect", "--format", "{{len .RootFS.Layers}}", lastLine(out))
+	out, err := output(ctx, 30*time.Second, "image", "inspect", "--format", "{{len .RootFS.Layers}}", image)
 	if err != nil {
 		return 0, err
 	}

@@ -224,6 +224,7 @@ var routeEffects = map[string]aihelper.Effect{
 	"DELETE /api/v1/access-address":                              effectIrreversible,
 	"DELETE /api/v1/users/{id}/compute-container-quota":          effectIrreversible,
 	"DELETE /api/v1/compute-container-shared-dirs/{id}":          effectIrreversible,
+	"DELETE /api/v1/compute-container-images/{id}":               effectIrreversible,
 	"DELETE /api/v1/compute-container-volumes/{id}":              effectIrreversible,
 	"DELETE /api/v1/compute-containers/{id}":                     effectIrreversible,
 	"DELETE /api/v1/compute-containers/{id}/ports/{port}":        effectRecoverable,
@@ -275,6 +276,7 @@ var routeEffects = map[string]aihelper.Effect{
 	"POST /api/v1/compute-container-volumes":                     effectRecoverable,
 	"POST /api/v1/compute-container-volumes/{id}/restore":        effectRecoverable,
 	"POST /api/v1/compute-containers":                            effectRecoverable,
+	"POST /api/v1/compute-containers/image-program":              effectRead,
 	"POST /api/v1/compute-containers/{id}/images":                effectRecoverable,
 	"POST /api/v1/compute-containers/{id}/ports/{port}/open":     effectRecoverable,
 	"POST /api/v1/compute-containers/{id}/keep":                  effectRecoverable,
@@ -338,6 +340,7 @@ var routeEffects = map[string]aihelper.Effect{
 	"PUT /api/v1/users/{id}/compute-container-quota":             effectIrreversible,
 	"PUT /api/v1/compute-container-policy":                       effectIrreversible,
 	"PUT /api/v1/compute-container-shared-dirs/{id}":             effectIrreversible,
+	"PUT /api/v1/compute-containers/{id}/ssh-keys":               effectIrreversible,
 	"QUERY /api/v1/playground/v1/*":                              effectIrreversible,
 }
 

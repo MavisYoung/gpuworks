@@ -29,6 +29,9 @@ type ComputeContainer struct {
 	StartSeq   int64  `gorm:"not null"`
 	Created    bool   `gorm:"not null"`
 	Image      string `gorm:"size:512;not null"`
+	// RunProgram: the container runs a program, the image's or the one of its
+	// arguments, and does not only stay up.
+	RunProgram bool `gorm:"not null"`
 	// VolumeID is the data volume it mounts, "" for none.
 	VolumeID        string `gorm:"size:16;not null"`
 	SSHUser         string `gorm:"column:ssh_user;size:32;not null"`
@@ -42,6 +45,9 @@ type ComputeContainer struct {
 	WantModel  string `gorm:"size:128;not null"`
 	WantCount  int    `gorm:"not null"`
 	WantNodeID uint   `gorm:"not null"`
+	// The size it asked for, 0 for the site's own.
+	WantCPUMillis   int64 `gorm:"column:want_cpu_millis;not null;default:0"`
+	WantMemoryBytes int64 `gorm:"not null;default:0"`
 	// The wait for cards; WaitNodeID is the one node whose free cards the
 	// waiter keeps from later requests, 0 for none. It cannot be derived:
 	// the candidates come with each claim.
@@ -114,6 +120,18 @@ type ComputeContainerPort struct {
 	EntryPort int `gorm:"not null"`
 }
 
+// ComputeContainerSSHKey lets an account log in to a compute container over SSH
+// with a key it registered: the owner's, or an administrator's who added it.
+//
+// Ownership: tenant, from ComputeContainer.
+type ComputeContainerSSHKey struct {
+	ComputeContainerID string `gorm:"primaryKey;size:16"`
+	SSHKeyID           uint   `gorm:"column:ssh_key_id;primaryKey;autoIncrement:false"` // UserSSHKey
+}
+
+// TableName is compute_container_ssh_keys.
+func (ComputeContainerSSHKey) TableName() string { return "compute_container_ssh_keys" }
+
 // ComputeContainerBoundCard is a card the compute container's container was
 // made with.
 //
@@ -137,4 +155,7 @@ type ComputeContainerImage struct {
 	// be gone.
 	ComputeContainerID string    `gorm:"size:16;not null"`
 	CreatedAt          time.Time `gorm:"not null"`
+	// Deleting: its owner deleted it, and its node is still to remove the
+	// files. No compute container is made from it any more.
+	Deleting bool `gorm:"not null;default:false"`
 }

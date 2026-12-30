@@ -92,7 +92,8 @@ var extracted = map[owner]extraction{
 // rpcOwners is the owner of every RPC that no extracted owner's table serves.
 var rpcOwners = map[string]owner{
 	// Answered by package computecontainers, which package conn asks directly.
-	proto.RPCComputeContainerVolumeFiles: ownComputeContainer,
+	proto.RPCComputeContainerVolumeFiles:  ownComputeContainer,
+	proto.RPCComputeContainerImageProgram: ownComputeContainer,
 	// Answered by package conn.
 	proto.RPCNodeConnectionDiagnostics: ownElsewhere,
 	proto.RPCAgentUpgrade:              ownElsewhere,

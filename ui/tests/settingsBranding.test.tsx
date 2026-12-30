@@ -494,7 +494,7 @@ test("the settings page opens on General, lists its categories in groups and swi
     assert.deepEqual(within(within(nav).getByRole("group", { name: page.groups.system })).getAllByRole("link").map((element) => element.textContent), [tabs.updates, tabs.data, tabs.diagnostics]);
     const link = (label: string) => within(nav).getAllByRole("link").find((element) => element.textContent === label)!;
     assert.deepEqual(within(nav).getAllByRole("link").map((element) => element.textContent),
-      [tabs.general, tabs.access, tabs.inference, tabs.integrations, tabs.pull, tabs.sync, tabs.updates, tabs.data, tabs.diagnostics]);
+      [tabs.general, tabs.access, tabs.inference, tabs["compute-containers"], tabs.integrations, tabs.pull, tabs.sync, tabs.updates, tabs.data, tabs.diagnostics]);
     assert.equal(link(tabs.general).getAttribute("aria-current"), "page");
     assert.ok(await screen.findByText(b.title));
     await waitFor(() => assert.equal(saveButton().disabled, false));

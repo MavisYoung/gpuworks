@@ -82,6 +82,8 @@ export const TERMINAL_KEEPALIVE_IDLE_MS = TERMINAL_KEEPALIVE_INTERVAL_MS + TERMI
 
 export interface TerminalSocketOptions {
   nodeUUID: string;
+  /** A terminal that is not a node's: its path, used instead of the node's. */
+  path?: string;
   target?: TerminalTarget;
   ref?: string;
   rows: number;
@@ -105,6 +107,7 @@ export interface TerminalSocket {
 
 function socketURL(o: TerminalSocketOptions): string {
   const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+  if (o.path) return `${scheme}//${window.location.host}${o.path}?${new URLSearchParams({ rows: String(o.rows), cols: String(o.cols) })}`;
   const params = new URLSearchParams({
     target: o.target ?? "host",
     rows: String(o.rows),

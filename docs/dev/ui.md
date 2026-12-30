@@ -184,7 +184,9 @@ covered, a centred dialog over 80% of the window or whose footer buttons are out
 of view (checked again in a 560px high window), and a console error or failed
 request that is not on the short list of expected ones. With a comparison it
 fails when a button or a whole state of the target branch is gone, and when a
-button shrank below 24px. A button removed on purpose goes into
+button shrank below 24px. A page the target branch answers with its "page not
+found" page is new, so it is not compared; the report lists it as such, and every
+other rule still applies to it. A button removed on purpose goes into
 `ui/tests/browser/accepted-changes.json` under the id the report gives it. Every
 run first proves the rules on `rule-fixtures.mjs`.
 

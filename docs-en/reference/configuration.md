@@ -105,7 +105,7 @@ Login is rate-limited separately by client address and account: after 5 failures
 
 ### SSH gateway for compute containers
 
-All compute containers share one SSH entry. Turn it on in `server.yaml` and restart; without the section there is none:
+All compute containers share one SSH entry. Normally you turn it on in the console under **Settings → Compute containers**, which takes effect at once; it can also be written in `server.yaml`, which takes a restart. With a `compute_containers` section in the file, the file decides and neither the SSH nor the HTTP entry can be changed in the console. Without either there is no entry:
 
 ```yaml
 compute_containers:
@@ -506,7 +506,7 @@ The following names appear in the code but are not user-configurable settings. D
 
 <!-- translation-source-sha256: 934362a313ec8d5e8788abc767afd37e33f00874ee7c6dd78642341ef2950964 ### Management Sessions -->
 
-<!-- translation-source-sha256: c4512679907acfb406911aa1fb5d19966eb88c37d215161a85f0a855458a2f28 ### SSH gateway for compute containers -->
+<!-- translation-source-sha256: 849b5267e899bd1d61b15a41a261367c1e2bd2cd8feabbbf69549477fe6dff74 ### SSH gateway for compute containers -->
 
 <!-- translation-source-sha256: 41fc5724ede8b7c8bfdf798d781ee11faedf81e0cbefe773858be1d349bcd4e4 ### HTTP ports of compute containers -->
 

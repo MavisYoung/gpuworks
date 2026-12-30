@@ -9,34 +9,40 @@ import (
 	"strings"
 )
 
-// Compute containers is the compute containers section: the ways into compute
-// containers from outside (ADR 0173). Without it there is no SSH gateway.
+// ComputeContainers are the ways into compute containers from outside
+// (ADR 0173): the section of the configuration file, which goes first, or what
+// administrators set in the console. Empty, there is none.
 type ComputeContainers struct {
 	// SSHListen are the IP:port addresses the SSH gateway accepts on.
-	SSHListen []string `yaml:"ssh_listen,omitempty"`
+	SSHListen []string `yaml:"ssh_listen,omitempty" json:"ssh_listen"`
 	// SSHAddress is the host:port users type when it is not an address of
 	// SSHListen: a domain, a virtual IP or a forwarded port.
-	SSHAddress string `yaml:"ssh_address,omitempty"`
+	SSHAddress string `yaml:"ssh_address,omitempty" json:"ssh_address"`
 
 	// HTTPAddress is where browsers reach the HTTP ports of containers. With
 	// "*" as the first part of its host, https://*.apps.example.com, every port
 	// has a host name of its own there, which the server answers on its own
 	// addresses. Otherwise it is the scheme and host of the ports of
 	// HTTPListen, and may be left out like SSHAddress.
-	HTTPAddress string `yaml:"http_address,omitempty"`
+	HTTPAddress string `yaml:"http_address,omitempty" json:"http_address"`
 	// HTTPListen is a pool of ports, IP:first-last, for a site without a
 	// wildcard domain: every HTTP port of a running container has one.
-	HTTPListen string `yaml:"http_listen,omitempty"`
+	HTTPListen string `yaml:"http_listen,omitempty" json:"http_listen"`
 }
 
 // maxHTTPPool bounds HTTPListen: the server listens on every port of it.
 const maxHTTPPool = 2000
 
-// Validate checks the addresses, and that the gateway does not take a port the
-// server listens on already.
-func (w ComputeContainers) Validate(server Listen) error {
+// Empty reports whether there is no way in.
+func (w ComputeContainers) Empty() bool {
+	return len(w.SSHListen) == 0 && w.SSHAddress == "" && w.HTTPListen == "" && w.HTTPAddress == ""
+}
+
+// Validate checks the addresses, and that the gateway takes none of
+// serverPorts, which the server listens on itself.
+func (w ComputeContainers) Validate(serverPorts []int) error {
 	taken := map[int]bool{}
-	for _, port := range Ports(Bindings(server)) {
+	for _, port := range serverPorts {
 		taken[port] = true
 	}
 	for _, addr := range w.SSHListen {

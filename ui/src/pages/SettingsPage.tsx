@@ -18,6 +18,7 @@ import { TabItem, Tabs, TabsList } from "@/ui-kit/Tabs";
 import AccessAddressCard from "./settings/AccessAddressCard";
 import ServerListenCard from "./settings/ServerListenCard";
 import PlatformSSHKeyCard from "./settings/PlatformSSHKeyCard";
+import ComputeContainerSettings from "./settings/computeContainers/ComputeContainerSettings";
 import DeploymentPolicyCard from "./settings/DeploymentPolicyCard";
 import SecurityCard from "./settings/SecurityCard";
 import OutboundPolicyCard from "./settings/OutboundPolicyCard";
@@ -102,6 +103,7 @@ const SETTINGS_CATEGORIES: SettingsCategory[] = [
   category("general", "common", () => <GeneralSettingsCards />),
   category("access", "common", () => <><Card$ id="access-address"><AccessAddressCard /></Card$><Card$ id="listen"><ServerListenCard /></Card$><SecurityCard /><OutboundPolicyCard /><Card$ id="terminal"><TerminalCard /></Card$><Card$ id="ssh-key"><PlatformSSHKeyCard /></Card$></>),
   category("inference", "common", () => <><Card$ id="deployment"><DeploymentPolicyCard /></Card$><PrioritySettingsCard /><Card$ id="orphan-cleanup"><OrphanCleanupCard /></Card$></>),
+  category("compute-containers", "common", () => <ComputeContainerSettings />),
   category("integrations", "common", () => <><Card$ id="ai-services"><AICard /></Card$><Card$ id="mcp"><MCPCard /></Card$><TelemetryCard /></>),
   {
     key: "pull",

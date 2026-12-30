@@ -19,9 +19,10 @@ const (
 	TopicDesired = "compute_container.desired"
 )
 
-// TopicVolumeFiles says that a data volume's files are to be moved or erased;
-// the key is the volume's ID.
-const TopicVolumeFiles = "compute_container_volume.files"
+// TopicFiles says that files on a node are to follow what became of their data
+// volume or saved image; the key is its ID. The service hears of it, nobody else
+// needs to.
+const TopicFiles = "compute_container.files"
 
 // Change reasons on Topic.
 const (
@@ -87,7 +88,12 @@ type Want struct {
 	Count   int
 	NodeID  uint
 	Indexes []int
+	// Size is the CPU and memory asked for; a zero field is the site's own.
+	Size Size
 }
+
+// Size is a compute container's CPU and memory.
+type Size struct{ CPUMillis, MemoryBytes int64 }
 
 // Matches reports whether a card of vendor and model is of the kind w asks
 // for. The service ranks nodes and the store claims cards by this one rule.
@@ -117,14 +123,19 @@ type ComputeContainer struct {
 	Start      int64
 	Created    bool
 
-	Image      string
+	Image string
+	// RunProgram as proto.ComputeContainer.
+	RunProgram bool
 	Entrypoint []string
 	Command    []string
 	Env        []Env
 	Mounts     []Mount
 	Ports      []Port
-	VolumeID   string
-	SSHUser    string
+	// Keys are the keys that log in to it over SSH: some of its owner's, and
+	// those administrators added of their own.
+	Keys     []sshkeys.Key
+	VolumeID string
+	SSHUser  string
 	// WebPasswordHash as proto.ComputeContainerAccess.
 	WebPasswordHash string
 
@@ -165,6 +176,9 @@ type Snapshot struct {
 type Quota struct {
 	MaxCards             int
 	MaxComputeContainers int
+	// MaxVolumes and MaxSavedImages are the site's for everybody.
+	MaxVolumes     int
+	MaxSavedImages int
 }
 
 // Candidate is a node a claim may take cards on, in the order to try. The
@@ -174,6 +188,9 @@ type Candidate struct {
 	CPUMillis   int64
 	MemoryBytes int64
 	ShmBytes    int64
+	// NodeMemoryBytes is the most memory all compute containers on the node
+	// may be given together. The claim adds up what the others have.
+	NodeMemoryBytes int64
 }
 
 // Claim asks for a compute container's cards. The store takes them on the first
@@ -228,23 +245,39 @@ var (
 	ErrState         = errors.New("not in a state that allows this")
 	ErrVolumeInUse   = errors.New("another compute container mounts the volume")
 	ErrVolumeMissing = errors.New("no such volume")
+	ErrImageMissing  = errors.New("no such saved image")
+	ErrTooManyPorts  = errors.New("it declares as many ports as it may")
 	ErrQueueFull     = errors.New("too many compute containers wait for cards")
 )
+
+// MaxPorts is how many ports a compute container may declare.
+const MaxPorts = 20
 
 // MaxWaiting is how many compute containers may wait for cards at once
 // (ErrQueueFull).
 const MaxWaiting = 256
 
 // BusyError: no candidate has the cards now. Ahead is how many earlier
-// requests wait for the same kind of card.
-type BusyError struct{ Ahead int }
+// requests wait for the same kind of card. Memory: a node has the cards, but
+// its other compute containers leave too little memory.
+type BusyError struct {
+	Ahead  int
+	Memory bool
+}
 
-func (e *BusyError) Error() string { return "no free cards" }
+func (e *BusyError) Error() string {
+	if e.Memory {
+		return "no node with free cards has the memory"
+	}
+	return "no free cards"
+}
 
 // Quota kinds of QuotaError.
 const (
 	QuotaCards             = "gpus"
 	QuotaComputeContainers = "compute_containers"
+	QuotaVolumes           = "volumes"
+	QuotaSavedImages       = "saved_images"
 )
 
 // QuotaError: the owner would pass the quota.
@@ -259,7 +292,8 @@ func (e *QuotaError) Error() string { return "quota exceeded: " + e.Kind }
 // limit.
 type Filter struct {
 	UserID uint
-	State  string
+	States []string // any of them; none for all
+	Search string   // contained in the name, the ID or the image
 	NodeID uint
 	Offset int
 	Limit  int
@@ -268,8 +302,7 @@ type Filter struct {
 // NodeSet is what the bodies of a node's compute containers are made from.
 type NodeSet struct {
 	ComputeContainers []ComputeContainer
-	Volumes           map[string]Volume      // by ID, those the compute containers mount
-	Keys              map[uint][]sshkeys.Key // by owner
+	Volumes           map[string]Volume // by ID, those the compute containers mount
 }
 
 // PortRange are the ports First to Last; the zero value is none.
@@ -277,7 +310,14 @@ type PortRange struct{ First, Last int }
 
 // SavedImage is an image a user saved from a compute container.
 type SavedImage struct {
-	ImageID uint // of the image catalog
-	UserID  uint
-	Ref     string
+	ID                 uint // of the image catalog
+	TenantID           uint
+	UserID             uint
+	ComputeContainerID string // it was saved from; may be gone
+	Name               string
+	Ref                string
+	SizeBytes          int64
+	NodeID             uint // that holds it, 0 when none does any more
+	Deleting           bool // no container may start from it; its files are still to go
+	CreatedAt          time.Time
 }

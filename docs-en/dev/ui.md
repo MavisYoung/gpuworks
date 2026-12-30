@@ -184,7 +184,9 @@ covered, a centred dialog over 80% of the window or whose footer buttons are out
 of view (checked again in a 560px high window), and a console error or failed
 request that is not on the short list of expected ones. With a comparison it
 fails when a button or a whole state of the target branch is gone, and when a
-button shrank below 24px. A button removed on purpose goes into
+button shrank below 24px. A page the target branch answers with its "page not
+found" page is new, so it is not compared; the report lists it as such, and every
+other rule still applies to it. A button removed on purpose goes into
 `ui/tests/browser/accepted-changes.json` under the id the report gives it. Every
 run first proves the rules on `rule-fixtures.mjs`.
 
@@ -549,7 +551,7 @@ Resource names that open a drawer use the native link button variant (`variant="
 
 <!-- translation-source-sha256: 1aed6a098451de70fdb6dc7cc1fab4b8b1595b3b7a65dd86b3d18dd0e592437e ## Light and dark theme -->
 
-<!-- translation-source-sha256: 69ad14552ed328f07fe01169ca505cbf258399f6255d7c54bee5d94c3fdd38a4 ## Verification -->
+<!-- translation-source-sha256: 197eb60124cfd82a80918ca6eab5905143a750efe743f3aa086e7892e061a555 ## Verification -->
 
 <!-- translation-source-sha256: 6ba1bee84dfcfa70c1c456318219a6e4ad6b1a61755327af8b5f06446c756fce ## Migration close-out checklist -->
 

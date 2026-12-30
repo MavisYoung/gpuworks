@@ -59,6 +59,7 @@
 **部署与推理**
 
 - [部署模型、选卡与解释调度结果](how-to/deploy-models.md)
+- [使用算力容器：新建与连接](how-to/use-compute-containers.md)
 - [启用和排查 dGPU](how-to/dgpu.md)
 - [让实例 sleep / wake](how-to/sleep-wake.md)
 - [使用调度分析：定时计划、出让策略、唤醒等位](how-to/scheduling-center.md)

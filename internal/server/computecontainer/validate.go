@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
@@ -22,11 +24,11 @@ import (
 
 // Bounds of a request.
 const (
-	MaxPorts  = 20
 	maxArgs   = 64
 	maxEnv    = 128
 	maxMounts = 32
 	maxCards  = 64
+	maxLabel  = 64
 
 	maxArgBytes      = 4096
 	maxEnvValueBytes = 8192
@@ -123,10 +125,16 @@ func environment(env map[string]string) ([]ccrow.Env, error) {
 	return out, nil
 }
 
+// isLabel reports whether s can name something for people only, in any
+// language: it never becomes part of an address, a path or a command.
+func isLabel(s string) bool {
+	return utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) < 0
+}
+
 // Port checks one declared port. Port 22 is the SSH gateway's: declaring it
 // would open the login to everyone.
 func Port(p dto.ComputeContainerPortRequest) (ccrow.Port, error) {
-	out := ccrow.Port{Port: p.Port, Name: p.Name, Protocol: p.Protocol, Visibility: p.Visibility}
+	out := ccrow.Port{Port: p.Port, Name: strings.TrimSpace(p.Name), Protocol: p.Protocol, Visibility: p.Visibility}
 	if out.Protocol == "" {
 		out.Protocol = ccrow.PortHTTP
 	}
@@ -141,7 +149,9 @@ func Port(p dto.ComputeContainerPortRequest) (ccrow.Port, error) {
 		return out, invalid("ports.port", ReasonRange)
 	case p.Port == 22:
 		return out, invalid("ports.port", ReasonReserved)
-	case !nameRE.MatchString(out.Name):
+	case utf8.RuneCountInString(out.Name) > maxLabel:
+		return out, invalid("ports.name", ReasonTooLong)
+	case !isLabel(out.Name):
 		return out, invalid("ports.name", ReasonFormat)
 	case out.Protocol != ccrow.PortHTTP && out.Protocol != ccrow.PortTCP:
 		return out, invalid("ports.protocol", ReasonFormat)
@@ -155,7 +165,7 @@ func Port(p dto.ComputeContainerPortRequest) (ccrow.Port, error) {
 }
 
 func ports(list []dto.ComputeContainerPortRequest) ([]ccrow.Port, error) {
-	if len(list) > MaxPorts {
+	if len(list) > ccrow.MaxPorts {
 		return nil, invalid("ports", ReasonTooMany)
 	}
 	out := make([]ccrow.Port, 0, len(list))

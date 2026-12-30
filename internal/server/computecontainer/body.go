@@ -1,7 +1,9 @@
 package computecontainer
 
 import (
+	"maps"
 	"path"
+	"slices"
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
@@ -19,16 +21,16 @@ const (
 const pidsLimit = 32768
 
 // surroundings is what a compute container's row does not hold but its node must be
-// told, read when the body is made, so that a changed key or pull rule
+// told, read when the body is made, so that a changed model path or pull rule
 // reaches the node with the next body.
 type surroundings struct {
 	Volume *ccrow.Volume
 	Shared map[uint]ccrow.SharedDir // by ID
 	// ModelPaths is where the node has the models, by ID.
-	ModelPaths     map[uint]string
-	AuthorizedKeys []string
-	Pull           []proto.ImagePullCandidate
-	Policy         ccrow.Policy
+	ModelPaths map[uint]string
+	HostKey    string
+	Pull       []proto.ImagePullCandidate
+	Policy     ccrow.Policy
 }
 
 // placed reports whether a node holds cc, or is to create it.
@@ -42,9 +44,9 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 		ID: cc.ID, Name: cc.Name, Desired: cc.Desired,
 		Generation: cc.Generation, Binding: cc.Binding, Created: cc.Created, Start: cc.Start,
 		Image: cc.Image, ImagePullCandidates: in.Pull,
-		Entrypoint: cc.Entrypoint, Command: cc.Command, Env: containerEnv(cc),
+		RunProgram: cc.RunProgram, Entrypoint: cc.Entrypoint, Command: cc.Command, Env: containerEnv(in.Policy, cc),
 		CPUMillis: cc.CPUMillis, MemoryBytes: cc.MemoryBytes, ShmBytes: cc.ShmBytes, PidsLimit: pidsLimit,
-		Access: proto.ComputeContainerAccess{AuthorizedKeys: in.AuthorizedKeys, WebPasswordHash: cc.WebPasswordHash},
+		Access: proto.ComputeContainerAccess{AuthorizedKeys: authorizedKeys(cc), SSHHostKey: in.HostKey, WebPasswordHash: cc.WebPasswordHash},
 	}
 	if cc.State == proto.ComputeContainerWaiting {
 		// A created container waits stopped: it has no cards until the claim.
@@ -55,6 +57,19 @@ func nodeBody(cc ccrow.ComputeContainer, in surroundings) proto.ComputeContainer
 	if cc.Snapshot.State == proto.ComputeContainerSnapshotRunning {
 		out.Snapshot = &proto.ComputeContainerSnapshot{
 			Seq: cc.Snapshot.Seq, Ref: proto.ComputeContainerSnapshotRef(cc.ID, cc.Snapshot.Seq), MaxBytes: in.Policy.ImageLimitBytes,
+		}
+	}
+	return out
+}
+
+// authorizedKeys are the lines of the keys that log in to cc, each once: two
+// accounts may have registered the same. The gateway, the only way to the
+// container's SSH server, decides at each login whether their accounts still may.
+func authorizedKeys(cc ccrow.ComputeContainer) []string {
+	out := []string{}
+	for _, k := range cc.Keys {
+		if !slices.Contains(out, k.PublicKey) {
+			out = append(out, k.PublicKey)
 		}
 	}
 	return out
@@ -80,10 +95,11 @@ func mounted(cc ccrow.ComputeContainer, in surroundings) (dirs []proto.ComputeCo
 	return dirs, models
 }
 
-// containerEnv is the user's environment; the agent adds the platform's own
+// containerEnv is the site's environment under the user's own; the agent adds the platform's own
 // variables. Nothing secret belongs here: a saved image contains it.
-func containerEnv(cc ccrow.ComputeContainer) map[string]string {
-	env := make(map[string]string, len(cc.Env))
+func containerEnv(p ccrow.Policy, cc ccrow.ComputeContainer) map[string]string {
+	env := make(map[string]string, len(p.Env)+len(cc.Env))
+	maps.Copy(env, p.Env)
 	for _, e := range cc.Env {
 		env[e.Name] = e.Value
 	}
@@ -108,5 +124,5 @@ func cards(held []ccrow.Card) (indexes []int, idents []string) {
 // network is the network of a node's compute containers; serverPorts are the
 // server's own TCP ports when it runs on that node.
 func network(p ccrow.Policy, serverPorts []int) *proto.ComputeContainerNetwork {
-	return &proto.ComputeContainerNetwork{Pool: p.ContainerNetwork, Deny: p.DenyNetworks, NodePorts: serverPorts}
+	return &proto.ComputeContainerNetwork{Pool: p.ContainerNetwork, Allow: p.AllowNetworks, Deny: p.Denied(), NodePorts: serverPorts}
 }

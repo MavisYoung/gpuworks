@@ -25,7 +25,7 @@ func TestComputeContainersSection(t *testing.T) {
 		"address, no port":    {w: ComputeContainers{SSHListen: []string{"0.0.0.0:2222"}, SSHAddress: "ssh.example.com"}, refused: "host:port"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := tc.w.Validate(server)
+			err := tc.w.Validate(Ports(Bindings(server)))
 			if tc.refused != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.refused) {
 					t.Fatalf("err = %v, want %q", err, tc.refused)
@@ -70,7 +70,7 @@ func TestComputeContainersHTTPEntry(t *testing.T) {
 		"too many":               {w: ComputeContainers{HTTPListen: "0.0.0.0:20000-22000"}, refused: "2000"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := tc.w.Validate(server)
+			err := tc.w.Validate(Ports(Bindings(server)))
 			if tc.refused != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.refused) {
 					t.Fatalf("err = %v, want %q", err, tc.refused)

@@ -105,7 +105,7 @@ HTTPS 由反代终止时，在 `trusted_proxies` 中列出代理的源地址。�
 
 ### 算力容器的 SSH 网关
 
-所有算力容器共用一个 SSH 入口，在 `server.yaml` 打开，重启后生效；不写就没有这个入口：
+所有算力容器共用一个 SSH 入口。平时在控制台的**设置 → 算力容器**里打开，立即生效，不用重启；也可以写在 `server.yaml` 里，重启后生效。文件里写了 `compute_containers` 这一节就以文件为准，SSH 与 HTTP 两个入口都不能再在控制台修改。两处都没有就没有入口：
 
 ```yaml
 compute_containers:

@@ -1,7 +1,7 @@
 // Broken pages the rules must report, and sound ones they must leave alone.
 // ui-check runs them first, in the browser it is about to use: a rule whose
 // selector no longer matches would otherwise pass every page.
-import { controlFindings, SELECTORS } from "./control-rules.mjs";
+import { controlFindings, SELECTORS, showsNotFound } from "./control-rules.mjs";
 import { formFindings } from "./form-rules.mjs";
 
 const button = (style = "") => `<button style="width:80px;height:32px;${style}">Save</button>`;
@@ -58,6 +58,16 @@ const cases = [
   ["two focus marks on a text field", `${ring}<div class="around"><input class="line"></div>`, ["double-focus"]],
 ];
 
+// Setting a page's content keeps its address, about:blank, whose path is "blank".
+const empty = (path, { scope = "page", reason = "informational", style = "" } = {}) => `<div data-slot="empty" data-scope="${scope}" data-reason="${reason}" style="${style}"><h2>Title</h2><span><span>Text</span><span>${path}</span></span>${button()}</div>`;
+const addresses = [
+  ["the page for an unknown address", empty("blank"), true],
+  ["a full-page empty state without the address", empty("Nothing here"), false],
+  ["an empty list", empty("blank", { scope: "section", reason: "no-data" }), false],
+  ["a not-found page that is not shown", empty("blank", { style: "display:none" }), false],
+  ["a page with content", button(), false],
+];
+
 export async function checkRules(browser) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 600 } }), wrong = [];
   for (const [what, body, expected] of cases) {
@@ -66,7 +76,11 @@ export async function checkRules(browser) {
     const rules = [...new Set(found.map((one) => one.rule))];
     if (rules.join() !== expected.join()) wrong.push(`${what}: expected ${expected.join(", ") || "nothing"}, got ${found.map((one) => `${one.rule} (${one.detail})`).join(", ") || "nothing"}`);
   }
+  for (const [what, body, expected] of addresses) {
+    await page.setContent(`<!doctype html><body>${body}`);
+    if (await page.evaluate(showsNotFound) !== expected) wrong.push(`${what}: ${expected ? "not " : ""}taken for the not-found page`);
+  }
   await page.close();
   if (wrong.length) throw new Error(`the rules do not work in this browser:\n  ${wrong.join("\n  ")}`);
-  return cases.length;
+  return cases.length + addresses.length;
 }

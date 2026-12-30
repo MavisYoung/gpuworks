@@ -38,14 +38,18 @@ type claimPlan struct {
 	candidates []ccrow.Candidate
 	bound      []ComputeContainerBoundCard
 	ahead      int
-	// on is the candidate that has the cards picked, nil when none has.
-	on     *ccrow.Candidate
-	picked []ccrow.Card
+	// mayKeep: while it waits, row may keep the free cards of a node from
+	// others. Not when its owner's earlier requests already keep all that the
+	// quota lets them have at once.
+	mayKeep bool
+	pick
 }
 
 // claimFacts is what planning a claim reads: from a claim's own transaction
 // or reads, or once for a whole pass over the queue.
 type claimFacts interface {
+	// refusesOwner is why the owner's account may be given nothing, if so.
+	refusesOwner(row *ComputeContainer) error
 	// used counts the cards the owner's other compute containers hold.
 	used(row *ComputeContainer) (int, error)
 	volume(id string) (ComputeContainerVolume, bool, error)
@@ -62,8 +66,15 @@ func planClaim(facts claimFacts, row *ComputeContainer, claim ccrow.Claim, queue
 	if len(p.want.Indexes) > 0 {
 		p.want.Count = len(p.want.Indexes)
 	}
-	if max := claim.Quota.MaxCards; p.want.Count > 0 && max > 0 {
-		used, err := facts.used(row)
+	if queued {
+		if err := facts.refusesOwner(row); err != nil {
+			return p, err
+		}
+	}
+	limited, used := claim.Quota.MaxCards > 0 && p.want.Count > 0, 0
+	if max := claim.Quota.MaxCards; limited {
+		var err error
+		used, err = facts.used(row)
 		if err != nil {
 			return p, err
 		}
@@ -88,7 +99,8 @@ func planClaim(facts claimFacts, row *ComputeContainer, claim ccrow.Claim, queue
 	}
 	queue := waiting.before(row, p.want, queued)
 	p.ahead = queue.ahead
-	p.picked, p.on, err = pickCards(row, p.want, p.candidates, p.bound, queue, facts.cards(row, p.want, p.candidates))
+	p.mayKeep = !limited || used+queue.own+p.want.Count <= claim.Quota.MaxCards
+	p.pick, err = pickCards(row, p.want, p.candidates, p.bound, queue, facts.cards(row, p.want, p.candidates))
 	return p, err
 }
 
@@ -96,6 +108,16 @@ func planClaim(facts claimFacts, row *ComputeContainer, claim ccrow.Claim, queue
 type txClaimFacts struct {
 	t  *TenantStore
 	db *gorm.DB
+}
+
+// A lock stops sign-ins for a while, not what the account asked for before; a
+// disabled account gets nothing.
+func (f txClaimFacts) refusesOwner(row *ComputeContainer) error {
+	owner, err := f.t.account(f.db, row.UserID)
+	if err != nil {
+		return err
+	}
+	return AccountRefusal(&owner, AccountUseAPIKey, time.Now().UTC())
 }
 
 func (f txClaimFacts) used(row *ComputeContainer) (int, error) {
@@ -125,7 +147,7 @@ func (f txClaimFacts) bound(row *ComputeContainer) ([]ComputeContainerBoundCard,
 func (f txClaimFacts) waiting() (waitingQueue, error) { return readQueue(f.db) }
 
 func (f txClaimFacts) cards(row *ComputeContainer, want ccrow.Want, candidates []ccrow.Candidate) cardSource {
-	return &candidateCards{tx: f.db, self: row.ID, want: want, candidates: candidates, read: map[uint][]freeCard{}}
+	return &candidateCards{tx: f.db, self: row.ID, want: want, candidates: candidates, read: map[uint][]freeCard{}, memory: map[uint]int64{}}
 }
 
 // claimCards takes the cards claim asks for, for row, on the first candidate
@@ -137,11 +159,12 @@ func (t *TenantStore) claimCards(tx *gorm.DB, row *ComputeContainer, claim ccrow
 	if err != nil {
 		return err
 	}
-	want, on, picked, boundRows, volume, local := p.want, p.on, p.picked, p.bound, p.volume, p.local
+	want, on, picked, boundRows, volume, local := p.want, p.on, p.cards, p.bound, p.volume, p.local
 	row.WantVendor, row.WantModel, row.WantCount, row.WantNodeID = want.Vendor, want.Model, want.Count, want.NodeID
+	row.WantCPUMillis, row.WantMemoryBytes = want.Size.CPUMillis, want.Size.MemoryBytes
 	row.UpdatedAt = time.Now().UTC()
 	if on == nil {
-		return t.queueClaim(tx, row, claim, p.candidates, p.ahead, queued, want)
+		return t.queueClaim(tx, row, claim, p, queued)
 	}
 	rebound := !sameCards(boundRows, picked)
 	if rebound && (row.Created || len(boundRows) > 0) {
@@ -226,6 +249,7 @@ type claimQueue struct {
 	// they name.
 	count map[uint]int
 	named map[uint]map[int]bool
+	own   int // cards of any kind the earlier requests of the same owner keep
 }
 
 // waitingQueue is every waiting compute container, first come first, with the cards
@@ -239,7 +263,7 @@ type waitingQueue struct {
 // by all of them.
 func readQueue(tx *gorm.DB) (waitingQueue, error) {
 	q := waitingQueue{named: map[string][]int{}}
-	if err := acrossTenants(tx).db.Model(&ComputeContainer{}).Select("id", "want_vendor", "want_model", "want_count", "wait_node_id", "wait_since").
+	if err := acrossTenants(tx).db.Model(&ComputeContainer{}).Select("id", "user_id", "want_vendor", "want_model", "want_count", "wait_node_id", "wait_since").
 		Where(whereWaiting).Order("wait_since, id").Find(&q.rows).Error; err != nil {
 		return q, err
 	}
@@ -268,11 +292,17 @@ func readQueue(tx *gorm.DB) (waitingQueue, error) {
 func (q waitingQueue) before(row *ComputeContainer, want ccrow.Want, queued bool) claimQueue {
 	out := claimQueue{count: map[uint]int{}, named: map[uint]map[int]bool{}}
 	for _, w := range q.rows {
-		if w.ID == row.ID || !sameKind(w.WantVendor, w.WantModel, want) {
+		if w.ID == row.ID {
 			continue
 		}
 		if queued && row.WaitSince != nil && w.WaitSince != nil &&
 			(w.WaitSince.After(*row.WaitSince) || (w.WaitSince.Equal(*row.WaitSince) && w.ID > row.ID)) {
+			continue
+		}
+		if w.UserID == row.UserID && w.WaitNodeID != 0 {
+			out.own += w.WantCount
+		}
+		if !sameKind(w.WantVendor, w.WantModel, want) {
 			continue
 		}
 		out.ahead++
@@ -296,10 +326,20 @@ func sameKind(vendor, model string, want ccrow.Want) bool {
 	return strings.EqualFold(vendor, want.Vendor) && strings.EqualFold(model, want.Model)
 }
 
-// pickCards is the first candidate that has the cards, the compute container's own
-// container's cards on its own node first; a nil candidate when none has.
-func pickCards(row *ComputeContainer, want ccrow.Want, candidates []ccrow.Candidate, bound []ComputeContainerBoundCard, queue claimQueue, free cardSource) ([]ccrow.Card, *ccrow.Candidate, error) {
-	try := func(c *ccrow.Candidate, boundOnly bool) ([]ccrow.Card, bool, error) {
+// pick is what a claim finds: the candidate that has the cards, nil when none
+// has, and the cards. noMemory: a candidate has the cards, but its memory is
+// given to others.
+type pick struct {
+	on       *ccrow.Candidate
+	cards    []ccrow.Card
+	noMemory bool
+}
+
+// pickCards is the first candidate that has the cards and the memory, the
+// compute container's own container's cards on its own node first.
+func pickCards(row *ComputeContainer, want ccrow.Want, candidates []ccrow.Candidate, bound []ComputeContainerBoundCard, queue claimQueue, free cardSource) (pick, error) {
+	var out pick
+	find := func(c *ccrow.Candidate, boundOnly bool) ([]ccrow.Card, bool, error) {
 		if want.Count == 0 {
 			ok, err := free.exists(c.NodeID)
 			return nil, ok, err
@@ -341,34 +381,69 @@ func pickCards(row *ComputeContainer, want ccrow.Want, candidates []ccrow.Candid
 		slices.SortFunc(picked, func(a, b ccrow.Card) int { return a.Index - b.Index })
 		return picked, true, nil
 	}
+	try := func(c *ccrow.Candidate, boundOnly bool) (bool, error) {
+		cards, ok, err := find(c, boundOnly)
+		if err != nil || !ok {
+			return false, err
+		}
+		given, err := free.memoryGiven(c.NodeID)
+		if err != nil {
+			return false, err
+		}
+		if given+c.MemoryBytes > c.NodeMemoryBytes {
+			out.noMemory = true
+			return false, nil
+		}
+		out = pick{on: c, cards: cards}
+		return true, nil
+	}
 	if len(bound) > 0 && want.Count == len(bound) {
 		for i := range candidates {
 			if candidates[i].NodeID != row.NodeID {
 				continue
 			}
-			if picked, ok, err := try(&candidates[i], true); err != nil || ok {
-				return picked, &candidates[i], err
+			if ok, err := try(&candidates[i], true); err != nil || ok {
+				return out, err
 			}
 		}
 	}
 	for i := range candidates {
-		picked, ok, err := try(&candidates[i], false)
-		if err != nil {
-			return nil, nil, err
-		}
-		if ok {
-			return picked, &candidates[i], nil
+		if ok, err := try(&candidates[i], false); err != nil || ok {
+			return out, err
 		}
 	}
-	return nil, nil, nil
+	return out, nil
 }
 
-// cardSource answers the free cards of a kind on a candidate node.
+// cardSource answers what of a candidate node a claim may still take.
 type cardSource interface {
 	// on is the free cards of node; ok is false when the node has none to
 	// speak of.
 	on(node uint) (cards []ccrow.Card, ok bool, err error)
 	exists(node uint) (bool, error)
+	// memoryGiven is the memory the node's other compute containers have.
+	memoryGiven(node uint) (int64, error)
+}
+
+// memoryGiven is, by node, the memory the compute containers on nodes ids but self
+// have been given: those that hold their cards, or would if they had any.
+func memoryGiven(db *gorm.DB, ids []uint, self string) (map[uint]int64, error) {
+	var rows []struct {
+		NodeID uint
+		Given  int64
+	}
+	err := acrossTenants(db).db.Model(&ComputeContainer{}).Select("node_id, SUM(memory_bytes) AS given").
+		Where("node_id IN ? AND id <> ? AND state NOT IN ?", ids, self,
+			[]string{proto.ComputeContainerWaiting, proto.ComputeContainerStopped, proto.ComputeContainerFailed}).
+		Group("node_id").Find(&rows).Error
+	out := make(map[uint]int64, len(ids))
+	for _, id := range ids {
+		out[id] = 0
+	}
+	for _, r := range rows {
+		out[r.NodeID] = r.Given
+	}
+	return out, err
 }
 
 // candidateCards reads the free cards of a claim's candidates as they are
@@ -381,6 +456,8 @@ type candidateCards struct {
 	candidates []ccrow.Candidate
 	read       map[uint][]freeCard
 	asked      int
+	memory     map[uint]int64
+	weighed    int // times memory was read
 }
 
 func (f *candidateCards) exists(node uint) (bool, error) {
@@ -393,22 +470,40 @@ func (f *candidateCards) on(node uint) ([]ccrow.Card, bool, error) {
 	if cards, ok := f.read[node]; ok {
 		return cardsOfKind(cards, f.want), true, nil
 	}
-	ids := []uint{node}
-	if f.asked++; f.asked > 1 {
-		from := slices.IndexFunc(f.candidates, func(c ccrow.Candidate) bool { return c.NodeID == node })
-		for _, c := range f.candidates[from+1:] {
-			if _, ok := f.read[c.NodeID]; !ok && len(ids) < setChunk {
-				ids = append(ids, c.NodeID)
-			}
-		}
-	}
-	found, err := freeCards(f.tx, ids, f.self, f.want.Count)
+	f.asked++
+	found, err := freeCards(f.tx, chunkFrom(f, node, f.asked, f.read), f.self, f.want.Count)
 	if err != nil {
 		return nil, false, err
 	}
 	maps.Copy(f.read, found)
 	cards, ok := f.read[node]
 	return cardsOfKind(cards, f.want), ok, nil
+}
+
+func (f *candidateCards) memoryGiven(node uint) (int64, error) {
+	if given, ok := f.memory[node]; ok {
+		return given, nil
+	}
+	f.weighed++
+	found, err := memoryGiven(f.tx, chunkFrom(f, node, f.weighed, f.memory), f.self)
+	maps.Copy(f.memory, found)
+	return f.memory[node], err
+}
+
+// chunkFrom is node alone the first time one asks, then node and the
+// candidates after it that are not known yet.
+func chunkFrom[V any](f *candidateCards, node uint, asked int, known map[uint]V) []uint {
+	ids := []uint{node}
+	if asked == 1 {
+		return ids
+	}
+	from := slices.IndexFunc(f.candidates, func(c ccrow.Candidate) bool { return c.NodeID == node })
+	for _, c := range f.candidates[from+1:] {
+		if _, ok := known[c.NodeID]; !ok && len(ids) < setChunk {
+			ids = append(ids, c.NodeID)
+		}
+	}
+	return ids
 }
 
 // noCards is the *ccrow.BusyError a claim for row that would not queue ends
@@ -419,15 +514,20 @@ func (t *TenantStore) noCards(db *gorm.DB, row *ComputeContainer, claim ccrow.Cl
 	if err != nil || p.on != nil {
 		return nil //nolint:nilerr // Only an early answer: the transaction meets the same failure and reports it.
 	}
-	return &ccrow.BusyError{Ahead: p.ahead}
+	return p.busy()
+}
+
+func (p claimPlan) busy() *ccrow.BusyError {
+	return &ccrow.BusyError{Ahead: p.ahead, Memory: p.noMemory}
 }
 
 // queueClaim refuses a claim no candidate satisfies, or keeps the compute container
 // waiting with its one wait node: the one it has while that is still a
-// candidate, so what it keeps adds up, else the first.
-func (t *TenantStore) queueClaim(tx *gorm.DB, row *ComputeContainer, claim ccrow.Claim, candidates []ccrow.Candidate, ahead int, queued bool, want ccrow.Want) error {
+// candidate, so what it keeps adds up, else the first; none when it may not
+// keep cards from others.
+func (t *TenantStore) queueClaim(tx *gorm.DB, row *ComputeContainer, claim ccrow.Claim, p claimPlan, queued bool) error {
 	if !queued && claim.Wait == nil {
-		return &ccrow.BusyError{Ahead: ahead}
+		return p.busy()
 	}
 	if row.State != proto.ComputeContainerWaiting {
 		var n int64
@@ -444,13 +544,13 @@ func (t *TenantStore) queueClaim(tx *gorm.DB, row *ComputeContainer, claim ccrow
 		deadline := claim.Wait.UTC()
 		row.WaitDeadline = &deadline
 	}
-	if !keepsWaitNode(candidates, row) {
+	switch {
+	case !p.mayKeep || len(p.candidates) == 0:
 		row.WaitNodeID = 0
-		if len(candidates) > 0 {
-			row.WaitNodeID = candidates[0].NodeID
-		}
+	case !keepsWaitNode(p.candidates, row):
+		row.WaitNodeID = p.candidates[0].NodeID
 	}
-	if err := t.writeClaims(tx, row.ID, 0, nil, want); err != nil {
+	if err := t.writeClaims(tx, row.ID, 0, nil, p.want); err != nil {
 		return err
 	}
 	return t.saveComputeContainer(tx, row)

@@ -59,6 +59,7 @@ served DELETE /api/v1/apikeys/{prefix}
 served DELETE /api/v1/benchmarks/{id}
 served DELETE /api/v1/community/copies/{id}
 served DELETE /api/v1/community/stages/{id}
+served DELETE /api/v1/compute-container-images/{id}
 served DELETE /api/v1/compute-container-shared-dirs/{id}
 served DELETE /api/v1/compute-container-volumes/{id}
 served DELETE /api/v1/compute-containers/{id}
@@ -158,6 +159,7 @@ served POST /api/v1/community/imports/resolve-link
 served POST /api/v1/compute-container-shared-dirs
 served POST /api/v1/compute-container-volumes
 served POST /api/v1/compute-container-volumes/{id}/restore
+served POST /api/v1/compute-containers/image-program
 served POST /api/v1/compute-containers/{id}/images
 served POST /api/v1/compute-containers/{id}/keep
 served POST /api/v1/compute-containers/{id}/ports
@@ -302,6 +304,7 @@ served PUT /api/v1/apikeys/{prefix}/priority
 served PUT /api/v1/apikeys/{prefix}/scope
 served PUT /api/v1/compute-container-policy
 served PUT /api/v1/compute-container-shared-dirs/{id}
+served PUT /api/v1/compute-containers/{id}/ssh-keys
 served PUT /api/v1/data-retention
 served PUT /api/v1/deployments/{id}/dgpu
 served PUT /api/v1/deployments/{id}/health-check

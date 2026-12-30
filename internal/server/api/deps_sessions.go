@@ -406,6 +406,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"Telemetry.UpdateExport":                   memberNone,
 	"Terminal.Open":                            memberCall,
 	"Terminal.Sessions.Active":                 memberNone, // store only: admission and audit
+	"Terminal.Sessions.Admits":                 memberNone, // store only: admission
 	"Terminal.Sessions.Begin":                  memberNone, // store only: admission and audit
 	"Terminal.Sessions.Disconnect":             memberNone, // in-process session handle kick
 	"Terminal.Sessions.DisconnectAll":          memberNone, // in-process session handle kick
@@ -420,16 +421,20 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Create":                 memberRead, // what the nodes reported, and whether one is connected
 	"ComputeContainers.CreateVolume":           memberNone,
 	"ComputeContainers.Delete":                 memberNone,
+	"ComputeContainers.DeleteImage":            memberNone,
 	"ComputeContainers.DeleteSharedDir":        memberNone,
 	"ComputeContainers.DeleteVolume":           memberNone,
 	"ComputeContainers.RestoreVolume":          memberNone,
 	"ComputeContainers.Find":                   memberNone,
+	"ComputeContainers.ImageProgram":           memberCall, // a node reads it
+	"ComputeContainers.Images":                 memberNone,
 	"ComputeContainers.Keep":                   memberNone,
 	"ComputeContainers.Keys":                   memberNone,
 	"ComputeContainers.List":                   memberRead, // what the nodes reported, and whether one is connected
 	"ComputeContainers.Offers":                 memberRead, // what the nodes reported, and whether one is connected
 	"ComputeContainers.OpenPort":               memberNone,
 	"ComputeContainers.Policy":                 memberNone,
+	"ComputeContainers.EntryState":             memberNone,
 	"ComputeContainers.Quota":                  memberNone,
 	"ComputeContainers.RemoveKey":              memberNone,
 	"ComputeContainers.RemovePort":             memberNone,
@@ -437,6 +442,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Restart":                memberNone,
 	"ComputeContainers.Save":                   memberNone,
 	"ComputeContainers.SaveSharedDir":          memberNone,
+	"ComputeContainers.SetKeys":                memberNone,
 	"ComputeContainers.SetPolicy":              memberNone,
 	"ComputeContainers.SetPortVisibility":      memberNone,
 	"ComputeContainers.SetQuota":               memberNone,

@@ -46,6 +46,8 @@ func ContainerName(id string) string { return proto.ComputeContainerPrefix + id 
 // (*imagepull.Puller, the node's one puller).
 type ImagePuller interface {
 	Walk(ctx context.Context, driver runtime.Driver, cands []proto.ImagePullCandidate, opts imagepull.Options, h imagepull.Hooks) (imagepull.Result, error)
+	// Program asks a registry what an image runs by itself.
+	Program(ctx context.Context, driver runtime.Driver, cands []proto.ImagePullCandidate) (entrypoint, cmd []string, err error)
 }
 
 // Quota puts a project quota on a directory (xfsquota.Tool).
@@ -91,12 +93,18 @@ type Config struct {
 	// Dial connects inside a container's network namespace; nil is
 	// netnsdial.Dial.
 	Dial func(ctx context.Context, pid, port int, verify netnsdial.Verify) (net.Conn, error)
+	// Executable is the agent's own, which runs in every container (package
+	// ccguest); empty is this process's.
+	Executable string
+	// ProcRoot is the host's /proc, the default when empty.
+	ProcRoot string
 	// Quota applies the data volume's limit; nil is the host's xfs_quota.
 	Quota Quota
 
 	// Timings; zero selects the defaults below.
 	Poll         time.Duration // how often a container is looked at
 	Backoff      time.Duration // wait before retrying a step that did not finish
+	ModelWait    time.Duration // for a model whose directory is not there yet
 	StatsEvery   time.Duration // between two CPU and memory samples
 	FilterEvery  time.Duration // between two applications of the packet filter
 	MeasureEvery time.Duration // between two disk measurements of a compute container
@@ -107,6 +115,7 @@ type Config struct {
 const (
 	DefaultPoll         = 5 * time.Second
 	DefaultBackoff      = 10 * time.Second
+	DefaultModelWait    = 5 * time.Minute
 	DefaultStatsEvery   = time.Minute
 	DefaultFilterEvery  = time.Minute
 	DefaultMeasureEvery = 10 * time.Minute
@@ -132,6 +141,7 @@ type Manager struct {
 	access  sync.Mutex // one writer of the access directories at a time
 	measure measurer
 	volumes volumeEraser
+	guest   guestProgram
 }
 
 // New returns a Manager; Close stops it.
@@ -143,6 +153,7 @@ func New(cfg Config) *Manager {
 	}
 	def(&cfg.Poll, DefaultPoll)
 	def(&cfg.Backoff, DefaultBackoff)
+	def(&cfg.ModelWait, DefaultModelWait)
 	def(&cfg.StatsEvery, DefaultStatsEvery)
 	def(&cfg.FilterEvery, DefaultFilterEvery)
 	def(&cfg.MeasureEvery, DefaultMeasureEvery)
@@ -171,8 +182,15 @@ func New(cfg Config) *Manager {
 	if cfg.Privileged == nil {
 		cfg.Privileged = hostPrivileged
 	}
+	if cfg.Executable == "" {
+		cfg.Executable = "/proc/self/exe" // also after an upgrade replaced the file
+	}
+	if cfg.ProcRoot == "" {
+		cfg.ProcRoot = "/proc"
+	}
 	m := &Manager{cfg: cfg, log: cfg.Log, workers: map[string]*worker{}, leaving: map[string]<-chan struct{}{}}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
+	m.guest.executable, m.guest.dir = cfg.Executable, m.stateDir
 	m.net.kick = make(chan struct{}, 1)
 	m.wg.Add(2)
 	go func() { defer m.wg.Done(); m.keepFilter() }()

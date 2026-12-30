@@ -207,7 +207,7 @@ func decodeFile(path string, raw []byte) (File, error) {
 	if err := f.Listen.Validate(); err != nil {
 		return File{}, fmt.Errorf("%s: %w", path, err)
 	}
-	if err := f.ComputeContainers.Validate(f.Listen); err != nil {
+	if err := f.ComputeContainers.Validate(Ports(Bindings(f.Listen))); err != nil {
 		return File{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if _, err := f.PeerRelay.Policy(); err != nil {

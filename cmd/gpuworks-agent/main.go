@@ -29,6 +29,7 @@ import (
 	"time"
 
 	agentapp "gpuworks.ai/gpuworks/internal/agent/app"
+	"gpuworks.ai/gpuworks/internal/agent/ccguest"
 	agentconn "gpuworks.ai/gpuworks/internal/agent/conn"
 	"gpuworks.ai/gpuworks/internal/agent/gpu"
 	"gpuworks.ai/gpuworks/internal/agent/kubeboot"
@@ -76,6 +77,8 @@ func main() {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		<-ctx.Done()
 		stop()
+	case ccguest.Subcommand:
+		os.Exit(ccguest.Main(os.Args[2:]))
 	case "smoke":
 		if err := smoke(log, os.Args[2:]); err != nil && !errors.Is(err, flag.ErrHelp) {
 			log.Error("agent smoke failed", "err", err)

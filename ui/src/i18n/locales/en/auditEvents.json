@@ -193,7 +193,8 @@
     "user": "User",
     "compute_container": "Compute container",
     "compute_container_shared_dir": "Shared directory",
-    "compute_container_volume": "Data volume"
+    "compute_container_volume": "Data volume",
+    "compute_container_image": "Saved image"
   },
   "result": {
     "ok": "Succeeded",
