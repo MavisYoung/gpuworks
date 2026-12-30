@@ -60,12 +60,9 @@ func (s *Service) PublicPort(id string, port int) (bool, error) {
 // assignEntryPorts gives the ports of running compute containers their ports of the
 // site's pool.
 func (s *Service) assignEntryPorts(ctx context.Context) {
-	if s.EntryPool == (ccrow.PortRange{}) {
+	pool, unserved := s.Entry.Pool()
+	if pool == (ccrow.PortRange{}) {
 		return
 	}
-	var unserved []int
-	if s.EntryUnserved != nil {
-		unserved = s.EntryUnserved()
-	}
-	s.warn(ctx, "give the ports of compute containers their addresses", s.Store.AssignComputeContainerEntryPortsAcrossTenants(s.EntryPool, unserved))
+	s.warn(ctx, "give the ports of compute containers their addresses", s.Store.AssignComputeContainerEntryPortsAcrossTenants(pool, unserved))
 }

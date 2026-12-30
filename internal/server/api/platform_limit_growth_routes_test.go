@@ -59,6 +59,7 @@ served DELETE /api/v1/apikeys/{prefix}
 served DELETE /api/v1/benchmarks/{id}
 served DELETE /api/v1/community/copies/{id}
 served DELETE /api/v1/community/stages/{id}
+served DELETE /api/v1/compute-container-images/{id}
 served DELETE /api/v1/compute-container-shared-dirs/{id}
 served DELETE /api/v1/compute-container-volumes/{id}
 served DELETE /api/v1/compute-containers/{id}
@@ -142,6 +143,7 @@ served POST /api/v1/auth/mfa/totp
 served POST /api/v1/auth/mfa/totp/enrollment
 served POST /api/v1/auth/mfa/{method}/remove
 served POST /api/v1/auth/password
+served POST /api/v1/auth/step-up
 served POST /api/v1/batches
 served POST /api/v1/batches/{id}/cancel
 served POST /api/v1/benchmarks
@@ -157,6 +159,7 @@ served POST /api/v1/community/imports/resolve-link
 served POST /api/v1/compute-container-shared-dirs
 served POST /api/v1/compute-container-volumes
 served POST /api/v1/compute-container-volumes/{id}/restore
+served POST /api/v1/compute-containers/image-program
 served POST /api/v1/compute-containers/{id}/images
 served POST /api/v1/compute-containers/{id}/keep
 served POST /api/v1/compute-containers/{id}/ports
@@ -276,6 +279,8 @@ served POST /api/v1/telemetry/export/test
 served POST /api/v1/tenants
 served POST /api/v1/tenants/{id}/disable
 served POST /api/v1/tenants/{id}/enable
+served POST /api/v1/terminal/sessions/disconnect-all
+served POST /api/v1/terminal/sessions/{id}/disconnect
 served POST /api/v1/updates/prefetch
 served POST /api/v1/updates/server
 served POST /api/v1/updates/server/upload
@@ -299,6 +304,7 @@ served PUT /api/v1/apikeys/{prefix}/priority
 served PUT /api/v1/apikeys/{prefix}/scope
 served PUT /api/v1/compute-container-policy
 served PUT /api/v1/compute-container-shared-dirs/{id}
+served PUT /api/v1/compute-containers/{id}/ssh-keys
 served PUT /api/v1/data-retention
 served PUT /api/v1/deployments/{id}/dgpu
 served PUT /api/v1/deployments/{id}/health-check
@@ -309,6 +315,7 @@ served PUT /api/v1/deployments/{id}/routing
 served PUT /api/v1/deployments/{id}/schedule/{sid}
 served PUT /api/v1/deployments/{id}/tokenize
 served PUT /api/v1/deployments/{id}/yield-policy
+served PUT /api/v1/diagnostics/background-policy
 served PUT /api/v1/experience/enabled
 served PUT /api/v1/kube/clusters/{uuid}
 served PUT /api/v1/kube/clusters/{uuid}/pools

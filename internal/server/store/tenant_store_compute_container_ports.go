@@ -35,6 +35,9 @@ func (t *TenantStore) addComputeContainerPort(by *Audit, id string, p ccrow.Port
 			}
 			pos = max(pos, q.Pos+1)
 		}
+		if len(ports) >= ccrow.MaxPorts {
+			return unchanged, ccrow.ErrTooManyPorts
+		}
 		p.EntryPort = 0
 		return rowChanged, t.mark(tx).Create(portRow(id, pos, p)).Error
 	})

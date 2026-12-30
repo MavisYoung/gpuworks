@@ -6,12 +6,15 @@ import (
 	"crypto/ed25519"
 	"crypto/hkdf"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"net"
 	"slices"
 
 	"golang.org/x/crypto/ssh"
 
+	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
@@ -56,7 +59,7 @@ func (a SSHAccess) KeyKnown(_ context.Context, fingerprint string) (bool, error)
 }
 
 // Authorize lets the key into container on behalf of an account that may
-// connect to it. The owner is preferred to an administrator with the same key.
+// connect to it and gave it the key. The owner is preferred to an administrator with the same key.
 func (a SSHAccess) Authorize(_ context.Context, fingerprint, container string) (sshgateway.Grant, error) {
 	logins, err := a.Accounts.SSHLoginsByFingerprintAcrossTenants(fingerprint)
 	if err != nil {
@@ -68,6 +71,8 @@ func (a SSHAccess) Authorize(_ context.Context, fingerprint, container string) (
 	for _, login := range logins {
 		cc, err := a.Containers.Allow(computecontainer.CallerOf(login), container, computecontainer.ActionConnect)
 		switch {
+		case err == nil && !computecontainer.Opens(cc, login.UserID, fingerprint):
+			refused = sshgateway.ErrKeyNotGiven
 		case err == nil:
 			grants, owner = append(grants, login.UserID), cc.UserID
 		case errors.Is(err, ccrow.ErrState):
@@ -85,9 +90,9 @@ func (a SSHAccess) Authorize(_ context.Context, fingerprint, container string) (
 	return sshgateway.Grant{UserID: slices.MinFunc(grants, cmp.Compare[uint])}, nil
 }
 
-// Open connects to the container's sshd.
+// Open connects to the platform's SSH server in the container.
 func (a SSHAccess) Open(ctx context.Context, container string) (net.Conn, error) {
-	return a.Containers.Dial(ctx, container, sshgateway.ContainerPort)
+	return a.Containers.Dial(ctx, container, proto.ComputeContainerSSHPort)
 }
 
 // begin records a forwarded connection.
@@ -111,9 +116,33 @@ func (a SSHAccess) begin(ctx context.Context, sess sshgateway.Session) (func(in,
 // master secret, so every member of a cluster answers with the same key and a
 // restored backup keeps it.
 func HostKey(master string) (ssh.Signer, error) {
-	seed, err := hkdf.Key(sha256.New, []byte(master), nil, "gpuworks ssh gateway host key", ed25519.SeedSize)
+	key, err := derivedKey(master, "gpuworks ssh gateway host key")
 	if err != nil {
 		return nil, err
 	}
-	return ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(seed))
+	return ssh.NewSignerFromKey(key)
+}
+
+// ContainerHostKey is the private host key of a container's own SSH server, in
+// PEM. Derived like the gateway's, it needs no storing, and stays the same
+// when the container gets other cards or is made anew, so that a client never
+// takes the container for another machine.
+func ContainerHostKey(master, container string) (string, error) {
+	key, err := derivedKey(master, "gpuworks compute container host key "+container)
+	if err != nil {
+		return "", err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return "", err
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})), nil
+}
+
+func derivedKey(master, purpose string) (ed25519.PrivateKey, error) {
+	seed, err := hkdf.Key(sha256.New, []byte(master), nil, purpose, ed25519.SeedSize)
+	if err != nil {
+		return nil, err
+	}
+	return ed25519.NewKeyFromSeed(seed), nil
 }

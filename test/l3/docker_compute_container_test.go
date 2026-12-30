@@ -30,6 +30,9 @@ import (
 // computeBaseImage must already be in the daemon.
 const computeBaseImage = "busybox:1.36"
 
+// computePool is what the server names for the containers' own network.
+const computePool = "100.96.0.0/16"
+
 // The node's compute container manager against a real Docker daemon: limits,
 // the writable layer across stop, start and a rebind (also a flattened one),
 // access files, the tunnel, isolation, OOM, snapshot, adoption and delete.
@@ -155,9 +158,9 @@ func TestDockerComputeContainersInADisposableDaemon(t *testing.T) {
 		}
 		t.Logf("link-local: peer %q, node %q", linkLocal, bridge)
 		// Control: the port the policy allows is reached.
-		n.m.ApplyUpdate(t.Context(), nil, &proto.ComputeContainerNetwork{Pool: "100.96.0.0/16", NodePorts: []int{port}})
+		n.m.ApplyUpdate(t.Context(), nil, &proto.ComputeContainerNetwork{Pool: computePool, NodePorts: []int{port}})
 		n.until(t, "the allowed port", func() bool { return n.reaches(nameA, url) })
-		n.m.ApplyUpdate(t.Context(), nil, &proto.ComputeContainerNetwork{Pool: "100.96.0.0/16"})
+		n.m.ApplyUpdate(t.Context(), nil, &proto.ComputeContainerNetwork{Pool: computePool})
 		n.until(t, "the port closed again", func() bool { return !n.reaches(nameA, url) })
 		if st := n.last(a.ID); st.Unisolated != "" {
 			t.Errorf("unisolated = %q", st.Unisolated)
@@ -188,8 +191,12 @@ func TestDockerComputeContainersInADisposableDaemon(t *testing.T) {
 		a.Binding = 2
 		n.start(t, &a)
 		same(t, nameA, sum)
-		if got := n.madeFrom(t, nameA); got != proto.ComputeContainerBindingImage(a.ID, 2) {
+		image := proto.ComputeContainerBindingImage(a.ID, 2)
+		if got := n.madeFrom(t, nameA); got != image {
 			t.Fatalf("image = %s", got)
+		}
+		if got, want := n.launches(t, image), n.launches(t, dev); got != want {
+			t.Errorf("the committed image launches %s, the original %s", got, want)
 		}
 	})
 
@@ -217,7 +224,7 @@ func TestDockerComputeContainersInADisposableDaemon(t *testing.T) {
 		before := n.inspect(t, nameA, "{{.Id}} {{.State.StartedAt}}")
 		n.restart()
 		a.Created, b.Created = true, true
-		n.m.ApplySync(t.Context(), []proto.ComputeContainer{a, b}, &proto.ComputeContainerNetwork{Pool: "100.96.0.0/16"})
+		n.m.ApplySync(t.Context(), []proto.ComputeContainer{a, b}, &proto.ComputeContainerNetwork{Pool: computePool})
 		n.running(t, a)
 		n.running(t, b)
 		if got := n.inspect(t, nameA, "{{.Id}} {{.State.StartedAt}}"); got != before {
@@ -230,15 +237,30 @@ func TestDockerComputeContainersInADisposableDaemon(t *testing.T) {
 
 	t.Run("memory limit", func(t *testing.T) {
 		c := computeSpec("cc-00000000000c", "gamma", dev)
-		c.MemoryBytes = 32 << 20
+		c.MemoryBytes = 96 << 20
 		n.apply(c)
 		n.running(t, c)
 		n.exec(t, computecontainers.ContainerName(c.ID), "touch /tmp/oom")
-		n.until(t, "the OOM report", func() bool { return n.last(c.ID).Code == n.oomCode })
+		// Its program is killed; the container stays to look into it.
+		n.until(t, "the program's end", func() bool {
+			st := n.last(c.ID)
+			return st.State == proto.ComputeContainerRunning && st.ProgramExitCode != nil && *st.ProgramExitCode == 137
+		})
+		// So is one of a terminal or of SSH, and never the platform's.
+		name := computecontainers.ContainerName(c.ID)
+		const outgrow = "echo 0 >/proc/self/oom_score_adj; x=xxxxxxxxxxxxxxxx; while :; do x=$x$x; done"
+		if err := n.command("exec", name, "sh", "-c", outgrow).Run(); err == nil {
+			t.Error("a process outgrew the memory limit")
+		}
+		if got := n.exec(t, name, "cat /proc/1/oom_score_adj; cat /proc/1/comm"); got != "-900\ngw-ended:137" || n.last(c.ID).State != proto.ComputeContainerRunning {
+			t.Errorf("after two kills: %q, %+v", got, n.last(c.ID))
+		}
 		c.Desired = proto.ComputeContainerDesiredDeleted
 		n.apply(c)
 		n.until(t, "removed", func() bool { return n.last(c.ID).Removed })
 	})
+
+	t.Run("SSH in an image without sshd", func(t *testing.T) { n.sshCase(t, dev) })
 
 	t.Run("flatten a deep image", func(t *testing.T) {
 		dockerfile := "FROM " + computeBaseImage + "\nRUN adduser -D -u 1234 dev\n"
@@ -323,7 +345,7 @@ httpd -p 127.0.0.1:8000 -h /tmp/www; httpd -p 0.0.0.0:8001 -h /tmp/www
 while [ ! -e /tmp/oom ]; do sleep 0.2; done; x=xxxxxxxxxxxxxxxx; while :; do x=$x$x; done`
 	return proto.ComputeContainer{
 		ID: id, Name: name, Desired: proto.ComputeContainerDesiredRunning, Generation: 1, Binding: 1,
-		Image: image, Entrypoint: []string{"/bin/sh"}, Command: []string{"-c", script},
+		Image: image, RunProgram: true, Entrypoint: []string{"/bin/sh"}, Command: []string{"-c", script},
 		Mounts:    []proto.ComputeContainerMount{{StorageID: 1, Rel: "volumes/" + id, Target: "/workspace", Volume: true, LimitBytes: 1 << 30}},
 		CPUMillis: 500, MemoryBytes: 128 << 20, PidsLimit: 100, ShmBytes: 32 << 20,
 		Access: proto.ComputeContainerAccess{AuthorizedKeys: []string{"ssh-ed25519 AAAA first"}},
@@ -336,20 +358,17 @@ type computeRuntime struct {
 	cli    string
 	// imageName are the inspect flags naming a container's image.
 	imageName string
-	// oomCode is what an OOM kill reports: nerdctl's inspect does not say.
-	oomCode  string
-	flattens bool
+	flattens  bool
 }
 
 func computeRuntimeUnderTest() computeRuntime {
 	if os.Getenv("GPUWORKS_L3_COMPUTE_RUNTIME") == "nerdctl" {
 		driver := nerdctl.New()
-		return computeRuntime{driver: func() runtime.Driver { return driver }, cli: "nerdctl -n " + nerdctl.Namespace, oomCode: proto.ErrorComputeContainerExited,
+		return computeRuntime{driver: func() runtime.Driver { return driver }, cli: "nerdctl -n " + nerdctl.Namespace,
 			imageName: "--mode=native --format '{{.Image}}'"}
 	}
 	driver := dockerdrv.New()
-	return computeRuntime{driver: func() runtime.Driver { return driver }, cli: "docker",
-		oomCode: proto.ErrorComputeContainerOOM, flattens: true,
+	return computeRuntime{driver: func() runtime.Driver { return driver }, cli: "docker", flattens: true,
 		imageName: "--format '{{.Config.Image}}'"}
 }
 
@@ -366,8 +385,13 @@ type computeNode struct {
 func newComputeNode(t *testing.T) *computeNode {
 	n := &computeNode{storage: t.TempDir(), seen: map[string]proto.ComputeContainerStatus{}}
 	n.computeRuntime = computeRuntimeUnderTest()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	n.cfg = computecontainers.Config{
-		Driver: n.driver,
+		Executable: executable, // see TestMain
+		Driver:     n.driver,
 		Report: func(st proto.ComputeContainerStatus) {
 			n.mu.Lock()
 			defer n.mu.Unlock()
@@ -383,6 +407,7 @@ func newComputeNode(t *testing.T) *computeNode {
 		MeasureTick: 200 * time.Millisecond, MeasureEvery: time.Second,
 	}
 	n.m = computecontainers.New(n.cfg)
+	n.m.ApplyUpdate(context.Background(), nil, &proto.ComputeContainerNetwork{Pool: computePool})
 	t.Cleanup(func() { n.m.Close() })
 	return n
 }

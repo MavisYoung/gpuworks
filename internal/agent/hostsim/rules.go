@@ -47,8 +47,9 @@ var rpcRules = map[string]rule{
 	proto.RPCImageExists:         allow,
 	// A debug session writes the agent's own log records under its state
 	// directory, nothing of the host.
-	proto.RPCDebugStart: allow,
-	proto.RPCDebugStop:  allow,
+	proto.RPCAgentDebugPolicy: allow,
+	proto.RPCDebugStart:       allow,
+	proto.RPCDebugStop:        allow,
 
 	proto.RPCNodeDoctor:         refuse,
 	proto.RPCNodeSetRuntime:     refuse,
@@ -105,7 +106,8 @@ var rpcRules = map[string]rule{
 	proto.RPCKubeNodesSelected: refuse,
 
 	// A compute container is a real one, with a network on the host.
-	proto.RPCComputeContainerVolumeFiles: refuse,
+	proto.RPCComputeContainerVolumeFiles:  refuse,
+	proto.RPCComputeContainerImageProgram: refuse,
 }
 
 // streamRules classifies every stream kind (TestEveryStreamIsClassified): a
@@ -117,7 +119,8 @@ var streamRules = map[string]rule{
 	proto.StreamTunnel:        allowEngines,
 	proto.StreamLargeFileRead: allowInDir,
 	// The agent's own log and debug session files, nothing of the host.
-	proto.StreamDiagnosticsRead: allow,
+	proto.StreamRollingDebugRead: allow,
+	proto.StreamDiagnosticsRead:  allow,
 	// The agent opens telemetry streams itself and never serves one.
 	proto.StreamTelemetry: refuse,
 	// The server retiring a data lane: it touches nothing of the host.
@@ -140,6 +143,9 @@ var streamRules = map[string]rule{
 var refusedCaps = map[string]bool{
 	proto.CapPeerRelayV1:             true,
 	proto.CapWebterm:                 true,
+	proto.CapWebtermPolicy:           true,
+	proto.CapWebtermHost:             true,
+	proto.CapWebtermContainerAllow:   true,
 	proto.CapComputeContainers:       true,
 	proto.CapWebtermContainer:        true,
 	proto.CapWebtermContainerUdocker: true,

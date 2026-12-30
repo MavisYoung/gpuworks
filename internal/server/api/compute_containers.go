@@ -3,9 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -13,29 +14,35 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
 // Compute containers (ADR 0173; docs/explanation/compute-containers.md). The
 // handlers decode, call the service and answer; every rule, including who may
 // do what, is the service's.
 
-// ComputeContainers is the compute container service (compute
-// container.Service) as the handlers use it.
+// ComputeContainers is the compute container service
+// (computecontainer.Service) as the handlers use it.
 type ComputeContainers interface {
 	List(c computecontainer.Caller, q computecontainer.ListQuery) ([]dto.ComputeContainer, int64, error)
-	Offers(ctx context.Context) ([]dto.ComputeContainerOffer, error)
+	Offers(ctx context.Context) (dto.ComputeContainerOffers, error)
 	Find(c computecontainer.Caller, id string) (computecontainer.Row, error)
 	Allow(c computecontainer.Caller, id string, a computecontainer.Action) (computecontainer.Row, error)
 	Show(c computecontainer.Caller, list ...computecontainer.Row) ([]dto.ComputeContainer, error)
+	// ImageProgram also names the node that was asked.
+	ImageProgram(ctx context.Context, c computecontainer.Caller, image string) (program dto.ComputeContainerImageProgram, node string, err error)
 	Create(ctx context.Context, c computecontainer.Caller, req dto.ComputeContainerCreateRequest) (computecontainer.Row, error)
 	Start(ctx context.Context, c computecontainer.Caller, id string, req dto.ComputeContainerStartRequest) (computecontainer.Row, error)
 	Stop(c computecontainer.Caller, id string) (computecontainer.Row, error)
 	Restart(c computecontainer.Caller, id string) (computecontainer.Row, error)
 	Delete(c computecontainer.Caller, id string) (gone bool, err error)
 	Save(c computecontainer.Caller, id, name string) (computecontainer.Row, error)
+	Images(c computecontainer.Caller, mine bool) ([]dto.ComputeContainerSavedImage, error)
+	DeleteImage(c computecontainer.Caller, id uint) error
 	Keep(c computecontainer.Caller, id string, hours int) (computecontainer.Row, error)
 	AddPort(c computecontainer.Caller, id string, req dto.ComputeContainerPortRequest) (computecontainer.Row, error)
 	SetPortVisibility(c computecontainer.Caller, id string, port int, visibility string) (computecontainer.Row, error)
+	SetKeys(c computecontainer.Caller, id string, ids []uint) (computecontainer.Row, error)
 	RemovePort(c computecontainer.Caller, id string, port int) (computecontainer.Row, error)
 	OpenPort(c computecontainer.Caller, login, id string, port int) (computecontainer.Row, dto.ComputeContainerPortOpen, error)
 	Volumes(c computecontainer.Caller, mine bool) ([]computecontainer.VolumeRow, error)
@@ -48,6 +55,7 @@ type ComputeContainers interface {
 	AddKey(c computecontainer.Caller, req dto.SSHKeyRequest) (dto.SSHKey, error)
 	RemoveKey(c computecontainer.Caller, id uint) error
 	Policy() computecontainer.Policy
+	EntryState(origin string) dto.ComputeContainerEntryState
 	SetPolicy(c computecontainer.Caller, p computecontainer.Policy) error
 	SharedDirs() ([]dto.ComputeContainerSharedDir, error)
 	SaveSharedDir(c computecontainer.Caller, id uint, req dto.ComputeContainerSharedDirRequest) (dto.ComputeContainerSharedDir, error)
@@ -81,6 +89,7 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 	r.Get("/compute-containers", a.listComputeContainers)
 	r.Post("/compute-containers", a.createComputeContainer)
 	r.Get("/compute-containers/offers", a.computeContainerOffers)
+	r.Post("/compute-containers/image-program", a.computeContainerImageProgram)
 	r.Get("/compute-containers/{id}", a.getComputeContainer)
 	r.Delete("/compute-containers/{id}", a.deleteComputeContainer)
 	r.Post("/compute-containers/{id}/start", a.startComputeContainer)
@@ -91,6 +100,7 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 	r.Post("/compute-containers/{id}/ports", a.addComputeContainerPort)
 	r.Patch("/compute-containers/{id}/ports/{port}", a.updateComputeContainerPort)
 	r.Delete("/compute-containers/{id}/ports/{port}", a.removeComputeContainerPort)
+	r.Put("/compute-containers/{id}/ssh-keys", a.setComputeContainerSSHKeys)
 	r.Get("/compute-containers/{id}/logs", a.computeContainerLogs)
 
 	r.Get("/compute-container-volumes", a.listComputeContainerVolumes)
@@ -98,6 +108,9 @@ func (a *apiHandlers) containerRoutes(r chi.Router) {
 	r.Patch("/compute-container-volumes/{id}", a.resizeComputeContainerVolume)
 	r.Delete("/compute-container-volumes/{id}", a.deleteComputeContainerVolume)
 	r.Post("/compute-container-volumes/{id}/restore", a.restoreComputeContainerVolume)
+
+	r.Get("/compute-container-images", a.listComputeContainerImages)
+	r.Delete("/compute-container-images/{id}", a.deleteComputeContainerImage)
 
 	r.Get("/compute-container-policy", a.computeContainerPolicy)
 	r.Put("/compute-container-policy", a.setComputeContainerPolicy)
@@ -159,13 +172,8 @@ func (a *apiHandlers) listComputeContainers(w http.ResponseWriter, r *http.Reque
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	state := r.URL.Query().Get("state")
-	if q.search != "" || len(q.states) > 1 {
-		writeErr(w, http.StatusBadRequest, listFilterError("state", state))
-		return
-	}
 	items, total, err := a.d.ComputeContainers.List(a.computeContainerCaller(r), computecontainer.ListQuery{
-		Mine: r.URL.Query().Get("mine") == "true", State: strings.TrimSpace(state), Offset: (q.page - 1) * q.pageSize, Limit: q.pageSize,
+		Mine: r.URL.Query().Get("mine") == "true", States: slices.Sorted(maps.Keys(q.states)), Search: q.search, Offset: (q.page - 1) * q.pageSize, Limit: q.pageSize,
 	})
 	if err != nil {
 		writeComputeContainerError(w, r, err)
@@ -180,7 +188,25 @@ func (a *apiHandlers) computeContainerOffers(w http.ResponseWriter, r *http.Requ
 		writeComputeContainerError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]dto.ComputeContainerOffer{"items": offers})
+	writeJSON(w, http.StatusOK, offers)
+}
+
+// computeContainerImageProgram has a node read what an image runs by itself,
+// with the logins it pulls with.
+func (a *apiHandlers) computeContainerImageProgram(w http.ResponseWriter, r *http.Request) {
+	var req dto.ComputeContainerImageProgramRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	program, uuid, err := a.d.ComputeContainers.ImageProgram(r.Context(), a.computeContainerCaller(r), req.Image)
+	if err != nil {
+		writeComputeContainerError(w, r, err)
+		return
+	}
+	if node, err := a.d.Store.NodeByUUID(uuid); err == nil {
+		a.appendAudit(r, store.NodeAuditObject(node))
+	}
+	writeJSON(w, http.StatusOK, program)
 }
 
 func (a *apiHandlers) getComputeContainer(w http.ResponseWriter, r *http.Request) {
@@ -290,6 +316,16 @@ func (a *apiHandlers) updateComputeContainerPort(w http.ResponseWriter, r *http.
 func (a *apiHandlers) removeComputeContainerPort(w http.ResponseWriter, r *http.Request) {
 	a.changeComputeContainer(w, r, func(c computecontainer.Caller, id string) (computecontainer.Row, error) {
 		return a.d.ComputeContainers.RemovePort(c, id, pathPort(r))
+	})
+}
+
+func (a *apiHandlers) setComputeContainerSSHKeys(w http.ResponseWriter, r *http.Request) {
+	var req dto.ComputeContainerSSHKeysRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	a.changeComputeContainer(w, r, func(c computecontainer.Caller, id string) (computecontainer.Row, error) {
+		return a.d.ComputeContainers.SetKeys(c, id, req.SSHKeyIDs)
 	})
 }
 

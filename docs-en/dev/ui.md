@@ -76,11 +76,59 @@ the build (`--when-light` / `--when-dark` in `src/theme/layers.css` pick one),
 and the build fails if any emitted file still contains the function.
 
 Chrome 121 / Firefox 123 remain the browser floor. Verify the pinned production
-CSS in both; do not infer compatibility from a modern browser. Hidden dark
-preview sets both the HTML theme attribute and `dark` class. ECharts charts use
+CSS in both; do not infer compatibility from a modern browser. ECharts charts use
 Zeron chart-1…7 colors until they move to Zeron charts (see "Choosing a
 component"). Icons come from Hugeicons, the set Zeron draws with, through
 `ui-kit/consoleIcons.ts`.
+
+## Light and dark theme
+
+Each person can pick light, dark or the system's theme in the top bar or on
+the sign-in page. The browser remembers this choice. Without one, it uses
+the platform default from `GET /api/v1/branding` (`theme_mode`, with options
+in `GET /api/v1/settings` under `branding_options.theme_modes`). Before the
+first paint, `index.html` applies the personal
+choice, then the cached platform default if there is no personal choice, and
+finally light if neither is available. The script and `src/theme/colorMode.ts`
+set `data-theme` and exactly one of the classes `light` and `dark` on the root.
+
+The top bar and sign-in page show the optional dark logo in dark mode and
+otherwise use the original upload, without a backing plate or recolouring.
+The tab icon always uses the saved original. Logo edits preview in the top
+bar until saved or discarded. Replacing or clearing the original in Settings
+also clears the dark version.
+
+Settings previews the default appearance and theme colour in memory. Leaving
+the branding section discards unsaved changes. Switching in the top bar takes
+precedence over the preview and leaves the draft intact. Saving a changed
+default clears the administrator's personal choice in this browser. Saving
+only a colour leaves that choice intact.
+
+- Write a colour once, as a Zeron variable: `var(--fg-default)` in CSS, a
+  Tailwind class, or `colors` from `src/theme/tokens.ts` in an inline style or
+  SVG. It follows a switch without a render. Do not branch on the theme in a
+  component; a picture that needs a second version is the exception (`BrandMark`).
+- The brand colour is not always blue: an administrator picks a theme colour in
+  Settings from `GET /api/v1/settings` under `branding_options.theme_colors`, shown as
+  `data-theme-color` on the root. As text it is `--fg-brand`; `--brand` is a
+  fill and too dark for text on the dark theme; a light fill is `--brand-soft`.
+  `--info-*` stays blue and is only for information.
+- Only the triangle in the built-in logo takes the theme colour. Do not tint uploaded
+  logos or the browser tab icon.
+- Data keeps its colours: charts, usage bars and legends use `--chart-*`, never
+  `--brand`, so that a red theme colour does not read as a failure.
+- A canvas cannot read variables. Build an ECharts option with the same
+  `colors` and pass it through `chartOption(option, useColorMode())`
+  (`src/theme/chartTheme.ts`), with the mode in the effect's dependencies. A
+  scale from few to many uses `sequentialRamp`, which runs away from the
+  page's surface in either theme.
+- The greys are GPUWorks' own, with a little blue, and replace Zeron's. Change
+  them and the theme colours in `src/theme/palette.json`, then run
+  `node scripts/generate-theme-palette.mjs`; `themeTokens.ts` gives charts and
+  terminals the same values.
+- Terminals, logs and command blocks are dark in both themes.
+- An exported report is always light (`withLightMode`).
+- Look at a changed page in both themes, with a drawer or dialog open.
 
 ## Verification
 
@@ -123,7 +171,7 @@ shared files).
 `scripts/ui_check_ci.sh` and the `ui-check` CI job). Walks a disposable
 experience environment: every menu page, its first two rows that open in place, the first row's detail drawer and each
 of its tabs, and each dialog the page header opens, at 1440 and 1024 in zh and
-en. It fails on covered or overlapping text, controls stretched past their
+en, in both light and dark themes. It fails on covered or overlapping text, controls stretched past their
 content, controls an invisible layer blocks, sideways scrolling, a field with
 two focus marks, form labels of mixed size or off their control's left edge, and
 console errors. On a merge request it walks only the pages the change reaches, at 1024
@@ -136,7 +184,9 @@ covered, a centred dialog over 80% of the window or whose footer buttons are out
 of view (checked again in a 560px high window), and a console error or failed
 request that is not on the short list of expected ones. With a comparison it
 fails when a button or a whole state of the target branch is gone, and when a
-button shrank below 24px. A button removed on purpose goes into
+button shrank below 24px. A page the target branch answers with its "page not
+found" page is new, so it is not compared; the report lists it as such, and every
+other rule still applies to it. A button removed on purpose goes into
 `ui/tests/browser/accepted-changes.json` under the id the report gives it. Every
 run first proves the rules on `rule-fixtures.mjs`.
 
@@ -213,12 +263,13 @@ authentication responses.
 antd was removed on 2026-12-24: its dependencies, the React 19 compatibility
 patch, the legacy interface adapters and the `.ant-*` styles are gone, and
 `ui/antd-inventory.json` is empty. `ui_raw_color` and `ui_raw_radius` keep
-colors and radii written as values from growing. Two things are left:
+colors and radii written as values from growing. The following rules apply to charts and themes.
 
 1. Charts still use ECharts. They move to Zeron charts when the pages that draw
    them are redesigned; compare bundle size and large-data speed first.
-2. The dark theme is a hidden preview. Open its entry only after every menu page
-   passes acceptance in dark, in both languages, by keyboard and on the browser floor.
+2. Enable the dark theme switcher only after every menu page passes dark theme
+   acceptance in both languages, by keyboard and on the minimum supported browsers.
+   The switcher is available in the top bar and on the sign-in page.
 
 ## Page look
 
@@ -496,11 +547,13 @@ Resource names that open a drawer use the native link button variant (`variant="
 
 <!-- translation-source-sha256: 1735dadfe446db568ec09d6a7a6efd205034735b2ddabd129ca61284be1f81be ## Directories and public APIs -->
 
-<!-- translation-source-sha256: c02cb4e7a994471aaffe25f8b7e2128d3e5536f57f8753a09acd2a38ef8f2587 ## Pinned source and synchronization -->
+<!-- translation-source-sha256: c09c9a51811d90bd7eaf7c3356f7d5cabe5c3be13bb9bada385ddf5588e6ef83 ## Pinned source and synchronization -->
 
-<!-- translation-source-sha256: 355633549d5e521d5929b5e2d17369435541fefa463b05d0f85675809d389598 ## Verification -->
+<!-- translation-source-sha256: 1aed6a098451de70fdb6dc7cc1fab4b8b1595b3b7a65dd86b3d18dd0e592437e ## Light and dark theme -->
 
-<!-- translation-source-sha256: d86f4e3a2aabe31b9fbede7d9c9b870b2f4d08f212881bdaf4bf4bbd4d0cdccb ## Migration close-out checklist -->
+<!-- translation-source-sha256: 197eb60124cfd82a80918ca6eab5905143a750efe743f3aa086e7892e061a555 ## Verification -->
+
+<!-- translation-source-sha256: 6ba1bee84dfcfa70c1c456318219a6e4ad6b1a61755327af8b5f06446c756fce ## Migration close-out checklist -->
 
 <!-- translation-source-sha256: 38c3e7de3b6b60b558dc9baaec0e1da098ca0a4f769595e1a9de31105dcd7e68 ## Page look -->
 

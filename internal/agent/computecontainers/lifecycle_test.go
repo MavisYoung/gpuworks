@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
+	"gpuworks.ai/gpuworks/internal/agent/storagefiles"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
@@ -24,7 +26,7 @@ func TestCreatedOnceWithItsNetworkLimitsAccessAndCards(t *testing.T) {
 	if cc.Name != ccName || cc.HostNetwork || len(cc.Ports) != 0 || cc.Network != "gpuworks-compute-containers" || cc.Hostname != "alice-dev" || !cc.KeepStdin {
 		t.Fatalf("workload = %+v", cc)
 	}
-	if cc.Resources.CPUMillis != 4000 || cc.Resources.MemoryBytes != 8<<30 || cc.Resources.PidsLimit != 4096 || cc.ShmBytes != 1<<30 {
+	if cc.Resources.CPUMillis != 4000 || cc.Resources.MemoryBytes != 8<<30 || cc.Resources.PidsLimit != 4096 || cc.Resources.OOMScoreAdj >= 0 || cc.ShmBytes != 1<<30 {
 		t.Fatalf("limits = %+v shm %d", cc.Resources, cc.ShmBytes)
 	}
 	for k, v := range map[string]string{
@@ -43,7 +45,7 @@ func TestCreatedOnceWithItsNetworkLimitsAccessAndCards(t *testing.T) {
 	if cc.Labels[LabelGeneration] != "1" || cc.Labels[LabelBinding] != "1" {
 		t.Fatalf("workload = %+v", cc)
 	}
-	if len(cc.Mounts) != 2 || cc.Mounts[1].Target != proto.ComputeContainerAccessDir || !cc.Mounts[1].ReadOnly {
+	if len(cc.Mounts) != 3 || cc.Mounts[1].Target != proto.ComputeContainerAccessDir || !cc.Mounts[1].ReadOnly {
 		t.Fatalf("mounts = %+v", cc.Mounts)
 	}
 	if info, err := os.Stat(cc.Mounts[0].Source); err != nil || info.Mode().Perm() != 0o775 {
@@ -282,6 +284,59 @@ func TestStartFailuresAreCodedAndRetriedByANewStart(t *testing.T) {
 			h.rec.state(t, proto.ComputeContainerRunning, "")
 		})
 	}
+}
+
+// After a reboot the node's containers are to run before its storages are
+// mounted: the start waits, and needs nobody to start it again.
+func TestAStartWaitsForTheStorage(t *testing.T) {
+	var ready atomic.Bool
+	h := newHarness(t, func(c *Config) {
+		root := c.StorageRoot
+		c.StorageRoot = func(id uint) (storagefiles.Root, error) {
+			r, err := root(id)
+			r.Ready = ready.Load()
+			return r, err
+		}
+	})
+	h.apply(h.spec())
+	if st := h.rec.state(t, proto.ComputeContainerStarting, proto.ErrorComputeContainerStorageNotReady); st.Container {
+		t.Fatalf("a container is reported: %+v", st)
+	}
+	ready.Store(true)
+	h.rec.state(t, proto.ComputeContainerRunning, "")
+
+	spec := h.spec()
+	spec.Desired = proto.ComputeContainerDesiredStopped
+	h.rec.reset()
+	h.apply(spec)
+	h.rec.state(t, proto.ComputeContainerStopped, "")
+	ready.Store(false)
+	spec.Desired = proto.ComputeContainerDesiredRunning
+	h.rec.reset()
+	h.apply(spec)
+	if st := h.rec.state(t, proto.ComputeContainerStarting, proto.ErrorComputeContainerStorageNotReady); !st.Container {
+		t.Fatalf("the container that is there is not reported: %+v", st)
+	}
+	spec.Desired = proto.ComputeContainerDesiredStopped // the user gives up
+	h.rec.reset()
+	h.apply(spec)
+	h.rec.state(t, proto.ComputeContainerStopped, "")
+	if h.d.count("start") != 0 {
+		t.Fatal("started without its volume")
+	}
+}
+
+func TestAStartWaitsForAModelOnlySoLong(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.ModelWait = time.Hour })
+	spec := h.spec()
+	dir := filepath.Join(t.TempDir(), "q")
+	spec.Models = []proto.ComputeContainerModelMount{{Name: "q", HostPath: dir, Target: "/models/q"}}
+	h.apply(spec)
+	h.rec.state(t, proto.ComputeContainerStarting, proto.ErrorComputeContainerModelUnavailable)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.rec.state(t, proto.ComputeContainerRunning, "")
 }
 
 func TestAStartRefusedByTheRuntimeKeepsTheContainer(t *testing.T) {

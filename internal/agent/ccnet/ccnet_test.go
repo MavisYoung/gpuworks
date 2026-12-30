@@ -11,11 +11,12 @@ import (
 
 // node is a packet filter with the two parent chains.
 type node struct {
-	rules    map[string][]string
-	rules6   map[string][]string
-	restored string
-	restore6 string
-	noIPv6   bool
+	resolvConf string
+	rules      map[string][]string
+	rules6     map[string][]string
+	restored   string
+	restore6   string
+	noIPv6     bool
 	// unreadable: the node does not say whether it has IPv6.
 	unreadable bool
 	noDocker   bool
@@ -64,6 +65,9 @@ func (n *node) run(_ context.Context, stdin, name string, args ...string) (strin
 		n.load(n.rules6, stdin)
 		return "", nil
 	case "sh":
+		if strings.Contains(line, "resolv.conf") {
+			return n.resolvConf, nil
+		}
 		if n.noIPv6 {
 			return "", nil
 		}
@@ -204,7 +208,8 @@ func TestAFilterLoadedInAnotherOrderIsLoadedAgain(t *testing.T) {
 // A rule that accepts or returns would open the forward chain, were the order
 // of its rules ever another than the one written.
 func TestTheForwardChainOnlyRefuses(t *testing.T) {
-	for _, rules := range []string{render(Policy{Deny: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, NodePorts: []int{8800}}), render6()} {
+	for _, rules := range []string{render(Policy{Allow: []netip.Prefix{netip.MustParsePrefix("10.1.0.0/16")},
+		Deny: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, Resolvers: []netip.Addr{netip.MustParseAddr("10.2.0.53")}, NodePorts: []int{8800}}), render6()} {
 		got := targets(rules, forwardChain)
 		if len(got) == 0 {
 			t.Fatal("no rules")

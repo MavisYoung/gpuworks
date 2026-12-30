@@ -107,22 +107,35 @@ func (a *apiHandlers) removeSSHKey(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *apiHandlers) computeContainerPolicy(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, a.d.ComputeContainers.Policy())
+func (a *apiHandlers) computeContainerPolicy(w http.ResponseWriter, r *http.Request) {
+	a.writeComputeContainerPolicy(w, r)
+}
+
+// writeComputeContainerPolicy answers the policy and what became of its entry.
+func (a *apiHandlers) writeComputeContainerPolicy(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, struct {
+		computecontainer.Policy
+		EntryState dto.ComputeContainerEntryState `json:"entry_state"`
+	}{a.d.ComputeContainers.Policy(), a.d.ComputeContainers.EntryState(a.managementRequestOrigin(r))})
 }
 
 // setComputeContainerPolicy replaces the policy. The body is laid over the present
 // one, so a client that predates a field leaves it as it is.
 func (a *apiHandlers) setComputeContainerPolicy(w http.ResponseWriter, r *http.Request) {
 	p := a.d.ComputeContainers.Policy()
+	env := p.Env
+	p.Env = nil // JSON adds to a map; the body's replaces it
 	if !decodeJSONBody(w, r, &p) {
 		return
+	}
+	if p.Env == nil {
+		p.Env = env
 	}
 	if err := a.d.ComputeContainers.SetPolicy(a.computeContainerCaller(r), p); err != nil {
 		writeComputeContainerError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a.d.ComputeContainers.Policy())
+	a.writeComputeContainerPolicy(w, r)
 }
 
 func (a *apiHandlers) listComputeContainerSharedDirs(w http.ResponseWriter, r *http.Request) {

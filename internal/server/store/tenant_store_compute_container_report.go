@@ -121,7 +121,9 @@ func applyReportedState(row *ComputeContainer, r ccrow.Report, now time.Time) (r
 	case row.Desired == proto.ComputeContainerDesiredStopped:
 		return applyWhileStopping(row, r, now)
 	case slices.Contains(observedStates, r.State):
-		if r.State == proto.ComputeContainerRunning && row.State != r.State {
+		// Saving an image of a running container does not start it again.
+		saved := row.State == proto.ComputeContainerSnapshotting && row.StartedAt != nil && row.StoppedAt == nil
+		if r.State == proto.ComputeContainerRunning && row.State != r.State && !saved {
 			row.StartedAt, row.StoppedAt = &now, nil
 		}
 		row.State, row.Code, row.Message = r.State, r.Code, r.Message

@@ -25,6 +25,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/agent/kubeboot"
 	"gpuworks.ai/gpuworks/internal/agent/sysinfo"
 	"gpuworks.ai/gpuworks/internal/agent/terminal"
+	"gpuworks.ai/gpuworks/internal/debuglog"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
 
@@ -190,9 +191,11 @@ type Conn struct {
 	trace              *smokeTrace
 	observation        connectionObservation
 	diagnosticRunning  atomic.Bool
+	rollingDebug       *debuglog.Rolling
 	accessAddr         *AccessAddressMigration
 	regAccessAddr      *proto.AccessAddress
 	serverCtrlLiveness bool
+	termPolicy         *terminal.Policy
 	smokeClient        *http.Client
 }
 
@@ -222,6 +225,9 @@ func New(creds Credentials, onReg OnRegistered, handlers Handlers, prober gpu.Pr
 	}
 	return c
 }
+
+// SetRollingDebug attaches the local DEBUG log before the connection starts.
+func (c *Conn) SetRollingDebug(r *debuglog.Rolling) { c.rollingDebug = r }
 
 func (c *Conn) serverDialAgentAuth(netConn net.Conn) error {
 	secret := ""
@@ -354,6 +360,10 @@ func (c *Conn) serve(ctx context.Context) error {
 
 	go c.heartbeatLoop(ctx)
 	go c.statusLoop(ctx)
+	if c.termPolicy != nil {
+		unsub := c.termPolicy.OnChange(func() { c.sendCapsUpdate() })
+		defer unsub()
+	}
 
 	// Inbound reader. Errors here (server closed, network drop) end the session.
 	readErr := make(chan error, 1)

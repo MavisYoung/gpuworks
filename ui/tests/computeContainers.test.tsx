@@ -1,0 +1,541 @@
+import assert from "node:assert/strict";
+import { after, afterEach, beforeEach, test } from "node:test";
+import React from "react";
+import { I18nextProvider } from "react-i18next";
+import { createI18n, dom } from "./helpers/dom.ts";
+import { trackMessageChannels } from "./helpers/trackedMessageChannels.ts";
+import { container, containerKey, offer, offers, savedImage, sshKey, volume } from "./helpers/computeContainerFixtures.ts";
+
+// The compute containers page: the list's states, the controls the server's
+// actions allow, a start refused for lack of cards, creating a container by
+// keyboard, the data volumes and SSH keys tabs, and opening a private port.
+
+const closeChannels = trackMessageChannels();
+Object.defineProperty(dom.window.document, "hidden", { value: false, configurable: true });
+Object.defineProperty(globalThis, "localStorage", { value: dom.window.localStorage, configurable: true });
+class Events { addEventListener() {} removeEventListener() {} close() {} }
+Object.defineProperty(globalThis, "EventSource", { value: Events, configurable: true });
+const { i18n, locale } = await createI18n(["computeContainers"]);
+const { cleanup, render, screen, waitFor, within } = await import("@testing-library/react");
+const userEvent = (await import("@testing-library/user-event")).default;
+const { FeedbackHost, message } = await import("../src/ui-kit/feedback/index.tsx");
+const { MemoryRouter } = await import("react-router-dom");
+const { api } = await import("../src/api.ts");
+const { APIError } = await import("../src/apiError.ts");
+const { computeContainerApi } = await import("../src/computeContainerApi.ts");
+const { consoleManifestApi } = await import("../src/consoleManifest.ts");
+const { loadConsoleManifest, resetConsoleManifestForTest } = await import("../src/extensions/featureAccess.ts");
+const { default: ComputeContainersPage } = await import("../src/pages/computeContainers/ComputeContainersPage.tsx");
+const { openContainerPort } = await import("../src/pages/computeContainers/openPort.ts");
+type Container = import("../src/computeContainerApi.ts").ComputeContainer;
+
+const t = locale.computeContainers;
+const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{\{(\w+)\}\}/g, (_, key) => String(values[key]));
+const original = { containers: { ...computeContainerApi }, api: { ...api }, manifest: consoleManifestApi.manifest };
+const MEMBER = ["compute_containers.read", "compute_containers.create", "compute_containers.operate", "compute_containers.connect", "compute_containers.delete", "ssh_keys.manage"];
+
+let calls: unknown[][] = [];
+
+async function grant(actions: string[]) {
+  resetConsoleManifestForTest();
+  consoleManifestApi.manifest = async () => ({ edition: "community", features: [], nav: [], banners: [], actions }) as never;
+  await loadConsoleManifest();
+}
+
+function serve(items: Container[]) {
+  computeContainerApi.list = async (query) => { calls.push(["list", query]); return { items, total: items.length, page: query.page, page_size: query.page_size }; };
+  computeContainerApi.get = async (id) => items.find((item) => item.id === id) ?? container({ id });
+}
+
+beforeEach(async () => {
+  localStorage.clear();
+  calls = [];
+  await grant(MEMBER);
+  computeContainerApi.offers = async () => offers();
+  computeContainerApi.volumes = async () => ({ items: [volume()], total: 1 });
+  computeContainerApi.sharedDirs = async () => ({ items: [], total: 0 });
+  computeContainerApi.sshKeys = async () => ({ items: [sshKey()], total: 1 });
+  api.storages = async () => ({ items: [{ id: 2, name: "nas", is_default: true, enabled: true }], total: 1 }) as never;
+  api.models = async () => ({ items: [], total: 0 }) as never;
+  api.imageVersions = async () => ({ items: [], total: 0 }) as never;
+});
+afterEach(() => {
+  message.destroy();
+  cleanup();
+  Object.assign(computeContainerApi, original.containers);
+  Object.assign(api, original.api);
+  consoleManifestApi.manifest = original.manifest;
+});
+after(() => closeChannels());
+
+function mount(entry = "/compute-containers") {
+  render(
+    <I18nextProvider i18n={i18n}><FeedbackHost />
+      <MemoryRouter initialEntries={[entry]}><ComputeContainersPage pollMs={0} /></MemoryRouter>
+    </I18nextProvider>,
+  );
+  return userEvent.setup({ document: dom.window.document });
+}
+
+test("the list loads, then shows the containers", async () => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  serve([container()]);
+  const list = computeContainerApi.list;
+  computeContainerApi.list = async (query) => { await gate; return list(query); };
+  mount();
+  assert.equal(screen.queryByText("train-a"), null);
+  release();
+  await screen.findByText("train-a");
+  assert.ok(screen.getByText(t.state.running));
+});
+
+test("an empty list offers creating, only to a viewer who may create", async () => {
+  serve([]);
+  mount();
+  await screen.findByText(t.list.empty);
+  assert.ok(screen.getAllByRole("button", { name: t.action.create }).length > 0);
+  cleanup();
+  await grant(["compute_containers.read"]);
+  mount();
+  await screen.findByText(t.list.empty);
+  assert.equal(screen.queryByRole("button", { name: t.action.create }), null);
+  assert.equal(screen.queryByRole("tab", { name: t.tabs.sshKeys }), null);
+});
+
+test("a failed read says why and can be retried", async () => {
+  serve([container()]);
+  const list = computeContainerApi.list;
+  let down = true;
+  computeContainerApi.list = async (query) => { if (down) throw new Error("connection reset"); return list(query); };
+  const user = mount();
+  const alert = await screen.findByRole("alert");
+  assert.match(alert.textContent ?? "", /connection reset/);
+  down = false;
+  await user.click(within(alert).getByRole("button", { name: t.retry }));
+  await screen.findByText("train-a");
+});
+
+test("the drawer shows only the controls the server lists", async () => {
+  serve([container({ state: "stopped", actions: ["start", "delete"], ssh_command: "", ssh_config: "" })]);
+  mount("/compute-containers?detail=cc-0123456789ab");
+  const drawer = await screen.findByRole("dialog");
+  await within(drawer).findByRole("button", { name: t.action.start });
+  assert.ok(within(drawer).getByRole("button", { name: t.action.delete }));
+  for (const name of [t.action.stop, t.action.restart, t.action.saveImage, t.action.keep, t.port.add]) {
+    assert.equal(within(drawer).queryByRole("button", { name }), null, name);
+  }
+  assert.equal(within(drawer).queryByRole("link", { name: t.action.terminal }), null);
+  assert.equal(within(drawer).queryByRole("tab", { name: t.drawer.logs }), null);
+  assert.ok(within(drawer).getByText(t.drawer.noSSH));
+});
+
+test("the drawer of a running container gives the ways in", async () => {
+  serve([container()]);
+  mount("/compute-containers?detail=cc-0123456789ab");
+  const drawer = await screen.findByRole("dialog");
+  assert.equal((await within(drawer).findByRole("link", { name: t.action.terminal })).getAttribute("href"), "/compute-containers/cc-0123456789ab/terminal");
+  assert.ok(within(drawer).getByText("ssh -J gw@gateway.example.test:2222 root@cc-0123456789ab"));
+  assert.ok(within(drawer).getByRole("tab", { name: t.drawer.logs }));
+  assert.ok(within(drawer).getByRole("button", { name: fill(t.port.open, { port: 8888 }) }));
+});
+
+test("a start refused for lack of cards offers the server's other ways", async () => {
+  serve([container({ state: "stopped", actions: ["start", "delete"] })]);
+  computeContainerApi.start = async (id, request) => {
+    calls.push(["start", id, request]);
+    if (!request?.wait) {
+      throw new APIError("COMPUTE_CONTAINER_NO_FREE_CARDS", undefined, "no free cards", 409, undefined, undefined, {
+        start_options: [{ kind: "wait", ahead: 1 }, { kind: "cpu_only" }],
+      });
+    }
+    return container({ state: "waiting" });
+  };
+  const user = mount();
+  await screen.findByText("train-a");
+  await user.click(screen.getByRole("button", { name: t.action.start }));
+  const dialog = await screen.findByRole("dialog", { name: fill(t.startOptions.title, { name: "train-a" }) });
+  assert.ok(within(dialog).getByRole("button", { name: t.startOptions.cpu }));
+  await user.click(within(dialog).getByRole("button", { name: fill(t.startOptions.wait, { count: 1 }) }));
+  await waitFor(() => assert.deepEqual(calls.filter((call) => call[0] === "start").at(-1), ["start", "cc-0123456789ab", { wait: true }]));
+});
+
+test("a stopped container is started with other hardware, and a refusal stays in the dialog", async () => {
+  serve([container({ state: "stopped", actions: ["start", "delete"], gpu: { vendor: "nvidia", model: "RTX 4090", count: 2, indexes: [] } })]);
+  let refuse = true;
+  computeContainerApi.start = async (id, request) => {
+    calls.push(["start", id, request]);
+    if (refuse) throw new APIError("out of range", 400, { code: "REQUEST_INVALID", error: "out of range" });
+    return container({ id });
+  };
+  const user = mount("/compute-containers?detail=cc-0123456789ab");
+  await user.click(await screen.findByRole("button", { name: t.action.startWith }));
+  const dialog = await screen.findByRole("dialog", { name: fill(t.start.title, { name: "train-a" }) });
+  const count = within(dialog).getByRole("spinbutton", { name: new RegExp(`^${t.create.count}`) });
+  assert.equal((count as HTMLInputElement).value, "2");
+  await user.clear(count);
+  await user.type(count, "1");
+  await user.type(within(dialog).getByRole("spinbutton", { name: new RegExp(`^${t.create.memory}`) }), "48");
+  await user.click(within(dialog).getByRole("button", { name: t.action.start }));
+  await within(dialog).findByRole("alert");
+  assert.deepEqual(calls.at(-1), ["start", "cc-0123456789ab", { gpu: { vendor: "nvidia", model: "RTX 4090", count: 1 }, size: { memory_bytes: 48 * 1024 ** 3 } }]);
+  refuse = false;
+  await user.click(within(dialog).getByRole("button", { name: t.action.start }));
+  await waitFor(() => assert.equal(screen.queryByRole("dialog", { name: fill(t.start.title, { name: "train-a" }) }), null));
+});
+
+test("saving as an image asks for a name and sends it", async () => {
+  serve([container()]);
+  computeContainerApi.saveImage = async (id, name) => { calls.push(["save", id, name]); return container({ id }); };
+  const user = mount("/compute-containers?detail=cc-0123456789ab");
+  await user.click(await screen.findByRole("button", { name: t.action.saveImage }));
+  const dialog = await screen.findByRole("dialog", { name: t.save.title });
+  await user.click(within(dialog).getByRole("button", { name: t.save.submit }));
+  assert.ok(await within(dialog).findByText(t.create.nameRequired));
+  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.save.name}`) }), "my-env");
+  await user.click(within(dialog).getByRole("button", { name: t.save.submit }));
+  await waitFor(() => assert.deepEqual(calls.filter((call) => call[0] === "save"), [["save", "cc-0123456789ab", "my-env"]]));
+});
+
+test("a data volume is resized in GiB, and 0 is no limit", async () => {
+  computeContainerApi.resizeVolume = async (id, limit) => { calls.push(["resize", id, limit]); return volume({ id }); };
+  const user = mount("/compute-containers?tab=volumes");
+  await user.click(await screen.findByRole("button", { name: t.volumes.resize }));
+  const dialog = await screen.findByRole("dialog");
+  const limit = within(dialog).getByRole("spinbutton");
+  await user.clear(limit);
+  await user.type(limit, "0");
+  await user.click(within(dialog).getByRole("button", { name: t.volumes.save }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["resize", "vol-0123456789ab", 0]));
+});
+
+test("a container is created from the keyboard, with the default storage", async () => {
+  serve([]);
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); return container({ name: request.name }); };
+  const user = mount();
+  await screen.findByText(t.list.empty);
+  await user.click(screen.getAllByRole("button", { name: t.action.create })[0]);
+  const dialog = await screen.findByRole("dialog");
+  const name = await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) });
+  name.focus();
+  await user.keyboard("{Enter}");
+  await within(dialog).findByText(t.create.imageRequired);
+  assert.equal(calls.filter((call) => call[0] === "create").length, 0);
+  await user.type(name, "train-b");
+  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "ubuntu:24.04");
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await user.keyboard("{ArrowDown}{Enter}");
+  name.focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => assert.equal(calls.filter((call) => call[0] === "create").length, 1));
+  assert.deepEqual(calls.find((call) => call[0] === "create")?.[1], {
+    name: "train-b", image: "ubuntu:24.04", gpu: { vendor: "nvidia", model: "RTX 4090", count: 1 }, volume: { name: "", storage_id: 2 }, ssh_key_ids: [7],
+  });
+});
+
+/** Opens the create dialog and fills in all it needs but the keys. */
+async function fillCreateDialog(user: ReturnType<typeof mount>, image = "ubuntu:24.04") {
+  await screen.findByText(t.list.empty);
+  await user.click(screen.getAllByRole("button", { name: t.action.create })[0]);
+  const dialog = await screen.findByRole("dialog");
+  await user.type(await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "web");
+  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), image);
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await user.keyboard("{ArrowDown}{Enter}");
+  return dialog;
+}
+
+/** Has the server refuse creating, so the dialog stays, and gives each request sent. */
+function refuseCreating() {
+  computeContainerApi.create = async (request) => { calls.push(["create", request]); throw new Error("full"); };
+  const requests = () => calls.filter((call) => call[0] === "create").map((call) => call[1] as Record<string, unknown>);
+  return async (count: number) => {
+    await waitFor(() => assert.equal(requests().length, count));
+    return requests()[count - 1];
+  };
+}
+
+test("the command starts out as the image's own, and only a changed one is sent", async () => {
+  serve([]);
+  const sent = refuseCreating();
+  const asked: string[] = [];
+  computeContainerApi.imageProgram = async (image) => { asked.push(image); return { command: "/entry serve" }; };
+  const user = mount();
+  const dialog = await fillCreateDialog(user);
+  const submit = within(dialog).getByRole("button", { name: t.create.submit });
+  assert.ok(within(dialog).getByText(t.create.launchNoneHelp));
+  await user.click(submit);
+  const none = await sent(1);
+  assert.deepEqual([none.run_program, none.entrypoint], [undefined, undefined]);
+  assert.deepEqual(asked, []);
+
+  await user.click(within(dialog).getByRole("tab", { name: t.create.launchCommand }));
+  const command = within(dialog).getByRole<HTMLTextAreaElement>("textbox", { name: new RegExp(`^${t.create.command}`) });
+  await waitFor(() => assert.equal(command.value, "/entry serve"), { timeout: 3000 });
+  assert.ok(within(dialog).getByText(t.create.commandFrom.found));
+  assert.deepEqual(asked, ["ubuntu:24.04"]);
+  await user.click(submit);
+  const image = await sent(2);
+  assert.deepEqual([image.run_program, image.entrypoint], [true, undefined]);
+
+  await user.clear(command);
+  await user.click(submit);
+  assert.equal((await sent(3)).run_program, true);
+
+  await user.type(command, "cd /workspace{Enter}python serve.py | tee log");
+  await user.click(submit);
+  const own = await sent(4);
+  assert.deepEqual([own.run_program, own.entrypoint], [undefined, ["/bin/sh", "-c", "cd /workspace\npython serve.py | tee log"]]);
+
+  // Another image does not take away what the user wrote.
+  await user.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "-slim");
+  await waitFor(() => assert.equal(asked.at(-1), "ubuntu:24.04-slim"), { timeout: 3000 });
+  assert.equal(command.value, "cd /workspace\npython serve.py | tee log");
+});
+
+test("an image without a command, and one that cannot be read, say so", async () => {
+  for (const [program, text] of [
+    [async () => ({ command: "" }), t.create.commandFrom.none],
+    [async () => { throw new Error("unread"); }, t.create.commandFrom.unread],
+  ] as const) {
+    serve([]);
+    const sent = refuseCreating();
+    computeContainerApi.imageProgram = program;
+    const user = mount();
+    const dialog = await fillCreateDialog(user);
+    await user.click(within(dialog).getByRole("tab", { name: t.create.launchCommand }));
+    assert.ok(await within(dialog).findByText(text, undefined, { timeout: 3000 }));
+    await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+    assert.equal((await sent(1)).run_program, true);
+    cleanup();
+    calls.length = 0;
+  }
+});
+
+test("one of several keys has to be chosen, and without any the container is still created", async () => {
+  serve([]);
+  const sent = refuseCreating();
+  computeContainerApi.sshKeys = async () => ({ items: [sshKey(), sshKey({ id: 8, name: "desk" })], total: 2 });
+  let user = mount();
+  let dialog = await fillCreateDialog(user);
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  assert.ok(await within(dialog).findByText(t.keys.required));
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.keys.own}`) }));
+  await user.keyboard("desk{Enter}");
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  assert.deepEqual((await sent(1)).ssh_key_ids, [8]);
+  cleanup();
+
+  computeContainerApi.sshKeys = async () => ({ items: [], total: 0 });
+  user = mount();
+  dialog = await fillCreateDialog(user);
+  assert.ok(within(dialog).getByText(t.create.keysEmpty));
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  assert.equal((await sent(2)).ssh_key_ids, undefined);
+});
+
+test("a key added while creating is chosen, and sends only its own form", async () => {
+  serve([]);
+  const sent = refuseCreating();
+  computeContainerApi.sshKeys = async () => ({ items: [], total: 0 });
+  computeContainerApi.addSSHKey = async () => sshKey({ id: 9, name: "fresh" });
+  const user = mount();
+  const dialog = await fillCreateDialog(user);
+  await user.click(within(dialog).getByRole("button", { name: t.keys.add }));
+  const adding = await screen.findByRole("dialog", { name: t.keys.add });
+  await user.type(within(adding).getByRole("textbox", { name: new RegExp(`^${t.keys.publicKey}`) }), "ssh-ed25519 AAAAC3Nza fresh");
+  await user.click(within(adding).getByRole("button", { name: t.keys.add }));
+  await within(dialog).findByText("fresh");
+  assert.equal(calls.filter((call) => call[0] === "create").length, 0);
+  await user.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  assert.deepEqual((await sent(1)).ssh_key_ids, [9]);
+});
+
+test("everybody changes their own keys on a container and sees the others'", async () => {
+  serve([container({ ssh_keys: [containerKey(), containerKey({ id: 20, name: "ops", owner_id: 1, owner: "admin" })] })]);
+  computeContainerApi.sshKeys = async () => ({ items: [sshKey(), sshKey({ id: 8, name: "desk" })], total: 2 });
+  computeContainerApi.setSSHKeys = async (id, keys) => { calls.push(["setKeys", id, keys]); return container(); };
+  const user = mount("/compute-containers?detail=cc-0123456789ab");
+  const drawer = await screen.findByRole("dialog");
+  const held = await within(drawer).findByRole("list", { name: t.drawer.sshKeys });
+  assert.ok(within(held).getByText(new RegExp(fill(t.drawer.keyOf, { name: "ops", owner: "admin" }).replace(/[()]/g, "\\$&"))));
+  await user.click(within(drawer).getByRole("button", { name: t.drawer.editKeys }));
+  const dialog = await screen.findByRole("dialog", { name: t.drawer.editKeys });
+  assert.ok(within(dialog).getByText("laptop"));
+  assert.equal(within(dialog).queryByText("ops"), null);
+  await user.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.keys.own}`) }));
+  await user.keyboard("desk{Enter}");
+  await user.click(within(dialog).getByRole("button", { name: t.drawer.saveKeys }));
+  await waitFor(() => assert.deepEqual(calls.find((call) => call[0] === "setKeys"), ["setKeys", "cc-0123456789ab", [7, 8]]));
+});
+
+test("data volumes offer what each one's actions list", async () => {
+  computeContainerApi.volumes = async () => ({
+    items: [volume(), volume({ id: "ccv-2", name: "old", state: "trashed", purge_at: "2027-01-01T00:00:00Z", actions: ["restore", "purge"] })], total: 2,
+  });
+  computeContainerApi.restoreVolume = async (id, name) => { calls.push(["restore", id, name]); return volume({ id }); };
+  const user = mount("/compute-containers?tab=volumes");
+  await screen.findByText("old");
+  assert.equal(screen.getAllByRole("button", { name: t.volumes.delete }).length, 1);
+  assert.equal(screen.getAllByRole("button", { name: t.volumes.purge }).length, 1);
+  await user.click(screen.getByRole("button", { name: t.volumes.restore }));
+  const dialog = await screen.findByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: t.volumes.restore }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["restore", "ccv-2", undefined]));
+});
+
+test("a saved image is deleted only when the server lists it, and one being deleted offers nothing", async () => {
+  computeContainerApi.savedImages = async () => ({
+    items: [savedImage(), savedImage({ id: 42, name: "busy", in_use: true, actions: [] }), savedImage({ id: 43, name: "leaving", deleting: true, actions: [] })], total: 3,
+  });
+  computeContainerApi.removeSavedImage = async (id) => { calls.push(["remove image", id]); };
+  const user = mount("/compute-containers?tab=images");
+  await screen.findByText("torch-ready");
+  assert.ok(screen.getByText(t.images.state.inUse));
+  assert.ok(screen.getByText(t.images.state.deleting));
+  assert.equal(screen.getAllByRole("button", { name: t.images.createFrom }).length, 2);
+  await user.click(screen.getByRole("button", { name: t.images.delete }));
+  const confirm = await screen.findByRole("dialog");
+  await user.click(within(confirm).getByRole("button", { name: t.images.delete }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["remove image", 41]));
+});
+
+test("creating from a saved image opens the dialog with it filled in, and the next one is empty again", async () => {
+  serve([container()]);
+  const image = savedImage();
+  computeContainerApi.savedImages = async () => ({ items: [image], total: 1 });
+  const user = mount("/compute-containers?tab=images");
+  await user.click(await screen.findByRole("button", { name: t.images.createFrom }));
+  let dialog = await screen.findByRole("dialog");
+  const field = async () => (await within(dialog).findByRole("combobox", { name: new RegExp(`^${t.create.image}`) }) as HTMLInputElement).value;
+  assert.equal(await field(), image.image);
+  await user.click(within(dialog).getByRole("button", { name: t.create.cancel }));
+  await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+  await user.click(screen.getByRole("button", { name: t.action.create }));
+  dialog = await screen.findByRole("dialog");
+  assert.equal(await field(), "");
+});
+
+test("no saved images, and a failed read, are told apart", async () => {
+  computeContainerApi.savedImages = async () => ({ items: [], total: 0 });
+  mount("/compute-containers?tab=images");
+  await screen.findByText(t.images.empty);
+  assert.equal(screen.queryByRole("button", { name: t.action.create }), null);
+  cleanup();
+  computeContainerApi.savedImages = async () => { throw new Error("connection reset"); };
+  mount("/compute-containers?tab=images");
+  await screen.findByText(t.loadFailed);
+  assert.ok(screen.getByText("connection reset"));
+});
+
+test("an SSH key is added from a pasted public key", async () => {
+  computeContainerApi.addSSHKey = async (request) => { calls.push(["key", request]); return sshKey(); };
+  const user = mount("/compute-containers?tab=keys");
+  await screen.findByText("SHA256:abcdefgh");
+  await user.click(screen.getByRole("button", { name: t.keys.add }));
+  const dialog = await screen.findByRole("dialog");
+  await user.type(within(dialog).getByRole("textbox", { name: new RegExp(`^${t.keys.publicKey}`) }), "ssh-ed25519 AAAAC3Nza work");
+  await user.click(within(dialog).getByRole("button", { name: t.keys.add }));
+  await waitFor(() => assert.deepEqual(calls.at(-1), ["key", { public_key: "ssh-ed25519 AAAAC3Nza work" }]));
+});
+
+test("a private port posts its ticket in a form, never in the address", async () => {
+  computeContainerApi.openPort = async () => ({ url: "https://8888-cc-0123456789ab.apps.example.test/.gpuworks/enter", ticket: "one-time" });
+  const proto = dom.window.HTMLFormElement.prototype;
+  const submit = proto.submit;
+  const sent: Record<string, string>[] = [];
+  proto.submit = function (this: HTMLFormElement) {
+    sent.push({ method: this.method, action: this.action, target: this.target, ticket: (this.elements.namedItem("ticket") as HTMLInputElement).value });
+  };
+  try {
+    await openContainerPort("cc-0123456789ab", 8888);
+  } finally {
+    proto.submit = submit;
+  }
+  assert.deepEqual(sent, [{ method: "post", action: "https://8888-cc-0123456789ab.apps.example.test/.gpuworks/enter", target: "_blank", ticket: "one-time" }]);
+  assert.equal(document.querySelector("form"), null);
+});
+
+test("the search and the states go to the server", async () => {
+  serve([container()]);
+  mount("/compute-containers");
+  await screen.findByText("train-a");
+  await userEvent.type(screen.getByRole("searchbox", { name: t.list.search }), "train");
+  await waitFor(() => assert.equal((calls.filter((call) => call[0] === "list").at(-1)?.[1] as { filters?: { q?: string }; q?: string }).filters?.q ?? (calls.at(-1)?.[1] as { q?: string }).q, "train"));
+});
+
+test("the CPU and memory asked for go to the server, and too many GPUs for the memory are warned about", async () => {
+  serve([container()]);
+  const sent: unknown[] = [];
+  computeContainerApi.create = async (request) => { sent.push(request); return container(); };
+  mount();
+  await userEvent.click((await screen.findAllByRole("button", { name: t.action.create }))[0]);
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.type(await within(dialog).findByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "big");
+  await userEvent.type(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "ubuntu:24.04");
+  await userEvent.click(within(dialog).getByRole("combobox", { name: new RegExp(`^${t.create.model}`) }));
+  await userEvent.click(await screen.findByRole("option", { name: /RTX 4090/ }));
+  const count = within(dialog).getByRole("spinbutton", { name: new RegExp(`^${t.create.count}`) });
+  await userEvent.clear(count);
+  await userEvent.type(count, "3");
+  await userEvent.tab();
+  assert.ok(await within(dialog).findByText(i18n.t("computeContainers:create.shortOfMemory", { count: 2 })));
+  assert.ok(within(dialog).getByText(i18n.t("computeContainers:create.sizeRule", { normal: 96, most: 192 })));
+  await userEvent.type(within(dialog).getByRole("spinbutton", { name: new RegExp(`^${t.create.memory}`) }), "40");
+  await userEvent.click(within(dialog).getByRole("button", { name: t.create.submit }));
+  await waitFor(() => assert.equal(sent.length, 1));
+  assert.deepEqual((sent[0] as { size: unknown }).size, { memory_bytes: 40 * 1024 ** 3 });
+});
+
+test("a new port is public where the site allows it, and only private where it does not", async () => {
+  for (const allowed of [true, false]) {
+    computeContainerApi.offers = async () => offers({ public_ports: allowed });
+    serve([container({ ports: [] })]);
+    mount("/compute-containers?detail=cc-0123456789ab");
+    const added = await screen.findByRole("combobox", { name: t.port.visibility });
+    assert.equal(added.textContent, allowed ? t.port.public : t.port.private);
+    cleanup();
+  }
+});
+
+test("keeping a container running names the site's limit", async () => {
+  computeContainerApi.offers = async () => offers({ max_keep_hours: 12 });
+  const kept: unknown[][] = [];
+  computeContainerApi.keep = async (id, hours) => { kept.push([id, hours]); return container(); };
+  serve([container()]);
+  mount("/compute-containers?detail=cc-0123456789ab");
+  await userEvent.click(await screen.findByRole("button", { name: t.action.keep }));
+  const dialog = await screen.findByRole("dialog", { name: t.keep.title });
+  within(dialog).getByText(fill(t.keep.hoursMax, { count: 12 }));
+  await userEvent.type(within(dialog).getByLabelText(new RegExp(t.keep.hours)), "8");
+  await userEvent.click(within(dialog).getByRole("button", { name: t.action.keep }));
+  await waitFor(() => assert.deepEqual(kept, [["cc-0123456789ab", 8]]));
+});
+
+test("with no node open the dialog says so, and only an administrator gets the way to open one", async () => {
+  computeContainerApi.offers = async () => offers({ items: [], usable_nodes: 0 });
+  serve([]);
+  for (const configure of [true, false]) {
+    await grant(["compute_containers.read", "compute_containers.create", ...(configure ? ["compute_containers.configure"] : [])]);
+    mount();
+    await userEvent.click((await screen.findAllByRole("button", { name: t.action.create }))[0]);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(t.create.noNodes);
+    assert.equal(within(dialog).queryByText(t.create.noOffers), null);
+    assert.equal(within(dialog).queryByRole("link", { name: t.create.openNodes })?.getAttribute("href") ?? null, configure ? "/settings#compute-containers" : null);
+    assert.equal(within(dialog).queryByText(t.create.askToOpen) !== null, !configure);
+    cleanup();
+  }
+});
+
+test("the only GPU model is chosen at first, and one of several is left to the user", async () => {
+  serve([]);
+  for (const [items, chosen] of [[[offer()], true], [[offer(), offer({ model: "H200" })], false]] as const) {
+    computeContainerApi.offers = async () => offers({ items: [...items] });
+    mount();
+    await userEvent.click((await screen.findAllByRole("button", { name: t.action.create }))[0]);
+    const model = await within(await screen.findByRole("dialog")).findByRole("combobox", { name: new RegExp(`^${t.create.model}`) });
+    await waitFor(() => assert.equal(model.textContent?.includes(offer().model), chosen));
+    cleanup();
+  }
+});
