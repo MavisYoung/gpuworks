@@ -5,7 +5,7 @@ import { TableAction } from "../../components/resourceTable/TableAction";
 import { ConfirmPopover } from "../../ui-kit/ConfirmPopover";
 import type { ComputeContainer } from "../../computeContainerApi";
 import { formatTime } from "../../i18n/datetime";
-import { StateBadge, cardsText } from "./containerDisplay";
+import { PrivilegedBadge, StateBadge, cardsText } from "./containerDisplay";
 import { containerTerminalPath } from "./terminalPath";
 import type { ContainerActions } from "./useContainerActions";
 
@@ -18,9 +18,12 @@ export function containerColumns({ t, actions, open, states, stateFilter }: {
 }): ResourceColumn<ComputeContainer>[] {
   return [
     {
-      key: "name", title: t("columns.name"), width: 180, role: "name",
+      key: "name", title: t("columns.name"), width: 190, role: "name",
       render: (_: unknown, row) => (
-        <Button variant="link" className="no-underline hover:underline" style={{ padding: 0 }} aria-label={t("list.open", { name: row.name })} onClick={() => open(row.id)}>{row.name}</Button>
+        <span className="inline-flex items-center gap-2">
+          <Button variant="link" className="no-underline hover:underline" style={{ padding: 0 }} aria-label={t("list.open", { name: row.name })} onClick={() => open(row.id)}>{row.name}</Button>
+          {row.privileged && <PrivilegedBadge />}
+        </span>
       ),
     },
     {
@@ -34,7 +37,7 @@ export function containerColumns({ t, actions, open, states, stateFilter }: {
       ),
     },
     {
-      key: "cards", title: t("columns.cards"), width: 230,
+      key: "cards", title: t("columns.cards"), width: 220,
       render: (_: unknown, row) => (
         <>
           <div>{cardsText(t, row.gpu)}</div>
@@ -42,7 +45,7 @@ export function containerColumns({ t, actions, open, states, stateFilter }: {
         </>
       ),
     },
-    { key: "image", title: t("columns.image"), width: 220, lines: 2, render: (_: unknown, row) => row.image },
+    { key: "image", title: t("columns.image"), width: 180, lines: 2, render: (_: unknown, row) => row.image },
     { key: "owner", title: t("columns.owner"), width: 110, render: (_: unknown, row) => row.owner },
     { key: "created_at", title: t("columns.created"), width: 150, render: (_: unknown, row) => formatTime(row.created_at) },
     {

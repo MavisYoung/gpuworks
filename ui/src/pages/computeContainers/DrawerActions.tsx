@@ -9,7 +9,7 @@ import type { ContainerActions } from "./useContainerActions";
 export default function DrawerActions({ container, actions, onStartWith, onKeep, onSave, onMove, onDeleted }: {
   container: ComputeContainer;
   actions: ContainerActions;
-  /** This and onMove are undefined until it is known what the site offers. */
+  /** This and onMove are undefined until it is known what the site offers; a privileged container always starts with its whole node. */
   onStartWith?: () => void;
   onKeep: () => void;
   onSave: () => void;
