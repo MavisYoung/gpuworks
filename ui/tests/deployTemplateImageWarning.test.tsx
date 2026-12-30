@@ -36,6 +36,20 @@ function renderSummary(i18n: Parameters<typeof I18nextProvider>[0]["i18n"], resu
 }
 
 for (const language of ["en", "zh"] as const) {
+  test(`parser warnings name the selected image and the tokenizer markers (${language})`, async () => {
+    const { i18n } = await createI18n(["deploy"], language);
+    const image = "gpuworks/gpuworks-runner:cuda13.0-vllm0.34.0-r1";
+    renderSummary(i18n, evaluated([
+      { code: "IMAGE_PARSER_UNSUPPORTED", params: { image, parser: "qwen4" } },
+      { code: "REASONING_PARSER_TOKENS_UNVERIFIED", params: { parser: "qwen3" } },
+    ]));
+    const text = screen.getAllByRole("alert").map((a) => a.textContent).join(" ");
+    for (const value of [image, "qwen4", "qwen3", "<think>", "</think>"]) {
+      assert.ok(text.includes(value), text);
+    }
+    assert.match(text, language === "en" ? /tokenizer/ : /分词器/);
+  });
+
   test(`a template run on another image says where its arguments were validated and restores that image (${language})`, async () => {
     const { i18n } = await createI18n(["deploy"], language);
     const form = renderSummary(i18n, evaluated([{ code: "TEMPLATE_IMAGE_OVERRIDDEN", params: { image: templateImage, requested: chosenImage } }]));
