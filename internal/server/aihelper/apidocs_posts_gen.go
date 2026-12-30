@@ -87,7 +87,7 @@ var postRouteDocs = map[string]string{
 
 	"POST /api/v1/compute-containers/{}/ports": "声明一个端口 `{\"port\":8888,\"name\":\"Jupyter\",\"protocol\":\"http\",\"visibility\":\"private\"}`，不用重启",
 
-	"POST /api/v1/compute-containers/{}/ports/{}/open": "从浏览器打开一个 HTTP 端口。公开端口返回 `{\"url\":…}`，直接打开；仅自己可见的返回 `{\"url\":…,\"ticket\":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING`",
+	"POST /api/v1/compute-containers/{}/ports/{}/open": "从浏览器打开一个 HTTP 端口。公开端口返回 `{\"url\":…}`，直接打开；其他的返回 `{\"url\":…,\"ticket\":…}`，在一分钟内用表单把字段 `ticket` POST 到 `url`，只能用一次，浏览器随后登录到这个端口。容器没有运行时 409 `COMPUTE_CONTAINER_STATE_CONFLICT`，站点没有入口 409 `COMPUTE_CONTAINER_ENTRY_OFF`，端口池用完 409 `COMPUTE_CONTAINER_ENTRY_WAITING`",
 
 	"POST /api/v1/compute-containers/{}/restart": "原地重启，卡不变",
 

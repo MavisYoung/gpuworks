@@ -2451,7 +2451,6 @@ A compute container is one person's development container with whole cards of it
 | PATCH | `/api/v1/compute-containers/{id}/ports/{port}` | Change who may open it: `{"visibility":"public"}`, `private`, or `{"visibility":"password","password":"…"}`. The password has 8 to 128 bytes, is stored hashed and never answered; after a change, browsers let in by the old one are asked again. HTTP ports only; creating a container and declaring a port take the same fields. On a site that allows no public ports both `public` and `password` answer 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF` | JWT |
 | DELETE | `/api/v1/compute-containers/{id}/ports/{port}` | Withdraw a port | JWT |
 | POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | Open an HTTP port in the browser. A public port answers `{"url":…}`, to go to; the others `{"url":…,"ticket":…}`: post the form field `ticket` to `url` within a minute, once, and the browser is signed in to the port. A container that does not run answers 409 `COMPUTE_CONTAINER_STATE_CONFLICT`, a site without an entry 409 `COMPUTE_CONTAINER_ENTRY_OFF`, a used-up port pool 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | login session (no platform token) |
-| POST | `/api/v1/compute-containers/{id}/ports/{port}/open` | Open an HTTP port in the browser. A public port answers `{"url":…}`, to go to; a private one `{"url":…,"ticket":…}`: post the form field `ticket` to `url` within a minute, once, and the browser is signed in to the port. A container that does not run answers 409 `COMPUTE_CONTAINER_STATE_CONFLICT`, a site without an entry 409 `COMPUTE_CONTAINER_ENTRY_OFF`, a used-up port pool 409 `COMPUTE_CONTAINER_ENTRY_WAITING` | login session (no platform token) |
 | PUT | `/api/v1/compute-containers/{id}/network` | Give this container a network setting of its own `{"mode":"internet","allow_networks":["10.0.8.0/24"],"deny_networks":[]}`, which replaces the site's rules; `mode` is `open`, `internet` or `allowlist`, as the site's `network_mode`, and `site` goes back to the site's rules. It takes effect within seconds, without a restart. Platform administrators only. A wrong value 400 `COMPUTE_CONTAINER_POLICY_INVALID` (`params.detail`) | JWT |
 | PUT | `/api/v1/compute-containers/{id}/ssh-keys` | Replace the caller's own keys on the container `{"ssh_key_ids":[7]}`; those of other accounts stay. It takes effect at once, without a restart. An administrator adds their own key to somebody else's container this way, and the owner sees it. A key of another account answers 404 `COMPUTE_CONTAINER_NOT_FOUND` | JWT |
 | GET | `/api/v1/compute-containers/{id}/logs` | The container's log stream (SSE), as an instance's | JWT |
@@ -3805,7 +3804,7 @@ An unknown `target_vendor` on `/api/v1/engines` returns 400. If custom-command f
 
 <!-- translation-source-sha256: 79440368f3589368e39f1d8b01a29095516d6905b71bf828aebfdff080c00a56 ## Web Terminal -->
 
-<!-- translation-source-sha256: 01dd493394792b19d47210ff1782033a2994009d437491aa6c15a77d87a7d4f4 ## Compute containers -->
+<!-- translation-source-sha256: 951f6c70fe590b0732def700b1b800359efa21d18651067e1ea216fb7b2c578c ## Compute containers -->
 
 <!-- translation-source-sha256: 67bb8828ee5d3466a3d7573708eb16610d32c69ad9a4aa5e777aaa2e29e989f5 ## Networks -->
 

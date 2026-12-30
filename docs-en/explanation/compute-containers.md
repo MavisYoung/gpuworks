@@ -132,7 +132,7 @@ A node with compute containers or local data volumes on it cannot be deleted; de
 
 ## Isolation
 
-Containers are on a bridge of their own. They cannot reach each other, the node itself or the cloud metadata address. An administrator chooses what else they reach:
+Containers are on a bridge of their own. They cannot reach each other, the node itself or the cloud metadata address. When the server runs on the same machine, its own ports are the exception. An administrator chooses what else they reach:
 
 - **Open** (the default): everything but the networks the administrator denies.
 - **Internet only**: no internal address either (`10.0.0.0/8`, `100.64.0.0/10`, `172.16.0.0/12`, `192.168.0.0/16`).
@@ -172,4 +172,4 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 13f820c44c261ec734707e27b15c4194adace5d1f2066c0dd2ed863a2644b442 ## Permissions -->
 
-<!-- translation-source-sha256: f45c3ea34ef89147a6c968dd3d3963ece37a8a6b1c17a0b7dba40e8a66267ff5 ## Isolation -->
+<!-- translation-source-sha256: 8a37bed8749d559a5e4c37b8f0d7c83ffd656fe372c508934bb3268acfd13973 ## Isolation -->
