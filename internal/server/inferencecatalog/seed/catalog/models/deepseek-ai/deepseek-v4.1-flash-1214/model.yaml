@@ -1656,6 +1656,9 @@ specs:
     name: (^|[^A-Za-z0-9])BW(?:[_ -]?[0-9]+)?([^A-Za-z0-9_-]|$)
   shm_bytes: 274877906944
   memlock_unlimited: true
+  # Engram calls get_mempolicy during host allocation under Docker's default seccomp profile.
+  docker_args:
+  - --cap-add=SYS_NICE
   start_timeout_sec: 3600
   args:
   - --trust-remote-code

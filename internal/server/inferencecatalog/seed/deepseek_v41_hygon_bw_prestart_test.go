@@ -4,12 +4,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestDeepSeekV41HygonBWVisionRouting(t *testing.T) {
 	_, spec := catalogSpec(t, "deepseek-ai/deepseek-v4.1-flash-1214", "w4a8-sglang-hygon-bw-dp8-dspark")
+	if !slices.Equal(spec.DockerArgs, []string{"--cap-add=SYS_NICE"}) {
+		t.Fatalf("unexpected Engram runtime options: %v", spec.DockerArgs)
+	}
 	python, err := exec.LookPath("python3")
 	if err != nil {
 		python, err = exec.LookPath("python")
