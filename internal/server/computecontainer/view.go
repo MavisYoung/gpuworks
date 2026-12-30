@@ -7,6 +7,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 	"gpuworks.ai/gpuworks/internal/server/messages"
+	"gpuworks.ai/gpuworks/internal/server/serverconfig"
 )
 
 // Entry is how the site lets users in from outside: the SSH gateway and the
@@ -20,6 +21,14 @@ type Entry interface {
 	// Ticket signs login, a console session, in to a private port: where the
 	// browser posts it, and the ticket.
 	Ticket(cc ccrow.ComputeContainer, p ccrow.Port, login string) (address, ticket string)
+	// Pool are the server's ports the HTTP ports are reached at, none when
+	// each has a host name, and those of them this server could not listen
+	// on, which are given to no container.
+	Pool() (pool ccrow.PortRange, unserved []int)
+	// Check refuses settings of the entry this server cannot serve.
+	Check(settings serverconfig.ComputeContainers) error
+	// State is what became of the settings on this server.
+	State() dto.ComputeContainerEntryState
 }
 
 // noEntry is a site that offers no way in from outside.
@@ -34,6 +43,12 @@ func (noEntry) Port(ccrow.ComputeContainer, ccrow.Port) (address, unavailable st
 func (noEntry) Ticket(ccrow.ComputeContainer, ccrow.Port, string) (address, ticket string) {
 	return "", ""
 }
+
+func (noEntry) Pool() (ccrow.PortRange, []int) { return ccrow.PortRange{}, nil }
+
+func (noEntry) Check(serverconfig.ComputeContainers) error { return nil }
+
+func (noEntry) State() dto.ComputeContainerEntryState { return dto.ComputeContainerEntryState{} }
 
 // names are the names the rows of one answer refer to, read in one go.
 type names struct {
@@ -71,6 +86,9 @@ func (s *Service) namesOf(list []ccrow.ComputeContainer) (names, error) {
 	byTenant := map[uint][]string{}
 	for _, cc := range list {
 		users, nodes = append(users, cc.UserID), append(nodes, cc.NodeID)
+		for _, k := range cc.Keys {
+			users = append(users, k.UserID)
+		}
 		if cc.VolumeID != "" {
 			byTenant[cc.TenantID] = append(byTenant[cc.TenantID], cc.VolumeID)
 		}
@@ -134,7 +152,7 @@ func (s *Service) show(c Caller, policy ccrow.Policy, n names, cc ccrow.ComputeC
 		Image: cc.Image, Template: cc.Template,
 		GPU:       dto.ComputeContainerGPU{Vendor: cc.Want.Vendor, Model: cc.Want.Model, Count: cc.Want.Count, Indexes: []int{}},
 		CPUMillis: cc.CPUMillis, MemoryBytes: cc.MemoryBytes,
-		Mounts: []dto.ComputeContainerMount{}, Ports: []dto.ComputeContainerPort{}, Actions: []string{},
+		Mounts: []dto.ComputeContainerMount{}, Ports: []dto.ComputeContainerPort{}, SSHKeys: []dto.ComputeContainerSSHKey{}, Actions: []string{},
 		WaitDeadline: cc.WaitDeadline, IdleSince: cc.IdleSince,
 		CreatedAt: cc.CreatedAt, StartedAt: cc.StartedAt, StoppedAt: cc.StoppedAt,
 	}
@@ -156,9 +174,15 @@ func (s *Service) show(c Caller, policy ccrow.Policy, n names, cc ccrow.ComputeC
 	}
 	if st, ok := s.live.get(cc.ID); ok {
 		out.SystemDiskBytes, out.Unisolated = st.SystemDiskBytes, st.Unisolated != ""
+		if cc.State == proto.ComputeContainerRunning {
+			out.ProgramExitCode = st.ProgramExitCode
+		}
 	}
 	for _, a := range Actions(c, cc) {
 		out.Actions = append(out.Actions, string(a))
+	}
+	for _, k := range cc.Keys {
+		out.SSHKeys = append(out.SSHKeys, dto.ComputeContainerSSHKey{ID: k.ID, Name: k.Name, Fingerprint: k.Fingerprint, OwnerID: k.UserID, Owner: n.users[k.UserID]})
 	}
 	out.SSHCommand, out.SSHConfig = s.Entry.SSH(cc)
 	for _, p := range cc.Ports {

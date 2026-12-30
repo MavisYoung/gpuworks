@@ -38,7 +38,8 @@ type fakeContainer struct {
 // Remove keeps quiet about one, Commit copies the writable layer to an image
 // (mounts are never in it), and every call can be made to fail.
 type fakeDriver struct {
-	runtime.Driver // calls nothing here implements panic
+	noEntrypoint   bool // images have only a command
+	runtime.Driver      // calls nothing here implements panic
 
 	mu         sync.Mutex
 	containers map[string]*fakeContainer
@@ -325,7 +326,10 @@ func (d *fakeDriver) InspectImage(_ context.Context, ref string) (runtime.ImageI
 		return runtime.ImageInspection{}, runtime.ErrImageNotFound
 	}
 	size := d.imageSize[ref]
-	in := runtime.ImageInspection{ID: "sha256:" + ref, RuntimeSizeBytes: &size}
+	in := runtime.ImageInspection{ID: "sha256:" + ref, RuntimeSizeBytes: &size, Entrypoint: []string{"/entry"}, Cmd: []string{"serve", "--all"}}
+	if d.noEntrypoint {
+		in.Entrypoint = nil
+	}
 	if d.noSize {
 		in.RuntimeSizeBytes = nil
 	}
@@ -506,6 +510,7 @@ type harness struct {
 	rec     *recorder
 	quota   *fakeQuota
 	storage string
+	proc    string // the host's /proc
 
 	mu       sync.Mutex
 	grants   [][]int
@@ -520,7 +525,13 @@ func newHarness(t *testing.T, tweak ...func(*Config)) *harness {
 	h := &harness{d: newFakeDriver(), host: &fakeHost{rules: map[string][]string{}}, rec: &recorder{}, quota: &fakeQuota{},
 		storage: t.TempDir()}
 	h.d.images["example/dev:1"] = map[string]string{"/etc/os-release": "busybox"}
+	h.proc = t.TempDir()
+	executable := filepath.Join(t.TempDir(), "gpuworks-agent")
+	if err := os.WriteFile(executable, []byte("the agent"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	h.cfg = Config{
+		Executable: executable, ProcRoot: h.proc,
 		Driver: func() runtime.Driver { return h.d }, Report: h.rec.report, StateDir: t.TempDir(),
 		StorageRoot: func(id uint) (storagefiles.Root, error) {
 			if id != 2 {
@@ -563,7 +574,7 @@ func newHarness(t *testing.T, tweak ...func(*Config)) *harness {
 			return a, nil
 		},
 		Quota: h.quota,
-		Poll:  5 * time.Millisecond, Backoff: 5 * time.Millisecond, FilterEvery: time.Hour,
+		Poll:  5 * time.Millisecond, Backoff: 5 * time.Millisecond, ModelWait: 20 * time.Millisecond, FilterEvery: time.Hour,
 		MeasureEvery: time.Hour, MeasureTick: time.Hour, StatsEvery: time.Hour,
 	}
 	for _, f := range tweak {
@@ -591,7 +602,7 @@ func (h *harness) spec() proto.ComputeContainer {
 	return proto.ComputeContainer{
 		ID: ccID, Name: "alice-dev", Desired: proto.ComputeContainerDesiredRunning, Generation: 1, Binding: 1,
 		Image:      "example/dev:1",
-		Entrypoint: []string{"/bin/sh"}, Command: []string{"-c", "sleep infinity"},
+		RunProgram: true, Entrypoint: []string{"/bin/sh"}, Command: []string{"-c", "sleep infinity"},
 		Env:        map[string]string{"JUPYTER_TOKEN": "t"},
 		Mounts:     []proto.ComputeContainerMount{{StorageID: 2, Rel: "volumes/alice", Target: "/workspace", Volume: true, LimitBytes: 1 << 30}},
 		GPUIndexes: []int{1, 3}, GPUIdents: []string{"GPU-b", "GPU-d"},

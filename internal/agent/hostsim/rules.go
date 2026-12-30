@@ -105,7 +105,8 @@ var rpcRules = map[string]rule{
 	proto.RPCKubeNodesSelected: refuse,
 
 	// A compute container is a real one, with a network on the host.
-	proto.RPCComputeContainerVolumeFiles: refuse,
+	proto.RPCComputeContainerVolumeFiles:  refuse,
+	proto.RPCComputeContainerImageProgram: refuse,
 }
 
 // streamRules classifies every stream kind (TestEveryStreamIsClassified): a
@@ -140,6 +141,9 @@ var streamRules = map[string]rule{
 var refusedCaps = map[string]bool{
 	proto.CapPeerRelayV1:             true,
 	proto.CapWebterm:                 true,
+	proto.CapWebtermPolicy:           true,
+	proto.CapWebtermHost:             true,
+	proto.CapWebtermContainerAllow:   true,
 	proto.CapComputeContainers:       true,
 	proto.CapWebtermContainer:        true,
 	proto.CapWebtermContainerUdocker: true,

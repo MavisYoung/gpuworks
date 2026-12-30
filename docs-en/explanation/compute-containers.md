@@ -1,6 +1,6 @@
 # Compute Containers
 
-A compute container is a long-lived development environment: choose an image and GPUs, create it once, then stop and start it at any time and keep the files. It differs from a deployment, whose instances the platform creates again whenever it needs to; a compute container is never created again. For the design decisions see [ADR 0173](../adr/0173-native-compute-containers.md), for the interface the [REST API](../reference/api.md).
+A compute container is a long-lived development environment: choose an image and GPUs, create it once, then stop and start it at any time and keep the files. It differs from a deployment, whose instances the platform creates again whenever it needs to; a compute container is never created again. For the design decisions see [ADR 0173](../adr/0173-native-compute-containers.md), for the interface the [REST API](../reference/api.md), and for how to create one and connect to it [Use Compute Containers](../how-to/use-compute-containers.md).
 
 ## Three Objects
 
@@ -8,7 +8,7 @@ A compute container is a long-lived development environment: choose an image and
 |---|---|---|
 | Container | The system disk: installed software, changed files | Its owner or an administrator deletes it |
 | Data volume | The directory mounted at `/workspace`, with an optional size limit | Deleted on its own, into the trash first; refused while a container uses it |
-| Saved image | The system disk at one moment | A platform administrator deletes it in the image catalog |
+| Saved image | The system disk at one moment | Its owner or an administrator deletes it; refused while a container was made from it |
 
 Deleting a container deletes neither its data volume nor its saved images. The next container can use the same data volume.
 
@@ -23,9 +23,21 @@ When a data volume is deleted, its node renames the directory into the trash of 
 - A volume in the trash does not hold its name. If the name was taken meanwhile, restore it under another.
 - While its node is offline, moving and erasing wait until it is connected again.
 
+## How Many of Each
+
+By default one person keeps at most 10 data volumes, those in the trash included, and 10 saved images. An administrator can change this; 0 is no limit. At the limit no more can be made; those that exist stay.
+
 ## What an Image Needs
 
-A container runs its image's own command, or one given when it is created. When that command ends, the container stops. Images whose default command is a shell or the Python interpreter, such as `ubuntu` and `pytorch/pytorch`, keep running on docker nodes. nerdctl nodes cannot do this: give a command that does not end, such as `sleep infinity`.
+Any Linux image works. It needs neither sshd nor a command that keeps running.
+
+The first process of a container is the platform's own program, which the node mounts read-only. It does three things:
+
+- It runs an SSH server that listens only on `127.0.0.1:39022` in the container; the SSH entry forwards to it. An sshd of the image can use port 22 as usual.
+- At every start it runs what was chosen when the container was created: the image's own start command, one the user wrote, or nothing. When the program ends, the container does not stop, and the platform shows the exit code.
+- When the container stops, it tells the program first and then ends the other processes.
+
+A saved image does not contain this program and has the original image's command.
 
 ## Starting and Stopping
 
@@ -41,13 +53,19 @@ The container runtime keeps the directories an image declares with `VOLUME` in v
 
 There is one queue per vendor and model, first come first served. When GPUs come free, the earliest request gets them; a request for several GPUs gathers them on one node only and does not hold back the free GPUs of the whole cluster. A wait longer than the limit (24 hours by default) ends.
 
-By default an account holds at most 4 GPUs and has at most 5 containers. Administrators can change the default and give an account a quota of its own.
+By default an account holds at most 4 GPUs and has at most 5 containers. Administrators can change the default and give an account a quota of its own. Several requests of one person can wait at once, but the free cards kept for them stay within that person's quota. A disabled account's requests are given no more cards.
 
-A GPU has one holder at a time: no inference instance is placed on a GPU a compute container holds, and no compute container gets a GPU an inference instance uses.
+A GPU has one holder at a time: no inference instance is placed on a GPU a compute container holds, and no compute container gets a GPU an inference instance uses. Inference goes first: the GPUs of a replica that crashed are kept 5 minutes for its deployment to launch it again before a waiting container gets them, unless the deployment is stopped.
 
 ## CPU and Memory
 
-Each GPU brings a fixed share of the node's CPU and memory: (total − system reserve) ÷ number of GPUs. A container without GPUs has a fixed size (2 cores and 8 GiB by default). Going over the memory limit affects that container only.
+CPU and memory go by the GPUs, not by the node, so the same request is the same size on every machine: each GPU brings 8 cores and as much memory as it has of its own, but at least 32 GiB. A container without GPUs gets 2 cores and 8 GiB. When creating or starting one you can ask for another CPU and memory, up to twice the default. Administrators set these defaults and the factor.
+
+- **Memory is never oversold.** A node first keeps the system reserve (10% by default) and gives the rest to containers, those without GPUs included; when too little is left, a request goes to another node or waits. Memory used by inference instances is not counted: raise the reserve where both share a machine.
+- **CPU can be shared.** Where a machine has too few cores, a container's limit is all the cores the node can give, and containers slow each other down when all are busy.
+- **A machine with little memory may not have enough for all its GPUs.** Eight 80 GiB GPUs need 640 GiB by default, so a 512 GiB machine has room for 5. The console says so when you create a container; ask for less memory, or have an administrator lower the ratio.
+
+Going over the memory limit affects that container only.
 
 ## Idle Stop
 
@@ -70,23 +88,33 @@ A node with compute containers or local data volumes on it cannot be deleted; de
 
 ## Isolation
 
-Containers are on a bridge of their own. They cannot reach each other, the node itself, the cloud metadata address, or the networks an administrator denies. The platform names the subnet of the bridge and does not leave it to Docker, which takes one of 172.16.0.0/12 and can cut a node off from a site that uses those addresses: a node takes the first `/22` of `container_network` (`100.96.0.0/16` by default) that overlaps none of its routes, and refuses to start the container, saying why, when there is none. When the rules cannot be put in place, the container is marked as not isolated.
+Containers are on a bridge of their own. They cannot reach each other, the node itself or the cloud metadata address. An administrator chooses what else they reach:
+
+- **Open** (the default): everything but the networks the administrator denies.
+- **Internet only**: no internal address either (`10.0.0.0/8`, `100.64.0.0/10`, `172.16.0.0/12`, `192.168.0.0/16`).
+- **Allowlist only**: nothing but the networks on the allowlist.
+
+The allowlist applies in every mode. The node's DNS servers always resolve names. iptables on the node enforces the rules, for every protocol.
+
+The platform names the subnet of the bridge and does not leave it to Docker, which takes one of 172.16.0.0/12 and can cut a node off from a site that uses those addresses: a node takes the first `/22` of `container_network` (`100.96.0.0/16` by default) that overlaps none of its routes, and refuses to start the container, saying why, when there is none. When the rules cannot be put in place, the container is marked as not isolated.
 
 Containers share the node's kernel. This isolation suits people of one organization who trust each other; it is not a security boundary against strangers.
 
-<!-- translation-source-sha256: 3026c63d7397636a0086b2e978f6de2617f5cbfcd6ea9042dca9275ae1180939 # Compute Containers -->
+<!-- translation-source-sha256: 4fa4971bcd8cbe4ea9fc76a3dfcefdfb1f679ae40be9fed5d6f97433142f0e50 # Compute Containers -->
 
-<!-- translation-source-sha256: 7ec31e17d6c51241b407ebcd83b5be8d827f0359ae364ac62d5c244db15f6401 ## Three Objects -->
+<!-- translation-source-sha256: 4946c5e4f45e119b5d1eecc7ec2cb76cbb74403fb4b7e9f2a651c69327594410 ## Three Objects -->
 
 <!-- translation-source-sha256: b2d061a425da23fda6541b8d30ad97558093c9908e5785ee84d10e9f5fc92e90 ## The Trash of Data Volumes -->
 
-<!-- translation-source-sha256: 199bb184fe7011e36ec2ac7613f3e496c5db00ad5fba96aff7f989c7820969bd ## What an Image Needs -->
+<!-- translation-source-sha256: 2af0ac254fbca97d8ce9317f34f68f6b09e73bfeec984227e6a6d940f75c688a ## How Many of Each -->
+
+<!-- translation-source-sha256: 3396e8f3e02108a14f84685e719a547859212ffa3e4b9f4074483b2c3b8ca8a5 ## What an Image Needs -->
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 
-<!-- translation-source-sha256: 744fdc4f40cd2c791ab72805412a550ea8a8cd6ce57c41566b8f11f1437f98e7 ## Queue and Quota -->
+<!-- translation-source-sha256: a23b088cacbad7bbb90df88bb258165f4c8f9d66c378d577964eb6abddba3947 ## Queue and Quota -->
 
-<!-- translation-source-sha256: 30c629ae530050aa29362a6853742bb83551c6c7c2979ec53e5c619c922babe8 ## CPU and Memory -->
+<!-- translation-source-sha256: 2f71c06e012c19c7ca76789427f642b5de500d6b4c4114ddf5e64df15aa1d1d8 ## CPU and Memory -->
 
 <!-- translation-source-sha256: 2a4268b4de32124d891080f73c69e35b27cc43be9d2a5a5957281ccf568a53fa ## Idle Stop -->
 
@@ -94,4 +122,4 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: b17bfb9234ec64be09d93c1753ac09279826dcca60604addde0f05666e3a064e ## Permissions -->
 
-<!-- translation-source-sha256: 68161878e4fd0de44302a81903c1b276f905e59a916d6be193acc904fda19341 ## Isolation -->
+<!-- translation-source-sha256: ca74248d0d9a7b4a398165adddb1e4adc1cdf544e079eec501d091502f5b1331 ## Isolation -->

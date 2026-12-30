@@ -84,10 +84,42 @@
   }
 }
 
+/* With the red theme colour a filled delete button looks like any other
+   primary button, so it is drawn as an outline. */
+[data-theme-color="cinnabar"] [data-slot="button"]:has(> [data-slot="button-background"]:is(.bg-destructive-action, .bg-destructive-action-active)) {
+  color: var(--fg-danger);
+}
+[data-theme-color="cinnabar"] [data-slot="button"] > [data-slot="button-background"]:is(.bg-destructive-action, .bg-destructive-action-active) {
+  border: 1px solid var(--danger-border);
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-theme-color="cinnabar"] [data-slot="button"]:hover:not(:disabled, [aria-disabled="true"]) > [data-slot="button-background"]:is(.bg-destructive-action, .bg-destructive-action-active) {
+  background-color: var(--danger-surface);
+}
+
+/* Zeron charts inherit their line and area colour from the SVG. */
+[data-slot="metric-card-chart"] { color: var(--chart-1); }
+
 /* Restore markers on plain lists while allowing list utilities to win. */
 @layer base {
   ul:not([data-slot]) { list-style: disc; }
   ol:not([data-slot]) { list-style: decimal; }
+}
+
+/* Keep deployment labels readable even at the brightest (yellow) and darkest (blue) hues. */
+:root {
+  --deployment-lightness: 29%;
+}
+.dark {
+  --deployment-lightness: 64%;
+}
+
+/* While the theme changes (theme/colorMode.ts), and while a report is captured in it. */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
 }
 
 /* The switch behind vite-browser-floor.ts: `var(--when-light, a) var(--when-dark, b)`
@@ -154,6 +186,11 @@ pre,
 /* A name that opens a drawer is a link button; in a row it reads like the links beside it. */
 [data-slot="table-cell"] [data-slot="button"].underline:not(:hover, :focus-visible) { text-decoration-line: none; }
 
+/* The checked track uses brand, which can be lighter than primary-action. */
+[data-slot=switch-control][aria-checked="true"] [data-slot=switch-thumb] {
+  background-color: var(--fg-on-brand);
+}
+
 [data-slot=switch-control] {
   --secondary-action: color-mix(in srgb, var(--fg-subtle) 75%, var(--surface-floating));
   --secondary-action-hover: var(--fg-subtle);
@@ -169,6 +206,21 @@ pre,
   background-color: color-mix(in srgb, var(--fg-default) 7%, var(--surface-floating));
   color: var(--fg-subtle);
   opacity: 1;
+}
+
+/* Zeron measures the row for highlights. Let wrapped content grow that row,
+   keeping each density's single-line height and leaving h-auto callers alone. */
+:is(
+  [data-slot="combobox-item"],
+  [role="option"][data-proximity-index],
+  :is([role="menuitem"], [role="menuitemradio"])[data-proximity-index]
+):is(.h-control-md, .h-control-lg, .h-control-xl) {
+  height: auto;
+  padding-block: var(--spacing);
+
+  &.h-control-md { min-height: var(--control-height-md); }
+  &.h-control-lg { min-height: var(--control-height-lg); }
+  &.h-control-xl { min-height: var(--control-height-xl); }
 }
 
 @layer base {

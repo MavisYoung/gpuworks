@@ -78,25 +78,32 @@ func (m *Manager) applyFilterLocked(ctx context.Context) {
 	m.net.mu.Lock()
 	policy := m.net.policy
 	m.net.mu.Unlock()
-	p := ccnet.Policy{NodePorts: policy.NodePorts}
 	var problems []string
-	for _, cidr := range policy.Deny {
-		prefix, err := netip.ParsePrefix(cidr)
-		if err != nil || !prefix.Addr().Is4() {
-			problems = append(problems, fmt.Sprintf("the denied network %q is not an IPv4 prefix", cidr))
-			continue
+	prefixes := func(list []string) (out []netip.Prefix) {
+		for _, cidr := range list {
+			prefix, err := netip.ParsePrefix(cidr)
+			if err != nil || !prefix.Addr().Is4() {
+				problems = append(problems, fmt.Sprintf("the network %q is not an IPv4 prefix", cidr))
+				continue
+			}
+			out = append(out, prefix)
 		}
-		p.Deny = append(p.Deny, prefix)
+		return out
 	}
+	p := ccnet.Policy{NodePorts: policy.NodePorts, Allow: prefixes(policy.Allow), Deny: prefixes(policy.Deny)}
 	run := func(ctx context.Context, stdin, name string, args ...string) (string, error) {
 		ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 		defer cancel()
 		return m.cfg.Command(ctx, stdin, name, args...)
 	}
+	p.Resolvers = ccnet.Resolvers(ctx, run)
 	if err := ccnet.EnsureFilter(ctx, run, p); err != nil {
 		if ctx.Err() != nil {
 			return
 		}
+		problems = append(problems, err.Error())
+	}
+	if err := ccnet.IsolatePorts("/"); err != nil {
 		problems = append(problems, err.Error())
 	}
 	reason := boundMessage(strings.Join(problems, "; "))
@@ -142,7 +149,7 @@ func (m *Manager) ensureNetwork(ctx context.Context, driver runtime.Driver) erro
 		}
 		ensure := func() error { return ccnet.EnsureNetwork(ctx, run, command[0], pool) }
 		if cni, ok := driver.(runtime.CNINetworker); ok {
-			ensure = func() error { return ccnet.EnsureCNINetwork(ctx, run, command[0], cni.CNIConfigDir(), pool) }
+			ensure = func() error { return ccnet.EnsureCNINetwork(ctx, run, command[0], cni.CNIConfigFile, pool) }
 		}
 		if err := ensure(); err != nil {
 			if ctx.Err() != nil {
@@ -181,8 +188,9 @@ func (m *Manager) unisolated(ctx context.Context) string {
 	return m.net.unisolated
 }
 
-// refilter applies the filter again after a container started: a CNI plugin
-// puts its chain on top of the parent chain when it sets the first one up.
+// refilter applies the filter again after a container started: its port of the
+// bridge is new, and a CNI plugin puts its chain on top of the parent chain when
+// it sets the first one up.
 func (m *Manager) refilter(ctx context.Context) {
 	m.net.op.Lock()
 	defer m.net.op.Unlock()

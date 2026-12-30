@@ -21,7 +21,7 @@ export interface SettingsCard {
 export const SHOW_TEMPLATE_REPOSITORY_SETTINGS = false;
 
 export const SETTINGS_CARDS: readonly SettingsCard[] = [
-  { anchor: "branding", category: "general", titleKey: "branding.title", termKeys: ["branding.logo", "branding.productName", "branding.consoleTitle", "branding.loginDescription"] },
+  { anchor: "branding", category: "general", titleKey: "branding.title", termKeys: ["branding.logo", "branding.themeMode", "branding.themeColor", "branding.productName", "branding.consoleTitle", "branding.loginDescription"] },
   { anchor: "experience", category: "general", titleKey: "experience.title", termKeys: ["experience.reset", "experience.changePassword"] },
   { anchor: "access-address", category: "access", titleKey: "accessAddress.title", termKeys: ["accessAddress.url", "accessAddress.check", "accessAddress.convergence"] },
   { anchor: "listen", category: "access", titleKey: "listen.title", termKeys: ["listen.console", "listen.agent", "listen.gateway"] },
@@ -35,6 +35,13 @@ export const SETTINGS_CARDS: readonly SettingsCard[] = [
   { anchor: "deployment", category: "inference", titleKey: "deployment.title", termKeys: ["deployment.startTimeout", "deployment.foreignHeadroom"] },
   { anchor: "request-priority", category: "inference", titleKey: "priority.title", termKeys: ["priority.class"] },
   { anchor: "orphan-cleanup", category: "inference", titleKey: "orphanCleanup.title", termKeys: ["orphanCleanup.enabled"] },
+  { anchor: "compute-container-nodes", category: "compute-containers", titleKey: "computeContainers.nodes.title", termKeys: ["computeContainers.nodes.maxGpus", "computeContainers.nodes.maxContainers"] },
+  { anchor: "compute-container-entry", category: "compute-containers", titleKey: "computeContainers.entry.title", termKeys: ["computeContainers.entry.ssh", "computeContainers.entry.http"] },
+  { anchor: "compute-container-size", category: "compute-containers", titleKey: "computeContainers.size.title", termKeys: ["computeContainers.size.cpuPerGpu", "computeContainers.size.minMemory", "computeContainers.size.maxPercent"] },
+  { anchor: "compute-container-network", category: "compute-containers", titleKey: "computeContainers.network.title", termKeys: ["computeContainers.network.allow", "computeContainers.network.deny", "computeContainers.network.publicPorts"] },
+  { anchor: "compute-container-env", category: "compute-containers", titleKey: "computeContainers.env.title", termKeys: [] },
+  { anchor: "compute-container-keeping", category: "compute-containers", titleKey: "computeContainers.keeping.title", termKeys: ["computeContainers.keeping.idle", "computeContainers.keeping.wait", "computeContainers.keeping.trash", "computeContainers.keeping.volumeLimit"] },
+  { anchor: "compute-container-shared", category: "compute-containers", titleKey: "computeContainers.shared.title", termKeys: [] },
   { anchor: "pull-rules", category: "pull", tab: "pull-rules", titleKey: "pull.tabs.rules", termKeys: ["pull.fields.match", "pull.fields.endpoints"] },
   { anchor: "pull-proxies", category: "pull", tab: "pull-proxies", titleKey: "pull.tabs.proxies", termKeys: ["pull.fields.http_proxy", "pull.fields.https_proxy", "pull.fields.no_proxy"] },
   { anchor: "pull-credentials", category: "pull", tab: "pull-credentials", titleKey: "pull.tabs.credentials", termKeys: ["pull.fields.host", "pull.fields.username"] },

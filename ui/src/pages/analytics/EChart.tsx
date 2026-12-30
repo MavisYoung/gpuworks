@@ -5,6 +5,8 @@ import { DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, T
 import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts";
 import { useTranslation } from "react-i18next";
+import { chartOption } from "../../theme/chartTheme";
+import { useColorMode } from "../../theme/colorMode";
 
 echarts.use([BarChart, LineChart, HeatmapChart, GridComponent, LegendComponent, TooltipComponent, MarkAreaComponent, VisualMapComponent, DataZoomComponent, CanvasRenderer]);
 
@@ -13,8 +15,10 @@ echarts.use([BarChart, LineChart, HeatmapChart, GridComponent, LegendComponent, 
 // page down with it.
 export default function EChart({ option, height, label }: { option: EChartsOption; height: number; label: string }) {
   const { t } = useTranslation("analytics");
+  const mode = useColorMode();
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ReturnType<typeof echarts.init> | null>(null);
+  const previousOption = useRef<EChartsOption | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -36,12 +40,16 @@ export default function EChart({ option, height, label }: { option: EChartsOptio
       window.removeEventListener("resize", resize);
       chart.dispose();
       chartRef.current = null;
+      previousOption.current = null;
     };
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption(option, true);
-  }, [option]);
+    // Merge a recolour so ECharts retains the legend selection and zoom.
+    // New data still replaces the option to remove obsolete series and axes.
+    chartRef.current?.setOption(chartOption(option, mode), { notMerge: previousOption.current !== option });
+    previousOption.current = option;
+  }, [option, mode]);
 
   useEffect(() => {
     chartRef.current?.resize();

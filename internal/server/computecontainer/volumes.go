@@ -40,11 +40,12 @@ func (s *Service) Volumes(c Caller, mine bool) ([]ccrow.Volume, error) {
 
 // CreateVolume makes a data volume no compute container mounts yet.
 func (s *Service) CreateVolume(c Caller, req dto.ComputeContainerVolumeRequest) (ccrow.Volume, error) {
-	v, err := s.newVolume(c, req, "", s.Store.ComputeContainerPolicy())
+	policy := s.Store.ComputeContainerPolicy()
+	v, err := s.newVolume(c, req, "", policy)
 	if err != nil {
 		return v, err
 	}
-	out, err := c.Writes(c.TenantID).CreateComputeContainerVolume(v)
+	out, err := c.Writes(c.TenantID).CreateComputeContainerVolume(v, policy.MaxVolumes)
 	return out, volumeRefusal(v, err)
 }
 

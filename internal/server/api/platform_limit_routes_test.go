@@ -55,6 +55,7 @@ read GET /api/v1/benchmarks/{id}/report
 read GET /api/v1/community/copies
 read GET /api/v1/community/plans
 read GET /api/v1/community/plans/{plan_id}
+read GET /api/v1/compute-container-images
 read GET /api/v1/compute-container-policy
 read GET /api/v1/compute-container-shared-dirs
 read GET /api/v1/compute-container-volumes
@@ -249,6 +250,7 @@ recovery POST /api/v1/auth/login
 recovery POST /api/v1/auth/login/mfa
 recovery POST /api/v1/auth/logout
 recovery POST /api/v1/auth/password
+recovery POST /api/v1/auth/step-up
 recovery POST /api/v1/diagnostics/bundles
 recovery POST /api/v1/diagnostics/debug-session
 recovery POST /api/v1/kube/conflict
@@ -261,6 +263,8 @@ recovery POST /api/v1/plugins/{id}/rollback
 recovery POST /api/v1/slurm/enroll
 recovery POST /api/v1/slurm/gpu-nodes
 recovery POST /api/v1/tenants/{id}/disable
+recovery POST /api/v1/terminal/sessions/disconnect-all
+recovery POST /api/v1/terminal/sessions/{id}/disconnect
 recovery POST /api/v1/updates/prefetch
 recovery POST /api/v1/updates/server
 recovery POST /api/v1/updates/server/upload

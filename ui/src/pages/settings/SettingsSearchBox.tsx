@@ -28,7 +28,7 @@ export default function SettingsSearch({ items, onPick }: { items: readonly Sear
         onPick(hit.item.anchor);
       }}
     >
-      <ComboboxInput aria-label={t("page.search.label")} placeholder={t("page.search.placeholder")} showTrigger={false} inputClassName="placeholder:text-fg-subtle/60" />
+      <ComboboxInput aria-label={t("page.search.label")} placeholder={t("page.search.placeholder")} showTrigger={false} />
       {query.trim() !== "" && (
         <ComboboxContent className="min-w-80">
           <ComboboxEmpty>{t("page.search.empty")}</ComboboxEmpty>

@@ -23,6 +23,7 @@ type computeContainerRows struct {
 	envs   []ComputeContainerEnv
 	mounts []ComputeContainerMount
 	ports  []ComputeContainerPort
+	keys   []ComputeContainerSSHKey
 	bound  []ComputeContainerBoundCard
 	claims []CardClaim
 }
@@ -40,6 +41,7 @@ func loadComputeContainers(db *gorm.DB, rows []ComputeContainer) ([]ccrow.Comput
 		ids[i], at[r.ID] = r.ID, i
 		out[i] = r.ccrow()
 	}
+	var attached []ComputeContainerSSHKey
 	err := inChunks(ids, func(chunk []string) error {
 		var c computeContainerRows
 		if err := computeContainerChildren(db, chunk).Order("compute_container_id, list, pos").Find(&c.args).Error; err != nil {
@@ -54,6 +56,9 @@ func loadComputeContainers(db *gorm.DB, rows []ComputeContainer) ([]ccrow.Comput
 		if err := computeContainerChildren(db, chunk).Order("compute_container_id, pos").Find(&c.ports).Error; err != nil {
 			return err
 		}
+		if err := computeContainerChildren(db, chunk).Order("compute_container_id, ssh_key_id").Find(&c.keys).Error; err != nil {
+			return err
+		}
 		if err := computeContainerChildren(db, chunk).Order("compute_container_id, gpu_index").Find(&c.bound).Error; err != nil {
 			return err
 		}
@@ -61,9 +66,13 @@ func loadComputeContainers(db *gorm.DB, rows []ComputeContainer) ([]ccrow.Comput
 			return err
 		}
 		c.addTo(out, at)
+		attached = append(attached, c.keys...)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	return out, addSSHKeysTo(db, out, at, attached)
 }
 
 func (c computeContainerRows) addTo(out []ccrow.ComputeContainer, at map[string]int) {
@@ -109,9 +118,10 @@ func (r ComputeContainer) ccrow() ccrow.ComputeContainer {
 		ID: r.ID, TenantID: uint(r.TenantID), UserID: r.UserID, Name: r.Name, NodeID: r.NodeID, Template: r.Template,
 		Desired: r.Desired, State: r.State, Code: r.Code, Message: r.Message,
 		Generation: r.Generation, Binding: r.Binding, Start: r.StartSeq, Created: r.Created,
-		Image: r.Image, VolumeID: r.VolumeID, SSHUser: r.SSHUser, WebPasswordHash: r.WebPasswordHash,
+		Image: r.Image, RunProgram: r.RunProgram, VolumeID: r.VolumeID, SSHUser: r.SSHUser, WebPasswordHash: r.WebPasswordHash,
 		CPUMillis: r.CPUMillis, MemoryBytes: r.MemoryBytes, ShmBytes: r.ShmBytes,
-		Want:      ccrow.Want{Vendor: r.WantVendor, Model: r.WantModel, Count: r.WantCount, NodeID: r.WantNodeID},
+		Want: ccrow.Want{Vendor: r.WantVendor, Model: r.WantModel, Count: r.WantCount, NodeID: r.WantNodeID,
+			Size: ccrow.Size{CPUMillis: r.WantCPUMillis, MemoryBytes: r.WantMemoryBytes}},
 		WaitSince: r.WaitSince, WaitDeadline: r.WaitDeadline, IdleSince: r.IdleSince, KeepUntil: r.KeepUntil,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, StartedAt: r.StartedAt, StoppedAt: r.StoppedAt,
 		Snapshot: ccrow.Snapshot{Seq: r.SnapshotSeq, Name: r.SnapshotName, State: r.SnapshotState,

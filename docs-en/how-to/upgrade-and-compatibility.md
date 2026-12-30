@@ -11,6 +11,10 @@ This guide covers console, command-line, and offline upgrades, along with limita
 - If you use `cann9.2-910b-vllm0.32.0rc1-r1` with memory quotas on Ascend 910B, the server loads a catalog that permits this combination at startup. Cordon unverified nodes before upgrading and resume scheduling only after [verifying quota enforcement](../explanation/dgpu.md).
 - Confirm the load origin and access endpoint for evaluations. A server restart marks unfinished evaluations with server-generated load as failed. This recovery rule does not affect agent-generated load, but interruptions to the gateway, target node, or load-generating node can still affect evaluations.
 - When upgrading the server, ensure that the control plane installation directory has enough space for backups. The upgrade automatically backs up the main database, configuration, master key, and binary. Not all other data is included; see [Backup Scope](../reference/install-layout.md#探活与备份).
+- **Container host access (`allow_container_host_access`) upgrade note**:
+  - **Who is affected**: sites that already turned on `container_host_access` under Settings → Security, and sites using **custom inference templates** that carry host-access options (such as `--privileged`, `--ipc=host`, host directory mounts, or device-switch environment variables).
+  - **What changes**: `server.yaml` adds the machine-level ceiling `allow_container_host_access` defaulting to `false`, so new or cloned deployments carrying these options are refused after the upgrade. Existing deployments keep running, and built-in trusted templates (`upstream`) are unaffected.
+  - **How to keep the old behaviour**: add `allow_container_host_access: true` to `server.yaml`, restart the server, and make sure the switch under **Settings → Network & Security → Security** is on.
 
 ## Upgrade the Server
 
@@ -259,7 +263,7 @@ For options and backup layout, see the [CLI Reference](../reference/cli.md#gpuwo
 
 <!-- translation-source-sha256: de2240a874585c961e840533e91144c4d6f6039756425b0f0dd21e7418ef79ae # Upgrades and Version Compatibility -->
 
-<!-- translation-source-sha256: a0910ae08cddd69e84e36e7aba938852e5be26268b18ea211f76f72a9229404b ## Pre-Upgrade Checks -->
+<!-- translation-source-sha256: 0a424426edc0d856a64f6d43272031d636baafbb906db173e86eadc0ae8e94c5 ## Pre-Upgrade Checks -->
 
 <!-- translation-source-sha256: 9217dd8a2a748c2bff60f62d9d98aaf57c5f7a068c8737e4150e32f67d94ff54 ## Upgrade the Server -->
 

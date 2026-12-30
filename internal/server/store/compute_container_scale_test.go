@@ -91,7 +91,7 @@ func seedComputeContainerFleet(t *testing.T) (ccFixture, []ccrow.Candidate) {
 	batch(&instances)
 	candidates := make([]ccrow.Candidate, len(all))
 	for i, id := range all {
-		candidates[i] = ccrow.Candidate{NodeID: id}
+		candidates[i] = ccrow.Candidate{NodeID: id, MemoryBytes: 1 << 30, NodeMemoryBytes: 1 << 40}
 	}
 	return f, candidates
 }
@@ -196,7 +196,6 @@ func TestComputeContainerStoreAtScale(t *testing.T) {
 			}
 			return f.s.SetComputeContainersIdleAcrossTenants(since)
 		}},
-		{"administrator keys", func() error { _, err := f.s.AdministratorSSHKeysAcrossTenants(); return err }},
 	} {
 		var queries []string
 		trace := &queryRecorder{Interface: logger.Discard, queries: &queries}
