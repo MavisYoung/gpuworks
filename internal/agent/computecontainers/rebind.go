@@ -16,9 +16,9 @@ import (
 // than add one more layer: the overlay storage drivers stop at about 125.
 const flattenLayers = 100
 
-// rebind changes the cards of the stopped container: its writable layer is
+// rebind changes the cards or the network of the stopped container: its writable layer is
 // committed to the binding image, the container removed and created again
-// from that image with the new cards and the volumes its image declares. Everything that can refuse is asked
+// from that image with the new ones and the volumes its image declares. Everything that can refuse is asked
 // before the old container goes.
 func (w *worker) rebind(ctx context.Context, driver runtime.Driver, name string, spec proto.ComputeContainer, mk marker) error {
 	refuse := func(what string, err error) error {
@@ -36,13 +36,13 @@ func (w *worker) rebind(ctx context.Context, driver runtime.Driver, name string,
 	}
 	commit, err := w.committer(ctx, driver, name)
 	if err != nil {
-		return refuse("save the container to change its cards", err)
+		return refuse("save the container to make it again", err)
 	}
 	volumes, err := imageVolumes(ctx, driver, name)
 	if err != nil {
 		return refuse("keep the files in the volumes of the container's image", err)
 	}
-	w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerStarting, Message: "changing the compute container's cards"}, 0, 0)
+	w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerStarting, Message: "making the container again for its new cards or network, with its files"}, 0, 0)
 	if err := w.m.ensureNetwork(ctx, driver); err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (w *worker) rebind(ctx context.Context, driver runtime.Driver, name string,
 		}
 	}
 	if err := commit(ctx, image); err != nil {
-		return refuse("save the container to change its cards", err)
+		return refuse("save the container to make it again", err)
 	}
 	mk.Generation, mk.RebindImage, mk.Volumes = spec.Generation, image, volumes
 	if err := w.m.writeMarker(w.id, mk); err != nil {
