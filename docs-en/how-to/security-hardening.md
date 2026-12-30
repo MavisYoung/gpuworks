@@ -29,7 +29,7 @@ GPUWorks ships as two static single binaries: the `gpuworks` control plane and `
 >
 > 1. **Separate ports and configure `trusted_proxies`**: Split management and `/v1` inference onto separate listeners, place the console behind VPN, bastion, or IP-allowlisted HTTPS proxy, and list proxy source IPs in `trusted_proxies` so brute-force throttling does not lock out all admins.
 > 2. **Enforce TOTP 2FA and step-up re-authentication**: Enroll TOTP for every administrator and set `step_up_mode` to `totp` or `password_and_totp` under Settings → Security.
-> 3. **Disable or time-box Web Terminal**: Set `webterm_max_mode: off` in `server.yaml` (or at most `container`, disabling host terminals locally on nodes and granting `--enable-host 30m` only during troubleshooting).
+> 3. **Disable Web Terminal on both server and compute nodes**: Set `webterm_max_mode: off` in `server.yaml` and restart the server; on compute nodes, pass `--enable-web-terminal-host no --enable-web-terminal-container no` at install time, or run `sudo gpuworks-agent web-terminal --disable-host --disable-container` live on existing nodes (if container troubleshooting is still needed, tighten the server to at most `container`, disable host terminals on nodes, and grant `--enable-host 30m` only during troubleshooting).
 > 4. **Keep host access off and lock console upgrades**: Leave `allow_container_host_access: false` and set `console_upgrade: off` on public servers (or at minimum keep the default `signed_only`, never `all`).
 > 5. **Issue least-privilege tokens and review audit logs**: Scope platform tokens to minimum permissions, review audit logs regularly, and keep the 30-second containment runbook at hand.
 
@@ -248,7 +248,7 @@ All containment actions below are tightening actions and never prompt for step-u
 
 <!-- translation-source-sha256: 8590e6ef3023ec7864056d41d180e4f155bd2c1fe0087353a80b3e40bf953b8e ## Design Philosophy: Preventing Cross-Boundary Escalation Without Breaking Usability -->
 
-<!-- translation-source-sha256: fc7d441bdbadbca90a507cf4748a1d0224ffb1e3f403060286f5bce8c751aee3 ## Overall Security Architecture and Three Trust Boundaries -->
+<!-- translation-source-sha256: f0adc5ff3c60f6069d9501977212fad159234de7210038e60f894a733bdd6ad7 ## Overall Security Architecture and Three Trust Boundaries -->
 
 <!-- translation-source-sha256: db9b063e272108358c0ab1d41344828c5d9f1a9ad5a1301effd4cab8387f4a72 ## Network Architecture and Traffic Isolation -->
 
