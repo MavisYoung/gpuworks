@@ -112,3 +112,39 @@ func TestAPrivilegedContainerHasItsNodeAloneAndStaysStoppedOnceForbidden(t *test
 		t.Fatalf("started again as %+v", again)
 	}
 }
+
+func TestAPrivilegedContainerCountsTowardItsOwnersQuota(t *testing.T) {
+	most := func(cards int) func(*ccrow.Policy) {
+		return func(p *ccrow.Policy) { allowPrivileged(p); p.MaxCards = cards }
+	}
+	twoCards := func(t *testing.T, cards int) *computeContainerSite {
+		site := newComputeContainerSite(t, most(cards))
+		site.setHostAccess(true)
+		status := proto.NodeStatus{Sys: proto.SysInfo{Hostname: "cc-node", CPUCores: 64, GPUVendor: "nvidia", MemTotalKB: 256 << 20, MemAvailKB: 200 << 20}}
+		for i := range 2 {
+			status.GPUs = append(status.GPUs, proto.GPUInfo{Index: i, Name: "NVIDIA H100", Vendor: "nvidia", MemoryTotalBytes: 80 << 30, Healthy: true})
+		}
+		if err := site.st.UpdateNodeStatus("cc-node", status); err != nil {
+			t.Fatal(err)
+		}
+		return site
+	}
+	for name, body := range map[string]string{"a node named": privilegedBody, "any node": strings.Replace(privilegedBody, `"node_uuid":"cc-node"`, `"model":"H100"`, 1)} {
+		t.Run(name, func(t *testing.T) {
+			site := twoCards(t, 1)
+			rec := site.do(site.session, "POST", containersPath, body)
+			site.want(rec, http.StatusConflict, "COMPUTE_CONTAINER_QUOTA_EXCEEDED")
+			if !strings.Contains(rec.Body.String(), `"params":{"kind":"gpus","limit":1,"used":0,"want":2}`) {
+				t.Errorf("answered %s", rec.Body)
+			}
+		})
+	}
+	t.Run("what it holds is used", func(t *testing.T) {
+		site := twoCards(t, 2)
+		cc := site.decode(site.do(site.session, "POST", containersPath, privilegedBody), http.StatusCreated)
+		if cc.GPU.Count != 2 {
+			t.Fatalf("it has %d cards", cc.GPU.Count)
+		}
+		site.want(site.do(site.session, "POST", containersPath, `{"name":"more","image":"ubuntu:24.04","gpu":{"model":"H100","count":1}}`), http.StatusConflict, "COMPUTE_CONTAINER_QUOTA_EXCEEDED")
+	})
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"slices"
 	"time"
 
@@ -152,6 +153,16 @@ func (s *Service) quota(tenantID, userID uint, p ccrow.Policy) (ccrow.Quota, err
 	}
 	q.MaxVolumes, q.MaxSavedImages = site.MaxVolumes, site.MaxSavedImages
 	return q, nil
+}
+
+// cardsLeft is how many more cards an account may take.
+func (s *Service) cardsLeft(tenantID, userID uint, p ccrow.Policy) (int, error) {
+	q, err := s.quota(tenantID, userID, p)
+	if err != nil || q.MaxCards == 0 {
+		return math.MaxInt, err
+	}
+	used, _, err := s.InTenant(tenantID).ComputeContainerUsage(userID)
+	return q.MaxCards - used, err
 }
 
 // warn logs a background failure; the pass that met it is repeated.

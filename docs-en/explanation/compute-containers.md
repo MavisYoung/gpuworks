@@ -146,7 +146,7 @@ A privileged container can run Docker and mount file systems. Whoever signs in t
 - The node is among the **Allowed nodes** under **Settings → Compute containers → Privileged containers**. That list and the nodes open to ordinary containers do not affect each other.
 - Whoever creates it is a platform administrator. Ordinary accounts and tenant administrators cannot.
 
-Each privileged container has a machine to itself: it takes every GPU and all the memory the node gives out, and no other compute container or inference instance may be on it. The limit of GPUs per person does not apply. Whether a container is privileged is settled when it is created and cannot be changed.
+Each privileged container has a machine to itself: it takes every GPU and all the memory the node gives out, and no other compute container or inference instance may be on it. All the GPUs of the machine count toward the owner's **limit of GPUs per person** (4 by default): without that much left, it can neither be created nor started. For a machine with 8 GPUs, raise the limit to at least 8 first; the **Accounts** page raises it for one person only. When the node is chosen automatically, machines within the limit come first. A stopped one no longer counts. Whether a container is privileged is settled when it is created and cannot be changed.
 
 When the security setting is turned off, running privileged containers go on, but a stopped one does not start again, and none can be restarted or moved. An owner who is no longer a platform administrator can only stop and delete it.
 
@@ -192,6 +192,6 @@ Containers share the node's kernel, and a privileged container has none of this 
 
 <!-- translation-source-sha256: 13f820c44c261ec734707e27b15c4194adace5d1f2066c0dd2ed863a2644b442 ## Permissions -->
 
-<!-- translation-source-sha256: 6321ae3f0452a2aa682a3b5e7a90ccfc343d3d39b89f6630b35dc2d09566f1fd ## Privileged Containers -->
+<!-- translation-source-sha256: ed30eb950f7d3db6657985aa83116220936708923e992dbdf5c3494b1f224590 ## Privileged Containers -->
 
 <!-- translation-source-sha256: 48143eae016aafc83a71dd4eaf75ad2803ded872946f34fb8447e1f643fc9bf1 ## Isolation -->

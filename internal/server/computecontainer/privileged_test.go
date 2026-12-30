@@ -1,6 +1,7 @@
 package computecontainer
 
 import (
+	"math"
 	"slices"
 	"testing"
 
@@ -28,17 +29,24 @@ func TestAPrivilegedContainerGetsAWholeMachine(t *testing.T) {
 		want  ccrow.Want
 		node  uint
 		count int
+		left  int // of the quota; 0 for no quota
 	}{
-		"the idle one first":           {[]Node{busy, idle}, ccrow.Want{Model: "H200"}, 2, 8},
-		"the one named":                {[]Node{busy, idle}, ccrow.Want{NodeID: 1}, 1, 8},
-		"the model named":              {[]Node{busy, idle, small}, ccrow.Want{Model: "l20"}, 3, 2},
-		"a busy one to wait for":       {[]Node{busy}, ccrow.Want{}, 1, 8},
-		"one without cards":            {[]Node{bare}, ccrow.Want{}, 4, 0},
-		"none with cards of two kinds": {[]Node{mixed}, ccrow.Want{}, 0, 0},
+		"the idle one first":           {[]Node{busy, idle}, ccrow.Want{Model: "H200"}, 2, 8, 0},
+		"the one named":                {[]Node{busy, idle}, ccrow.Want{NodeID: 1}, 1, 8, 0},
+		"the model named":              {[]Node{busy, idle, small}, ccrow.Want{Model: "l20"}, 3, 2, 0},
+		"a busy one to wait for":       {[]Node{busy}, ccrow.Want{}, 1, 8, 0},
+		"one without cards":            {[]Node{bare}, ccrow.Want{}, 4, 0, 0},
+		"none with cards of two kinds": {[]Node{mixed}, ccrow.Want{}, 0, 0, 0},
+		"one the quota allows first":   {[]Node{idle, small}, ccrow.Want{}, 3, 2, 4},
+		"the smallest over the quota":  {[]Node{idle, small}, ccrow.Want{}, 3, 2, 1},
+		"the one named over the quota": {[]Node{idle, small}, ccrow.Want{NodeID: 2}, 2, 8, 4},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.want.Machine = true
-			got := wholeMachine(p, tc.nodes, tc.want, Files{})
+			if tc.left == 0 {
+				tc.left = math.MaxInt
+			}
+			got := wholeMachine(p, tc.nodes, tc.want, Files{}, tc.left)
 			if got.NodeID != tc.node || got.Count != tc.count {
 				t.Fatalf("asks for %d cards of node %d, want %d of %d", got.Count, got.NodeID, tc.count, tc.node)
 			}

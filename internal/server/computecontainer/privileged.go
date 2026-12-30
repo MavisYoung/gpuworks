@@ -31,10 +31,12 @@ func (s *Service) hostOpen(privileged bool) error {
 }
 
 // wholeMachine makes want everything of one node: the one it names, else the first
-// that has all its cards free, else the first that can be waited for. A node whose
-// cards are not all of one model is refused: a request asks for one.
-func wholeMachine(p ccrow.Policy, nodes []Node, want ccrow.Want, files Files) ccrow.Want {
-	var out *ccrow.Want
+// that has all its cards free, else the first that can be waited for. A node with
+// more cards than left, what the owner's quota still allows, comes after all
+// others, for the claim to refuse. A node whose cards are not all of one model is
+// refused: a request asks for one.
+func wholeMachine(p ccrow.Policy, nodes []Node, want ccrow.Want, files Files, left int) ccrow.Want {
+	var out, over *ccrow.Want
 	for _, n := range nodes {
 		all := want
 		all.Count = len(n.Cards)
@@ -45,12 +47,21 @@ func wholeMachine(p ccrow.Policy, nodes []Node, want ccrow.Want, files Files) cc
 			continue
 		}
 		all.NodeID = n.ID
+		if all.Count > left {
+			if over == nil || all.Count < over.Count {
+				over = &all
+			}
+			continue
+		}
 		if freeCards(n, all) == all.Count {
 			return all
 		}
 		if out == nil {
 			out = &all
 		}
+	}
+	if out == nil {
+		out = over
 	}
 	if out == nil {
 		return want // no node will do; Candidates says why

@@ -356,7 +356,11 @@ func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.Comput
 	}
 	files.There = reach.on
 	if asked.Machine = cc.Privileged; asked.Machine {
-		asked = wholeMachine(policy, able, asked, files)
+		left, err := s.cardsLeft(cc.TenantID, cc.UserID, policy)
+		if err != nil {
+			return p, err
+		}
+		asked = wholeMachine(policy, able, asked, files, left)
 	}
 	if p.want, err = canonical(asked, nodes); err != nil {
 		return p, err
@@ -417,9 +421,6 @@ func (p plan) claim(s *Service, c Caller, wait bool) (ccrow.Claim, error) {
 	quota, err := s.quota(p.cc.TenantID, owner, p.policy)
 	if err != nil {
 		return ccrow.Claim{}, err
-	}
-	if p.want.Machine {
-		quota.MaxCards = 0 // the machines are the policy's to say, and administrators'
 	}
 	if len(p.candidates) == 0 {
 		return ccrow.Claim{}, p.noNode()
