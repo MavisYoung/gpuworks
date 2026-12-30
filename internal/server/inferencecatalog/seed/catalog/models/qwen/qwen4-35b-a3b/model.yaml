@@ -1215,9 +1215,8 @@ specs:
 # 402-513 s to the first token. 0.35.x and older do not know qwen4_moe.
 # 2048 is the batch size vLLM picks here by itself; it is pinned because 8192
 # and 16384 stalled running replies for 2.7-3.3 s beside a long prompt (0.6-1.0 s
-# at 2048) and, at temperature 0 with 8 concurrent agents, returned malformed
-# tool calls in 5 and 11 of 96 turns (one run each) against 0 of 192 at 2048.
-# Sampling at temperature 1 with 2048 gave 1 of 96.
+# at 2048) without a repeatable gain on the 1M prompt. With 8 concurrent agents
+# 16384 finished more turns a minute (39-40 against 29-37).
 - name: fp8-vllm-nvidia-gb10
   display_name_zh_cn: DGX Spark (GB10) · FP8 · BF16 KV · 无损 · 1M
   display_name_en: DGX Spark (GB10) · FP8 · BF16 KV · lossless · 1M
