@@ -6,6 +6,7 @@
     "gpu_count": "GPU count",
     "gpu_model": "GPU model",
     "gpu_gpu_indexes": "GPU numbers",
+    "size": "CPU and memory",
     "size_cpu_millis": "CPU",
     "size_memory_bytes": "memory",
     "hours": "duration",

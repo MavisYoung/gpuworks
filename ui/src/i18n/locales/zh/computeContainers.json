@@ -6,6 +6,7 @@
     "gpu_count": "GPU 张数",
     "gpu_model": "GPU 型号",
     "gpu_gpu_indexes": "GPU 编号",
+    "size": "CPU 与内存",
     "size_cpu_millis": "CPU",
     "size_memory_bytes": "内存",
     "hours": "时长",
