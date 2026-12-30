@@ -87,7 +87,10 @@ const FIRST_RENDER_WAIT = 1000;
  * or slow read does not hold the console back.
  */
 export function brandingReady(): Promise<void> {
-  return Promise.race([loadBranding(), new Promise<void>((done) => { setTimeout(done, FIRST_RENDER_WAIT); })]);
+  return new Promise((done) => {
+    const wait = setTimeout(done, FIRST_RENDER_WAIT);
+    void loadBranding().then(() => { clearTimeout(wait); done(); });
+  });
 }
 
 function readBranding(canRetry: boolean): Promise<void> {
