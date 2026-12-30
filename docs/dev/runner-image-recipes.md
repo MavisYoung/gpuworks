@@ -27,6 +27,8 @@
 | `cuda13.0-vllm0.30.0-r4` | amd64, arm64 | `vllm/vllm-openai:v0.30.0` | 保留官方 CUDA、Torch 与 Mooncake，加入运维工具、DP/Ray 端口及 Mooncake 指标补丁。r4 带 `decord2==3.4.0`、`moviepy==2.2.1`，用于 ERNIE 视频输入。 |
 | `cuda13.0-vllm0.33.0-r1` | amd64 | `vllm/vllm-openai:v0.33.0` | 预制 amd64。保留基底 Mooncake，补 decord2 与 MoviePy。 |
 | `cuda13.0-vllm0.34.0-r1` | amd64 | `vllm/vllm-openai:v0.34.0` | 预制 amd64。保留基底 Mooncake CUDA 13，补 decord2 与 MoviePy；独立 arm64 发布件见下文。 |
+| `cuda13.2-vllm0.35.0-r2` | amd64, arm64 | `vllm/vllm-openai:v0.35.0` | 预制双架构。上游索引原样发布，摘要 `sha256:626d4b15…`，没有补丁和附加包；amd64 与 r1 是同一份清单。`catalog: false`，默认镜像目录不收录。 |
+| `cuda13.2-vllm0.36.0-r1` | amd64, arm64 | `vllm/vllm-openai:v0.36.0` | 预制双架构。上游索引原样发布，摘要 `sha256:690e6f53…`，没有补丁和附加包。`catalog: false`，默认镜像目录不收录。 |
 | `cuda13.0-vllm-omni0.30.0-r4` | amd64, arm64 | `vllm/vllm-openai:v0.30.0` | 安装 Omni 0.30.0，约束 Transformers `<5.15` 和 Accelerate `1.12.0`，加 IndexTTS 前端和 VoxCPM，修参考音频设备。ARM 前端缺 `tn`。 |
 | `cuda13.0-vllm-omni0.32.0-r2` | amd64, arm64 | `vllm/vllm-omni:v0.32.0` | 预制双架构，基于官方完整 Omni，加运行契约、IndexTTS 前端和 VoxCPM，r2 清理历史构建文件。 |
 | `cuda13.0-vllm-omni0.34.0-r1` | amd64 | `vllm/vllm-openai:v0.34.0` | 矩阵只构建 amd64。装 Omni 0.34，约束 Accelerate、Transformers 和 Diffusers，将 OpenTelemetry 对齐到 1.45.2、对齐两个 OpenCV 包，只启用适用补丁。独立双架构制品走另一条配方。 |
