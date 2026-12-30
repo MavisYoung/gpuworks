@@ -12,10 +12,12 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect
 from platform_token_read_revoke import button, check
 
 _TEXT = (
-    ("productName", "input", 32, "product_name"),
     ("consoleTitle", "input", 64, "console_title"),
+    ("productName", "input", 32, "product_name"),
     ("loginDescription", "textarea", 200, "login_description"),
 )
+# A field with help keeps its label and the help button in a row of their own.
+_FIELD = r".gap-1\.5:has(label[for^=branding-])"
 _ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml"
 
 
@@ -35,13 +37,13 @@ def check_branding_options(doc):
 def exercise_branding_field_inventory(card, branding, patches, placeholders, initial):
     """Register every branding field before any value is typed."""
     baseline = len(patches)
-    expect(card.locator("div:has(> label[for^=branding-])")).to_have_count(4)
+    expect(card.locator(_FIELD)).to_have_count(4)
     check(card.locator("input[type='password'], [role=switch]").count() == 0,
           "the branding card has a secret or a switch")
     fields = []
     for key, selector, limit, request_field in _TEXT:
         label = branding[key]
-        item = card.locator("div:has(> label[for^=branding-])").filter(has_text=label).first
+        item = card.locator(_FIELD).filter(has_text=label).first
         expect(item).to_be_visible()
         control = item.locator(selector).first
         expect(control).to_be_visible()
@@ -57,7 +59,7 @@ def exercise_branding_field_inventory(card, branding, patches, placeholders, ini
             "unit": None, "max_length": limit, "conditional": False,
             "placeholder": placeholders[key], "request_field": request_field,
         })
-    logo_item = card.locator("div:has(> label[for^=branding-])").filter(has_text=branding["logo"]).first
+    logo_item = card.locator(_FIELD).filter(has_text=branding["logo"]).first
     expect(logo_item).to_be_visible()
     upload = logo_item.locator("input[type='file']")
     expect(upload).to_have_count(1)
@@ -303,7 +305,7 @@ def exercise_branding_name_keyboard(page, card, branding, common, product_input,
     before_color = len(patches)
     help_button = card.get_by_role("button", name=common["helpTip"]["label"], exact=True)
     upload.press("Tab")
-    expect(help_button).to_have_count(3)
+    expect(help_button).to_have_count(4)
     logo_help = card.get_by_text(branding["logoHint"], exact=True).get_by_role("button")
     expect(logo_help).to_be_focused()
     expect(page.get_by_role("tooltip")).to_have_text(branding["logoHelp"])
@@ -325,8 +327,8 @@ def exercise_branding_name_keyboard(page, card, branding, common, product_input,
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
     expect(card.get_by_text(branding["previewing"], exact=True)).to_have_count(0)
     light.press("Tab")
-    expect(help_button.last).to_be_focused()
-    help_button.last.press("Tab")
+    expect(help_button.nth(2)).to_be_focused()
+    help_button.nth(2).press("Tab")
     expect(sky).to_be_focused()
     expect(sky).to_be_checked()
     sky.press("ArrowRight")
@@ -340,11 +342,14 @@ def exercise_branding_name_keyboard(page, card, branding, common, product_input,
     expect(sky).to_be_checked()
     expect(turquoise).not_to_be_checked()
     sky.press("Tab")
-    expect(product_input).to_be_focused()
-    check(len(patches) == before_color, "navigating theme colors saved an unsubmitted draft")
-    product_input.press("Tab")
     expect(title_input).to_be_focused()
+    check(len(patches) == before_color, "navigating theme colors saved an unsubmitted draft")
     title_input.press("Tab")
+    expect(help_button.nth(3)).to_be_focused()
+    expect(page.get_by_role("tooltip")).to_have_text(branding["productNameHelp"])
+    help_button.nth(3).press("Tab")
+    expect(product_input).to_be_focused()
+    product_input.press("Tab")
     expect(description_input).to_be_focused()
     save_button.focus()
     expect(save_button).to_be_focused()
@@ -363,7 +368,7 @@ def exercise_branding_name_keyboard(page, card, branding, common, product_input,
     expect(product_input).to_have_value("")
     check(len(patches) == before, "Enter recorded a branding PATCH")
     return {"count": "0 / 32",
-            "tab": ["upload", "logo help", "appearance help", "default appearance", "theme color help", "theme color", "product name", "header title", "sign-in text"],
+            "tab": ["upload", "logo help", "appearance help", "default appearance", "theme color help", "theme color", "top bar title", "browser title help", "browser and sign-in title", "sign-in text"],
             "save_focused": True, "enter_submitted": False, "viewport": view,
             "overlaps_save": False}
 

@@ -36,7 +36,7 @@ func TestBrandingDefaultsAndRoundTrip(t *testing.T) {
 	if raw := st.GetSetting(SettingBranding); raw != `{"product_name":"Acme AI","logo":"data:image/png;base64,AA==","theme_color":"cinnabar"}` {
 		t.Fatalf("stored branding with colour = %s", raw)
 	}
-	if got, err := st.ReadBranding(); err != nil || got != want {
+	if got, err := st.ReadBranding(t.Context()); err != nil || got != want {
 		t.Fatalf("branding with colour = %+v, %v, want %+v", got, err, want)
 	}
 	want.ThemeMode = "system"
@@ -46,7 +46,7 @@ func TestBrandingDefaultsAndRoundTrip(t *testing.T) {
 	if raw := st.GetSetting(SettingBranding); raw != `{"product_name":"Acme AI","logo":"data:image/png;base64,AA==","theme_color":"cinnabar","theme_mode":"system"}` {
 		t.Fatalf("stored branding with mode = %s", raw)
 	}
-	if got, err := st.ReadBranding(); err != nil || got != want {
+	if got, err := st.ReadBranding(t.Context()); err != nil || got != want {
 		t.Fatalf("branding with mode = %+v, %v, want %+v", got, err, want)
 	}
 	if err := st.SetBranding(Branding{LogoDark: "data:image/png;base64,Ag=="}); !errors.Is(err, ErrDarkLogoRequiresLogo) || st.Branding() != want {
@@ -56,7 +56,7 @@ func TestBrandingDefaultsAndRoundTrip(t *testing.T) {
 	if err := st.SetBranding(want); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := st.ReadBranding(); err != nil || got != want {
+	if got, err := st.ReadBranding(t.Context()); err != nil || got != want {
 		t.Fatal("expected both logos after read")
 	}
 	if err := st.SetSetting(SettingBranding, `{"product_name":`); err != nil {

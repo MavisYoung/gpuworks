@@ -28,13 +28,13 @@ const b = locale.settings.branding as Record<string, any>;
 type Branding = import("../src/api.ts").Branding;
 const EMPTY: Branding = { product_name: "", console_title: "", login_description: "", logo: "", logo_dark: "", theme_mode: "", theme_color: "" };
 const options = { theme_modes: ["light", "dark", "system"], theme_colors: ["sky", "amber", "cinnabar"] };
-const original = { settings: apiModule.api.settings, branding: apiModule.api.branding, updateBranding: apiModule.api.updateBranding, me: apiModule.api.me };
+const original = { settings: apiModule.api.settings, brandingOptions: apiModule.api.brandingOptions, branding: apiModule.api.branding, updateBranding: apiModule.api.updateBranding, me: apiModule.api.me };
 
 function stub({ role = "admin", load = async () => EMPTY }: { role?: string; load?: () => Promise<Branding> } = {}) {
   const updates: Partial<Branding>[] = [];
   let saveError: Error | null = null;
   apiModule.api.me = (async () => ({ id: 1, username: role, role })) as typeof apiModule.api.me;
-  apiModule.api.settings = async () => ({ branding_options: options });
+  apiModule.api.brandingOptions = async () => options;
   let stored = EMPTY;
   apiModule.api.branding = async () => (stored = await load());
   apiModule.api.updateBranding = async (body) => {
@@ -82,7 +82,7 @@ test("an admin sets a product name and header title; the shell follows the save"
   await user.keyboard("Acme AI");
   const title = screen.getByPlaceholderText(b.consoleTitlePlaceholder);
   await user.type(title, "Old");
-  await user.click(screen.getAllByRole("button", { name: locale.common.picker.clear })[1]);
+  await user.click(screen.getAllByRole("button", { name: locale.common.picker.clear })[0]);
   await user.keyboard("Acme 算力平台");
   await user.type(screen.getByPlaceholderText(locale.common.branding.defaultLoginDescription), "first{Enter}second");
   assert.equal(api.updates.length, 0, "typing alone does not save");
@@ -90,6 +90,17 @@ test("an admin sets a product name and header title; the shell follows the save"
   await waitFor(() => assert.deepEqual(api.updates, [{ product_name: "Acme AI", console_title: "Acme 算力平台", login_description: "first\nsecond" }]));
   assert.ok(await screen.findByText(b.saved));
   assert.equal(screen.getByRole("status", { name: "shell" }).textContent, "Acme AI|Acme 算力平台");
+});
+
+test("the top bar title comes before the browser and sign-in title, whose other uses are in its help", async () => {
+  stub();
+  const user = renderCard();
+  await waitFor(() => assert.equal(saveButton().disabled, false));
+  const names = screen.getAllByRole("textbox").map((input) => (input as HTMLInputElement).labels?.[0]?.textContent);
+  assert.deepEqual(names, [b.consoleTitle, b.productName, b.loginDescription]);
+  const row = screen.getByText(b.productName).parentElement!;
+  await user.hover(within(row).getByRole("button", { name: i18n.t("common:helpTip.label") }));
+  await waitFor(() => assert.ok(screen.getAllByRole("tooltip").some((tip) => tip.textContent === b.productNameHelp)));
 });
 
 test("a stored logo shows in the preview and restoring the default clears it", async () => {
@@ -192,7 +203,7 @@ test("a theme colour previews immediately, and the default is saved as no choice
 
 test("only known swatches appear in the named group and arrows follow server order", async () => {
   stub({ load: async () => ({ ...EMPTY, theme_color: "constructor" }) });
-  apiModule.api.settings = async () => ({ branding_options: { ...options, theme_colors: ["sky", "constructor", "iris", "amber"] } });
+  apiModule.api.brandingOptions = async () => ({ ...options, theme_colors: ["sky", "constructor", "iris", "amber"] });
   const user = renderCard();
   await waitFor(() => assert.equal(saveButton().disabled, false));
   const group = within(screen.getByRole("radiogroup", { name: b.themeColor }));
@@ -274,7 +285,7 @@ test("appearance and text stay locked until the submitted branding returns", asy
   const clears = screen.getAllByRole("button", { name: locale.common.picker.clear });
   assert.equal(clears.length, 2);
   for (const clear of clears) assert.ok(clear.matches(":disabled"));
-  assert.deepEqual(fields.map((field) => field.value), ["A", "B", "C"]);
+  assert.deepEqual(fields.map((field) => field.value), ["B", "A", "C"]);
   finish({ ...initial, theme_color: "amber" });
   await waitFor(() => assert.ok(!screen.queryByText(b.previewing)));
   for (const control of [...screen.getAllByRole("radio"), ...fields, ...clears]) assert.ok(!control.matches(":disabled"));
@@ -477,7 +488,7 @@ test("a fragment selects a settings category and tab: its own key or a card it h
 test("the settings page opens on General, lists its categories in groups and switches by click and keyboard", async () => {
   stub();
   const restoreSettings = apiModule.api.settings;
-  apiModule.api.settings = async () => ({ branding_options: options });
+  apiModule.api.settings = async () => ({});
   try {
     const user = userEvent.setup();
     render(
@@ -547,7 +558,7 @@ test("Chinese appearance terms find the branding card", async () => {
 test("the settings search finds a card by its title, a field or another word, and opens it", async () => {
   stub();
   const restoreSettings = apiModule.api.settings;
-  apiModule.api.settings = async () => ({ branding_options: options });
+  apiModule.api.settings = async () => ({});
   try {
     const user = userEvent.setup();
     render(
@@ -592,4 +603,17 @@ test("dropping a PNG on upload opens the crop dialog and keeps the draft", async
   assert.ok(await screen.findByText(b.crop.title));
   await user.click(screen.getByRole("button", { name: locale.settings.common.cancel }));
   assert.equal((screen.getByLabelText(b.productName) as HTMLInputElement).value, "Draft");
+});
+
+test("a refused SVG names the logo it is about", async () => {
+  const api = stub();
+  const user = renderCard();
+  await waitFor(() => assert.equal(productInput().disabled, false));
+  await user.type(productInput(), "Acme");
+  for (const [field, slot] of [["logo", "Light mode logo"], ["logo_dark", "Dark mode logo"]]) {
+    api.failSaveWith(new APIError("BRANDING_SVG_UNSAFE", { field, found: "<iframe>" }, "refused", 400));
+    await user.click(saveButton());
+    assert.ok(await screen.findByText(new RegExp(`^Failed to save: ${slot}: This SVG file contains <iframe>`)));
+    await waitFor(() => assert.equal(saveButton().disabled, false));
+  }
 });

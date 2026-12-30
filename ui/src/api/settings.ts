@@ -36,7 +36,7 @@ export interface Branding {
   theme_mode: "" | "dark" | "system";
 }
 
-/** Read-only choices from settings, the default first. */
+/** Read-only choices from GET /branding/options, the default first. */
 export interface BrandingOptions {
   theme_colors: string[];
   theme_modes: ColorPreference[];

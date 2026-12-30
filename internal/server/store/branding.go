@@ -37,15 +37,15 @@ type Branding struct {
 // Branding returns the current branding; a missing or corrupt value, or one
 // that cannot be read, is the default (all fields empty).
 func (s *Store) Branding() Branding {
-	b, _ := s.ReadBranding()
+	b, _ := s.ReadBranding(context.Background())
 	return b
 }
 
 // ReadBranding is Branding that returns a read that fails, for a change that
 // keeps the fields it does not name: a failed read taken for the default
 // would clear them.
-func (s *Store) ReadBranding() (Branding, error) {
-	raw, err := s.LookupSetting(SettingBranding)
+func (s *Store) ReadBranding(ctx context.Context) (Branding, error) {
+	raw, err := s.LookupSettingContext(ctx, SettingBranding)
 	if err != nil {
 		return Branding{}, fmt.Errorf("read branding: %w", err)
 	}

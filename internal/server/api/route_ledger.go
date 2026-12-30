@@ -42,6 +42,7 @@ var readRoutes = map[string]bool{
 	"GET /api/v1/benchmarks/{id}/points/{seq}/timeline":       true,
 	"GET /api/v1/benchmarks/{id}/report":                      true,
 	"GET /api/v1/branding":                                    true,
+	"GET /api/v1/branding/options":                            true,
 	"GET /api/v1/console/manifest":                            true,
 	"GET /api/v1/dashboard/attention":                         true,
 	"GET /api/v1/dashboard/summary":                           true,

@@ -298,11 +298,10 @@
       "violet": "紫罗兰",
       "iris": "鸢尾蓝"
     },
-    "productName": "产品名称",
-    "productNameHint": "显示在浏览器标签页标题中，填写后也会显示在登录页的 Logo 下方。",
-    "consoleTitle": "顶栏标题",
-    "consoleTitleHint": "显示在顶栏 Logo 右侧，留空只显示 Logo。",
+    "consoleTitle": "平台顶栏标题",
     "consoleTitlePlaceholder": "留空则不显示",
+    "productName": "浏览器和登录页标题",
+    "productNameHelp": "登录页显示在 Logo 下方，留空则不显示。开启两步验证时，验证器 App 里也用这个名称。",
     "loginDescription": "登录页介绍文字",
     "loginDescriptionHelp": "显示在登录页左侧，可以换行。",
     "saved": "品牌外观已保存",
@@ -316,6 +315,10 @@
       "preview": "实际显示效果",
       "reset": "重置",
       "confirm": "确定"
+    },
+    "logoRefused": {
+      "logo": "浅色模式 Logo：{{detail}}",
+      "logo_dark": "深色模式 Logo：{{detail}}"
     },
     "logoError": {
       "notImage": "请选择图片文件",

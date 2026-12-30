@@ -298,11 +298,10 @@
       "violet": "Violet",
       "iris": "Iris"
     },
-    "productName": "Product name",
-    "productNameHint": "Shown in the tab title and, if set, below the logo on the sign-in page.",
-    "consoleTitle": "Header title",
-    "consoleTitleHint": "Shown beside the top bar logo, or leave blank for the logo alone.",
+    "consoleTitle": "Top bar title",
     "consoleTitlePlaceholder": "Empty: not shown",
+    "productName": "Browser and sign-in title",
+    "productNameHelp": "On the sign-in page it shows below the logo, or not at all when empty. Authenticator apps also use it as the name for two-factor codes.",
     "loginDescription": "Sign-in page text",
     "loginDescriptionHelp": "Shown on the left of the sign-in page; line breaks are kept.",
     "saved": "Branding saved",
@@ -316,6 +315,10 @@
       "preview": "As shown in the console",
       "reset": "Reset",
       "confirm": "OK"
+    },
+    "logoRefused": {
+      "logo": "Light mode logo: {{detail}}",
+      "logo_dark": "Dark mode logo: {{detail}}"
     },
     "logoError": {
       "notImage": "Choose an image file",
