@@ -20,7 +20,7 @@ export default function PrivilegedField({ form, offers }: { form: UseFormReturn<
   return (
     <div className="flex flex-col gap-2">
       <Field>
-        <Switch label={t("privileged.name")} className="w-fit p-0" checked={on} disabled={!offers.host_access} onCheckedChange={change} />
+        <Switch label={t("privileged.name")} className="w-fit p-0" checked={on} disabled={!offers.host_access} aria-disabled={!offers.host_access || undefined} onCheckedChange={change} />
         <FieldDescription>
           {offers.host_access ? t("privileged.help") : <>{t("privileged.blocked")} <Link to="/settings#security" className="text-fg-brand underline underline-offset-2">{t("privileged.openSecurity")}</Link></>}
         </FieldDescription>
