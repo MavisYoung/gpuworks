@@ -316,6 +316,13 @@ func TestAModuleReadsItsSets(t *testing.T) {
 	if ids, err := x.sets.Waiting(); err != nil || !slices.Equal(ids, []string{"b-waits", "a-waits"}) {
 		t.Errorf("waiting %v, %v", ids, err)
 	}
+	for id, want := range map[string]int{"b-waits": 0, "a-waits": 1} {
+		for _, m := range x.members(t, x.alice, id) {
+			if m.QueueAhead == nil || *m.QueueAhead != want {
+				t.Errorf("%s has %v requests ahead, want %d", m.Name, m.QueueAhead, want)
+			}
+		}
+	}
 	other := x.svc.SetsOf("other")
 	if ids, err := other.IDs(); err != nil || len(ids) != 0 {
 		t.Errorf("another module's sets %v, %v", ids, err)

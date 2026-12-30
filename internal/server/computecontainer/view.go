@@ -132,13 +132,22 @@ func (s *Service) queueAhead(list []ccrow.ComputeContainer) (map[string]int, err
 	if err != nil {
 		return nil, err
 	}
-	seen := map[[2]string]int{}
+	seen, sets := map[[2]string]int{}, map[string]int{}
 	for _, w := range waiting {
 		kind := [2]string{w.Want.Vendor, w.Want.Model}
-		if _, asked := out[w.ID]; asked {
-			out[w.ID] = seen[kind]
+		at, again := seen[kind], false
+		if w.Set != nil { // the members of a set are one request
+			if at, again = sets[w.Set.ID]; !again {
+				at = seen[kind]
+				sets[w.Set.ID] = at
+			}
 		}
-		seen[kind]++
+		if _, asked := out[w.ID]; asked {
+			out[w.ID] = at
+		}
+		if !again {
+			seen[kind]++
+		}
 	}
 	return out, nil
 }

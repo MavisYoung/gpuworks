@@ -34,6 +34,11 @@ type Machine struct {
 // them are open to sets is the module's to say.
 func (x *Sets) Machines(ctx context.Context, c Caller, req dto.ComputeContainerCreateRequest) ([]Machine, error) {
 	s := x.s
+	if req.Privileged {
+		if err := s.mayPrivilege(c); err != nil {
+			return nil, err
+		}
+	}
 	cc := ccrow.ComputeContainer{TenantID: c.TenantID, UserID: c.UserID, Privileged: req.Privileged}
 	var err error
 	if req.Image != "" {
