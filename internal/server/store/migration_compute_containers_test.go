@@ -87,7 +87,7 @@ func TestMigration341(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, model := range []any{&ComputeContainer{}, &ComputeContainerArg{}, &ComputeContainerEnv{}, &ComputeContainerMount{}, &ComputeContainerPort{}, &ComputeContainerBoundCard{},
+	for _, model := range []any{&ComputeContainer{}, &ComputeContainerArg{}, &ComputeContainerEnv{}, ComputeContainerEnv{}, &ComputeContainerSetEnv{}, &ComputeContainerMount{}, &ComputeContainerPort{}, &ComputeContainerBoundCard{},
 		&CardClaim{}, &ComputeContainerVolume{}, &ComputeContainerImage{}, &UserSSHKey{}, &ComputeContainerSSHKey{}, &ComputeContainerNetwork{}, &ComputeContainerSharedDir{}, &UserComputeContainerQuota{}} {
 		stmt := &gorm.Statement{DB: db}
 		if err := stmt.Parse(model); err != nil {
