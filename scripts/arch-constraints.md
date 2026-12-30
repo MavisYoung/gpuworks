@@ -1019,11 +1019,13 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `usage_report.go` `usageLifecycle`（c）：同上，实例的生命周期事件。
 - `usage_query.go` `UsageEarliestAcrossTenants`（a）：用量分析的整台安装视图读所有租户最早的小时与天。
 - `usage_query.go` `usageBucketsAcrossTenants`（a）：`UsageHourBucketsAcrossTenants`、`UsageDayBucketsAcrossTenants` 的读：用量分析的整台安装视图（`GET /api/v1/analytics/usage`）按小时或天汇总所有租户的用量（ADR 0099 决策 6 只把各 key 的用量改到租户句柄）。
+- `usage_query.go` `cardTimeByAccountAcrossTenants`（a）：`CardTimeByAccountAcrossTenants`、`CardTimeDayByAccountAcrossTenants` 的读：整台安装的卡时视图按租户与账号汇总计量的卡时。
 - `usage_query.go` `usageByDeploymentAcrossTenants`（a）：`UsageByDeploymentAcrossTenants`、`UsageDayByDeploymentAcrossTenants` 的读：卡时（`GET /api/v1/analytics/gpu-time`）按部署读所有租户的 token。
 - `usage_query.go` `usageGroupsAcrossTenants`（a）：`UsageHourGroupsAcrossTenants`、`UsageDayGroupsAcrossTenants` 的读：整台安装视图按 key、账号、部署与来源分组。
 - `usage_stats.go` `DeletedDeployments`（c）：用量按部署 id 取删掉的部署的名字。
 - `usage_stats.go` `GPUTimeSnapshot`（c）：卡时快照读所有活的实例。
 - `usage_stats.go` `RetainUsage`（c）：保留期删除所有租户过期的小时与天（决策 6）。
+- `usage_stats.go` `addDeploymentOwners`（c）：卡时快照按部署 id 取显存上限、租户与所有者账号。
 - `usage_stats.go` `UsageRowCounts`（c）：数据保留的状态数整台安装的用量行。
 - `usage_stats.go` `backfillTenants`（c）：从请求日志补历史用量时，日志不记租户（决策 5），按部署 id 读部署（删掉的读 `deleted_deployments`）、按 key id 读 key 的租户；行经各租户的句柄写。
 - `usage_stats.go` `usageDayTenants`（c）：按天汇总先读这一天有小时或天行的租户，再经各租户的句柄汇总（决策 6）。
@@ -1032,6 +1034,7 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `wake_waiting.go` `MarkWakeWaiting`（c）：记下等待唤醒的实例。
 - `yield_policy.go` `SetDeploymentYieldPolicy`（c）：按 id 改部署的让出策略；调用方按 id 读出了部署。
 - `yield_policy.go` `SharingDeployments`（c）：规划与共卡读所有让出策略不是 never 的部署；卡由所有租户共用。设出让策略的回答（`deployment/yield_policy.go` 的 `idleNeighbours`）只点名其中与该部署同租户的。
+- `card_claims.go` `computeContainerHoldings`（c）：卡时快照读所有租户的算力容器持有的卡与它们的归属。
 - `card_claims.go` `heldClaims`（c）：卡账本：部署放置、舰队视图与认领读所有租户整卡持有的卡，卡是平台共用的。
 - `card_claims.go` `crashedLately`（c）：刚失败的实例的卡先留给它的部署，卡由所有租户共用，要看各租户的部署是否仍要运行。
 - `card_claims.go` `takenCards`（c）：认领时读节点上所有租户实例占着的卡。
@@ -1061,8 +1064,10 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `tenant_store_compute_container_claim.go` `memoryGiven`（c）：节点的内存由所有租户的计算容器共用，认领前按节点汇总已分出的内存。
 - `tenant_store_compute_container_claim.go` `queueClaim`（c）：等待队列是全平台共用的，按总长限流。
 - `tenant_store_compute_container_claim.go` `readQueue`（c）：认领时读所有租户排在前面的请求。
+- `tenant_store_compute_container_move.go` `movesFrom`（c）：读计算容器时查谁正在取它的文件，调用方已确认能读这些容器，来源与去向总是同一租户。
 - `compute_container_delete.go` `deleteComputeContainersTx`（c）：删除集函数：节点删除跨租户删计算容器。
 - `compute_container_images.go` `DeletingSavedImagesAcrossTenants`（a）：清理任务读所有租户待删除文件的保存镜像。
+- `compute_container_image_push.go` `PushingSavedImagesAcrossTenants`（a）：后台任务读所有租户正在推送的保存镜像。
 - `compute_container_images.go` `SavedImagesAcrossTenants`（a）：管理员的保存镜像列表。
 - `compute_container_images.go` `deleteSavedImagesTx`（c）：删除平台镜像目录行时一并删掉保存者记录。
 - `compute_container_ports.go` `AssignComputeContainerEntryPortsAcrossTenants`（c）：入口端口池是全平台共用的，一次给所有租户缺端口的容器分配。

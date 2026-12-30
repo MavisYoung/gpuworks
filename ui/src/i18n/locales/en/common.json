@@ -56,6 +56,8 @@
     "control_plane": "used by the management node"
   },
   "apiError": {
+    "COMPUTE_CONTAINER_IMAGE_REPOSITORY_OFF": "The administrator has set no image registry to push to.",
+    "COMPUTE_CONTAINER_IMAGE_PUSH_CONFLICT": "The image is being pushed or deleted, was pushed already, or no node holds it.",
     "COMPUTE_CONTAINER_SHARED_DIR_IN_USE": "Compute containers mount this shared directory. Delete them first.",
     "NODE_DELETE_HAS_COMPUTE_CONTAINERS": "The node still has compute containers or their local data volumes. Delete them first, or force the deletion.",
     "COMPUTE_CONTAINER_REQUEST_INVALID": "Invalid {{field}}: $t(computeContainers:requestReason.{{reason}}).",
@@ -67,8 +69,9 @@
     "COMPUTE_CONTAINER_NO_FREE_MEMORY": "No node has both the GPUs and enough free memory now.",
     "COMPUTE_CONTAINER_NO_NODE": "No node can run this container: $t(computeContainers:nodeReason.{{reason}}).",
     "COMPUTE_CONTAINER_QUEUE_FULL": "Too many containers wait for GPUs already. Try again later.",
+    "COMPUTE_CONTAINER_STORAGE_FULL": "Storage “{{storage}}” has less free space than its reserve, so data volumes cannot be created or grown for now. Delete data volumes you do not need, or ask an administrator to free space.",
     "COMPUTE_CONTAINER_VOLUME_IN_USE": "The data volume “{{name}}” is in use by another container.",
-    "COMPUTE_CONTAINER_PUBLIC_PORTS_OFF": "The administrator does not allow public ports. Make the port private.",
+    "COMPUTE_CONTAINER_PUBLIC_PORTS_OFF": "The administrator does not allow ports that open without signing in. Make an HTTP port private; reach a TCP port through SSH forwarding.",
     "COMPUTE_CONTAINER_ENTRY_OFF": "This site offers no access to container ports from outside yet.",
     "COMPUTE_CONTAINER_ENTRY_WAITING": "This port waits for a free address. If it stays so, all addresses of the site are in use; ask the administrator for more.",
     "COMPUTE_CONTAINER_POLICY_INVALID": "A setting is out of its allowed range: {{detail}}.",
@@ -79,6 +82,7 @@
     "COMPUTE_CONTAINER_DEVICES_FAILED": "The GPUs could not be given to the container.",
     "COMPUTE_CONTAINER_EXITED": "The container exited by itself. Its files are kept; start it again.",
     "COMPUTE_CONTAINER_REBIND_FAILED": "The GPUs could not be changed. The container is kept as it was.",
+    "COMPUTE_CONTAINER_MOVE_FAILED": "The files did not reach the new node. The old container and its files are kept. Choose Start to try again.",
     "COMPUTE_CONTAINER_RUNTIME_UNSUPPORTED": "The node's container runtime cannot run compute containers.",
     "COMPUTE_CONTAINER_IMAGE_UNREAD": "Could not read the image's start command: {{detail}}",
     "COMPUTE_CONTAINER_IMAGE_PULL_FAILED": "The image could not be pulled.",

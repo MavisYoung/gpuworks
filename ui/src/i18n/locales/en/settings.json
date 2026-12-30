@@ -878,6 +878,10 @@
       "httpListenHelp": "IP:first-last, up to 2000 ports; leave empty with a wildcard domain",
       "httpAddress": "Public address or wildcard domain",
       "httpAddressHelp": "Optional. With wildcard DNS, enter https://*.apps.example.com to give each port its own host name",
+      "tcp": "TCP port entry",
+      "tcpHelp": "A database or another service that is not HTTP gets a port of the server. Whoever reaches the address can connect; the platform checks nobody. When off, SSH forwarding still works",
+      "tcpListenHelp": "IP:first-last, up to 2000 ports, none of them an HTTP port",
+      "tcpAddressHelp": "Host name or IP without a port; found automatically if empty",
       "starting": "{{name}} is starting",
       "listening": "{{name}} is listening",
       "byDomain": "{{name}} uses the domain {{host}}",
@@ -915,21 +919,10 @@
     },
     "network": {
       "title": "Network",
-      "mode": "What containers can reach",
-      "open": "Everything",
-      "openHelp": "All but the denied networks",
-      "internet": "Internet only",
-      "internetHelp": "No internal address but the allowed networks",
-      "allowlist": "Allowed networks only",
-      "allowlistHelp": "Nothing else, not even the internet",
-      "allow": "Allowed networks",
-      "allowHelp": "One per line, such as 10.0.8.0/24; up to 32",
-      "deny": "Denied networks",
-      "denyHelp": "One per line, such as 192.168.0.0/16",
       "container": "Container network",
       "containerHelp": "Nodes take a part of it for their containers. It must not overlap your internal network. Nodes that have their network already keep it",
       "publicPorts": "Allow public HTTP ports",
-      "publicPortsHelp": "Public ports open without signing in. When off, ports made public need a sign-in too"
+      "publicPortsHelp": "Ports that are public or ask for a password open without signing in. When off, they need a sign-in too"
     },
     "env": {
       "title": "Default environment variables",
@@ -950,9 +943,17 @@
       "maxVolumesHelp": "Counts those in the trash; 0 means no limit",
       "maxImages": "Most saved images per person",
       "volumeLimit": "Default limit of a new volume",
+      "hardLimit": "New volumes refuse writes past their limit",
+      "hardLimitHelp": "When off, most storages only count usage and writes past the limit succeed. Users can choose per volume.",
       "imageLimit": "Most a saved image can add",
       "trash": "Keep deleted volumes for",
       "trashHelp": "0 erases them at once"
+    },
+    "repository": {
+      "title": "Image registry",
+      "description": "Users can push the images they saved here; every node can then start a container from them.",
+      "address": "Repository",
+      "addressHelp": "host/path without a tag; empty offers no push. The login is this host's under Credentials of Online pulls, and it needs the right to push"
     },
     "shared": {
       "title": "Shared directories",

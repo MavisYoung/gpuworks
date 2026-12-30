@@ -106,8 +106,12 @@ var rpcRules = map[string]rule{
 	proto.RPCKubeNodesSelected: refuse,
 
 	// A compute container is a real one, with a network on the host.
-	proto.RPCComputeContainerVolumeFiles:  refuse,
-	proto.RPCComputeContainerImageProgram: refuse,
+	proto.RPCComputeContainerVolumeFiles:   refuse,
+	proto.RPCComputeContainerVolumeReceive: refuse,
+	proto.RPCComputeContainerVolumeSend:    refuse,
+	proto.RPCComputeContainerVolumeCopy:    refuse,
+	proto.RPCComputeContainerImagePush:     refuse,
+	proto.RPCComputeContainerImageProgram:  refuse,
 }
 
 // streamRules classifies every stream kind (TestEveryStreamIsClassified): a

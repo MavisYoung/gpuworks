@@ -31,9 +31,9 @@ var routeDocs = map[string]string{
 
 	"/api/v1/ai/presets": "预设字典：`presets[]{name, base_url, model, image_input}` 按控制台的顺序排列、以 `custom` 结尾，`proxy_modes` 是可选的代理方式。`image_input` 只是新建服务时开关的初值",
 
-	"/api/v1/analytics/gpu-time": "卡时，`deployment` 可选。`rows[]` 每个「部署 × 卡型」一行：`gpu_hours`（dGPU 按显存份额折算）、`whole_gpu_hours`、`avg_instances`（到现在为止的平均副本数）、`max_instances`、该部署同一时段的 `prompt_tokens`/`completion_tokens`、`gpu_hours_per_million_output`/`gpu_hours_per_million_tokens`（没有 token 为 `null`）；`series[]` 每个部署各桶的卡时；`capacity[]` 每种卡型的 `total_gpu_hours`（在线节点上平台可用的卡）、`schedulable_gpu_hours`、`allocated_gpu_hours`",
+	"/api/v1/analytics/gpu-time": "卡时，`deployment` 可选。`rows[]` 每个「部署 × 卡型」一行，全部算力容器合为每种卡型一行（`compute_containers: true`，`deployment_id` 为 0）：`gpu_hours`（dGPU 按显存份额折算）、`whole_gpu_hours`、`avg_instances`（到现在为止的平均副本数）、`max_instances`、该部署同一时段的 `prompt_tokens`/`completion_tokens`、`gpu_hours_per_million_output`/`gpu_hours_per_million_tokens`（没有 token 为 `null`）；`series[]` 每个部署（或全部算力容器，`compute_containers: true`）各桶的卡时；`capacity[]` 每种卡型的 `total_gpu_hours`（在线节点上平台可用的卡）、`schedulable_gpu_hours`、`allocated_gpu_hours`；`accounts[]` 每个账号一行，取自主库的计量卡时：`tenant_id`、`tenant_name`、`user_id`（部署没有记录所有者时为 0）、`user_name`、`user_deleted`、`deployment_gpu_hours`、`compute_container_gpu_hours`、`gpu_hours`（两者之和）、`whole_gpu_hours`",
 
-	"/api/v1/analytics/gpus": "GPU 利用。`group_by` ∈ `model`（默认）/ `node` / `gpu`（表格与热力图的行），`metric` ∈ `util`（默认）/ `power` / `temp` / `mem`（热力图的值，桶内均值），筛选 `label=键=值`（可重复，同节点列表：按节点当前的书写标签与系统标签匹配，已删除的节点不再匹配）、`model`（卡型）。`card_count` 与 `by_model[]{model, cards}` 是筛选覆盖的当前卡数。覆盖不超过 256 张卡时 `detail: true`，`cards[]` 每张卡一行：`node_name`、`node_deleted`（节点已删除，`node_name` 是删除时的名字）、`gpu_index`、`gpu_uuid`、`gpu_model`、`present`（现在仍在库存中，节点离线也算）、`deployments`（现在占用它的部署）、`util_avg`/`util_max`、`mem_used_avg_bytes`/`mem_used_max_bytes`/`mem_total_bytes`、`power_avg_watts`、`temp_avg_celsius`/`temp_max_celsius`；超过时 `detail: false`、`cards` 为空。逐卡列出时也包括时间范围内删除的节点的卡。`groups[]`（按型号或节点时）每组一行：`key`、`label`、`node_deleted`（按节点时，已删除的节点；它的 `cards`、`nodes` 为 0）、`cards`、`nodes`、`models[]`、`deployments[]{name, cards}`、`unassigned`（无部署占用的卡数）与同上的统计值，取自按节点、按型号的统计。`heat[]`：`{key, label, node_deleted, values[]}`；按节点且超过 100 个节点时只含该指标最高与最低的各 50 个，`heat_total` 是全部行数。按卡分组而覆盖超过 256 张时 400 `ANALYTICS_TOO_MANY_CARDS`",
+	"/api/v1/analytics/gpus": "GPU 利用。`group_by` ∈ `model`（默认）/ `node` / `gpu`（表格与热力图的行），`metric` ∈ `util`（默认）/ `power` / `temp` / `mem`（热力图的值，桶内均值），筛选 `label=键=值`（可重复，同节点列表：按节点当前的书写标签与系统标签匹配，已删除的节点不再匹配）、`model`（卡型）。`card_count` 与 `by_model[]{model, cards}` 是筛选覆盖的当前卡数。覆盖不超过 256 张卡时 `detail: true`，`cards[]` 每张卡一行：`node_name`、`node_deleted`（节点已删除，`node_name` 是删除时的名字）、`gpu_index`、`gpu_uuid`、`gpu_model`、`present`（现在仍在库存中，节点离线也算）、`deployments`（现在占用它的部署）、`compute_container`（现在由算力容器占用）、`util_avg`/`util_max`、`mem_used_avg_bytes`/`mem_used_max_bytes`/`mem_total_bytes`、`power_avg_watts`、`temp_avg_celsius`/`temp_max_celsius`；超过时 `detail: false`、`cards` 为空。逐卡列出时也包括时间范围内删除的节点的卡。`groups[]`（按型号或节点时）每组一行：`key`、`label`、`node_deleted`（按节点时，已删除的节点；它的 `cards`、`nodes` 为 0）、`cards`、`nodes`、`models[]`、`deployments[]{name, cards}`、`unassigned`（空闲的卡数）、`compute_container_cards`（算力容器占用的卡数）与同上的统计值，取自按节点、按型号的统计。`heat[]`：`{key, label, node_deleted, values[]}`；按节点且超过 100 个节点时只含该指标最高与最低的各 50 个，`heat_total` 是全部行数。按卡分组而覆盖超过 256 张时 400 `ANALYTICS_TOO_MANY_CARDS`",
 
 	"/api/v1/analytics/key-usage": "每个有用量的 API key 今天与近 7 天（含今天）的计数：`{items:[{prefix, today, last_7_days}], time_zone}`，供 API 令牌页",
 
@@ -83,17 +83,17 @@ var routeDocs = map[string]string{
 
 	"/api/v1/community/plans/{}": "必传 `hub` 和 `release_id`，只读同版签名详情、可选展示资料、本地差异和适配检查。此接口不发票据或下载原件",
 
-	"/api/v1/compute-container-images": "从容器保存的镜像 `items[]`，可带 `mine=true`；`image` 是新建容器时填的镜像地址，只能在 `node` 上启动，节点已不在时为空；`in_use` 表示有容器由它创建，此时不能删除；`deleting` 表示已删除、节点还没清理完文件",
+	"/api/v1/compute-container-images": "从容器保存的镜像 `items[]`，可带 `mine=true`；`image` 是新建容器时填的镜像地址，推送到仓库之前只能在有它的节点上启动，`node` 是保存它的节点，节点已不在时为空；`in_use` 表示有容器由它创建，此时不能删除；`deleting` 表示已删除、节点还没清理完文件；`push_state` 为 `pushing`、`pushed` 或 `failed`，从未推送时为空，`registry_image` 是推送的目标，`push_message` 是失败原因；`actions[]` 是现在能做的 `delete` 与 `push`",
 
-	"/api/v1/compute-container-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、每张卡配多少 CPU 与内存、容器能访问哪些网络、容器自己的网段、默认环境变量、从外部进入容器的入口。`entry` 是入口的设置（`ssh_listen`、`ssh_address`、`http_listen`、`http_address`，含义同[配置文件](configuration.md#算力容器的-ssh-网关)）；`entry_state` 是应答的这台 server 上的实际情况：`from_file` 表示以配置文件为准，`ssh` 与 `http` 各有用户使用的 `host`、`port`、是否已监听 `listening` 与没能监听的地址 `failures[]`（`reason` 为 `in_use`、`denied`、`not_local` 或 `failed`），没有该入口时为 `null`；`http_on_console_host` 表示 HTTP 端口与访问控制台用的是同一个主机名",
+	"/api/v1/compute-container-policy": "站点策略：开放哪些节点、配额、闲置停止、回收站保留时间、是否允许公开端口、每张卡配多少 CPU 与内存、容器能访问哪些网络、容器自己的网段、默认环境变量、从外部进入容器的入口。`entry` 是入口的设置（`ssh_listen`、`ssh_address`、`http_listen`、`http_address`、`tcp_listen`、`tcp_address`，含义同[配置文件](configuration.md#算力容器的-ssh-网关)）；`entry_state` 是应答的这台 server 上的实际情况：`from_file` 表示以配置文件为准，`ssh`、`http` 与 `tcp` 各有用户使用的 `host`、`port`、是否已监听 `listening` 与没能监听的地址 `failures[]`（`reason` 为 `in_use`、`denied`、`not_local` 或 `failed`），没有该入口时为 `null`；`http_on_console_host` 表示 HTTP 端口与访问控制台用的是同一个主机名",
 
 	"/api/v1/compute-container-shared-dirs": "容器可以挂载的共享目录 `items[]`",
 
-	"/api/v1/compute-container-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示存储强制执行 `limit_bytes`，`compute_container_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
+	"/api/v1/compute-container-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示写满 `limit_bytes` 后不能再写入，`min_limit_bytes` 是 `limit_bytes` 最小能改到多少，`compute_container_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
 
-	"/api/v1/compute-containers": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（多个用逗号分隔）、`q`（在名称、ID、镜像里查找，不分大小写）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、能用 SSH 登录它的公钥 `ssh_keys[]`（`id`、`name`、`fingerprint`、所属账号 `owner_id` 与 `owner`）、运行中的程序退出后的 `program_exit_code`、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
+	"/api/v1/compute-containers": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（多个用逗号分隔）、`q`（在名称、ID、镜像里查找，不分大小写）、`mine=true`（管理员只看自己的）。每项含 `state`、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、能用 SSH 登录它的公钥 `ssh_keys[]`（`id`、`name`、`fingerprint`、所属账号 `owner_id` 与 `owner`）、能访问的网络 `network`、运行中的程序退出后的 `program_exit_code`、容器里的程序会读到整机哪些数字的 `limits_hidden`（`cpu_memory`、`cpu`，看到的是自己的则为空）、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`",
 
-	"/api/v1/compute-containers/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡；`per_gpu` 是每张卡配的 CPU 与内存，`max_per_gpu` 是每张卡最多能申请多少，节点的 `gpus_by_memory` 是按 `per_gpu` 它的内存够几张卡用；`usable_nodes` 是现在能放算力容器的节点数，`cpu_only` 与 `max_cpu_only` 是不用卡的容器的默认与最多，`public_ports` 是站点是否允许公开端口，`max_keep_hours` 是一次最多保持运行多少小时",
+	"/api/v1/compute-containers/offers": "可选的卡：`items[]` 按厂商与型号汇总空闲数与总数，并列出各节点的空闲卡；`per_gpu` 是每张卡配的 CPU 与内存，`max_per_gpu` 是每张卡最多能申请多少，节点的 `gpus_by_memory` 是按 `per_gpu` 它的内存够几张卡用；`usable_nodes` 是现在能放算力容器的节点数，`cpu_only` 与 `max_cpu_only` 是不用卡的容器的默认与最多，`public_ports` 是站点是否允许公开端口，`max_keep_hours` 是一次最多保持运行多少小时，`volume_limit_bytes` 与 `volume_hard_limit` 是新数据卷的默认上限与默认是否硬限制，`images[]` 是官方镜像（`web_port` 是它的网页端口，新建时给了 `web_password` 才启动；`run_program` 是新建时省略它的结果；`vendor` 是它支持的唯一厂商，省略为不限）",
 
 	"/api/v1/compute-containers/{}": "一个容器",
 
@@ -379,7 +379,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/ssh-keys": "自己的 SSH 公钥 `items[]`",
 
-	"/api/v1/storages": "存储列表（类型、路径或导出、节点汇总与问题节点、模型数、在用部署）；本地存储的 `nodes.on_shared_fs` 是目录落在共享文件系统上的节点数，`?all_nodes=1` 时这些节点的状态带 `shared_fs:{type,source?}`（如 `nfs4`、`10.0.0.5:/opt`；mountinfo 没说时 `type` 为 `network`）",
+	"/api/v1/storages": "存储列表（类型、路径或导出、节点汇总与问题节点、模型数、在用部署）；本地存储的 `nodes.on_shared_fs` 是目录落在共享文件系统上的节点数，`?all_nodes=1` 时这些节点的状态带 `shared_fs:{type,source?}`（如 `nfs4`、`10.0.0.5:/opt`；mountinfo 没说时 `type` 为 `network`）；`nodes.low_space` 是剩余空间低于保留空间（`storages/settings` 的 `reserve_free_bytes`）的在线节点数，这些节点的状态带 `low_space:true`；`?space=low` 只列这个数大于 0 的存储",
 
 	"/api/v1/storages/settings": "控制面显示名与缓存盘保留空间",
 

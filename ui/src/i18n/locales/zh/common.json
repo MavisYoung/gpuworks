@@ -56,6 +56,8 @@
     "control_plane": "用于管理节点"
   },
   "apiError": {
+    "COMPUTE_CONTAINER_IMAGE_REPOSITORY_OFF": "管理员还没有设置镜像仓库，不能推送。",
+    "COMPUTE_CONTAINER_IMAGE_PUSH_CONFLICT": "这个镜像正在推送或删除，或已经推送过，或没有节点保存它。",
     "COMPUTE_CONTAINER_SHARED_DIR_IN_USE": "有算力容器正在挂载这个共享目录，请先删除这些容器。",
     "NODE_DELETE_HAS_COMPUTE_CONTAINERS": "节点上还有算力容器或它们的本地数据卷。请先删除它们，或强制删除节点。",
     "COMPUTE_CONTAINER_REQUEST_INVALID": "{{field}} 无效：$t(computeContainers:requestReason.{{reason}})。",
@@ -67,8 +69,9 @@
     "COMPUTE_CONTAINER_NO_FREE_MEMORY": "现在没有节点能同时提供空闲的 GPU 和足够的内存。",
     "COMPUTE_CONTAINER_NO_NODE": "没有节点能运行这个容器：$t(computeContainers:nodeReason.{{reason}})。",
     "COMPUTE_CONTAINER_QUEUE_FULL": "等待 GPU 的容器已经太多，请稍后再试。",
+    "COMPUTE_CONTAINER_STORAGE_FULL": "存储“{{storage}}”的剩余空间低于保留值，暂时不能新建或扩容数据卷。请删除不用的数据卷，或联系管理员清理。",
     "COMPUTE_CONTAINER_VOLUME_IN_USE": "数据卷“{{name}}”正被另一个容器使用。",
-    "COMPUTE_CONTAINER_PUBLIC_PORTS_OFF": "管理员不允许公开端口，请把端口设为私有。",
+    "COMPUTE_CONTAINER_PUBLIC_PORTS_OFF": "管理员不允许不登录就能访问的端口。HTTP 端口请设为仅自己，TCP 端口请通过 SSH 转发访问。",
     "COMPUTE_CONTAINER_ENTRY_OFF": "本站点还没有提供从外部访问容器端口的入口。",
     "COMPUTE_CONTAINER_ENTRY_WAITING": "这个端口在等待空闲的访问地址。长时间没有分到时，说明站点的地址已用完，请联系管理员增加。",
     "COMPUTE_CONTAINER_POLICY_INVALID": "有设置超出允许范围：{{detail}}。",
@@ -79,6 +82,7 @@
     "COMPUTE_CONTAINER_DEVICES_FAILED": "无法把 GPU 分配给容器。",
     "COMPUTE_CONTAINER_EXITED": "容器自行退出。文件已保留，可以重新启动。",
     "COMPUTE_CONTAINER_REBIND_FAILED": "更换 GPU 失败，容器保持原样。",
+    "COMPUTE_CONTAINER_MOVE_FAILED": "文件没有迁移到新机器，原来的容器和文件都还在。可以重新启动来重试。",
     "COMPUTE_CONTAINER_RUNTIME_UNSUPPORTED": "节点的容器运行时不支持算力容器。",
     "COMPUTE_CONTAINER_IMAGE_UNREAD": "没能读到镜像自带的启动命令：{{detail}}",
     "COMPUTE_CONTAINER_IMAGE_PULL_FAILED": "镜像拉取失败。",

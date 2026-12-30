@@ -428,6 +428,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.CreateVolume":           memberNone,
 	"ComputeContainers.Delete":                 memberNone,
 	"ComputeContainers.DeleteImage":            memberNone,
+	"ComputeContainers.PushImage":              memberNone,
 	"ComputeContainers.DeleteSharedDir":        memberNone,
 	"ComputeContainers.DeleteVolume":           memberNone,
 	"ComputeContainers.RestoreVolume":          memberNone,
@@ -437,6 +438,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Keep":                   memberNone,
 	"ComputeContainers.Keys":                   memberNone,
 	"ComputeContainers.List":                   memberRead, // what the nodes reported, and whether one is connected
+	"ComputeContainers.Move":                   memberRead, // what the nodes reported, and whether one is connected
 	"ComputeContainers.Offers":                 memberRead, // what the nodes reported, and whether one is connected
 	"ComputeContainers.OpenPort":               memberNone,
 	"ComputeContainers.Policy":                 memberNone,
@@ -449,6 +451,7 @@ var depsMemberGroups = map[string]memberGroup{
 	"ComputeContainers.Save":                   memberNone,
 	"ComputeContainers.SaveSharedDir":          memberNone,
 	"ComputeContainers.SetKeys":                memberNone,
+	"ComputeContainers.SetReach":               memberNone,
 	"ComputeContainers.SetPolicy":              memberNone,
 	"ComputeContainers.SetPortVisibility":      memberNone,
 	"ComputeContainers.SetQuota":               memberNone,
