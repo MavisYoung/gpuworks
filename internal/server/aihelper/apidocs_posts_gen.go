@@ -71,7 +71,7 @@ var postRouteDocs = map[string]string{
 
 	"POST /api/v1/compute-container-shared-dirs": "新建共享目录 `{\"name\":\"datasets\",\"storage_id\":1,\"path\":\"datasets\",\"read_only\":true}`，返回 201",
 
-	"POST /api/v1/compute-container-volumes": "新建数据卷 `{\"name\":\"data\",\"storage_id\":1,\"limit_bytes\":107374182400,\"hard_limit\":true}`，省略 `limit_bytes` 或 `hard_limit` 用站点默认。`hard_limit` 为 `true` 时写满后不能再写入，上限至少 1 GiB，之后只能调大；它在新建后不能更改。新建容器时的 `volume` 同样接受这两个字段",
+	"POST /api/v1/compute-container-volumes": "新建数据卷 `{\"name\":\"data\",\"storage_id\":1,\"limit_bytes\":107374182400,\"hard_limit\":true}`，省略 `limit_bytes` 或 `hard_limit` 用站点默认。`hard_limit` 为 `true` 时写满后不能再写入，上限至少 1 GiB，之后只能调大；它在新建后不能更改。新建容器时的 `volume` 同样接受这两个字段。存储的剩余空间低于保留空间时 409 `COMPUTE_CONTAINER_STORAGE_FULL`（`params.storage`）",
 
 	"POST /api/v1/compute-container-volumes/{}/restore": "从回收站恢复，请求体 `{}`，返回 202；原名已被占用时 409 `COMPUTE_CONTAINER_NAME_TAKEN`，可用 `{\"name\":\"data-2\"}` 换名恢复。开始清除后不能恢复，409 `COMPUTE_CONTAINER_STATE_CONFLICT`",
 

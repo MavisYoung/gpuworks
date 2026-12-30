@@ -95,7 +95,7 @@ var writeRouteDocs = map[string]string{
 
 	"PATCH /api/v1/branding": "修改品牌外观。未提供的字段保持不变，唯一例外是更换或清空 `logo` 时若未提供 `logo_dark`，会同时清空旧深色图。原样回传 `logo` 时保留旧深色图。空串恢复该项默认。文字去掉首尾空白后 `product_name` 最多 32 字、`console_title` 最多 64 字、`login_description` 最多 200 字（只有它允许换行），不得含控制字符；`logo` 和 `logo_dark` 解码后各最多 128 KiB。新增或更换 PNG、JPEG、WebP 图片时，文件头识别出的类型须与声明一致。已存图片可原样回传。合并后若 `logo` 为空却指定非空 `logo_dark`，返回 400 `FIELD_INVALID`（`field` 为 `logo_dark`），整个修改不生效。`theme_color`、`theme_mode` 分别从 `GET /api/v1/settings` 返回的 `branding_options` 对象中的 `theme_colors`、`theme_modes` 中选择。写入 `sky`、`light` 分别等同于将对应字段置为空串。不合法时 400 `FIELD_INVALID`（`field`、`detail`）且不写入；读不出已存的值时不写入，与数据库的连接断开回 503、其他数据库错误回 500；返回保存后的完整值",
 
-	"PATCH /api/v1/compute-container-volumes/{}": "改容量上限 `{\"limit_bytes\":107374182400}`，容器运行中也生效。小于 `min_limit_bytes` 时 400 `COMPUTE_CONTAINER_REQUEST_INVALID`，`params.reason` 为 `shrinks`",
+	"PATCH /api/v1/compute-container-volumes/{}": "改容量上限 `{\"limit_bytes\":107374182400}`，容器运行中也生效。小于 `min_limit_bytes` 时 400 `COMPUTE_CONTAINER_REQUEST_INVALID`，`params.reason` 为 `shrinks`。调大时存储的剩余空间低于保留空间，409 `COMPUTE_CONTAINER_STORAGE_FULL`",
 
 	"PATCH /api/v1/compute-containers/{}/ports/{}": "改谁能打开它：`{\"visibility\":\"public\"}`、`private`，或 `{\"visibility\":\"password\",\"password\":\"…\"}`。密码 8 到 128 字节，只存哈希，不返回；改密码后，凭旧密码进来的浏览器要重新输入。只适用于 HTTP 端口，新建容器和声明端口时同样可用。站点关闭公开端口时，`public` 与 `password` 都返回 403 `COMPUTE_CONTAINER_PUBLIC_PORTS_OFF`",
 

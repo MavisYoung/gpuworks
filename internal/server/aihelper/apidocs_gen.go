@@ -373,7 +373,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/ssh-keys": "自己的 SSH 公钥 `items[]`",
 
-	"/api/v1/storages": "存储列表（类型、路径或导出、节点汇总与问题节点、模型数、在用部署）；本地存储的 `nodes.on_shared_fs` 是目录落在共享文件系统上的节点数，`?all_nodes=1` 时这些节点的状态带 `shared_fs:{type,source?}`（如 `nfs4`、`10.0.0.5:/opt`；mountinfo 没说时 `type` 为 `network`）",
+	"/api/v1/storages": "存储列表（类型、路径或导出、节点汇总与问题节点、模型数、在用部署）；本地存储的 `nodes.on_shared_fs` 是目录落在共享文件系统上的节点数，`?all_nodes=1` 时这些节点的状态带 `shared_fs:{type,source?}`（如 `nfs4`、`10.0.0.5:/opt`；mountinfo 没说时 `type` 为 `network`）；`nodes.low_space` 是剩余空间低于保留空间（`storages/settings` 的 `reserve_free_bytes`）的在线节点数，这些节点的状态带 `low_space:true`；`?space=low` 只列这个数大于 0 的存储",
 
 	"/api/v1/storages/settings": "控制面显示名与缓存盘保留空间",
 

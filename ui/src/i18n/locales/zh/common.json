@@ -69,6 +69,7 @@
     "COMPUTE_CONTAINER_NO_FREE_MEMORY": "现在没有节点能同时提供空闲的 GPU 和足够的内存。",
     "COMPUTE_CONTAINER_NO_NODE": "没有节点能运行这个容器：$t(computeContainers:nodeReason.{{reason}})。",
     "COMPUTE_CONTAINER_QUEUE_FULL": "等待 GPU 的容器已经太多，请稍后再试。",
+    "COMPUTE_CONTAINER_STORAGE_FULL": "存储“{{storage}}”的剩余空间低于保留值，暂时不能新建或扩容数据卷。请删除不用的数据卷，或联系管理员清理。",
     "COMPUTE_CONTAINER_VOLUME_IN_USE": "数据卷“{{name}}”正被另一个容器使用。",
     "COMPUTE_CONTAINER_PUBLIC_PORTS_OFF": "管理员不允许不登录就能访问的端口。HTTP 端口请设为仅自己，TCP 端口请通过 SSH 转发访问。",
     "COMPUTE_CONTAINER_ENTRY_OFF": "本站点还没有提供从外部访问容器端口的入口。",

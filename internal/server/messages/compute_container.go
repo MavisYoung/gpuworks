@@ -31,6 +31,10 @@ const (
 	// ErrorComputeContainerVolumeInUse: another compute container mounts it
 	// (params name).
 	ErrorComputeContainerVolumeInUse = "COMPUTE_CONTAINER_VOLUME_IN_USE"
+	// ErrorComputeContainerStorageFull: the storage (params storage) is down to
+	// the free space the site keeps in reserve, so no data volume is added to it
+	// or grown on it.
+	ErrorComputeContainerStorageFull = "COMPUTE_CONTAINER_STORAGE_FULL"
 	// ErrorComputeContainerPublicPortsOff: the site allows no public ports.
 	ErrorComputeContainerPublicPortsOff = "COMPUTE_CONTAINER_PUBLIC_PORTS_OFF"
 	// ErrorComputeContainerEntryOff: the site offers no way to reach a container's

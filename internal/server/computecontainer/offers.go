@@ -35,7 +35,7 @@ func offers(p ccrow.Policy, nodes []Node, waiting []ccrow.ComputeContainer) (ite
 	byKind := map[kind]*dto.ComputeContainerOffer{}
 	for _, n := range nodes {
 		onNode := map[kind]*dto.ComputeContainerOfferNode{}
-		if refuse(p, n, ccrow.Want{}, func(uint) bool { return true }) != "" {
+		if refuse(p, n, ccrow.Want{}, Files{}) != "" {
 			continue
 		}
 		usableNodes++

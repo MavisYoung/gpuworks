@@ -35,7 +35,7 @@ func (s *Service) Create(ctx context.Context, c Caller, req dto.ComputeContainer
 	if created == nil && volume != nil {
 		cc.VolumeID = volume.ID
 	}
-	p, err := s.plan(ctx, policy, cc, volume, asked)
+	p, err := s.plan(ctx, policy, cc, volume, asked, origin{})
 	if err != nil {
 		return cc, err
 	}
@@ -65,7 +65,7 @@ func (s *Service) Start(ctx context.Context, c Caller, id string, req dto.Comput
 	if err != nil {
 		return cc, err
 	}
-	p, err := s.plan(ctx, s.Store.ComputeContainerPolicy(), cc, volume, asked)
+	p, err := s.plan(ctx, s.Store.ComputeContainerPolicy(), cc, volume, asked, origin{})
 	if err != nil {
 		return cc, err
 	}
@@ -273,10 +273,17 @@ type plan struct {
 	free       bool // some candidate seems to have the cards now
 }
 
+// origin is where a move starts: the node, and how much of the data volume is
+// copied to the other one. A start that is no move has none.
+type origin struct {
+	nodeID uint
+	bytes  int64
+}
+
 // plan reads the fleet for cc and ranks the nodes its start can use. An error
 // is the server's own; a start no node can take is a plan without candidates.
-// not are nodes it is to get away from.
-func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.ComputeContainer, volume *ccrow.Volume, asked ccrow.Want, not ...uint) (plan, error) {
+// from is the node a move gets away from.
+func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.ComputeContainer, volume *ccrow.Volume, asked ccrow.Want, from origin) (plan, error) {
 	p := plan{cc: cc, policy: policy}
 	nodes, err := s.fleet.read(ctx)
 	if err != nil {
@@ -303,7 +310,7 @@ func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.Comput
 		}
 		p.nodes = append(p.nodes, n)
 		switch {
-		case slices.Contains(not, n.ID):
+		case n.ID == from.nodeID:
 			away[n.ID] = NodeSame
 		case !pullable && !images[n.ID]:
 			away[n.ID] = NodeImage // no registry has it
@@ -319,14 +326,19 @@ func (s *Service) plan(ctx context.Context, policy ccrow.Policy, cc ccrow.Comput
 		return p, err
 	}
 	var volumeStorage uint
+	files := Files{}
 	if volume != nil {
 		volumeStorage = volume.StorageID
+		if files.Room, err = s.roomFor(volumeStorage, from.bytes); err != nil {
+			return p, err
+		}
 	}
 	reach, err := s.reachOf(volumeStorage, cc.Mounts, shared)
 	if err != nil {
 		return p, err
 	}
-	p.candidates, p.refused, p.free = Candidates(policy, able, p.want, reach.on, images)
+	files.There = reach.on
+	p.candidates, p.refused, p.free = Candidates(policy, able, p.want, files, images)
 	maps.Copy(p.refused, away)
 	return p, nil
 }

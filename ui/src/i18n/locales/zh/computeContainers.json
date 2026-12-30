@@ -53,6 +53,7 @@
     "unmeasured": "合适节点的 CPU 或内存尚未测得",
     "cards_named": "所选节点没有所选的 GPU",
     "not_selected": "所选节点不合适",
+    "storage_full": "数据卷所在存储的剩余空间低于保留值，请联系管理员清理",
     "size_limit": "申请的 CPU 或内存超过站点上限",
     "memory": "合适节点的总内存小于申请的内存"
   },

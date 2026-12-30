@@ -158,6 +158,10 @@ type Fleet interface {
 	NodesWithImage(ref string) (map[uint]bool, error)
 	// StorageReadyNodes are the nodes where a storage is ready.
 	StorageReadyNodes(storageID uint) (map[uint]bool, error)
+	// StorageRoomByNode is how many bytes a storage takes on each node before
+	// its disk is down to the site's reserve, negative where it is below; a
+	// node that did not measure it has no entry.
+	StorageRoomByNode(storageID uint) (map[uint]int64, error)
 	// ModelPathsByNode is where each node has a model ready to read.
 	ModelPathsByNode(modelID uint) (map[uint]string, error)
 }

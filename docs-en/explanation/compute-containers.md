@@ -27,7 +27,15 @@ How a data volume keeps to its limit is decided when it is created and cannot be
 
 An administrator can change the default, and users can choose for each volume they create. A data volume without a limit only counts its usage.
 
-A disk image does not reserve its space: it takes what is written to it and gives back what is deleted. The limits of all data volumes together can therefore exceed the storage. When the storage itself is full, a volume being written to becomes read-only even below its limit, and what was written last and had not reached the disk is lost; until the storage has free space again, a container that was stopped cannot start. Files that had reached the disk are not affected: free some space and start the container again to go on using them. Administrators have to watch the storage's free space.
+A disk image does not reserve its space: it takes what is written to it and gives back what is deleted. The limits of all data volumes together can therefore exceed the storage. When the storage itself is full, a volume being written to becomes read-only even below its limit, and what was written last and had not reached the disk is lost; until the storage has free space again, a container that was stopped cannot start. Files that had reached the disk are not affected: free some space and start the container again to go on using them.
+
+To keep it from coming to that, once the free space of a storage on a node is below the **disk reserve** (a storage setting; by default 10% of the disk, at most 50 GiB):
+
+- no data volume can be created on this storage or grown;
+- no container that uses one can start, and those in the queue go on waiting; a move also needs room on the target node for the copy of the data volume;
+- the overview's "Needs attention" and the storage page tell administrators.
+
+Running containers are not affected and go on writing. Nodes report their free space once a minute, so fast writes can still fill the storage: keep the reserve large enough. When space is short, delete data volumes you do not need (those in the trash take space too, until they are deleted for good), or have an administrator clean up the storage. When a container has to start so that files in it can be removed, an administrator can lower the reserve for the time being.
 
 Mounting one disk image on two nodes at once would damage its files. A node that mounts one therefore writes `disk.img.holder` beside it and removes that file after the container is stopped or deleted; any other node that finds it refuses to mount the image. The file stays behind when a node breaks down for good. Once you are sure that machine no longer uses the volume, delete the file at the path the error names, then start the container.
 
@@ -150,7 +158,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: b1654fabc304ff651bb0df9c82d01741593ab3c356851dedd6f30bddf91adb92 ## Three Objects -->
 
-<!-- translation-source-sha256: 03f9f62f82af73a8e8e3589ddaf37b43336d5020462a5a2e044d95165390e79b ## The Size Limit of a Data Volume -->
+<!-- translation-source-sha256: 1ed3fb4fbf99de521793abe5a6d17fe9a7bce34ad6cc65f8cb7cbbc3aec6ecb4 ## The Size Limit of a Data Volume -->
 
 <!-- translation-source-sha256: b2d061a425da23fda6541b8d30ad97558093c9908e5785ee84d10e9f5fc92e90 ## The Trash of Data Volumes -->
 

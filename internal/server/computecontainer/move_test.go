@@ -21,6 +21,7 @@ import (
 // moveFleet is cc-new on node b, which takes the files of cc-old on node a; a
 // method the test does not expect panics on the nil interface.
 type moveFleet struct {
+	room map[uint]int64
 	Store
 	TenantStore
 	Nodes
@@ -130,6 +131,8 @@ func (f *moveFleet) ComputeContainerSharedDirs() ([]ccrow.SharedDir, error) { re
 func (f *moveFleet) StorageReadyNodes(uint) (map[uint]bool, error) {
 	return map[uint]bool{1: true, 2: true, 3: true}, nil
 }
+
+func (f *moveFleet) StorageRoomByNode(uint) (map[uint]int64, error) { return f.room, nil }
 
 func newMoveFleet() *moveFleet {
 	image := proto.ComputeContainerSnapshotRef("cc-old", 1)

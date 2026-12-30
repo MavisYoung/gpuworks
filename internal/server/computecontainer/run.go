@@ -158,7 +158,7 @@ func (s *Service) waitingClaim(ctx context.Context, policy ccrow.Policy, cc ccro
 	if err != nil {
 		return claim, false, err
 	}
-	p, err := s.plan(ctx, policy, cc, volume, cc.Want)
+	p, err := s.plan(ctx, policy, cc, volume, cc.Want, origin{})
 	if err != nil || len(p.candidates) == 0 || (!all && !p.free) {
 		return claim, false, err
 	}

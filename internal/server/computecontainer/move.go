@@ -46,12 +46,16 @@ func (s *Service) Move(ctx context.Context, c Caller, id string, req dto.Compute
 	if err != nil {
 		return cc, err
 	}
+	from := origin{nodeID: cc.NodeID}
 	if volume != nil {
+		if volume.NodeID != 0 && volume.UsedBytes != nil { // a shared one is not copied
+			from.bytes = *volume.UsedBytes
+		}
 		volume.NodeID = 0 // the copy can be anywhere its storage is
 	}
 	anew := cc
 	anew.Created, anew.Image = false, ""
-	p, err := s.plan(ctx, s.Store.ComputeContainerPolicy(), anew, volume, asked, cc.NodeID)
+	p, err := s.plan(ctx, s.Store.ComputeContainerPolicy(), anew, volume, asked, from)
 	if err != nil {
 		return cc, err
 	}
@@ -335,7 +339,7 @@ func (s *Service) arrival(ctx context.Context, cc ccrow.ComputeContainer) (ccrow
 	if err != nil {
 		return ccrow.Claim{}, err
 	}
-	p, err := s.plan(ctx, s.Store.ComputeContainerPolicy(), cc, volume, cc.Want)
+	p, err := s.plan(ctx, s.Store.ComputeContainerPolicy(), cc, volume, cc.Want, origin{})
 	if err != nil {
 		return ccrow.Claim{}, err
 	}

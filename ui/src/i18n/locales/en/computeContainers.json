@@ -53,6 +53,7 @@
     "unmeasured": "the CPU or memory of the suitable nodes is not known yet",
     "cards_named": "the chosen node lacks a chosen GPU",
     "not_selected": "the chosen node is not suitable",
+    "storage_full": "the storage of the data volume has less free space than its reserve; ask an administrator to free some",
     "size_limit": "the CPU or memory asked for passes the site's limit",
     "memory": "the suitable nodes have less memory than asked for"
   },
