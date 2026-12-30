@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
@@ -17,25 +16,23 @@ func TestReconcileHygonWakeRequiresRebuildForAffectedRunner(t *testing.T) {
 		name    string
 		image   string
 		imageID string
-		vendor  string
 		level   int
 		target  int
 		rebuild bool
 		calls   []string
 	}{
-		{name: "L1 to L2 also wakes the old engine", image: image, vendor: accelerator.VendorHygon, level: proto.SleepLevelL1, target: proto.SleepLevelL2, rebuild: true},
-		{name: "retagged runner from config", image: "mirror.example/org/repacked:prod", imageID: hygonR4Config, vendor: accelerator.VendorHygon, level: proto.SleepLevelL1, rebuild: true},
-		{name: "pinned manifest", image: "mirror.example/runner@" + hygonR4Manifest, vendor: accelerator.VendorHygon, level: proto.SleepLevelL2, rebuild: true},
-		{name: "foreign namespace", image: "example.org/notgpuworks/gpuworks-runner:dtk26.04-vllm0.21.0-r4", vendor: accelerator.VendorHygon, level: proto.SleepLevelL1, calls: []string{"POST /wake_up"}},
-		{name: "affected L2 wake", image: image, vendor: accelerator.VendorHygon, level: proto.SleepLevelL2, rebuild: true},
-		{name: "L2 to L1 must wake before sleeping again", image: image, vendor: accelerator.VendorHygon, level: proto.SleepLevelL2, target: proto.SleepLevelL1, rebuild: true},
-		{name: "digest alone does not identify the affected tag", image: "gpuworks/gpuworks-runner@sha256:" + strings.Repeat("b", 64), vendor: accelerator.VendorHygon, level: proto.SleepLevelL2,
+		{name: "L1 to L2 also wakes the old engine", image: image, level: proto.SleepLevelL1, target: proto.SleepLevelL2, rebuild: true},
+		{name: "retagged runner from config", image: "mirror.example/org/repacked:prod", imageID: hygonR4Config, level: proto.SleepLevelL1, rebuild: true},
+		{name: "pinned manifest", image: "mirror.example/runner@" + hygonR4Manifest, level: proto.SleepLevelL2, rebuild: true},
+		{name: "foreign namespace", image: "example.org/notgpuworks/gpuworks-runner:dtk26.04-vllm0.21.0-r4", level: proto.SleepLevelL1, calls: []string{"POST /wake_up"}},
+		{name: "affected L2 wake", image: image, level: proto.SleepLevelL2, rebuild: true},
+		{name: "L2 to L1 must wake before sleeping again", image: image, level: proto.SleepLevelL2, target: proto.SleepLevelL1, rebuild: true},
+		{name: "digest alone does not identify the affected tag", image: "gpuworks/gpuworks-runner@sha256:" + strings.Repeat("b", 64), level: proto.SleepLevelL2,
 			calls: []string{"POST /wake_up?tags=weights", "POST /collective_rpc", "POST /wake_up?tags=kv_cache", "POST /reset_prefix_cache"}},
-		{name: "tag with digest", image: image + "@sha256:" + strings.Repeat("a", 64), vendor: accelerator.VendorHygon, level: proto.SleepLevelL2, rebuild: true},
-		{name: "L1 wake on the affected image", image: image, vendor: accelerator.VendorHygon, level: proto.SleepLevelL1, rebuild: true},
-		{name: "other runner L1 wakes normally", image: "gpuworks/gpuworks-runner:dtk26.04-vllm0.21.0-r5", vendor: accelerator.VendorHygon, level: proto.SleepLevelL1, calls: []string{"POST /wake_up"}},
-		{name: "other vendor L1 wakes normally", image: image, vendor: accelerator.VendorNVIDIA, level: proto.SleepLevelL1, calls: []string{"POST /wake_up"}},
-		{name: "another Hygon image", image: "gpuworks/gpuworks-runner:dtk26.04-vllm0.21.0-r5", vendor: accelerator.VendorHygon, level: proto.SleepLevelL2,
+		{name: "tag with digest", image: image + "@sha256:" + strings.Repeat("a", 64), level: proto.SleepLevelL2, rebuild: true},
+		{name: "L1 wake on the affected image", image: image, level: proto.SleepLevelL1, rebuild: true},
+		{name: "other runner L1 wakes normally", image: "gpuworks/gpuworks-runner:dtk26.04-vllm0.21.0-r5", level: proto.SleepLevelL1, calls: []string{"POST /wake_up"}},
+		{name: "another Hygon image", image: "gpuworks/gpuworks-runner:dtk26.04-vllm0.21.0-r5", level: proto.SleepLevelL2,
 			calls: []string{"POST /wake_up?tags=weights", "POST /collective_rpc", "POST /wake_up?tags=kv_cache", "POST /reset_prefix_cache"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -44,7 +41,6 @@ func TestReconcileHygonWakeRequiresRebuildForAffectedRunner(t *testing.T) {
 			e := newHermeticEngine(&headlessTestDriver{}, func(st proto.InstanceStatus) {
 				statuses = append(statuses, st)
 			}, slog.Default(), t.TempDir())
-			e.prober = namedVendorProber{vendor: tc.vendor}
 			spec := proto.InstanceDesiredState{UUID: "hygon-sleeper", Engine: "vllm", Image: tc.image,
 				Sleepable: true, DesiredSleep: tc.target, APIPort: h.port(t)}
 			e.setSleepLevelLocked(spec.UUID, tc.level)
@@ -56,8 +52,8 @@ func TestReconcileHygonWakeRequiresRebuildForAffectedRunner(t *testing.T) {
 			}
 			st := statuses[0]
 			if tc.rebuild {
-				if st.State != proto.InstFailed || st.RuntimeFailure == nil || st.RuntimeFailure.Code != proto.ErrorSleepStateUncertain || st.Phase != proto.PhaseSleep {
-					t.Fatalf("affected wake = %+v, want a failed generation in the sleep phase", st)
+				if st.State != proto.InstRemoving || st.RuntimeFailure != nil {
+					t.Fatalf("affected wake = %+v, want a planned retirement without spending a retry", st)
 				}
 				if e.servingEpochLocked(spec.UUID) != 0 {
 					t.Fatal("the old generation must be removed from the serving watch")
@@ -90,7 +86,6 @@ func TestProbeAndReportHygonSkipsUnsafeSleepPrewarm(t *testing.T) {
 			h := newSleepHTTPServer(t)
 			var got reports
 			e := newHermeticEngine(&headlessTestDriver{status: runtime.Status{Exists: true, Running: true}}, got.add, slog.Default(), t.TempDir())
-			e.prober = namedVendorProber{vendor: accelerator.VendorHygon}
 			spec := proto.InstanceDesiredState{UUID: "hygon-prewarm", Engine: "vllm", Image: tc.image, Sleepable: true, SleepGen: 3, APIPort: h.port(t), StartTimeout: 10}
 			e.processLocked(spec.UUID).imageID = tc.id
 			if !e.probeAndReport(t.Context(), spec, "this-engine") || got.last().State != proto.InstRunning {

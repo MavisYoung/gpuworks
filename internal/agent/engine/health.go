@@ -380,11 +380,10 @@ func (e *Engine) reportHealthy(ctx context.Context, client *http.Client, spec pr
 	}
 	e.mu.Lock()
 	process := e.processLocked(spec.UUID)
-	// The server decides whether the prewarm may run (SkipSleepPrewarm): an
-	// L1 sleep a memory limit cannot hold would get the engine killed. A
-	// skipped prewarm counts as done; the instance only sleeps at L2.
+	// Skip the L1 prewarm when the server's memory limit rules it out
+	// or when waking this runner would require a fresh engine.
 	due := spec.Sleepable && spec.DesiredSleep == 0 && !process.prewarmed
-	skipPrewarm := due && (spec.SkipSleepPrewarm || e.rebuildOnWake(spec.Image, process.imageID))
+	skipPrewarm := due && (spec.SkipSleepPrewarm || engines.HygonWakeKnownBroken(spec.Image, process.imageID))
 	doPrewarm := due && !skipPrewarm
 	if due {
 		process.prewarmed = true

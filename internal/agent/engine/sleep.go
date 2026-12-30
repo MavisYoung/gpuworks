@@ -13,7 +13,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"gpuworks.ai/gpuworks/internal/accelerator"
 	"gpuworks.ai/gpuworks/internal/commandlog"
 	"gpuworks.ai/gpuworks/internal/engines"
 	"gpuworks.ai/gpuworks/internal/proto"
@@ -80,10 +79,16 @@ func (e *Engine) reconcileSleep(ctx context.Context, spec proto.InstanceDesiredS
 		return
 	}
 
-	// Moving between sleep levels also wakes the old engine first.
-	if cur > 0 && e.rebuildOnWake(spec.Image, proc.imageID) {
-		e.reportUncertainSleep(spec, fmt.Errorf("runner cannot reliably restore weights after L%d sleep", cur),
-			errors.New("a fresh engine must load the weights before serving"))
+	// Switches between sleep levels wake the old engine too. Retire it
+	// normally so planned rebuilds never spend the failure retry budget.
+	if cur > 0 && engines.HygonWakeKnownBroken(spec.Image, proc.imageID) {
+		e.mu.Lock()
+		e.clearServingEpochLocked(spec.UUID)
+		e.mu.Unlock()
+		e.report(proto.InstanceStatus{
+			UUID: spec.UUID, State: proto.InstRemoving, ContainerID: e.endedContainerID(spec.UUID),
+			Message: fmt.Sprintf("rebuilding the engine to restore weights after L%d sleep", cur),
+		})
 		return
 	}
 
@@ -501,8 +506,4 @@ func (e *engineStatusError) Error() string {
 		return message + ": " + e.detail
 	}
 	return message
-}
-
-func (e *Engine) rebuildOnWake(image, imageID string) bool {
-	return accelerator.NormalizeVendor(e.proberVendor()) == accelerator.VendorHygon && engines.HygonWakeKnownBroken(image, imageID)
 }
