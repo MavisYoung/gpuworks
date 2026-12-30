@@ -206,3 +206,18 @@ func TestAnIdleStopIsAnnouncedShortlyBefore(t *testing.T) {
 		}
 	}
 }
+
+func TestASetStopsOnlyWhenAllItsRunningMembersAreIdle(t *testing.T) {
+	member := func(id, set string) ccrow.ComputeContainer {
+		cc := ccrow.ComputeContainer{ID: id}
+		if set != "" {
+			cc.Set = &ccrow.Member{ID: set}
+		}
+		return cc
+	}
+	a0, a1, b0, b1, single := member("a0", "a"), member("a1", "a"), member("b0", "b"), member("b1", "b"), member("s", "")
+	got := setsToStop([]ccrow.ComputeContainer{a0, a1, b0, b1, single}, []ccrow.ComputeContainer{a0, b0, b1})
+	if _, b := got["b"]; !b || len(got) != 1 {
+		t.Errorf("sets to stop: %v, want b", got)
+	}
+}

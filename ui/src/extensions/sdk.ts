@@ -30,7 +30,8 @@ export type { ProductMessage } from "../apiError";
 // Console building blocks (ui-kit and the Zeron components it is made of).
 export { default as PageHeader } from "../components/PageHeader";
 export { default as EmptyState } from "../components/EmptyState";
-export { SettingsActions } from "./settingsActions";
+// The page-wide actions of a settings category or of a page's tab, in the page's own place for them.
+export { PageActions, PageActions as SettingsActions } from "./pageActions";
 export { default as ResourceTable } from "../components/resourceTable/ResourceTable";
 export type { ResourceColumn, ResourceRowSelection } from "../components/resourceTable/ResourceTable";
 export { ConsoleIcon } from "../ui-kit/consoleIcons";
@@ -83,9 +84,25 @@ export type { EChartsOption } from "echarts";
 export { useColorMode } from "../theme/colorMode";
 export type { ColorMode } from "../theme/colorMode";
 
+// Compute containers, for an overlay that runs several of them together: its tab
+// goes beside theirs (pageTabs), and these show and ask for what one container
+// has. They take the container as GET /api/v1/compute-containers/{id} has it.
+export { ComputeContainerAccess, ComputeContainerForm, ComputeContainerLogs, ComputeContainerPorts, ComputeContainerSaveImageDialog } from "./computeContainers";
+export type { ComputeContainerFormProps } from "./computeContainers";
+export { StateBadge as ComputeContainerStateBadge } from "../pages/computeContainers/containerDisplay";
+export { containerTerminalPath as computeContainerTerminalPath } from "../pages/computeContainers/terminalPath";
+export type { ComputeContainer, ComputeContainerCreateRequest } from "../computeContainerApi";
+export { default as DetailDrawer } from "../components/detail/DetailDrawer";
+export { Facts } from "../ui-kit/Facts";
+export { NumberInput } from "../ui-kit/NumberInput";
+export { OptionSelect } from "../ui-kit/OptionSelect";
+export { Segmented } from "../ui-kit/Segmented";
+export { default as NodePicker } from "../nodes/NodePicker";
+export { useEvents, usePolling } from "../api";
+
 // The overlay contract itself.
 export type {
-  ConsoleExtension, ExtensionHeaderItem, ExtensionLocales, ExtensionNavGroup, ExtensionNavItem, ExtensionRoute,
+  ConsoleExtension, ExtensionHeaderItem, ExtensionLocales, ExtensionNavGroup, ExtensionNavItem, ExtensionPageTab, ExtensionRoute,
   ExtensionSettingsCard, ExtensionSettingsTab, LockedSlotProps, SlotProps,
 } from "./types";
 export type { FeatureAccess } from "../consoleManifest";

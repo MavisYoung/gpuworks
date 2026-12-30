@@ -25,7 +25,8 @@ export type CreateValues = {
   /** Empty is the site's own size. */
   cpuCores: number | null;
   memoryGiB: number | null;
-  volumeMode: "new" | "existing" | "none";
+  /** `own` is a new one on each machine of several containers. */
+  volumeMode: "new" | "existing" | "own" | "none";
   volumeName: string;
   storageId: string;
   limitGiB: number | null;
@@ -55,6 +56,8 @@ export function startDefaults(container: ComputeContainer, offers: ComputeContai
   return { ...createDefaults(container.image), name: container.name, model: offered ? offerKey(gpu) : "", privileged: container.privileged, count: gpu.count, volumeMode: "none" };
 }
 
+export const isNewVolume = (mode: CreateValues["volumeMode"]) => mode === "new" || mode === "own";
+
 type Need = (path: keyof CreateValues, message: string) => void;
 
 const schemaOf = (check: (values: CreateValues, need: Need) => void) =>
@@ -76,7 +79,7 @@ export function createSchema(t: TFunction<"computeContainers">, hasKeys: boolean
     if (!values.image.trim()) need("image", t("create.imageRequired"));
     if (hasKeys && values.sshKeyIds.length === 0) need("sshKeyIds", t("keys.required"));
     needModel(t, values, need);
-    if (values.volumeMode === "new" && !values.storageId) need("storageId", t("create.storageRequired"));
+    if (isNewVolume(values.volumeMode) && !values.storageId) need("storageId", t("create.storageRequired"));
     if (values.volumeMode === "existing" && !values.volumeId) need("volumeId", t("create.volumeRequired"));
   });
 }
@@ -127,7 +130,7 @@ export const moveRequest = (values: CreateValues, offers: ComputeContainerOffer[
 export function createRequest(values: CreateValues, site: Pick<ComputeContainerOffers, "items" | "images" | "privileged">): ComputeContainerCreateRequest {
   const volume: ComputeContainerCreateRequest["volume"] = values.volumeMode === "existing"
     ? { id: values.volumeId }
-    : values.volumeMode === "new"
+    : isNewVolume(values.volumeMode)
       // An empty name lets the server take the container's.
       ? { name: values.volumeName.trim(), storage_id: Number(values.storageId), ...limitRequest(values) }
       : undefined;

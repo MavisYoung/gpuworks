@@ -199,7 +199,7 @@ type ComputeContainerHostNetwork struct {
 	// reaches the nodes of these and of no others that have one.
 	Peers []ComputeContainerPeer `json:"peers,omitempty"`
 	// PeerKey is the private SSH key, in PEM, they log in to each other with.
-	// Its public half is one of Access.AuthorizedKeys.
+	// At Address nobody else can: users come through the platform's gateway.
 	PeerKey string `json:"peer_key,omitempty"`
 }
 

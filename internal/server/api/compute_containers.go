@@ -145,9 +145,10 @@ var computeContainerStatuses = map[string]int{
 	messages.ErrorComputeContainerPrivilegedOff:  http.StatusForbidden, messages.ErrorComputeContainerPrivilegedAdminOnly: http.StatusForbidden,
 }
 
-// writeComputeContainerError answers a refusal; those without a status of their own
-// are conflicts with the present state.
-func writeComputeContainerError(w http.ResponseWriter, r *http.Request, err error) {
+// WriteComputeContainerError answers a refusal of the compute container service, also
+// for a compiled module that uses it; those without a status of their own are
+// conflicts with the present state.
+func WriteComputeContainerError(w http.ResponseWriter, r *http.Request, err error) {
 	if writeInUse(w, r, err) {
 		return
 	}
@@ -183,7 +184,7 @@ func (a *apiHandlers) listComputeContainers(w http.ResponseWriter, r *http.Reque
 		Mine: r.URL.Query().Get("mine") == "true", States: slices.Sorted(maps.Keys(q.states)), Search: q.search, Offset: (q.page - 1) * q.pageSize, Limit: q.pageSize,
 	})
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, dto.ComputeContainerPage{Items: items, Page: q.page, PageSize: q.pageSize, Total: total})
@@ -192,7 +193,7 @@ func (a *apiHandlers) listComputeContainers(w http.ResponseWriter, r *http.Reque
 func (a *apiHandlers) computeContainerOffers(w http.ResponseWriter, r *http.Request) {
 	offers, err := a.d.ComputeContainers.Offers(r.Context(), a.computeContainerCaller(r))
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, offers)
@@ -207,7 +208,7 @@ func (a *apiHandlers) computeContainerImageProgram(w http.ResponseWriter, r *htt
 	}
 	program, uuid, err := a.d.ComputeContainers.ImageProgram(r.Context(), a.computeContainerCaller(r), req.Image)
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	if node, err := a.d.Store.NodeByUUID(uuid); err == nil {
@@ -220,7 +221,7 @@ func (a *apiHandlers) getComputeContainer(w http.ResponseWriter, r *http.Request
 	c := a.computeContainerCaller(r)
 	cc, err := a.d.ComputeContainers.Find(c, chi.URLParam(r, "id"))
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	a.answerComputeContainer(w, r, c, http.StatusOK, cc)
@@ -230,7 +231,7 @@ func (a *apiHandlers) getComputeContainer(w http.ResponseWriter, r *http.Request
 func (a *apiHandlers) answerComputeContainer(w http.ResponseWriter, r *http.Request, c computecontainer.Caller, status int, cc computecontainer.Row) {
 	shown, err := a.d.ComputeContainers.Show(c, cc)
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	writeJSON(w, status, shown[0])
@@ -242,7 +243,7 @@ func (a *apiHandlers) changeComputeContainer(w http.ResponseWriter, r *http.Requ
 	c := a.computeContainerCaller(r)
 	cc, err := change(c, chi.URLParam(r, "id"))
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	a.answerComputeContainer(w, r, c, http.StatusOK, cc)
@@ -256,7 +257,7 @@ func (a *apiHandlers) createComputeContainer(w http.ResponseWriter, r *http.Requ
 	c := a.computeContainerCaller(r)
 	cc, err := a.d.ComputeContainers.Create(r.Context(), c, req)
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	a.answerComputeContainer(w, r, c, http.StatusCreated, cc)
@@ -299,7 +300,7 @@ func (a *apiHandlers) moveComputeContainer(w http.ResponseWriter, r *http.Reques
 	c := a.computeContainerCaller(r)
 	cc, err := a.d.ComputeContainers.Move(r.Context(), c, chi.URLParam(r, "id"), req)
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	a.answerComputeContainer(w, r, c, http.StatusCreated, cc)
@@ -373,7 +374,7 @@ func pathPort(r *http.Request) int {
 func (a *apiHandlers) deleteComputeContainer(w http.ResponseWriter, r *http.Request) {
 	gone, err := a.d.ComputeContainers.Delete(a.computeContainerCaller(r), chi.URLParam(r, "id"))
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	if gone {
@@ -386,7 +387,7 @@ func (a *apiHandlers) deleteComputeContainer(w http.ResponseWriter, r *http.Requ
 func (a *apiHandlers) computeContainerLogs(w http.ResponseWriter, r *http.Request) {
 	cc, err := a.d.ComputeContainers.Allow(a.computeContainerCaller(r), chi.URLParam(r, "id"), computecontainer.ActionLogs)
 	if err != nil {
-		writeComputeContainerError(w, r, err)
+		WriteComputeContainerError(w, r, err)
 		return
 	}
 	a.streamContainerLogs(w, r, cc.NodeID, cc.ID)

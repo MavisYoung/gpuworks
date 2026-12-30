@@ -16,9 +16,8 @@ import (
 // peers is what the bodies of a set's members have in common.
 type peers struct {
 	list []proto.ComputeContainerPeer
-	// key logs the members in to each other: the private one, and the line of
-	// its public half.
-	key, public string
+	// key is the private one that logs the members in to each other.
+	key string
 	// volume is the first member's, which the others mount too, nil when it has
 	// none or each has its own.
 	volume *ccrow.Volume
@@ -63,7 +62,7 @@ func (s *Service) peersOf(list []ccrow.ComputeContainer) (map[string]*peers, err
 func (s *Service) peersIn(id string, members []ccrow.ComputeContainer, addresses map[uint][]string) (*peers, error) {
 	out := &peers{ready: true}
 	var err error
-	if out.key, out.public, err = s.keyPair("set " + id); err != nil {
+	if out.key, err = s.HostKey("set " + id); err != nil {
 		return nil, err
 	}
 	for _, m := range members {
@@ -74,7 +73,7 @@ func (s *Service) peersIn(id string, members []ccrow.ComputeContainer, addresses
 		if m.Set.Address == "" {
 			continue
 		}
-		_, public, err := s.keyPair(m.ID)
+		public, err := s.publicHostKey(m.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -92,16 +91,18 @@ func (s *Service) peersIn(id string, members []ccrow.ComputeContainer, addresses
 	return out, nil
 }
 
-// keyPair is the private key derived for name and the line of its public half.
-func (s *Service) keyPair(name string) (private, public string, err error) {
-	if private, err = s.HostKey(name); err != nil {
-		return "", "", err
+// publicHostKey is what container's SSH server shows, as a line of known_hosts has
+// it.
+func (s *Service) publicHostKey(container string) (string, error) {
+	private, err := s.HostKey(container)
+	if err != nil {
+		return "", err
 	}
 	signer, err := ssh.ParsePrivateKey([]byte(private))
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	return private, strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))), nil
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))), nil
 }
 
 // addTo completes body, that of the member cc.

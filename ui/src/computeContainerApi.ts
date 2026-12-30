@@ -4,7 +4,7 @@
 import { getJSON, listQueryString, sendJSON, type List, type ListPage, type ListQuery } from "./api";
 
 export type ComputeContainerState =
-  | "moving" | "waiting" | "pending" | "pulling" | "starting" | "running"
+  | "moving" | "waiting" | "pending" | "pulling" | "prepared" | "starting" | "running"
   | "stopping" | "stopped" | "failed" | "snapshotting" | "deleting";
 
 export type ComputeContainerAction =

@@ -34,7 +34,7 @@ import AICard, { externalHost } from "./settings/AIConfigCard";
 import ExperienceCard, { EXPERIENCE_ANCHOR } from "./settings/ExperienceCard";
 import SettingsSearch from "./settings/SettingsSearchBox";
 import { anchorsOf, LEGACY_FRAGMENTS, SETTINGS_CARDS, SHOW_TEMPLATE_REPOSITORY_SETTINGS, type SearchItem } from "./settings/settingsSearch";
-import { SettingsActionsSlot } from "../extensions/settingsActions";
+import { PageActionsSlot } from "../extensions/pageActions";
 import { consoleExtensions, isExtensionTab, mergeSettingsCards, mergeSettingsTabs, type ResolvedSettingsCard, type ResolvedSettingsTab } from "../extensions";
 import { useExperienceAvailable } from "../extensions/featureAccess";
 import { FeatureSlot, useExtensionAvailability, useViewerIsAdmin } from "../extensions/shell";
@@ -331,9 +331,9 @@ export default function SettingsPage() {
               </TabsList>
             </Tabs>
           )}
-          <SettingsActionsSlot.Provider value={actionsSlot}>
+          <PageActionsSlot.Provider value={actionsSlot}>
               <div key={activeTab ? `${active.key}/${activeTab.key}` : active.key} className="settings-cards" data-lead={lead || undefined} data-bare={bare || undefined}>{cards}</div>
-          </SettingsActionsSlot.Provider>
+          </PageActionsSlot.Provider>
         </section>
       </div>
     </div>

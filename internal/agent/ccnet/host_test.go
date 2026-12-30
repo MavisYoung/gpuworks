@@ -121,7 +121,9 @@ func TestTheHostCgroupIsMadeOnce(t *testing.T) {
 	if _, there := os.Stat(filepath.Join(base, "gpuworkscc")); err != nil || there != nil || parent != "/gpuworkscc" || path != "gpuworkscc" {
 		t.Errorf("cgroupfs: %q %q %v %v", parent, path, err, there)
 	}
-	broken := func(context.Context, string, string, ...string) (string, error) { return "Access denied", errors.New("exit status 1") }
+	broken := func(context.Context, string, string, ...string) (string, error) {
+		return "Access denied", errors.New("exit status 1")
+	}
 	if err := os.Remove(filepath.Join(base, "gpuworkscc.slice")); err != nil {
 		t.Fatal(err)
 	}
