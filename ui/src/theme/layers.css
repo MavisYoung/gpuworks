@@ -208,6 +208,20 @@ pre,
   opacity: 1;
 }
 
+/* Keep narrower caller caps and let Base UI position the list within the viewport. */
+@layer components {
+  [role="listbox"]:has([role="option"][data-proximity-index]) {
+    max-width: var(--available-width);
+  }
+}
+[role="listbox"]:has([role="option"][data-proximity-index]) {
+  min-width: min(var(--anchor-width), var(--available-width));
+}
+[role="option"][data-proximity-index] > .truncate:has(> *) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Zeron measures the row for highlights. Let wrapped content grow that row,
    keeping each density's single-line height and leaving h-auto callers alone. */
 :is(
