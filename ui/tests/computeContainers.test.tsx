@@ -140,6 +140,23 @@ test("the drawer of a running container gives the ways in", async () => {
   assert.ok(within(drawer).getByRole("button", { name: fill(t.port.open, { port: 8888 }) }));
 });
 
+test("a container that reads the whole machine's numbers says so beside its node, and only then", async () => {
+  for (const [hidden, text] of [["cpu_memory", t.drawer.limitsHiddenAll], ["cpu", t.drawer.limitsHiddenCPU], ["", ""]] as const) {
+    serve([container({ limits_hidden: hidden })]);
+    const user = mount("/compute-containers?detail=cc-0123456789ab");
+    const drawer = await screen.findByRole("dialog");
+    await within(drawer).findByRole("link", { name: t.action.terminal });
+    const warning = within(drawer).queryByRole("button", { name: t.drawer.limitsHidden });
+    assert.equal(warning !== null, hidden !== "");
+    if (warning) {
+      await user.hover(warning);
+      const [first] = text.split("\n");
+      await waitFor(() => assert.ok(screen.getAllByText((_, node) => node?.textContent?.startsWith(first!) ?? false).length > 0));
+    }
+    cleanup();
+  }
+});
+
 test("a start refused for lack of cards offers the server's other ways", async () => {
   serve([container({ state: "stopped", actions: ["start", "delete"] })]);
   computeContainerApi.start = async (id, request) => {

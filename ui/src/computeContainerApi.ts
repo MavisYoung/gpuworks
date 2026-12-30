@@ -126,6 +126,8 @@ export interface ComputeContainer {
   ssh_config: string;
   system_disk_bytes: number | null;
   unisolated: boolean;
+  /** Which numbers it reads of the whole machine: programs see these, its limits hold all the same. */
+  limits_hidden: "" | "cpu" | "cpu_memory";
   /** How the program of the running container ended; the container stays up. */
   program_exit_code: number | null;
   /** Earlier requests for the same card, while it waits. */

@@ -138,7 +138,7 @@ Merge it into `/etc/docker/daemon.json` on the node and restart Docker. The rest
 
 ## Show a container its own CPU and memory
 
-In a container `free` and `top` show the memory and CPUs of the whole machine. The limits apply all the same; they are just not visible. To show the container's own figures, install lxcfs on the node and have it take the CPU limit into account:
+In a container `free` and `top` show the memory and CPUs of the whole machine. The limits apply all the same; they are just not visible, and a warning icon beside the node in the container's details says so. To show the container's own figures, install lxcfs on the node and have it take the CPU limit into account:
 
 ```bash
 sudo apt install -y lxcfs
@@ -168,10 +168,10 @@ With Docker on the systemd cgroup driver, `systemctl daemon-reload` can take the
 
 <!-- translation-source-sha256: fb7f1747de2dd3a852700273b1ff14c99906c1fe0c77baed81e7f0b4c78e402a ## Save and Reuse an Environment -->
 
-<!-- translation-source-sha256: 1872e85060f5a520401f1c707b26c47eecbedbcb26807df5005c9475b096015d ## Move to Another Machine -->
+<!-- translation-source-sha256: 4fb20c8a6eb8c4619cf43b890ec6377e0bc712172d7e9a810aedb8071e2e750c ## Move to Another Machine -->
 
 <!-- translation-source-sha256: 6769f061fa6d2d511866ad2beeca06c59bab2862cef073b5f30dfc1319cc8b39 ## When You Cannot Connect -->
 
 <!-- translation-source-sha256: b26a0a2f762b259221956fe2f248f0370174fc4072c7b688c3a9ccfc95ee815b ## Keep Docker off Your Network's Addresses -->
 
-<!-- translation-source-sha256: eb5d72710d4694b41b173fb41d165789ab8513db9b096eb2640d6e85f3f56190 ## Show a container its own CPU and memory -->
+<!-- translation-source-sha256: 5436d5066e5bfefe4c4314e88c27bebd967f45585879e8eab8ac88ebd5657b58 ## Show a container its own CPU and memory -->

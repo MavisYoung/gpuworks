@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gpuworks.ai/gpuworks/internal/agent/ccguest"
+	"gpuworks.ai/gpuworks/internal/agent/lxcfs"
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/proto"
 )
@@ -139,12 +140,12 @@ func TestARunningContainerIsShownItsLimits(t *testing.T) {
 	}
 	calls := make(chan call, 64)
 	h := newHarness(t, func(c *Config) {
-		c.ShowLimits = func(pid int, verify func() error) error {
+		c.ShowLimits = func(pid int, verify func() error) (lxcfs.Shown, error) {
 			select {
 			case calls <- call{pid, verify()}:
 			default:
 			}
-			return errors.New("no lxcfs for this container")
+			return lxcfs.Shown{}, errors.New("no lxcfs for this container")
 		}
 	})
 	spec := h.run(t)
@@ -170,7 +171,14 @@ func TestARunningContainerIsShownItsLimits(t *testing.T) {
 		t.Error("another process passes for the container's first")
 	}
 	h.apply(spec)
-	h.rec.wait(t, "still running", func(st proto.ComputeContainerStatus) bool { return st.State == proto.ComputeContainerRunning })
+	h.rec.wait(t, "still running, seeing the machine's", func(st proto.ComputeContainerStatus) bool {
+		return st.State == proto.ComputeContainerRunning && st.LimitsHidden == proto.ComputeContainerLimitsHiddenAll
+	})
+	spec.Desired = proto.ComputeContainerDesiredStopped
+	h.apply(spec)
+	h.rec.wait(t, "stopped, seeing nothing", func(st proto.ComputeContainerStatus) bool {
+		return st.State == proto.ComputeContainerStopped && st.LimitsHidden == ""
+	})
 }
 
 // registryPuller answers for a registry; pulling is not expected.

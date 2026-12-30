@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,40 @@ import (
 var files = []string{
 	"/proc/cpuinfo", "/proc/diskstats", "/proc/loadavg", "/proc/meminfo", "/proc/stat", "/proc/swaps", "/proc/uptime",
 	"/sys/devices/system/cpu/online",
+}
+
+// Shown is which of its own numbers a container sees, not the machine's.
+type Shown struct {
+	Memory bool
+	CPU    bool
+}
+
+// Viewer shows containers their numbers (Show). The zero value is ready.
+type Viewer struct {
+	mu        sync.Mutex
+	device    string // the lxcfs hidesCPU was read for
+	hidesCPU  bool
+	readHides func() bool // nil is HidesCPU
+}
+
+// shown is what the files offered by the lxcfs device show. How that lxcfs was
+// started is read once: finding it goes through every process of the node.
+func (v *Viewer) shown(device string, offered []string) Shown {
+	s := Shown{Memory: slices.Contains(offered, "/proc/meminfo"), CPU: slices.Contains(offered, "/proc/cpuinfo")}
+	if !s.CPU {
+		return s
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.device != device {
+		read := v.readHides
+		if read == nil {
+			read = HidesCPU
+		}
+		v.device, v.hidesCPU = device, read()
+	}
+	s.CPU = !v.hidesCPU
+	return s
 }
 
 const fsType = "fuse.lxcfs"

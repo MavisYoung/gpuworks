@@ -223,6 +223,9 @@ type ComputeContainer struct {
 	// ProgramExitCode is how the program of the running container ended; null
 	// while it runs, or when it runs none. The container stays up after it.
 	ProgramExitCode *int `json:"program_exit_code"`
+	// LimitsHidden is which of the machine's numbers it reads in place of its
+	// own while it runs: "cpu_memory", "cpu" or "".
+	LimitsHidden string `json:"limits_hidden"`
 
 	QueueAhead   *int       `json:"queue_ahead"` // while it waits for cards
 	WaitDeadline *time.Time `json:"wait_deadline"`

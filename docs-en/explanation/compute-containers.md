@@ -27,7 +27,7 @@ How a data volume keeps to its limit is decided when it is created and cannot be
 
 An administrator can change the default, and users can choose for each volume they create. A data volume without a limit only counts its usage.
 
-A disk image does not reserve its space: it takes what is written to it and gives back what is deleted. The limits of all data volumes together can therefore exceed the storage. When the storage itself is full, writes fail in volumes below their limit too, so administrators still have to watch its free space.
+A disk image does not reserve its space: it takes what is written to it and gives back what is deleted. The limits of all data volumes together can therefore exceed the storage. When the storage itself is full, a volume being written to becomes read-only even below its limit, and what was written last and had not reached the disk is lost; until the storage has free space again, a container that was stopped cannot start. Files that had reached the disk are not affected: free some space and start the container again to go on using them. Administrators have to watch the storage's free space.
 
 Mounting one disk image on two nodes at once would damage its files. A node that mounts one therefore writes `disk.img.holder` beside it and removes that file after the container is stopped or deleted; any other node that finds it refuses to mount the image. The file stays behind when a node breaks down for good. Once you are sure that machine no longer uses the volume, delete the file at the path the error names, then start the container.
 
@@ -150,7 +150,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: b1654fabc304ff651bb0df9c82d01741593ab3c356851dedd6f30bddf91adb92 ## Three Objects -->
 
-<!-- translation-source-sha256: a357b2f5c12603e8239a29cf5b3789060f90f7117bc90bae2305d785955ba188 ## The Size Limit of a Data Volume -->
+<!-- translation-source-sha256: 03f9f62f82af73a8e8e3589ddaf37b43336d5020462a5a2e044d95165390e79b ## The Size Limit of a Data Volume -->
 
 <!-- translation-source-sha256: b2d061a425da23fda6541b8d30ad97558093c9908e5785ee84d10e9f5fc92e90 ## The Trash of Data Volumes -->
 
@@ -160,7 +160,7 @@ Containers share the node's kernel. This isolation suits people of one organizat
 
 <!-- translation-source-sha256: 5344040bc69fff5b1eee2b255cde688eacfcbe51cfe9dad13ab4b5456538351f ## Starting and Stopping -->
 
-<!-- translation-source-sha256: a8f780e63bc084e81e9a27e01087ba375867a57271aff8630d0133e563a61b26 ## Moving to Another Machine -->
+<!-- translation-source-sha256: 4d222c4fd0b0306f4a188d01b095708c90be168a15b322ed9abe360d87d17ca6 ## Moving to Another Machine -->
 
 <!-- translation-source-sha256: a23b088cacbad7bbb90df88bb258165f4c8f9d66c378d577964eb6abddba3947 ## Queue and Quota -->
 

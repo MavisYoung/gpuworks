@@ -314,7 +314,19 @@ type ComputeContainerStatus struct {
 	// Unisolated is why the container's network rules are not in force on
 	// this node (ErrorComputeContainerUnisolated's English detail), "" when they are.
 	Unisolated string `json:"unisolated,omitempty"`
+	// LimitsHidden is which of the machine's numbers programs in the running
+	// container read in place of its own (ComputeContainerLimitsHidden*), for
+	// want of an lxcfs on the node; "" for none, or not known. The limits hold
+	// all the same.
+	LimitsHidden string `json:"limits_hidden,omitempty"`
 }
+
+// What a container without lxcfs, or with one that leaves out the CPU limit,
+// reads of the machine (ComputeContainerStatus.LimitsHidden).
+const (
+	ComputeContainerLimitsHiddenAll = "cpu_memory"
+	ComputeContainerLimitsHiddenCPU = "cpu"
+)
 
 // Snapshot outcomes (ComputeContainerSnapshotStatus.State).
 const (

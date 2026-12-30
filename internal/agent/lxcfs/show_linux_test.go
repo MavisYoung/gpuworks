@@ -28,10 +28,10 @@ func TestTheFirstThreadIsNeverGivenUp(t *testing.T) {
 func TestNothingIsDoneToAProcessOfTheNode(t *testing.T) {
 	asked := false
 	refused := errors.New("not the container's")
-	if err := Show(os.Getpid(), func() error { asked = true; return refused }); asked && !errors.Is(err, refused) {
+	if _, err := new(Viewer).Show(os.Getpid(), func() error { asked = true; return refused }); asked && !errors.Is(err, refused) {
 		t.Fatalf("a refused process = %v", err)
 	}
-	if err := Show(1<<30, func() error { return nil }); err == nil {
+	if _, err := new(Viewer).Show(1<<30, func() error { return nil }); err == nil {
 		t.Fatal("a process that is gone is no error")
 	}
 }

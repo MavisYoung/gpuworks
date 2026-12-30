@@ -83,7 +83,7 @@ var postRouteDocs = map[string]string{
 
 	"POST /api/v1/compute-containers/{}/keep": "推迟闲置停止 `{\"hours\":12}`，上限见策略的 `max_keep_hours`",
 
-	"POST /api/v1/compute-containers/{}/move": "把已停止的容器搬到另一个节点：`{\"name\":\"train-b\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2,\"node_uuid\":\"…\"}}`，都可省略：名称默认在原名后编号，`gpu` 默认同原来的型号与张数、节点由平台选，`size` 同启动。不能指定 `gpu_indexes`。返回 201 和新容器，它的 `state` 为 `moving`，`move` 是进度：`from` 是来源容器，`step` 为 `saving`、`system_disk`、`volume`，等待节点或轮到自己时为空，`bytes_done` 与 `bytes_total` 是这一步的字节数，总数是估计值，未知时为 `null`。文件到齐后自动启动或排队；不能启动时停在 `stopped`。失败时 `state` 为 `failed`、`code` 为 `COMPUTE_CONTAINER_MOVE_FAILED`，`start` 重试，删除则放弃。复制期间来源容器带 `moving_to`，不能启动或删除。没有别的节点可用时 409 `COMPUTE_CONTAINER_NO_NODE`",
+	"POST /api/v1/compute-containers/{}/move": "把已停止的容器迁移到另一个节点：`{\"name\":\"train-b\",\"gpu\":{\"vendor\":\"nvidia\",\"model\":\"H200\",\"count\":2,\"node_uuid\":\"…\"}}`，都可省略：名称默认在原名后编号，`gpu` 默认同原来的型号与张数、节点由平台选，`size` 同启动。不能指定 `gpu_indexes`。返回 201 和新容器，它的 `state` 为 `moving`，`move` 是进度：`from` 是来源容器，`step` 为 `saving`、`system_disk`、`volume`，等待节点或轮到自己时为空，`bytes_done` 与 `bytes_total` 是这一步的字节数，总数是估计值，未知时为 `null`。文件到齐后自动启动或排队；不能启动时停在 `stopped`。失败时 `state` 为 `failed`、`code` 为 `COMPUTE_CONTAINER_MOVE_FAILED`，`start` 重试，删除则放弃。复制期间来源容器带 `moving_to`，不能启动或删除。没有别的节点可用时 409 `COMPUTE_CONTAINER_NO_NODE`",
 
 	"POST /api/v1/compute-containers/{}/ports": "声明一个端口 `{\"port\":8888,\"name\":\"Jupyter\",\"protocol\":\"http\",\"visibility\":\"private\"}`，不用重启",
 

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"gpuworks.ai/gpuworks/internal/agent/lxcfs"
 	"gpuworks.ai/gpuworks/internal/agent/netnsdial"
 	"gpuworks.ai/gpuworks/internal/agent/runtime"
 	"gpuworks.ai/gpuworks/internal/agent/storagefiles"
@@ -648,7 +649,7 @@ func newHarness(t *testing.T, tweak ...func(*Config)) *harness {
 			_ = b.Close()
 			return a, nil
 		},
-		ShowLimits: func(int, func() error) error { return nil },
+		ShowLimits: func(int, func() error) (lxcfs.Shown, error) { return lxcfs.Shown{Memory: true, CPU: true}, nil },
 		Quota:      h.quota, Disks: h.disks,
 		Poll: 5 * time.Millisecond, Backoff: 5 * time.Millisecond, ModelWait: 20 * time.Millisecond, FilterEvery: time.Hour,
 		MeasureEvery: time.Hour, MeasureTick: time.Hour, StatsEvery: time.Hour,

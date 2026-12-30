@@ -56,7 +56,7 @@ L1 configuration under [ADR 0084](0084-extension-levels-and-table-kind-registry.
 
 <!-- translation-source-sha256: 1ae482c0c2854f2b939b253de4484abf8b00fc32c97d441e05c15b59e41b343f ## Background -->
 
-<!-- translation-source-sha256: ecab7b910cdb9aacad60acbabd8ab89d40f13d0c80659cc3991ca482bb257406 ## Decision -->
+<!-- translation-source-sha256: 8bba98ed1db2f102bb458e3d0ab61e0747828db89cca6464de371b453be374a9 ## Decision -->
 
 <!-- translation-source-sha256: fde72ae70205425460fd2ce3a19de35667a4086bb566d2b8b894fb5893173682 ## Rejected approaches -->
 

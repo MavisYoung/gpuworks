@@ -40,7 +40,8 @@ type worker struct {
 	cpu          *float64
 	memory       *int64
 	initPID      int                                   // of the running container, 0 until asked for
-	limitsHidden bool                                  // a failed ShowLimits was logged, the ones after it are not
+	limitsHidden string                                // proto.ComputeContainerStatus.LimitsHidden, "" until looked at
+	limitsWarned bool                                  // a failed ShowLimits was logged, the ones after it are not
 	programExit  *int                                  // how its program ended, nil while it has not
 	snapshot     *proto.ComputeContainerSnapshotStatus // resent with every status
 	limitApplied *int64                                // the volume limit last put into force
@@ -257,6 +258,7 @@ func (w *worker) report(spec proto.ComputeContainer, st proto.ComputeContainerSt
 	}
 	if st.State == proto.ComputeContainerRunning {
 		st.CPUPercent, st.MemoryBytes, st.ProgramExitCode = w.cpu, w.memory, w.programExit
+		st.LimitsHidden = w.limitsHidden
 	}
 	w.m.mu.Lock()
 	st.SystemDiskBytes, st.VolumeBytes = w.disk.system, w.disk.volume

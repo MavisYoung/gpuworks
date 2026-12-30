@@ -14,37 +14,40 @@ import (
 // to date with the node's lxcfs, and takes them off when the node has none.
 // It costs two reads of a mount table when nothing changed. verify is asked,
 // with the container's mount namespace held open, whether pid is still that
-// container's.
-func Show(pid int, verify func() error) error {
+// container's. It returns which numbers the container sees from then on.
+func (v *Viewer) Show(pid int, verify func() error) (Shown, error) {
 	process := strconv.Itoa(pid)
 	mounted, err := mountsOf(process)
 	if err != nil {
-		return err
+		return Shown{}, err
 	}
 	device, dir, offered, err := source()
 	if err != nil {
-		return err
+		return Shown{}, err
 	}
 	c := changeFor(device, offered, mounted)
 	if len(c.mount)+len(c.unmount) == 0 {
-		return nil
+		return v.shown(device, offered), nil
 	}
 	ns, err := os.Open("/proc/" + process + "/ns/mnt")
 	if err != nil {
-		return err
+		return Shown{}, err
 	}
 	defer func() { _ = ns.Close() }()
 	if err := verify(); err != nil {
-		return err
+		return Shown{}, err
 	}
 	own, err := os.Stat("/proc/thread-self/ns/mnt")
 	if err != nil {
-		return err
+		return Shown{}, err
 	}
 	if theirs, err := ns.Stat(); err != nil || os.SameFile(own, theirs) {
-		return errors.Join(errors.New("the process has no mount namespace of its own"), err)
+		return Shown{}, errors.Join(errors.New("the process has no mount namespace of its own"), err)
 	}
-	return onSpareThread(func() error { return apply(int(ns.Fd()), dir, c) })
+	if err := onSpareThread(func() error { return apply(int(ns.Fd()), dir, c) }); err != nil {
+		return Shown{}, err
+	}
+	return v.shown(device, offered), nil
 }
 
 // onSpareThread runs f on a thread that ends with it: f leaves the agent's

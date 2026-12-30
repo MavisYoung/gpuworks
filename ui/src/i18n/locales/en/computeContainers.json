@@ -334,6 +334,9 @@
     "idleSoon": "The container is idle and stops at {{time}}.",
     "programEnded": "The program in the container ended (exit code {{code}})",
     "programEndedHelp": "The container is still running. The logs may say why.",
+    "limitsHidden": "The container shows the resources of the whole machine",
+    "limitsHiddenAll": "In the container, free and top show the CPU and memory of the whole machine. The container's own limits still apply.\nOnce an administrator installs lxcfs on this node, they show the container's own.",
+    "limitsHiddenCPU": "In the container, top shows the CPUs of the whole machine. The container's own limits still apply.\nOnce an administrator adds --enable-cfs to this node's lxcfs, it shows the container's own.",
     "unisolated": "The container's network is not isolated. Tell an administrator."
   },
   "keep": {

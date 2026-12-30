@@ -3,4 +3,4 @@
 package lxcfs
 
 // Show does nothing: lxcfs is a Linux program.
-func Show(int, func() error) error { return nil }
+func (v *Viewer) Show(int, func() error) (Shown, error) { return Shown{}, nil }

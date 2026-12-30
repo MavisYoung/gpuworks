@@ -74,7 +74,7 @@
     "sshKeys": "SSH 密钥"
   },
   "state": {
-    "moving": "搬迁中",
+    "moving": "迁移中",
     "waiting": "排队中",
     "pending": "等待启动",
     "pulling": "拉取镜像",
@@ -134,7 +134,7 @@
     "restart": "重启",
     "delete": "删除",
     "saveImage": "保存为镜像",
-    "move": "搬到其他机器",
+    "move": "迁移",
     "terminal": "终端",
     "keep": "保持运行",
     "failed": "操作失败"
@@ -155,8 +155,8 @@
     "title": "启动容器 {{name}}"
   },
   "move": {
-    "title": "搬迁容器 {{name}}",
-    "submit": "开始搬迁",
+    "title": "迁移容器 {{name}}",
+    "submit": "开始迁移",
     "body": "在另一台机器上新建一个容器，把系统盘复制过去后启动。原来的容器会保留。",
     "bodyVolume": "在另一台机器上新建一个容器，把系统盘和数据卷复制过去后启动。原来的容器和数据卷会保留。",
     "bodyShared": "在另一台机器上新建一个容器，把系统盘复制过去后启动。数据卷改挂到新容器，原来的容器会保留。",
@@ -167,7 +167,7 @@
     "system_disk": "正在复制系统盘：{{progress}}",
     "volume": "正在复制数据卷：{{progress}}",
     "of": "{{done}} / 约 {{total}}",
-    "keepStopped": "完成后自动启动。删除这个容器可以取消搬迁。",
+    "keepStopped": "完成后自动启动。删除这个容器可以取消迁移。",
     "source": "正在把文件复制到另一台机器，完成前不能启动或删除。"
   },
   "startOptions": {
@@ -334,6 +334,9 @@
     "idleSoon": "容器长时间闲置，将在 {{time}} 停止。",
     "programEnded": "容器里的程序已退出（退出码 {{code}}）",
     "programEndedHelp": "容器仍在运行。原因见日志。",
+    "limitsHidden": "容器里显示的是整机资源",
+    "limitsHiddenAll": "容器里的 free、top 显示整台机器的 CPU 和内存，容器自己的上限仍然有效。\n管理员在这个节点上安装 lxcfs 后，会显示容器自己的数字。",
+    "limitsHiddenCPU": "容器里的 top 显示整台机器的 CPU，容器自己的上限仍然有效。\n管理员给这个节点的 lxcfs 加上 --enable-cfs 后，会显示容器自己的数字。",
     "unisolated": "容器网络未隔离，请联系管理员。"
   },
   "keep": {

@@ -74,3 +74,20 @@ func TestHidesCPU(t *testing.T) {
 		}
 	}
 }
+
+func TestShownFollowsTheLXCFSThatRuns(t *testing.T) {
+	reads, hides := 0, true
+	v := &Viewer{readHides: func() bool { reads++; return hides }}
+	if got := v.shown("", nil); got != (Shown{}) || reads != 0 {
+		t.Fatalf("no lxcfs: %+v after %d reads", got, reads)
+	}
+	for range 2 {
+		if got := v.shown("0:52", files); got != (Shown{Memory: true}) || reads != 1 {
+			t.Fatalf("without --enable-cfs: %+v after %d reads", got, reads)
+		}
+	}
+	hides = false // restarted with the option: another device
+	if got := v.shown("0:60", files); got != (Shown{Memory: true, CPU: true}) || reads != 2 {
+		t.Fatalf("with --enable-cfs: %+v after %d reads", got, reads)
+	}
+}

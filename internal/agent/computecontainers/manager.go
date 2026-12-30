@@ -111,9 +111,9 @@ type Config struct {
 	Dial func(ctx context.Context, pid, port int, verify netnsdial.Verify) (net.Conn, error)
 	// ShowLimits makes the container of process pid see its own CPU and memory
 	// where programs look for the machine's, asked each time the container is
-	// looked at; verify says whether pid is still the container's. nil is
-	// lxcfs.Show.
-	ShowLimits func(pid int, verify func() error) error
+	// looked at; verify says whether pid is still the container's. It returns
+	// which of them the container sees. nil is lxcfs.Viewer's.
+	ShowLimits func(pid int, verify func() error) (lxcfs.Shown, error)
 	// Executable is the agent's own, which runs in every container (package
 	// ccguest); empty is this process's.
 	Executable string
@@ -202,7 +202,7 @@ func New(cfg Config) *Manager {
 		cfg.Dial = netnsdial.Dial
 	}
 	if cfg.ShowLimits == nil {
-		cfg.ShowLimits = lxcfs.Show
+		cfg.ShowLimits = new(lxcfs.Viewer).Show
 	}
 	if cfg.Quota == nil {
 		cfg.Quota = hostQuota()
