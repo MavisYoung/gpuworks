@@ -76,7 +76,8 @@ export type { CopyOptions } from "../components/CopyButton";
 // page that paints for itself reads the mode shown with useColorMode;
 // chartOption resolves an option's colours (var(--chart-1) and the like) for a
 // mode. All three only read the theme: a person picks it in the top bar.
-export { default as EChart } from "../pages/analytics/EChart";
+// Load the chart library on first render so importing the SDK keeps it out of the startup bundle.
+export { default as EChart } from "./LazyEChart";
 export { chartOption } from "../theme/chartTheme";
 export type { EChartsOption } from "echarts";
 export { useColorMode } from "../theme/colorMode";

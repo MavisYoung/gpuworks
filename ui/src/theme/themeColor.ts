@@ -14,6 +14,7 @@ let saved = read();
 let preview: string | undefined;
 
 function show() {
+  if (typeof document === "undefined") return;
   const id = preview ?? saved;
   if (id) document.documentElement.dataset.themeColor = id;
   else delete document.documentElement.dataset.themeColor;

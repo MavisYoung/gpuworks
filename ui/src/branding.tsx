@@ -89,7 +89,7 @@ const FIRST_RENDER_WAIT = 1000;
 export function brandingReady(): Promise<void> {
   return new Promise((done) => {
     const wait = setTimeout(done, FIRST_RENDER_WAIT);
-    void loadBranding().then(() => { clearTimeout(wait); done(); });
+    void loadBranding().finally(() => { clearTimeout(wait); done(); });
   });
 }
 

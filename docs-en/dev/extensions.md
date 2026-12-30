@@ -394,6 +394,8 @@ To pick one of a set of values (a few hundred options the server sends, for exam
 
 Draw charts with the SDK's `EChart` (`option`, `height`, `label`): give it an ECharts `option` and it redraws itself when the page turns light or dark, keeping the legend selection and the zoom. Write colours as the console's CSS variables, such as `var(--chart-1)` to `var(--chart-7)` or `var(--success-strong)`, never as fixed values. A page that paints its own canvas reads whether `light` or `dark` is shown with `useColorMode()` and puts it in the dependencies of the effect that draws; `chartOption(option, mode)` replaces those variables in an `option` with the colours they have in that mode. These exports only read the theme: an extension cannot switch it for the user. A page that uses only style variables and SDK components follows on its own and needs none of them. Chart colours do not follow the theme colour an administrator picks.
 
+The console registers bar, line and heatmap charts, along with grid, legend, tooltip, mark area, visual map and data zoom components, and uses canvas rendering. Extensions must not import echarts themselves; register any additional chart types or components in the console first. The chart library loads when a chart is first displayed.
+
 The SDK carries a major version, `SDK_MAJOR` (1 for now), which goes up only when an export is removed or changes meaning; adding an export leaves it alone, and `ui/tests/consoleExtensionsSdk.test.ts` pins the export list. Files go through the SDK's `downloadFile`, `saveBlob` and `sendForm`:
 
 - `downloadFile` asks with the session and names the file from the answer's `Content-Disposition`, or else from the name the caller gives. An error answer decodes by its code into a localized `APIError`; the error body is never saved as the file.
@@ -780,7 +782,7 @@ The core's part of the first five pushed tables (`availability`, `fleet_capacity
 
 <!-- translation-source-sha256: c92d60175dcd46679ffcf9a3bcce6809a79c2a3e452109c9059aeaedff0e4a3b ### Availability of the whole server -->
 
-<!-- translation-source-sha256: 42553b1d9d74c4bfe170e86706bb82d99579961723145936c4d63ab62d40116f ## Console overlay -->
+<!-- translation-source-sha256: 323bd740760f0a783e7a7499d3245f3848d198b4608604d9966e3f72d69f2365 ## Console overlay -->
 
 <!-- translation-source-sha256: e9fcf7fac20aca4c21f4dfcc449146cf5207289490a5ff3489950b61e20a7fac ## Codes and texts -->
 
