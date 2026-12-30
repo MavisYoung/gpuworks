@@ -100,9 +100,9 @@ export const MultiSelect = forwardRef<HTMLInputElement, Props>(function MultiSel
   const row = (option: MultiSelectOption) => (
     <ComboboxItem key={option.value} value={option.value} disabled={option.disabled} title={option.label}>
       {option.detail == null ? option.label : (
-        <span className="flex items-baseline gap-2">
-          <span className="truncate">{option.label}</span>{" "}
-          <span className="shrink-0 text-fg-subtle">{option.detail}</span>
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span className="max-w-full truncate">{option.label}</span>{" "}
+          <span className="max-w-full whitespace-normal wrap-anywhere text-fg-subtle">{option.detail}</span>
         </span>
       )}
     </ComboboxItem>

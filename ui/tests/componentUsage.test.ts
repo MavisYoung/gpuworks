@@ -57,12 +57,11 @@ declare const dynamicLabel: React.ReactNode; const page = <>
 const wrappers = "ui/src/ui-kit/ExampleRows.tsx";
 const rows = `import { SelectItem } from "@/ui-kit/Select";
 import { MenuItem } from "@/components/ui/menu-item";
-declare const children: React.ReactNode;
-declare const item: { label: React.ReactNode, value: string };
+declare const local: { label: React.ReactNode };
 const rich = <span><b>nested</b></span>;
 const label = rich;
-const plain = <span title="help">{item.value}</span>;
-const page = <>
+const plain = <span title="help">{"value" as string}</span>;
+const page = (children: React.ReactNode, item: { label: React.ReactNode, value: string }) => <>
   <SelectItem>{children}</SelectItem>
   <SelectItem>{item.label ?? item.value}</SelectItem>
   <SelectItem>{plain}</SelectItem>
@@ -73,6 +72,7 @@ const page = <>
   <MenuItem label="name" leading={rich} />
   <SelectItem><span>one</span><span>two</span></SelectItem>
   <SelectItem>{label}</SelectItem>
+  <SelectItem>{local.label}</SelectItem>
 </>;`;
 const business = "ui/src/pages/BusinessRows.tsx";
 const sites: Site[] = componentUsage({ [file]: code, [wrappers]: rows, [business]: `
@@ -159,7 +159,7 @@ test("two text wrappers are still two elements", () => {
 });
 
 test("a local JSX label in a kit component is not a forwarded prop", () => {
-  assert.throws(() => checkSamples(wrapped.slice(9), {}), /SelectItem: add an open sample/);
+  for (const site of wrapped.slice(9)) assert.throws(() => checkSamples([site], {}), /SelectItem: add an open sample/);
 });
 
 test("one open sample covers repeated uses in one file", () => {

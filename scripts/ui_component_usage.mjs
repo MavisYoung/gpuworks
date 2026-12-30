@@ -97,16 +97,19 @@ function contentReader(checker) {
       return forwards(node.left) && typeShape(checker.getTypeAtLocation(node.right)) === "text";
     }
     const name = ts.isPropertyAccessExpression(node) ? node.name : node;
-    return ts.isIdentifier(name) && ["label", "children"].includes(name.text);
+    return ts.isIdentifier(name) && ["label", "children"].includes(name.text) &&
+      fromParameter(ts.isPropertyAccessExpression(node) ? node.expression : node);
+  }
+
+  function fromParameter(node) {
+    const decl = ts.isIdentifier(node) && symbolAt(node)?.valueDeclaration;
+    if (!decl) return false;
+    return ts.isParameter(decl) || (ts.isBindingElement(decl) && ts.isParameter(decl.parent.parent));
   }
 
   function forwardedList(node) {
     if (!node) return false;
-    const prop = ts.isPropertyAccessExpression(node) ? node.expression : node;
-    if (!ts.isIdentifier(prop)) return false;
-    const decl = symbolAt(prop)?.valueDeclaration;
-    if (!decl) return false;
-    return ts.isParameter(decl) || (ts.isBindingElement(decl) && ts.isParameter(decl.parent.parent));
+    return fromParameter(ts.isPropertyAccessExpression(node) ? node.expression : node);
   }
 
   function read(tag) {
@@ -207,7 +210,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let component;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--json") continue;
-    if (args[i] === "--component") component = args[++i];
+    if (args[i] === "--component") {
+      component = args[++i];
+      if (!component || component.startsWith("--")) throw new Error("--component needs a name");
+    }
     else if (args[i] === "--changed") {
       while (args[i + 1] && !args[i + 1].startsWith("--")) {
         const path = args[++i];

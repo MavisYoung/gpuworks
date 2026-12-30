@@ -87,7 +87,7 @@ async function walk(browser, origin, side, language, width) {
     input: "galleryInput" in dataset, label: dataset.galleryLabel, query: dataset.galleryQuery,
   })));
   // A sample declared in a file can still be missing from the mounted gallery.
-  const lists = new Set(["select/open", "menu/open", "combobox/open", ...Object.values(optionSamples)]);
+  const lists = new Set(["select/open", "menu/open", "combobox/open", "options/ssh-key", ...Object.values(optionSamples)]);
   if (!compare) for (const id of lists) {
     if (!ids.some(sample => sample.id === id && sample.open)) {
       problems.push(`${side} ${locale} ${id}: missing open sample`);

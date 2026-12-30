@@ -95,7 +95,7 @@ changed() {
 }
 
 check_gallery() {
-  if [ -n "${UI_CHECK_BASE_REF:-}" ] && ! changed ui/ scripts/ui_check_ci.sh scripts/ui_antd_inventory.mjs .github/workflows/ui-check.yml; then
+  if [ -n "${UI_CHECK_BASE_REF:-}" ] && ! changed ui/ scripts/ui_check_ci.sh scripts/ui_antd_inventory.mjs .github/workflows/ui-check.yml .gitlab-ci.yml; then
     return
   fi
   echo "ui-check: checking component gallery popup geometry"
@@ -109,7 +109,7 @@ if [ -n "${UI_CHECK_BASE_REF:-}" ]; then
   (cd "$repo" && node scripts/ui_antd_inventory.mjs --base "$UI_CHECK_BASE_REF" --affected) > "$work/affected.json"
   # Harness-only changes have no page owner. Exercise the fixtures and a real picker.
   if [ "$(cat "$work/affected.json")" = "[]" ] &&
-     changed scripts/ui_check_ci.sh scripts/ui_antd_inventory.mjs .github/workflows/ui-check.yml \
+     changed scripts/ui_check_ci.sh scripts/ui_antd_inventory.mjs .github/workflows/ui-check.yml .gitlab-ci.yml \
        test/e2e/model_picker_height ui/tests/browser/{ui-check,page-states,popup-rules,rule-fixtures}.mjs; then
     echo '["/deploy"]' > "$work/affected.json"
   fi
@@ -162,7 +162,7 @@ with sync_playwright() as p: print(p.chromium.executable_path)')
         --artifact-dir "$work/model-picker-$locale" || result=$?
       # Only the scanned report belongs in the job artifacts, never the SQLite directory.
       report="$work/model-picker-$locale/report.json"
-      if grep -q '^  "artifact_scan": "PASS"' "$report"; then
+      if [ -f "$report" ] && grep -q '^  "artifact_scan": "PASS"' "$report"; then
         cp "$report" "$out/model-picker-$locale.json"
       fi
       if [ "$result" -ne 0 ]; then exit "$result"; fi

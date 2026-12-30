@@ -9,6 +9,7 @@ import DeployImageRow from "@/pages/deploy/DeployImageRow";
 import ReplicaCascade from "@/pages/ReplicaCascade";
 import { deploymentReplicaGroups } from "@/pages/replicaGroups";
 import SettingsSearchBox from "@/pages/settings/SettingsSearchBox";
+import { SSHKeySelect } from "@/pages/computeContainers/SSHKeySelect";
 import NodeRequirementsSelect from "@/pages/settings/pull/NodeRequirementsSelect";
 import "@/theme/palette.generated.css";
 import "@/pages/deploy/deployWizard.css";
@@ -50,6 +51,10 @@ export function installOptionData() {
   };
 }
 
+const sshKeys = ids.map(id => ({
+  id, name: id % 2 ? `laptop-${id}` : `${id}-${words.long}`, public_key: "", created_at: createdAt,
+  fingerprint: `SHA256:${"uNiVztksCsDhcc0u9e8BgrJXVGDcLZ5"}${String(id).padStart(12, "0")}`,
+}));
 const targets = ids.map(id => ({
   key: `storage:${id}`, storage_id: id, storage_type: "nfs", label: `Production model repository in region ${id} — ${words.long}`,
   reason: "writable", recommended: id === 1,
@@ -104,6 +109,9 @@ export function OptionSamples() {
     <Sample id="options/settings" open query="GPU"><div style={full}><SettingsSearchBox items={settings} onPick={noop} /></div></Sample>
     <Sample id="options/detail" open input><div style={full}>
       <NodeRequirementsSelect ariaLabel={words.name} value={[]} onChange={noop} />
+    </div></Sample>
+    <Sample id="options/ssh-key" open input><div style={full}>
+      <SSHKeySelect aria-label={words.name} keys={sshKeys} value={[]} onChange={noop} onAdded={noop} />
     </div></Sample>
   </MemoryRouter>;
 }

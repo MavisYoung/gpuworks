@@ -4,7 +4,7 @@ export function popupFindings(root = document) {
   const panels = "[role=listbox], [role=menu]";
   const items = "[role=option], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]";
   const visible = el => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
-  const label = el => `${el.role} "${(el.getAttribute("aria-label") || el.innerText).trim().replace(/\s+/g, " ").slice(0, 60)}"`;
+  const label = el => `${el.getAttribute("role") || el.dataset.slot || el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.innerText).trim().replace(/\s+/g, " ").slice(0, 60)}"`;
   const add = (rule, el, detail) => {
     const { x, y, width, height } = el.getBoundingClientRect();
     findings.push({ rule, element: label(el), detail, box: { x: Math.round(x), y: Math.round(y), w: Math.round(width), h: Math.round(height) } });

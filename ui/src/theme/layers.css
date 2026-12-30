@@ -214,7 +214,8 @@ pre,
     max-width: var(--available-width);
   }
 }
-[role="listbox"]:has([role="option"][data-proximity-index]) {
+/* Only Zeron's default width: a caller's own min-w-* stays in charge. */
+[role="listbox"].min-w-\[var\(--anchor-width\)\]:has([role="option"][data-proximity-index]) {
   min-width: min(var(--anchor-width), var(--available-width));
 }
 [role="option"][data-proximity-index] > .truncate:has(> *) {

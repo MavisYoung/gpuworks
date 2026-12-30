@@ -38,8 +38,11 @@ export default function SettingsSearch({ items, onPick }: { items: readonly Sear
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-fg-default">{hit.item.title}</span>
                   <span className="flex flex-wrap gap-x-1 text-label text-fg-subtle">
-                    <span className="truncate">{hit.item.path.join(" › ")}</span>
-                    {hit.term && <span className="whitespace-normal wrap-anywhere"> · {t("page.search.has", { term: hit.term })}</span>}
+                    <span className="flex max-w-full gap-x-1">
+                      <span className="truncate">{hit.item.path.join(" › ")}</span>
+                      {hit.term && <span aria-hidden>·</span>}
+                    </span>
+                    {hit.term && <span className="whitespace-normal wrap-anywhere">{t("page.search.has", { term: hit.term })}</span>}
                   </span>
                 </span>
               </ComboboxItem>

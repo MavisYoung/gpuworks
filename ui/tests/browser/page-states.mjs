@@ -230,6 +230,7 @@ export async function inspectPopups(page, screenshot, includeShell = false, rout
   let mainRows = 0;
   const triggers = await page.evaluateHandle(popupTriggers, [triggerSelector, includeShell, route]);
   const handles = await triggers.getProperties();
+  handles.delete("length");
   const dialog = await triggers.evaluateHandle(els => els[0]?.closest("[role=dialog], [role=alertdialog]"));
   // A real click can scroll both the page and a drawer before the next state.
   const restore = await triggers.evaluateHandle(els => {
