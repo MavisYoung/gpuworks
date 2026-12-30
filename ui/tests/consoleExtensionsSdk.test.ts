@@ -20,7 +20,7 @@ test("the overlay SDK exports exactly the pinned runtime names", () => {
     "DetailList", "DetailListItem", "DetailListLabel", "DetailListSection", "DetailListSectionLabel", "DetailListSeparator", "DetailListValue",
     "Textarea",
     "MetricCard", "Navigate", "Notice", "PageHeader", "Pager", "Progress", "ResourceTable", "Result", "SDK_MAJOR", "Select", "SelectContent", "SelectItem", "SelectTrigger",
-    "SettingsActions", "SideDrawer", "Spinner", "Switch", "TabItem", "TabPanel",
+    "SettingsActions", "SettingsSection", "SideDrawer", "Spinner", "Switch", "TabItem", "TabPanel",
     "Table", "TableBody", "TableCell", "TableHead", "TableHeader", "TableRow", "Tabs", "TabsList", "Timeline", "Tooltip", "Trans",
     "ComputeContainerAccess", "ComputeContainerForm", "ComputeContainerLogs", "ComputeContainerPorts", "ComputeContainerSaveImageDialog", "ComputeContainerStateBadge",
     "DetailDrawer", "Facts", "NodePicker", "NumberInput", "OptionSelect", "PageActions", "Segmented", "computeContainerTerminalPath", "useEvents", "usePagedList", "usePolling",

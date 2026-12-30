@@ -65,6 +65,8 @@ export { Container, ContainerBody, ContainerHeader } from "../components/ui/cont
 export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../components/ui/accordion";
 export { MetricCard } from "../components/ui/metric-card";
 export { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../components/ui/card";
+// The titled block every card of the settings page is, for a settings card that looks like the ones around it.
+export { default as SettingsSection } from "../pages/settings/SettingsSection";
 export { DetailList, DetailListItem, DetailListLabel, DetailListSection, DetailListSectionLabel, DetailListSeparator, DetailListValue } from "../components/ui/detail-list";
 export { Alert, AlertAction, AlertDescription, AlertIcon, AlertTitle } from "../components/ui/alert";
 export { FileUpload } from "../ui-kit/FileUpload";
