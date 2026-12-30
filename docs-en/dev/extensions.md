@@ -101,7 +101,7 @@ A module that implements `AuditStoreUser` makes the whole build keep audit event
 | `NodeInventory(ctx, cursor, limit)` | A page of the node inventory in enrollment order (`store.NodeInventoryPage`): names, enrollment times, each node's own cards (index, model, whether it has a serial) |
 | `ComputeContainerSets()` | This module's sets of compute containers (`*computecontainer.Sets`), each member on a machine of its own; see [Sets of compute containers](#一组算力容器) |
 | `ComputeContainerCaller(ctx, action)` | The caller of this request (`computecontainer.Caller`), for `ComputeContainerSets`; every container it changes has an audit event with the action `<module>.<verb>`. Without a caller it answers `HOST_READ_CALLER_REQUIRED` |
-| `NodeGroup(ids)` | What the named nodes reach each other with (`[]planning.GroupNode`): the networks they share, the address of each on them, whether it needs the RDMA devices, and the environment for the communication library, by the rules of a multi-node deployment |
+| `NodeGroups()` | Which nodes can talk to each other, and with what (`planning.NodeGroups`): `Among(ids)` splits nodes by the network they share, and any nodes of one part can be a group; `Of(ids)` gives the network a group shares, the address of each node on it, whether it needs the RDMA devices, and the environment for the communication library. The rules are those of a multi-node deployment |
 | `MarkAuditUnchanged(ctx)` | The handler says that this write request changed nothing, so the core adds no audit event for it; does nothing when audit is not enabled |
 | `ModuleAudit(ctx, action)` | Builds the `store.ModuleAudit` of `action` (`<module>.<verb>`) with the core-derived actor for `Tables().WriteAudited`; see [Writing audit events](#审计事件的写入) |
 | `AppendAudit(ctx, event)` | Appends one `store.ModuleEvent` of this module outside a main-database transaction (one attempt, at most 2 seconds); see [Writing audit events](#审计事件的写入) |
@@ -246,7 +246,7 @@ One creation, in order:
 
 1. `ComputeContainerCaller(ctx, "acme.create")` gives the caller.
 2. `Machines(ctx, caller, req)` lists every node: its cards, the CPU and memory that come with the whole machine, whether it is free now (`Free`), which set waits for it (`KeptFor`), whether it has the image, and why it cannot be used (`Refused`, a `Node*` constant). Which nodes are open for this use is for the module to decide.
-3. With the nodes chosen, `NodeGroup(ids)` gives each one's address and environment; the first is number 0.
+3. `NodeGroups().Among(ids)` says which of the candidates can talk to each other. With the nodes chosen, `NodeGroups().Of(ids)` gives each one's address and environment; the first is number 0.
 4. `Create(ctx, caller, NewSet{ID, Request, Orders, SetLimits})`: the module makes the `ID`, unique across all modules; `Orders` has each member's node, address, RDMA and environment; with `Wait` the set queues when machines are missing. The error for missing machines wraps `*ccrow.BusyError`.
 
 While a set is queued, the module calls `Claim` on the leader again and again, with other nodes if it likes; the core only ends the wait at the deadline. `Start`, `Stop`, `Restart`, `Delete`, `Keep` and `Replace` act on the whole set or one of its members. `Members(caller, ids...)` reads several sets at once and returns only members the caller may see. Handlers answer errors with `api.WriteComputeContainerError`, whose statuses are those of the core's compute container API.
@@ -772,7 +772,7 @@ The core's part of the first five pushed tables (`availability`, `fleet_capacity
 
 <!-- translation-source-sha256: b76a8e8851205efc202b60cc91feba41f2719c3a1457927d50ea88ed10913890 ## How a build composes -->
 
-<!-- translation-source-sha256: 32f91086421e0277130e5139b8119551b886fe55b5873e487d6ca31d530bc1cf ## Modules and the Host -->
+<!-- translation-source-sha256: cb4cceffaea63d7563e449fa273b19ba962b5edfd1113df185dbb91bc16b322e ## Modules and the Host -->
 
 <!-- translation-source-sha256: 598d355ba73821c3b48200914588ce531a0a25ae88ec9e137f0d6290f900901a ## Identity connectors -->
 
@@ -784,7 +784,7 @@ The core's part of the first five pushed tables (`availability`, `fleet_capacity
 
 <!-- translation-source-sha256: 2943f81690cda9ea5bf5f35a0039d7d1e8340998af623c72f252ab2b4f93de83 ## Node identity and node inventory -->
 
-<!-- translation-source-sha256: a37d23b9b66ea173a8c2225bf94cce587462d31d31857947903a3d60c52bbea3 ### Sets of compute containers -->
+<!-- translation-source-sha256: d68bbd80223484559c5f3ec9cb3843681a4a5a1e1cf5376379db2a74ad50b369 ### Sets of compute containers -->
 
 <!-- translation-source-sha256: 967c9d2742004fac83ef10a9a94fa17d65f43847c01859a6016f938b7937ba01 ### The management server's host identity -->
 

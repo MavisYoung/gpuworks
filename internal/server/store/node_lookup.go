@@ -118,7 +118,7 @@ func (s *Store) NodesForLabelsByID(ids []uint, withGPUs bool) ([]Node, error) {
 }
 
 // groupNodeColumns are the node columns the network of a group of nodes is
-// picked and checked by (planning.NodeGroup).
+// picked and checked by (planning.NodeGroups).
 var groupNodeColumns = append([]string{"gpu_vendor", "runtime_driver"}, networkNodeColumns...)
 
 // NodesForGroup are the named nodes, in the order of ids. One that does not

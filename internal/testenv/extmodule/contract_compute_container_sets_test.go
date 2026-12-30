@@ -67,7 +67,7 @@ func (m *setsModule) Routes(mt api.Mounter) {
 // ADR 0174): it sees the site's machines and why one can take no member, what it
 // does for a caller is audited as its own action and as no other's, its sets are
 // not in the server's own list, and the nodes of one learn their addresses for
-// each other (Host.NodeGroup).
+// each other (Host.NodeGroups).
 //
 //	go test ./internal/testenv/extmodule -run TestAModuleHasSetsOfComputeContainers -v
 func TestAModuleHasSetsOfComputeContainers(t *testing.T) {
@@ -90,7 +90,7 @@ func TestAModuleHasSetsOfComputeContainers(t *testing.T) {
 		ids = append(ids, n.ID)
 	}
 
-	group, err := mod.host.NodeGroup(ids)
+	group, err := mod.host.NodeGroups().Of(ids)
 	if err != nil || len(group) != 2 {
 		t.Fatalf("the group is %+v, %v", group, err)
 	}
@@ -99,8 +99,11 @@ func TestAModuleHasSetsOfComputeContainers(t *testing.T) {
 			t.Errorf("node %d of the group is %+v", i, n)
 		}
 	}
-	if _, err := mod.host.NodeGroup([]uint{ids[0], 999}); err == nil {
+	if _, err := mod.host.NodeGroups().Of([]uint{ids[0], 999}); err == nil {
 		t.Error("a node that does not exist is in a group")
+	}
+	if parts, err := mod.host.NodeGroups().Among(ids); err != nil || len(parts) != 1 || len(parts[0].Nodes) != 2 {
+		t.Errorf("the nodes that reach each other are %+v, %v", parts, err)
 	}
 	if _, err := mod.host.ComputeContainerCaller(context.Background(), "crew.stop"); err == nil {
 		t.Error("a caller without a request")

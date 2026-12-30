@@ -6,6 +6,7 @@ import (
 	"gpuworks.ai/gpuworks/internal/server/deploy"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/netplan"
+	"gpuworks.ai/gpuworks/internal/server/network"
 	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
@@ -48,23 +49,32 @@ type GroupNode struct {
 	Env map[string]string
 }
 
-// NodeGroup is what the nodes ids, in that order, use to talk to each other. A
-// node that does not exist is store.ErrNotFound.
-func NodeGroup(rows interface {
-	NodesForGroup(ids []uint) ([]store.Node, error)
-}, networks interface {
-	GroupNetworks
-	Resolve(nodes []store.Node) (netplan.Resolution, error)
-}, ids []uint) ([]GroupNode, error) {
-	nodes, err := rows.NodesForGroup(ids)
+// NodeGroups says which nodes can run programs that talk to each other, and with
+// what, from the networks loaded on them.
+type NodeGroups struct {
+	// Rows are the nodes (*store.Store), in the order asked for; one that does
+	// not exist is store.ErrNotFound.
+	Rows interface {
+		NodesForGroup(ids []uint) ([]store.Node, error)
+	}
+	Networks interface {
+		GroupNetworks
+		Resolve(nodes []store.Node) (netplan.Resolution, error)
+	}
+}
+
+// Of is what the nodes ids, in that order, use to talk to each other. Its refusals
+// are product errors.
+func (g NodeGroups) Of(ids []uint) ([]GroupNode, error) {
+	nodes, err := g.Rows.NodesForGroup(ids)
 	if err != nil {
 		return nil, err
 	}
-	group, err := SharedNetwork(networks, nodes)
+	group, err := SharedNetwork(g.Networks, nodes)
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := networks.Resolve(nodes)
+	resolved, err := g.Networks.Resolve(nodes)
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +88,54 @@ func NodeGroup(rows interface {
 		}
 		out[i] = GroupNode{NodeID: n.ID, Address: topology.NodeAddress, Shared: shared, Networks: resolved.Of(n.ID), RDMA: topology.Network.HostRDMA(),
 			Env: deploy.ComputeNetworkEnv(deploy.Params{Vendor: n.GPUVendor, NNodes: len(nodes), NodeAddress: topology.NodeAddress, ComputeNetwork: topology.Network})}
+	}
+	return out, nil
+}
+
+// NetworkNodes are nodes on one network.
+type NetworkNodes struct {
+	Network netplan.Network
+	Nodes   []uint
+}
+
+// Among splits the nodes ids by the network they would share: any nodes of one
+// part can be a group. A node may be in two, its compute network's and, last, the
+// management network's, or in none. Of checks more: that each has what the
+// network needs.
+func (g NodeGroups) Among(ids []uint) ([]NetworkNodes, error) {
+	nodes, err := g.Rows.NodesForGroup(ids)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := g.Networks.Resolve(nodes)
+	if err != nil {
+		return nil, err
+	}
+	compute := make(map[uint]netplan.Resolved, len(nodes))
+	for _, r := range resolved {
+		if r.Role == netplan.RoleCompute && !r.IsManagement() {
+			compute[r.NodeID] = r
+		}
+	}
+	var out []NetworkNodes
+	at := map[uint]int{}
+	management := NetworkNodes{Network: netplan.Management()}
+	for i := range nodes {
+		n := &nodes[i]
+		if r, ok := compute[n.ID]; ok {
+			if _, seen := at[r.Network.ID]; !seen {
+				at[r.Network.ID] = len(out)
+				out = append(out, NetworkNodes{Network: r.Network})
+			}
+			part := &out[at[r.Network.ID]]
+			part.Nodes = append(part.Nodes, n.ID)
+		}
+		if netplan.ComputeOnManagement(network.Node(*n)) {
+			management.Nodes = append(management.Nodes, n.ID)
+		}
+	}
+	if len(management.Nodes) > 0 {
+		out = append(out, management)
 	}
 	return out, nil
 }

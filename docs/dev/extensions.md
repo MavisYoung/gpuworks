@@ -101,7 +101,7 @@ type LeaderHandover interface {
 | `NodeInventory(ctx, cursor, limit)` | 按加入顺序分页的节点清单（`store.NodeInventoryPage`）：名称、加入时间、自己的卡（序号、型号、有无序列号） |
 | `ComputeContainerSets()` | 本模块的一组组算力容器（`*computecontainer.Sets`），每个成员独占一台机器，见[一组算力容器](#一组算力容器) |
 | `ComputeContainerCaller(ctx, action)` | 本次请求的调用者（`computecontainer.Caller`），供 `ComputeContainerSets` 使用；它改动的每个容器以动作 `<模块>.<动词>` 记审计。没有调用者时返回 `HOST_READ_CALLER_REQUIRED` |
-| `NodeGroup(ids)` | 指定节点互相通信用什么（`[]planning.GroupNode`）：共用的网络、各自在上面的地址、是否需要 RDMA 设备、给通信库的环境变量，规则与多机部署相同 |
+| `NodeGroups()` | 哪些节点能互相通信、用什么（`planning.NodeGroups`）：`Among(ids)` 按共用的网络把节点分开，同一份里任取几个都能组成一组；`Of(ids)` 给出一组节点共用的网络、各自在上面的地址、是否需要 RDMA 设备、给通信库的环境变量。规则与多机部署相同 |
 | `MarkAuditUnchanged(ctx)` | 处理函数说明这次写请求没有改动任何东西，核心就不为它补审计事件；没有启用审计时什么都不做 |
 | `ModuleAudit(ctx, action)` | 为 `Tables().WriteAudited` 构造带操作者与动作（`<模块>.<动词>`）的 `store.ModuleAudit`，见[审计事件的写入](#审计事件的写入) |
 | `AppendAudit(ctx, event)` | 在主库事务之外追加一条模块自己的 `store.ModuleEvent`（一次尝试，至多 2 秒），见[审计事件的写入](#审计事件的写入) |
@@ -246,7 +246,7 @@ h.FinishSignIn(w, r, "acme", acc.Outcome("acme", subject, profile, handle))
 
 1. `ComputeContainerCaller(ctx, "acme.create")` 取调用者。
 2. `Machines(ctx, caller, req)` 列出每个节点：卡、随整机给的 CPU 与内存、现在是否空闲（`Free`）、正被哪一组等着（`KeptFor`）、是否已有镜像，以及不能用的原因（`Refused`，`Node*` 常量）。哪些节点开放给这类用途由模块自己判断。
-3. 选定节点后，`NodeGroup(ids)` 给出每台的地址与环境变量，第一个是 0 号。
+3. `NodeGroups().Among(ids)` 说明候选节点里哪些能互相通信；选定后 `NodeGroups().Of(ids)` 给出每台的地址与环境变量，第一个是 0 号。
 4. `Create(ctx, caller, NewSet{ID, Request, Orders, SetLimits})`：`ID` 由模块起，在全部模块里唯一；`Orders` 是每个成员的节点、地址、RDMA 与环境变量；`Wait` 为真时机器不齐就排队。机器不齐时返回的错误包着 `*ccrow.BusyError`。
 
 排队中的一组由模块在 leader 上反复调用 `Claim`（每次可以换别的节点），核心只负责到期结束等待。`Start`、`Stop`、`Restart`、`Delete`、`Keep`、`Replace` 对整组或其中一个成员做；`Members(caller, ids...)` 一次读多组，只返回调用者有权看的成员。处理函数用 `api.WriteComputeContainerError` 回答错误，状态码与核心的算力容器接口相同。

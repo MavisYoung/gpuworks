@@ -51,7 +51,7 @@ func (h *Host) ComputeContainerCaller(ctx context.Context, action string) (compu
 	return api.ModuleComputeContainerCaller(ctx, h.st, h.name, action)
 }
 
-// NodeGroup is planning.NodeGroup over the networks loaded on the nodes.
-func (h *Host) NodeGroup(ids []uint) ([]planning.GroupNode, error) {
-	return planning.NodeGroup(h.st, network.New(h.st, network.StoreCatalog{Store: h.st}), ids)
+// NodeGroups says which nodes can run programs that talk to each other.
+func (h *Host) NodeGroups() planning.NodeGroups {
+	return planning.NodeGroups{Rows: h.st, Networks: network.New(h.st, network.StoreCatalog{Store: h.st})}
 }
