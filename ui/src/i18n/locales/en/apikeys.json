@@ -36,6 +36,7 @@
     "lastUsed": "Last used",
     "name": "Name",
     "prefix": "Prefix",
+    "secretVersion": "Credential version",
     "status": "Status",
     "tokensToday": "Tokens today",
     "tokens7d": "Tokens, last 7 days",

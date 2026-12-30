@@ -52,7 +52,7 @@ func checkAPIKeyPrefix(tx *gorm.DB, prefix string, writeErr error) error {
 	}
 	sum := sha256.Sum256([]byte(prefix))
 	var n int64
-	if err := tx.Model(&retiredAPIKeyPrefix{}).Where("digest = ?", sum[:]).Count(&n).Error; err != nil {
+	if err := tx.Model(&RetiredAPIKeyPrefix{}).Where("digest = ?", sum[:]).Count(&n).Error; err != nil {
 		return err
 	}
 	if n != 0 {
@@ -157,7 +157,10 @@ func (t *TenantStore) RotateAPIKey(a Audit, prefix string) (uint, string, error)
 		}
 		return t.s.auditedTx(context.Background(), a, txOn(t.db()), func(tx *gorm.DB, rec *auditTx) error {
 			result := t.keys(tx).Where("id = ? AND prefix = ? AND user_id = ? AND revoked_at IS NULL", k.ID, prefix, k.UserID).
-				Updates(map[string]any{"prefix": next, "hash": hash})
+				Updates(map[string]any{
+					"prefix": next, "hash": hash,
+					"secret_version": gorm.Expr("secret_version + 1"),
+				})
 			if result.Error == nil && result.RowsAffected != 1 {
 				if _, err := t.keyForChange(tx, prefix); err != nil {
 					return err
@@ -168,7 +171,7 @@ func (t *TenantStore) RotateAPIKey(a Audit, prefix string) (uint, string, error)
 				return err
 			}
 			prior := sha256.Sum256([]byte(prefix))
-			if err := tx.Create(&retiredAPIKeyPrefix{Digest: prior[:]}).Error; err != nil {
+			if err := tx.Create(&RetiredAPIKeyPrefix{Digest: prior[:]}).Error; err != nil {
 				return err
 			}
 			rec.afterCommit(func() {
@@ -177,15 +180,18 @@ func (t *TenantStore) RotateAPIKey(a Audit, prefix string) (uint, string, error)
 			})
 			// A rename can commit while the hash is being computed. Audit
 			// the name as of this write, not the preflight read.
-			var obj AuditObject
-			if t.s.keepsAudit() {
-				row, err := t.keyForChange(tx, next)
-				if err != nil {
-					return err
-				}
-				obj = APIKeyAuditObject(&row)
+			if !t.s.keepsAudit() {
+				return rec.ok()
 			}
-			return rec.ok(obj)
+			row, err := t.keyForChange(tx, next)
+			if err != nil {
+				return err
+			}
+			// Join the two public prefixes by request ID, old first. Keep the
+			// existing audit identifier and never create a credential alias.
+			previous := row
+			previous.Prefix = prefix
+			return rec.ok(APIKeyAuditObject(&previous), APIKeyAuditObject(&row))
 		})
 	})
 	if err != nil {

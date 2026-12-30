@@ -104,7 +104,14 @@ func apiKeyCases(suffix string, body func(*testing.T, *tokenRig, store.TenantID)
 			return path, body(t, rig, tenant), obj
 		}}
 		if suffix == "/rotate" {
-			c.objectID = createdAPIKeyPrefix
+			tenant := store.DefaultTenantID
+			if second {
+				tenant = 2 // signInPlatformAccount creates the second tenant
+			}
+			c.also = []auditCaseObject{{kind: "api_key", name: "ci", tenant: tenant}}
+			c.alsoIDs = func(t *testing.T, _ *store.Store, rec *httptest.ResponseRecorder) []string {
+				return []string{createdAPIKeyPrefix(t, rec)}
+			}
 		}
 		return c
 	}
@@ -352,7 +359,7 @@ func TestCredentialEventsHoldNoSecret(t *testing.T) {
 	if rec := rig.do(rig.session, http.MethodDelete, "/api/v1/apikeys/"+prefix, ""); rec.Code != http.StatusOK {
 		t.Fatalf("delete key = %d %s", rec.Code, rec.Body)
 	}
-	noSecretInEvents(t, st, 6, []string{
+	noSecretInEvents(t, st, 7, []string{
 		next.Key, nextRow.Hash, store.HashToken(next.Key),
 		tokResp.Token, tokRow.Hash, tokResp.Item.Prefix,
 		keyResp.Key, keyRow.Hash, store.HashToken(keyResp.Key),

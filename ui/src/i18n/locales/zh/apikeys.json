@@ -36,6 +36,7 @@
     "lastUsed": "最近使用",
     "name": "名称",
     "prefix": "前缀",
+    "secretVersion": "密钥版本",
     "status": "状态",
     "tokensToday": "今日 token",
     "tokens7d": "近 7 天 token",

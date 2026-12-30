@@ -7,7 +7,7 @@ var writeRouteDocs = map[string]string{
 
 	"DELETE /api/v1/ai/configs/{}": "删除 LLM 接入配置",
 
-	"DELETE /api/v1/apikeys/{}": "按列表中的 12 字符 `prefix`（完整 key 的前 12 个字符，不是完整密钥）吊销 API key：吊销完成后的新请求不能再以该 key 认证，记录保留（名字留给它的历史用量），前缀不复用；成功返回 `{\"status\":\"revoked\"}`。未知前缀返回 404 `API_KEY_NOT_FOUND`；重复吊销已吊销的前缀仍返回 200，不改动原 `revoked_at`。所有 key 都吊销后网关**不**回到匿名访问：`/v1` 仍要求 key，会拒绝所有请求，直到创建或重新启用一个 key，或管理员打开安全设置里的 `inference_open_access`（见[OpenAI 兼容网关的认证](openai-gateway.md#认证)）",
+	"DELETE /api/v1/apikeys/{}": "按列表中的 12 字符 `prefix`（完整 key 的前 12 个字符，不是完整密钥）吊销 API key：吊销完成后的新请求不能再以该 key 认证，记录保留（名字留给它的历史用量），前缀不复用；成功返回 `{\"status\":\"revoked\"}`。未知前缀返回 404 `API_KEY_NOT_FOUND`；重复吊销已吊销的前缀仍返回 200，不改动原 `revoked_at`。其他管理员再次吊销本人已吊销的 key 时会收回所有者的自行恢复权限。所有 key 都吊销后网关**不**回到匿名访问：`/v1` 仍要求 key，会拒绝所有请求，直到创建或重新启用一个 key，或管理员打开安全设置里的 `inference_open_access`（见[OpenAI 兼容网关的认证](openai-gateway.md#认证)）",
 
 	"DELETE /api/v1/benchmarks/{}": "删除评测任务；排队、等待开始或运行中的评测回 409 `BENCHMARK_ACTIVE`，先取消",
 

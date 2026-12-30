@@ -37,8 +37,11 @@ func (t *TenantStore) UnlockUser(a Audit, id uint) (*User, error) {
 	})
 }
 
-// RevokeUserAPIKeys revokes every unrevoked API key of the tenant's account
-// id in one transaction and answers the account and how many it revoked
+// The account view and the bulk write must agree on which keys can change.
+const bulkRevocableAPIKeys = "(revoked_at IS NULL OR revoked_by_owner)"
+
+// RevokeUserAPIKeys revokes active keys and withdraws owner recovery from
+// self-revoked keys. It returns the account and only the newly revoked count
 // (ADR 0100 decision 6). After the commit each key is forgotten by this
 // process's cache and announced, as RevokeAPIKey does for one; other
 // processes stop serving them within their caches' TTL. A missing account
@@ -53,7 +56,7 @@ func (t *TenantStore) RevokeUserAPIKeys(a Audit, id uint) (*User, int, error) {
 		}
 		// A bulk revocation also withdraws the right to undo an earlier
 		// self-revocation. Count and announce only keys that were live.
-		const affected = "user_id = ? AND (revoked_at IS NULL OR revoked_by_owner)"
+		const affected = "user_id = ? AND " + bulkRevocableAPIKeys
 		var rows []APIKey
 		if err := t.keys(tx).Where(affected, out.ID).Select("prefix", "revoked_at").Find(&rows).Error; err != nil {
 			return err

@@ -36,8 +36,11 @@ func TestAPIKeyLifecycleWire(t *testing.T) {
 		}
 		return result.Items[0]
 	}
+	for _, suffix := range []string{"/name", "/enable", "/rotate"} {
+		request(rig.worker, http.MethodGet, path+suffix, "", http.StatusMethodNotAllowed)
+	}
 	original := read(rig.worker)
-	if !original.CanRotate || original.CanEnable || read(rig.boss).CanRotate {
+	if original.SecretVersion != 1 || !original.CanRotate || original.CanEnable || read(rig.boss).CanRotate {
 		t.Fatal("rotation should be offered only to the owner")
 	}
 	for _, user := range []string{rig.member, rig.session} {
@@ -65,7 +68,7 @@ func TestAPIKeyLifecycleWire(t *testing.T) {
 	request(rig.worker, http.MethodPost, path+"/rotate", "", 409)
 	rename := request(rig.worker, http.MethodPut, path+"/name", `{"name":"  renamed  "}`, 200)
 	revoked := read(rig.worker)
-	if revoked.Name != "renamed" || !revoked.CanEnable || revoked.CanRotate || revoked.Revoked == nil || revoked.ID != original.ID {
+	if revoked.SecretVersion != 1 || revoked.Name != "renamed" || !revoked.CanEnable || revoked.CanRotate || revoked.Revoked == nil || revoked.ID != original.ID {
 		t.Fatal("revoked key metadata")
 	}
 	if _, err := rig.st.ResolveAPIKey(old); !errors.Is(err, store.ErrInvalidAPIKey) {
@@ -108,7 +111,7 @@ func TestAPIKeyLifecycleWire(t *testing.T) {
 	path = "/api/v1/apikeys/" + result.Prefix
 	request(rig.boss, http.MethodDelete, path, "", 200)
 	adminRevoked := read(rig.worker)
-	if adminRevoked.CanEnable || !read(rig.boss).CanEnable {
+	if adminRevoked.SecretVersion != 2 || adminRevoked.CanEnable || !read(rig.boss).CanEnable {
 		t.Fatal("administrative revocation exposed to owner")
 	}
 	request(rig.worker, http.MethodPost, path+"/enable", body(adminRevoked), 404)

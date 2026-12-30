@@ -2,11 +2,11 @@ package store
 
 import "gorm.io/gorm"
 
-// A retired prefix must never select another key, even after a rotation.
+// RetiredAPIKeyPrefix reserves an old prefix so it never selects another key.
 // No key, owner or tenant mapping is kept here.
 //
 // Ownership: platform.
-type retiredAPIKeyPrefix struct {
+type RetiredAPIKeyPrefix struct {
 	Digest []byte `gorm:"primaryKey;not null"`
 }
 
@@ -17,8 +17,17 @@ func addAPIKeyLifecycle(db *gorm.DB) error {
 			return err
 		}
 	}
-	if m.HasTable(&retiredAPIKeyPrefix{}) {
+	if m.HasTable(&RetiredAPIKeyPrefix{}) {
 		return nil
 	}
-	return m.CreateTable(&retiredAPIKeyPrefix{})
+	return m.CreateTable(&RetiredAPIKeyPrefix{})
+}
+
+// Keep this step separate so keys with lifecycle metadata also gain a version.
+func addAPIKeySecretVersion(db *gorm.DB) error {
+	m := db.Migrator()
+	if !m.HasTable(&APIKey{}) || m.HasColumn(&APIKey{}, "SecretVersion") {
+		return nil
+	}
+	return m.AddColumn(&APIKey{}, "SecretVersion")
 }

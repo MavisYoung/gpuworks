@@ -228,6 +228,9 @@ type APIKey struct {
 	PriorityPolicy         string `gorm:"size:16;not null;default:''"`
 	// Historical and administrative revocations require an administrator.
 	RevokedByOwner bool `gorm:"not null;default:false"`
+	// SecretVersion counts issued credentials, starting with the current
+	// value on upgrade. It is metadata, never an authentication input.
+	SecretVersion uint `gorm:"not null;default:1"`
 }
 
 // APIKeyDeployment grants a restricted API key one deployment. Rows go with

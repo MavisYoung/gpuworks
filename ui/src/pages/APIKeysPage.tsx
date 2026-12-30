@@ -43,8 +43,12 @@ export default function APIKeysPage() {
   // Keep a one-time result visible even if a tab loses access while the request runs.
   // Two requests can finish on different tabs. Do not replace a secret
   // the user has not yet saved with the next response.
-  const [secrets, setSecrets] = useState<string[]>([]);
-  const showSecret = (value: string) => setSecrets((current) => [...current, value]);
+  const nextResult = useRef(0);
+  const [secrets, setSecrets] = useState<{ id: number; value: string }[]>([]);
+  const showSecret = (value: string) => {
+    const result = { id: ++nextResult.current, value };
+    setSecrets((current) => [...current, result]);
+  };
   const keysShown = manifestGrants(manifest, "apikeys.read");
   const platformShown = actions.has("platform_tokens.manage");
   const tab = platformShown && params.get("tab") === "platform" ? "platform" : "inference";
@@ -73,7 +77,7 @@ export default function APIKeysPage() {
           <PlatformTokensCard onCreated={showSecret} />
         </>
       )}
-      <SecretModal secret={secrets[0] ?? null} onClose={() => setSecrets((current) => current.slice(1))} />
+      <SecretModal key={secrets[0]?.id} secret={secrets[0]?.value ?? null} onClose={() => setSecrets((current) => current.slice(1))} />
     </>
   );
 }
@@ -133,7 +137,17 @@ function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
       {k.name || "—"}
       {k.user_id === 0 && <HelpTip label={t("ownership.legacyLabel")} content={t("ownership.legacyHelp")} />}
     </span> },
-    { key: "prefix", title: t("table.prefix"), width: 152, render: (_: unknown, k: ApiKey) => <code className="font-mono text-body">{k.prefix}</code> },
+    {
+      key: "prefix", title: t("table.prefix"), width: 152,
+      render: (_: unknown, k: ApiKey) => (
+        <span className="inline-flex max-w-full flex-wrap items-center gap-x-1">
+          <code className="font-mono text-body">{k.prefix}</code>
+          {k.secret_version !== undefined && (
+            <span className="text-fg-muted" title={t("table.secretVersion")}>v{k.secret_version}</span>
+          )}
+        </span>
+      ),
+    },
     {
       key: "status",
       title: t("table.status"),

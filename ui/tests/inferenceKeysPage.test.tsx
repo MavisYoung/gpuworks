@@ -604,6 +604,13 @@ test("a lost rotation response refreshes the list without retrying or showing a 
   assert.equal(!!screen.queryByText(k.secret.warning), false);
 });
 
+test("shows the current credential version and accepts older unversioned rows", async () => {
+  setup([{ ...personalKey, secret_version: 2 }, { ...personalKey, id: 24, prefix: "gw-legacy000" }]);
+  await screen.findByText("gw-legacy000");
+  assert.equal(screen.getAllByText("v2").length, 1);
+  assert.equal(screen.queryAllByText("v1").length, 0);
+});
+
 test("no re-enable or rotation is offered without the corresponding server permission", async () => {
   setup([personalKey, { ...personalKey, id: 24, prefix: "gw-revoked00", revoked_at: "2026-12-10T00:00:00Z" }]);
   fireEvent.click(await screen.findByRole("switch"));
@@ -636,7 +643,15 @@ test("a pending rotation does not overwrite a one-time platform token on the oth
   await act(async () => { finish(); });
   assert.equal(!!screen.queryByText("gwp_PLATFORM"), true);
   assert.equal(!!screen.queryByText("gw-rotated00-secret"), false);
+  const { drawing, copyIcon, checkIcon } = await import("./helpers/copyIcon.tsx");
+  const copy = () => screen.getByRole("button", { name: k.secret.copy });
+  await user.click(copy());
+  assert.equal(await navigator.clipboard.readText(), "gwp_PLATFORM");
+  assert.equal(drawing(copy()) === checkIcon, true, "first copied");
   await user.click(screen.getByRole("button", { name: k.secret.saved }));
   await screen.findByText("gw-rotated00-secret");
   assert.equal(!!screen.queryByText("gwp_PLATFORM"), false);
+  assert.equal(drawing(copy()) === copyIcon, true, "second not copied yet");
+  await user.click(copy());
+  assert.equal(await navigator.clipboard.readText(), "gw-rotated00-secret");
 });

@@ -335,7 +335,7 @@ server 没有主密钥、无法加密第二因素时，这些路由返回 `503 M
 | POST | `/api/v1/users/{id}/lock` | 锁定账号：`{reason, until?}`，`reason` 为 `admin`、`policy` 或 `security`，`until`（RFC 3339，可省略）是自动解锁的时刻。删除其全部会话，登录与平台令牌以 `ACCOUNT_LOCKED` 拒绝，推理 API key 照常可用。已锁定的账号再锁定时换成新的原因与结束时间，锁定开始的时刻不变。返回更新后的账号 | 管理员登录会话 |
 | POST | `/api/v1/users/{id}/unlock` | 解锁账号；没有锁定的账号原样返回，停用不受影响。返回更新后的账号 | 管理员登录会话 |
 | POST | `/api/v1/users/{id}/mfa/reset` | 清除别的账号的全部[两步验证](#两步验证)方法（账号丢了设备时），不带请求体；删除该账号的全部会话，下次只用密码登录。没有绑定的账号原样返回。不能清自己的（`409 OWN_MFA_RESET`，自己用 `POST /api/v1/auth/mfa/{method}/remove`），也不能清本地管理员的（`409 LOCAL_ADMIN_MFA_RESET{id}`，由运维在服务端用 `gpuworks reset-password`）。返回更新后的账号 | 管理员登录会话 |
-| POST | `/api/v1/users/{id}/revoke-api-keys` | 在一个事务里吊销该账号全部未吊销的 API key：`{revoked, user}`，`revoked` 是吊销的个数，`user` 是更新后的账号 | 管理员登录会话 |
+| POST | `/api/v1/users/{id}/revoke-api-keys` | 吊销该账号所有有效 API key，同时收回自行重新启用已吊销 key 的权限。返回 `{revoked, user}`。`revoked` 只计新增吊销，返回 0 也可能已收回权限。`user` 是更新后的账号 | 管理员登录会话 |
 | GET | `/api/v1/users/{id}/identities` | 该账号的外部身份链接：`{items:[{id,source,subject,created_at,last_sign_in_at}], total}` | 管理员登录会话 |
 | POST | `/api/v1/users/{id}/identities` | 新增链接：`{source, subject}`，返回 201 与这条链接 | 管理员登录会话 |
 | DELETE | `/api/v1/users/{id}/identities/{identityID}` | 删除该账号的一条链接，返回 204 | 管理员登录会话 |
@@ -370,7 +370,7 @@ server 没有主密钥、无法加密第二因素时，这些路由返回 `503 M
 | `api_keys_active` | 该账号未吊销的 API key 数 |
 | `api_keys_usable` | 这些 key 此刻能否调用网关：锁定的账号为 `true`（锁定不切断 key），停用的账号为 `false` |
 | `mfa_methods` | 该账号已绑定的[两步验证](#两步验证)方法，没有时为 `[]` |
-| `actions` | 此刻可做的动作 `{can_lock, can_unlock, can_disable, can_enable, can_revoke_api_keys, can_grant_admin, can_revoke_admin, can_reset_mfa}`：`can_reset_mfa` 在账号绑定了两步验证且不是本地管理员时为真；`can_lock` 与 `can_disable` 已算进最后一个本地管理员的底线，锁定的账号仍可再锁定（换原因或结束时间）；`can_unlock` 在有锁生效时为真；`can_revoke_api_keys` 在 `api_keys_active` 大于 0 时为真；`can_grant_admin` 在成员上、`can_revoke_admin` 在管理员上为真，默认租户里两者都是 `false`。它们只看账号本身，不看整台服务端是否被限制（限制下解锁与启用按改动拒绝，见上文） |
+| `actions` | 此刻可做的动作 `{can_lock, can_unlock, can_disable, can_enable, can_revoke_api_keys, can_grant_admin, can_revoke_admin, can_reset_mfa}`：`can_reset_mfa` 在账号绑定了两步验证且不是本地管理员时为真；`can_lock` 与 `can_disable` 已算进最后一个本地管理员的底线，锁定的账号仍可再锁定（换原因或结束时间）；`can_unlock` 在有锁生效时为真；只要有生效中的 key 或账号本人仍可重新启用的 key，`can_revoke_api_keys` 就为真；`can_grant_admin` 在成员上、`can_revoke_admin` 在管理员上为真，默认租户里两者都是 `false`。它们只看账号本身，不看整台服务端是否被限制（限制下解锁与启用按改动拒绝，见上文） |
 
 凭据疑似泄露时，锁定挡不住拿着 API key 的人：要停用账号，或吊销它的 key。
 
@@ -2260,7 +2260,7 @@ extra_args 解析（`EXTRA_ARGS_INVALID`）、命令与 entrypoint 覆盖的文�
 
 历史令牌可继续按原调用范围推理，并只能读取由原令牌创建的历史零用户批处理资源。需要个人令牌时，使用现有创建操作重新发放，再由管理员显式吊销旧令牌；旧批次不会随重发自动转移，管理员仍可在控制台管理它们。部署调用范围只限制推理执行；同用户批处理历史的可见性遵循[批处理的用户归属](../how-to/batch-api.md#范围与限制)。
 
-按当前前缀管理令牌。轮换后旧前缀返回 404，永不复用。数字 ID、归属、创建时间、范围、优先级和历史用量保持不变，用量展示当前名称和前缀。提交后写入节点立即清除旧凭据缓存，其他节点通常在 5 秒内复核。读库故障时，缓存凭据自上次确认起最多还能使用 30 秒。已通过认证的请求可以完成。列表项的 `can_enable`、`can_rotate` 为真时，当前调用者可以执行对应操作。
+按当前前缀管理令牌。列表中的只读字段 `secret_version` 从 1 开始，升级时已有的令牌从当前凭据算起。每次成功轮换加 1，改名、吊销和重新启用都不改变版本号。版本号不参与认证。轮换后旧前缀返回 404，永不复用。数字 ID、归属、创建时间、范围、优先级和历史用量保持不变，用量展示当前名称和前缀。提交后写入节点立即清除旧凭据缓存，其他节点通常在 5 秒内复核。读库故障时，缓存凭据自上次确认起最多还能使用 30 秒。已通过认证的请求可以完成。列表项的 `can_enable`、`can_rotate` 为真时，当前调用者可以执行对应操作。
 
 | Method | Path | 说明 | 鉴权 |
 |---|---|---|---|
@@ -2271,7 +2271,7 @@ extra_args 解析（`EXTRA_ARGS_INVALID`）、命令与 entrypoint 覆盖的文�
 | POST | `/api/v1/apikeys/{prefix}/rotate` | 仅有归属的本人可轮换有效 key。请求体可为空。返回 `{id,prefix,key}`，新密钥只显示一次，调用方需更新配置。已吊销回 409 `API_KEY_STATE_CHANGED`。响应丢失先按 ID 刷新核对，再按需手动轮换 | JWT |
 | PUT | `/api/v1/apikeys/{prefix}/scope` | 修改未吊销 key 的可调用范围，`{"all_deployments":bool,"deployment_ids":[...]}`，`all_deployments` 必填，校验同创建；返回更新后的 key（同列表项）。下一次请求起生效；未知或已吊销的前缀返回 404 `API_KEY_NOT_FOUND` | JWT |
 | PUT | `/api/v1/apikeys/{prefix}/priority` | 绑定未吊销 key 的请求优先级，`{"class":"gold","ceiling":"","policy":"fixed"}`（形状同列表项的 `priority`）；仅默认租户的管理员，其他用户 403（同创建）。`ceiling_policies` 以外的策略会去掉 `ceiling`；上限低于 key 自身的优先级（未绑定时为默认优先级）400 `PRIORITY_CLASS_INVALID`。返回更新后的 key。下一次请求起生效；优先级不存在 400 `PRIORITY_CLASS_INVALID`，策略未知 400 `PRIORITY_POLICY_INVALID`，未知或已吊销的前缀 404 `API_KEY_NOT_FOUND` | JWT（管理员） |
-| DELETE | `/api/v1/apikeys/{prefix}` | 按列表中的 12 字符 `prefix`（完整 key 的前 12 个字符，不是完整密钥）吊销 API key：吊销完成后的新请求不能再以该 key 认证，记录保留（名字留给它的历史用量），前缀不复用；成功返回 `{"status":"revoked"}`。未知前缀返回 404 `API_KEY_NOT_FOUND`；重复吊销已吊销的前缀仍返回 200，不改动原 `revoked_at`。所有 key 都吊销后网关**不**回到匿名访问：`/v1` 仍要求 key，会拒绝所有请求，直到创建或重新启用一个 key，或管理员打开安全设置里的 `inference_open_access`（见[OpenAI 兼容网关的认证](openai-gateway.md#认证)） | JWT |
+| DELETE | `/api/v1/apikeys/{prefix}` | 按列表中的 12 字符 `prefix`（完整 key 的前 12 个字符，不是完整密钥）吊销 API key：吊销完成后的新请求不能再以该 key 认证，记录保留（名字留给它的历史用量），前缀不复用；成功返回 `{"status":"revoked"}`。未知前缀返回 404 `API_KEY_NOT_FOUND`；重复吊销已吊销的前缀仍返回 200，不改动原 `revoked_at`。其他管理员再次吊销本人已吊销的 key 时会收回所有者的自行恢复权限。所有 key 都吊销后网关**不**回到匿名访问：`/v1` 仍要求 key，会拒绝所有请求，直到创建或重新启用一个 key，或管理员打开安全设置里的 `inference_open_access`（见[OpenAI 兼容网关的认证](openai-gateway.md#认证)） | JWT |
 
 ## Priority Classes（请求优先级）
 

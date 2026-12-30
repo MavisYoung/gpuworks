@@ -31,6 +31,8 @@ export interface ApiKey {
   revoked_at?: string;
   can_enable?: boolean;
   can_rotate?: boolean;
+  /** Credential generation. Absent on older servers. */
+  secret_version?: number;
   /** The key may call every deployment; otherwise only `deployments`. */
   all_deployments: boolean;
   /** Empty when all_deployments, or when every granted deployment is gone. */

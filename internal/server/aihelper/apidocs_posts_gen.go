@@ -369,7 +369,7 @@ var postRouteDocs = map[string]string{
 
 	"POST /api/v1/users/{}/revoke-admin": "让账号成为成员，不带请求体；已是成员原样返回。返回更新后的账号",
 
-	"POST /api/v1/users/{}/revoke-api-keys": "在一个事务里吊销该账号全部未吊销的 API key：`{revoked, user}`，`revoked` 是吊销的个数，`user` 是更新后的账号",
+	"POST /api/v1/users/{}/revoke-api-keys": "吊销该账号所有有效 API key，同时收回自行重新启用已吊销 key 的权限。返回 `{revoked, user}`。`revoked` 只计新增吊销，返回 0 也可能已收回权限。`user` 是更新后的账号",
 
 	"POST /api/v1/users/{}/unlock": "解锁账号；没有锁定的账号原样返回，停用不受影响。返回更新后的账号",
 }

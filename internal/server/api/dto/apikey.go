@@ -17,6 +17,8 @@ type APIKey struct {
 	Revoked   *time.Time `json:"revoked_at,omitempty"`
 	CanEnable bool       `json:"can_enable,omitempty"`
 	CanRotate bool       `json:"can_rotate,omitempty"`
+	// Older responses omit the credential version.
+	SecretVersion uint `json:"secret_version,omitempty"`
 	// AllDeployments: the key may call every deployment. Otherwise only
 	// Deployments, which may have become empty when they were all deleted.
 	AllDeployments bool               `json:"all_deployments"`

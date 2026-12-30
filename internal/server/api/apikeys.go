@@ -96,6 +96,7 @@ func (a *apiHandlers) apiKeyDTOs(r *http.Request) ([]dto.APIKey, error) {
 			CanEnable: claims.Offers(auth.ActionAPIKeysManage) && k.CanEnable(claims.UserID, claims.May(auth.ActionAPIKeysManageAll)),
 			Name:      k.Name, Prefix: k.Prefix, LastUsed: utcTimePtr(k.LastUsed), Created: utcTime(k.CreatedAt), Revoked: utcTimePtr(k.RevokedAt),
 			AllDeployments: !k.Restricted, Deployments: deployments, Priority: apiKeyPriorityDTO(k, names),
+			SecretVersion: k.SecretVersion,
 		})
 	}
 	return out, nil
