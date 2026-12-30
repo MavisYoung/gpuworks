@@ -1044,6 +1044,9 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `cross_tenant_compute_containers.go` `indexedComputeContainers`（c）：排队与闲置清扫读所有租户等待中或运行中的计算容器。
 - `cross_tenant_compute_containers.go` `ListComputeContainersAcrossTenants`（a）：管理员的整台安装列表。
 - `cross_tenant_compute_containers.go` `NodeComputeContainersAcrossTenants`（a）：组装一个节点上所有租户计算容器的下发内容。
+- `cross_tenant_compute_container_sets.go` `SetMembersAcrossTenants`（a）：给节点下发成员时要知道同组的其他成员；模块读成员后由服务按调用者的权限筛选。
+- `cross_tenant_compute_container_sets.go` `SetNodesAcrossTenants`（a）：普通算力容器不能访问有组的机器，机器清单不分租户。
+- `tenant_store_compute_container_sets.go` `newSetID`（c）：组的编号在全平台唯一，新建前查所有租户。
 - `node_delete_compute_containers.go` `forsakeNodeComputeContainers`（c）：删节点时处理其上所有租户的计算容器。
 - `node_delete_compute_containers.go` `nodeComputeContainerRefusals`（c）：删节点前的引用检查。
 - `compute_container_idle.go` `SetComputeContainersIdleAcrossTenants`（a）：闲置清扫一次写入所有租户计算容器的闲置起点。
@@ -1061,7 +1064,7 @@ ADR 0099 第 3 步的基准测试一组（评测运行与它的负载点，2026-
 - `ssh_keys.go` `deleteSSHKeysTx`（c）：删除集函数，id 由调用方经租户句柄读出。
 - `ssh_keys.go` `SSHLoginsByFingerprintAcrossTenants`（b）：SSH 跳板在知道租户之前按指纹找登记过公钥的账号。
 - `storage_compute_container_users.go` `addStorageComputeContainerUsers`（c）：删除或搬移存储前的引用检查。
-- `tenant_store_compute_container_claim.go` `memoryGiven`（c）：节点的内存由所有租户的计算容器共用，认领前按节点汇总已分出的内存。
+- `cross_tenant_compute_container_memory.go` `memoryGiven`（c）：节点的内存由所有租户的计算容器共用，认领前按节点汇总已分出的内存。
 - `tenant_store_compute_container_claim.go` `queueClaim`（c）：等待队列是全平台共用的，按总长限流。
 - `tenant_store_compute_container_claim.go` `readQueue`（c）：认领时读所有租户排在前面的请求。
 - `tenant_store_compute_container_move.go` `movesFrom`（c）：读计算容器时查谁正在取它的文件，调用方已确认能读这些容器，来源与去向总是同一租户。

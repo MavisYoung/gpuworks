@@ -33,6 +33,9 @@ func (t *TenantStore) setRows(db *gorm.DB, set string) ([]ComputeContainer, erro
 func (t *TenantStore) createComputeContainerSet(by *Audit, members []ccrow.ComputeContainer, volumes []*ccrow.Volume, maxVolumes int, claim ccrow.SetClaim) error {
 	return t.s.computeContainerWrite(by, t.db(), func(tx *gorm.DB, done *written) error {
 		rows := make([]*ComputeContainer, len(members))
+		if err := newSetID(tx, members); err != nil {
+			return err
+		}
 		for i, w := range members {
 			row, err := t.insertMember(tx, w, volumes[i], maxVolumes)
 			if err != nil {
@@ -43,6 +46,20 @@ func (t *TenantStore) createComputeContainerSet(by *Audit, members []ccrow.Compu
 		}
 		return t.claimSet(tx, rows, claim, false)
 	})
+}
+
+// newSetID refuses the ID of a set that exists, in whichever tenant.
+func newSetID(tx *gorm.DB, members []ccrow.ComputeContainer) error {
+	var taken int64
+	if len(members) > 0 && members[0].Set != nil {
+		if err := acrossTenants(tx).db.Model(&ComputeContainer{}).Where("set_id = ? AND set_id <> ''", members[0].Set.ID).Count(&taken).Error; err != nil {
+			return err
+		}
+	}
+	if taken > 0 {
+		return ccrow.ErrState
+	}
+	return nil
 }
 
 func (t *TenantStore) insertMember(tx *gorm.DB, w ccrow.ComputeContainer, newVolume *ccrow.Volume, maxVolumes int) (ComputeContainer, error) {

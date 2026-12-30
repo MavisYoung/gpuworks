@@ -3,10 +3,12 @@ package app
 import (
 	"context"
 
+	"gpuworks.ai/gpuworks/internal/server/api"
 	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccentry"
 	"gpuworks.ai/gpuworks/internal/server/network"
+	"gpuworks.ai/gpuworks/internal/server/planning"
 	"gpuworks.ai/gpuworks/internal/server/serverconfig"
 	"gpuworks.ai/gpuworks/internal/server/sshgateway"
 	"gpuworks.ai/gpuworks/internal/server/sshkeys"
@@ -35,4 +37,21 @@ func (a *App) newComputeContainers(st *store.Store, master string, transfers com
 	a.hub.SetComputeContainers(service)
 	a.computeContainers = computeContainers{Service: service, doors: doors}
 	return service
+}
+
+// ComputeContainerSets are the sets of compute containers this module runs, a
+// whole node to a member (ADR 0174); the server's own lists leave them out.
+func (h *Host) ComputeContainerSets() *computecontainer.Sets {
+	h.mustBeOpen("ComputeContainerSets")
+	return h.app.computeContainers.SetsOf(h.name)
+}
+
+// ComputeContainerCaller is api.ModuleComputeContainerCaller for this module.
+func (h *Host) ComputeContainerCaller(ctx context.Context, action string) (computecontainer.Caller, error) {
+	return api.ModuleComputeContainerCaller(ctx, h.st, h.name, action)
+}
+
+// NodeGroup is planning.NodeGroup over the networks loaded on the nodes.
+func (h *Host) NodeGroup(ids []uint) ([]planning.GroupNode, error) {
+	return planning.NodeGroup(h.st, network.New(h.st, network.StoreCatalog{Store: h.st}), ids)
 }

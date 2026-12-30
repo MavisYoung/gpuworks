@@ -48,11 +48,18 @@ type GroupNode struct {
 	Env map[string]string
 }
 
-// NodeGroup is what nodes, in their order, use to talk to each other.
-func NodeGroup(networks interface {
+// NodeGroup is what the nodes ids, in that order, use to talk to each other. A
+// node that does not exist is store.ErrNotFound.
+func NodeGroup(rows interface {
+	NodesForGroup(ids []uint) ([]store.Node, error)
+}, networks interface {
 	GroupNetworks
 	Resolve(nodes []store.Node) (netplan.Resolution, error)
-}, nodes []store.Node) ([]GroupNode, error) {
+}, ids []uint) ([]GroupNode, error) {
+	nodes, err := rows.NodesForGroup(ids)
+	if err != nil {
+		return nil, err
+	}
 	group, err := SharedNetwork(networks, nodes)
 	if err != nil {
 		return nil, err

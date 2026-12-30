@@ -21,7 +21,7 @@ type Storage struct {
 	Targets        []StorageTarget `json:"targets"`
 	Nodes          StorageNodes    `json:"nodes"`
 	// Writable is whether any node can write to it (local storages: always).
-	Writable      bool   `json:"writable"`
+	Writable bool `json:"writable"`
 	// Shared is whether its files are the same on every node; otherwise each
 	// node has its own.
 	Shared        bool   `json:"shared"`

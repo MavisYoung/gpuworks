@@ -91,6 +91,19 @@ func TestASetHasAllItsNodesOrNone(t *testing.T) {
 	}
 }
 
+func TestASetNeedsAnIDOfItsOwn(t *testing.T) {
+	f := newWSFixture(t, 1, 1)
+	if err := f.createSet("train", f.alice, f.places(f.nodes[0])); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.createSet("train", f.bob, f.places(f.nodes[1])); !errors.Is(err, ccrow.ErrState) {
+		t.Fatalf("a second set of the same ID: %v", err)
+	}
+	if n := len(f.members(t, "train")); n != 1 {
+		t.Errorf("%d members", n)
+	}
+}
+
 func TestASetWaitsForItsNodesAndKeepsThem(t *testing.T) {
 	f := newWSFixture(t, 2, 2)
 	single := f.create(t, f.bob, "single", f.claim(1, f.nodes[1]))

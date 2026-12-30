@@ -12,6 +12,7 @@ import (
 
 	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/api/dto"
+	"gpuworks.ai/gpuworks/internal/server/auth"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer"
 	"gpuworks.ai/gpuworks/internal/server/messages"
 	"gpuworks.ai/gpuworks/internal/server/store"
@@ -133,6 +134,25 @@ func (a *apiHandlers) computeContainerCaller(r *http.Request) computecontainer.C
 	caller := computecontainer.CallerOf(claims)
 	caller.Writes, caller.Site = computecontainer.WritesIn(writes.InTenant), writes
 	return caller
+}
+
+// ModuleComputeContainerCaller is the caller of the request ctx is serving, for a
+// compiled module's sets of compute containers; what it changes is audited as
+// action ("<module>.<verb>"), each compute container in the change's own
+// transaction. Without a caller it is refused with HOST_READ_CALLER_REQUIRED.
+func ModuleComputeContainerCaller(ctx context.Context, st *store.Store, module, action string) (computecontainer.Caller, error) {
+	claims, ok := auth.ClaimsFrom(ctx)
+	if !ok {
+		return computecontainer.Caller{}, messages.NewProductError(messages.ErrorHostReadCallerRequired,
+			"compute containers are bounded by the caller of the request; this context carries none", map[string]any{"read": "compute_containers"})
+	}
+	writes, err := st.ModuleComputeContainers(ModuleAudit(ctx, module, action))
+	if err != nil {
+		return computecontainer.Caller{}, err
+	}
+	caller := computecontainer.CallerOf(claims)
+	caller.Writes = computecontainer.WritesIn(writes.InTenant)
+	return caller, nil
 }
 
 // computeContainerStatuses is the HTTP status of the service's refusals.

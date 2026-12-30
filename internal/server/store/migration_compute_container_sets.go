@@ -17,7 +17,7 @@ func addComputeContainerSets(db *gorm.DB) error {
 		}
 	}
 	for _, statement := range []string{
-		"CREATE UNIQUE INDEX IF NOT EXISTS `idx_compute_containers_set` ON `compute_containers`(`set_id`,`set_pos`) WHERE set_id <> ''",
+		"CREATE UNIQUE INDEX IF NOT EXISTS `idx_compute_containers_set` ON `compute_containers`(`set_id`,`set_pos`,`tenant_id`) WHERE set_id <> ''",
 		"CREATE TABLE IF NOT EXISTS `compute_container_set_envs` (`compute_container_id` text NOT NULL,`pos` integer NOT NULL," +
 			"`name` text NOT NULL,`value` text NOT NULL,PRIMARY KEY (`compute_container_id`,`pos`))",
 	} {

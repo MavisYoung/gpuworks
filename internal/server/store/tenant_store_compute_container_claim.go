@@ -435,28 +435,6 @@ type cardSource interface {
 	memoryGiven(node uint) (int64, error)
 }
 
-// memoryGiven is, by node, the memory the compute containers on the nodes on names,
-// but self, have been given: those that hold their cards, or would if they had any.
-func memoryGiven(db *gorm.DB, on func(*gorm.DB) *gorm.DB, self string) (map[uint]int64, error) {
-	var rows []struct {
-		NodeID uint
-		Given  int64
-	}
-	err := on(acrossTenants(db).db.Model(&ComputeContainer{})).Select("node_id, SUM(memory_bytes) AS given").
-		Where("id <> ? AND state NOT IN ?", self,
-			[]string{proto.ComputeContainerWaiting, proto.ComputeContainerStopped, proto.ComputeContainerFailed}).
-		Group("node_id").Find(&rows).Error
-	out := make(map[uint]int64, len(rows))
-	for _, r := range rows {
-		out[r.NodeID] = r.Given
-	}
-	return out, err
-}
-
-func onNodes(ids []uint) func(*gorm.DB) *gorm.DB {
-	return func(q *gorm.DB) *gorm.DB { return q.Where("node_id IN ?", ids) }
-}
-
 // candidateCards reads the free cards of a claim's candidates as they are
 // tried: the first one asked for alone, which most claims end with, the rest
 // by chunks, so that a claim nothing satisfies does not read node by node.
