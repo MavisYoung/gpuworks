@@ -21,14 +21,51 @@ func TestDeepSeekV41HygonBWVisionRouting(t *testing.T) {
 			t.Skip("Python is required to exercise the runner patch")
 		}
 	}
-	const runnerPath = "/usr/local/lib/python3.10/dist-packages/sglang/srt/multimodal/dsv41/vl_routing.py"
+	const runnerPath = "/usr/local/lib/python3.10/dist-packages/sglang/srt"
 	_, script, ok := strings.Cut(spec.PreStartScript, "python3 - <<'GPUWORKS_PATCH'\n")
 	script, _, end := strings.Cut(script, "\nGPUWORKS_PATCH")
 	if !ok || !end || !strings.Contains(script, runnerPath) {
 		t.Fatal("missing BW vision routing patch")
 	}
-	path := filepath.Join(t.TempDir(), "vl_routing.py")
-	script = strings.ReplaceAll(script, runnerPath, filepath.ToSlash(path))
+	root := t.TempDir()
+	script = strings.ReplaceAll(script, runnerPath, filepath.ToSlash(root))
+	path := filepath.Join(root, "multimodal", "dsv41", "vl_routing.py")
+	model := filepath.Join(root, "models", "deepseek_v4.py")
+	for _, file := range []string{path, model} {
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Keep the image row's input residual and the text row's Engram output.
+	const engram = `from types import SimpleNamespace
+
+class Token:
+    def __eq__(self, image_id):
+        assert image_id == 42
+        return self
+    def __getitem__(self, idx):
+        return [True, False]
+
+class torch:
+    @staticmethod
+    def where(mask, before, after):
+        return [x if keep else y for keep, x, y in zip(mask, before, after)]
+
+def forward(self, state, input_ids):
+    hidden_states = [30, 40]
+    return torch.where(
+                        (input_ids == self.config.image_token_id)[:, None, None],
+                        before_engram,
+                        hidden_states,
+                    )
+
+cfg = SimpleNamespace(config=SimpleNamespace(image_token_id=42))
+assert forward(cfg, SimpleNamespace(residual=[3, 4]), Token()) == [3, 40]
+`
+	if err := os.WriteFile(model, []byte(engram), 0600); err != nil {
+		t.Fatal(err)
+	}
+
 	// Match the r5 gate and EPLB call sites without requiring torch or a GPU.
 	const source = `from dataclasses import dataclass, replace
 
@@ -70,8 +107,10 @@ for slots in (0, 1):
 		if out, err := exec.Command(python, "-c", script).CombinedOutput(); err != nil {
 			t.Fatalf("apply patch: %v: %s", err, out)
 		}
-		if out, err := exec.Command(python, path).CombinedOutput(); err != nil {
-			t.Fatalf("vision routing: %v: %s", err, out)
+		for _, file := range []string{path, model} {
+			if out, err := exec.Command(python, file).CombinedOutput(); err != nil {
+				t.Fatalf("run %s: %v: %s", file, err, out)
+			}
 		}
 	}
 	changed := strings.Replace(source, "num_fused_shared_experts=0", "unexpected_field=0", 1)

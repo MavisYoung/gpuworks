@@ -1759,24 +1759,32 @@ specs:
     python3 - <<'GPUWORKS_PATCH'
     from pathlib import Path
 
-    path = Path("/usr/local/lib/python3.10/dist-packages/sglang/srt/multimodal/dsv41/vl_routing.py")
-    original = text = path.read_text()
-    for old, new in (
+    root = Path("/usr/local/lib/python3.10/dist-packages/sglang/srt")
+    def patch(path, edits):
+        original = text = path.read_text()
+        for old, new in edits:
+            if text.count(old) + text.count(new) != 1:
+                raise SystemExit(f"Unexpected r5 vision routing source in {path}: {old}")
+            text = text.replace(old, new)
+        if text != original:
+            compile(text, str(path), "exec")
+            tmp = path.with_suffix(".py.tmp")
+            tmp.write_text(text)
+            tmp.replace(path)
+
+    patch(root / "multimodal/dsv41/vl_routing.py", [
         ("num_shared_topk_slots = config.num_shared_topk_slots",
          "num_shared_topk_slots = num_fused_shared_experts = config.num_shared_topk_slots"),
         ("num_shared = config.num_fused_shared_experts",
          "num_shared = config.num_shared_topk_slots"),
         ("replace(config, top_k=routed_count, num_fused_shared_experts=0)",
          "replace(config, top_k=routed_count, shared_experts=type(config.shared_experts)())"),
-    ):
-        if text.count(old) + text.count(new) != 1:
-            raise SystemExit(f"Unexpected r5 vision routing source in {path}: {old}")
-        text = text.replace(old, new)
-    if text != original:
-        compile(text, str(path), "exec")
-        tmp = path.with_suffix(".py.tmp")
-        tmp.write_text(text)
-        tmp.replace(path)
+    ])
+    # Image tokens bypass Engram. The input residual is still available until with_residual().
+    mask = "(input_ids == self.config.image_token_id)[:, None, None],\n                        "
+    patch(root / "models/deepseek_v4.py", [
+        (mask + "before_engram,", mask + "state.residual,"),
+    ])
     GPUWORKS_PATCH
   placement:
     language: starlark
