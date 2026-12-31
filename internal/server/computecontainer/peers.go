@@ -4,6 +4,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -25,20 +27,21 @@ type peers struct {
 	ready bool
 }
 
-// peersOf are the sets of the compute containers of list, by ID.
-func (s *Service) peersOf(list []ccrow.ComputeContainer) (map[string]*peers, error) {
+// peersOf adds the sets of the compute containers of list to seen, by ID, but for
+// those that are there.
+func (s *Service) peersOf(list []ccrow.ComputeContainer, seen map[string]*peers) error {
 	ids := map[string]bool{}
 	for _, cc := range list {
-		if cc.Set != nil {
+		if cc.Set != nil && seen[cc.Set.ID] == nil {
 			ids[cc.Set.ID] = true
 		}
 	}
 	if len(ids) == 0 {
-		return nil, nil
+		return nil
 	}
 	sets, err := s.Store.SetMembersAcrossTenants(slices.Sorted(maps.Keys(ids)))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var nodes []uint
 	for _, members := range sets {
@@ -48,15 +51,14 @@ func (s *Service) peersOf(list []ccrow.ComputeContainer) (map[string]*peers, err
 	}
 	addresses, err := s.NodeAddresses(nodes)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	out := make(map[string]*peers, len(sets))
 	for id, members := range sets {
-		if out[id], err = s.peersIn(id, members, addresses); err != nil {
-			return nil, err
+		if seen[id], err = s.peersIn(id, members, addresses); err != nil {
+			return err
 		}
 	}
-	return out, nil
+	return nil
 }
 
 func (s *Service) peersIn(id string, members []ccrow.ComputeContainer, addresses map[uint][]string) (*peers, error) {
@@ -112,11 +114,18 @@ func (p *peers) addTo(body *proto.ComputeContainer, cc ccrow.ComputeContainer) {
 }
 
 // setMachines are the addresses of the nodes with a container on their own
-// network, which no compute container but its peers may reach.
+// network, which no compute container but its peers may reach. Every node that
+// connects is told them, so the addresses are read again only when the nodes
+// change or the last look is old.
 func (s *Service) setMachines() ([]string, error) {
 	nodes, err := s.Store.SetNodesAcrossTenants()
 	if err != nil || len(nodes) == 0 {
 		return nil, err
+	}
+	s.machines.mu.Lock()
+	defer s.machines.mu.Unlock()
+	if slices.Equal(nodes, s.machines.nodes) && s.Now().Sub(s.machines.at) < addressesFor {
+		return s.machines.addresses, nil
 	}
 	addresses, err := s.NodeAddresses(nodes)
 	if err != nil {
@@ -127,5 +136,17 @@ func (s *Service) setMachines() ([]string, error) {
 		out = append(out, list...)
 	}
 	slices.Sort(out)
-	return slices.Compact(out), nil
+	s.machines.nodes, s.machines.addresses, s.machines.at = nodes, slices.Compact(out), s.Now()
+	return s.machines.addresses, nil
+}
+
+// addressesFor is how long a node's addresses are taken for what they were.
+const addressesFor = 30 * time.Second
+
+// setAddresses is the last look of setMachines.
+type setAddresses struct {
+	mu        sync.Mutex
+	nodes     []uint
+	addresses []string
+	at        time.Time
 }

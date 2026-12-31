@@ -101,7 +101,7 @@ A module that implements `AuditStoreUser` makes the whole build keep audit event
 | `NodeInventory(ctx, cursor, limit)` | A page of the node inventory in enrollment order (`store.NodeInventoryPage`): names, enrollment times, each node's own cards (index, model, whether it has a serial) |
 | `ComputeContainerSets()` | This module's sets of compute containers (`*computecontainer.Sets`), each member on a machine of its own; see [Sets of compute containers](#一组算力容器) |
 | `ComputeContainerCaller(ctx, action)` | The caller of this request (`computecontainer.Caller`), for `ComputeContainerSets`; every container it changes has an audit event with the action `<module>.<verb>`. Without a caller it answers `HOST_READ_CALLER_REQUIRED` |
-| `NodeGroups()` | Which nodes can talk to each other, and with what (`planning.NodeGroups`): `Among(ids)` splits nodes by the network they share, and any nodes of one part can be a group; `Of(ids)` gives the network a group shares, the address of each node on it, whether it needs the RDMA devices, and the environment for the communication library. The rules are those of a multi-node deployment |
+| `NodeGroups()` | Which nodes can talk to each other, and with what (`planning.NodeGroups`): `Among(ids)` splits nodes by the network they share, and nodes of one part can be chosen together; `Of(ids)` also checks that each has what the network needs, and gives the network a group shares, the address of each node on it, whether it needs the RDMA devices, and the environment for the communication library. The rules are those of a multi-node deployment |
 | `MarkAuditUnchanged(ctx)` | The handler says that this write request changed nothing, so the core adds no audit event for it; does nothing when audit is not enabled |
 | `ModuleAudit(ctx, action)` | Builds the `store.ModuleAudit` of `action` (`<module>.<verb>`) with the core-derived actor for `Tables().WriteAudited`; see [Writing audit events](#审计事件的写入) |
 | `AppendAudit(ctx, event)` | Appends one `store.ModuleEvent` of this module outside a main-database transaction (one attempt, at most 2 seconds); see [Writing audit events](#审计事件的写入) |
@@ -772,7 +772,7 @@ The core's part of the first five pushed tables (`availability`, `fleet_capacity
 
 <!-- translation-source-sha256: b76a8e8851205efc202b60cc91feba41f2719c3a1457927d50ea88ed10913890 ## How a build composes -->
 
-<!-- translation-source-sha256: cb4cceffaea63d7563e449fa273b19ba962b5edfd1113df185dbb91bc16b322e ## Modules and the Host -->
+<!-- translation-source-sha256: 814543b381c4be0f89ae1c964706d48756565b2c737cd7a98dcf4fed8877b432 ## Modules and the Host -->
 
 <!-- translation-source-sha256: 598d355ba73821c3b48200914588ce531a0a25ae88ec9e137f0d6290f900901a ## Identity connectors -->
 

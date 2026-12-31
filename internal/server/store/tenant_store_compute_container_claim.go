@@ -122,7 +122,7 @@ func (f txClaimFacts) refusesOwner(row *ComputeContainer) error {
 
 func (f txClaimFacts) used(row *ComputeContainer) (int, error) {
 	var ids []string
-	if err := f.t.computeContainers(f.t.mark(f.db)).Where("user_id = ? AND id <> ? AND set_id = ''", row.UserID, row.ID).Pluck("id", &ids).Error; err != nil {
+	if err := f.t.computeContainers(f.t.mark(f.db)).Where("user_id = ? AND id <> ? AND set_module = ''", row.UserID, row.ID).Pluck("id", &ids).Error; err != nil {
 		return 0, err
 	}
 	used := int64(0)

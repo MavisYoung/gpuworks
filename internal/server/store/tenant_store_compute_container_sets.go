@@ -167,7 +167,7 @@ func (t *TenantStore) admitMachines(db *gorm.DB, rows []*ComputeContainer, most 
 	}
 	var used int64
 	if err := t.computeContainers(t.mark(db)).Where("user_id = ? AND set_id <> '' AND id NOT IN ? AND state NOT IN ?", rows[0].UserID, ids,
-		[]string{proto.ComputeContainerWaiting, proto.ComputeContainerStopped, proto.ComputeContainerFailed}).Count(&used).Error; err != nil {
+		withoutNode).Count(&used).Error; err != nil {
 		return err
 	}
 	if int(used)+len(rows) > most {
@@ -422,13 +422,15 @@ func (t *TenantStore) replaceComputeContainerSetMember(by *Audit, set string, r 
 }
 
 // retire takes old out of its set and has it deleted, under another name since
-// the one that comes has its own. The volume goes over to that one if volume.
+// the one that comes has its own. The volume goes over to that one if volume. It
+// keeps its module: until its node says that it is gone, its cards still count as
+// a set's and not as those its owner has by themselves.
 func (t *TenantStore) retire(tx *gorm.DB, done *written, old *ComputeContainer, volume bool) error {
 	var err error
 	if old.Name, err = nextName(t.computeContainers(t.mark(tx)), old.UserID, old.Name); err != nil {
 		return err
 	}
-	old.SetID, old.SetModule, old.SetPos = "", "", 0
+	old.SetID, old.SetPos = "", 0
 	if volume {
 		old.VolumeID = ""
 	}

@@ -141,7 +141,7 @@ func (t *TenantStore) admitComputeContainer(tx *gorm.DB, w ccrow.ComputeContaine
 		return nil // its module limits these
 	}
 	var kept int64
-	if err := t.computeContainers(t.mark(tx)).Where("user_id = ? AND set_id = '' AND desired <> ?", w.UserID, proto.ComputeContainerDesiredDeleted).Count(&kept).Error; err != nil {
+	if err := t.computeContainers(t.mark(tx)).Where("user_id = ? AND set_module = '' AND desired <> ?", w.UserID, proto.ComputeContainerDesiredDeleted).Count(&kept).Error; err != nil {
 		return err
 	}
 	return oneMore(ccrow.QuotaComputeContainers, int(kept), quota.MaxComputeContainers)

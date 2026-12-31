@@ -1,7 +1,6 @@
 package store
 
 import (
-	"gpuworks.ai/gpuworks/internal/proto"
 	"gpuworks.ai/gpuworks/internal/server/computecontainer/ccrow"
 )
 
@@ -39,7 +38,7 @@ func (s *Store) SetsAcrossTenants(module string) ([]string, error) {
 func (s *Store) SetNodesAcrossTenants() ([]uint, error) {
 	var ids []uint
 	err := acrossTenants(s.reader()).db.Model(&ComputeContainer{}).Distinct("node_id").
-		Where("set_id <> '' AND node_id > 0 AND state NOT IN ?", []string{proto.ComputeContainerWaiting, proto.ComputeContainerStopped, proto.ComputeContainerFailed}).
+		Where("set_id <> '' AND node_id > 0 AND state NOT IN ?", withoutNode).
 		Order("node_id").Pluck("node_id", &ids).Error
 	return ids, err
 }

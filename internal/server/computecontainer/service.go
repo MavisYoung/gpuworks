@@ -50,11 +50,12 @@ func WritesIn[ID ~uint, T TenantWrites](of func(ID) T) func(tenantID uint) Tenan
 // at any time: the last looks at the fleet and the nodes' last measurements.
 type Service struct {
 	Config
-	fleet *recent[[]Node]
-	usage *recent[map[string]map[int]float64] // of the cards, by node UUID and card number
-	live  *liveReports
-	moves *moves
-	sets  *setModules
+	fleet    *recent[[]Node]
+	usage    *recent[map[string]map[int]float64] // of the cards, by node UUID and card number
+	live     *liveReports
+	moves    *moves
+	sets     *setModules
+	machines *setAddresses
 }
 
 // New makes a Service.
@@ -78,7 +79,7 @@ func New(c Config) *Service {
 		return c.Metrics.GPUPercent(ctx, c.Now().Add(-usageWindow))
 	}
 	return &Service{Config: c, fleet: &recent[[]Node]{look: c.nodes, now: c.Now, lasts: fleetFor},
-		usage: &recent[map[string]map[int]float64]{look: usage, now: c.Now, lasts: usageFor}, live: newLiveReports(), moves: newMoves(), sets: &setModules{}}
+		usage: &recent[map[string]map[int]float64]{look: usage, now: c.Now, lasts: usageFor}, live: newLiveReports(), moves: newMoves(), sets: &setModules{}, machines: &setAddresses{}}
 }
 
 // WithStore is s over another handle of the same store, sharing what s keeps

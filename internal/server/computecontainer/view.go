@@ -261,7 +261,7 @@ func showVolume(n names, v ccrow.Volume) dto.ComputeContainerVolume {
 	node, storage := n.nodes[v.NodeID], n.storages[v.StorageID]
 	return dto.ComputeContainerVolume{
 		ID: v.ID, Name: v.Name, OwnerID: v.UserID, Owner: n.users[v.UserID],
-		StorageID: v.StorageID, Storage: storage.Name, Shared: storage.Shared, NodeUUID: node.UUID, Node: node.Name,
+		StorageID: v.StorageID, Storage: storage.Name, Shared: storage.Shared, Together: together(storage.Shared, v), NodeUUID: node.UUID, Node: node.Name,
 		LimitBytes: v.LimitBytes, UsedBytes: v.UsedBytes, MeasuredAt: v.MeasuredAt, Enforced: v.HoldsLimit(), MinLimitBytes: v.MinLimitBytes(),
 		ComputeContainerID: v.ComputeContainerID, CreatedAt: v.CreatedAt,
 		State: string(v.State), PurgeAt: v.PurgeAt, Actions: volumeActions(v),

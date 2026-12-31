@@ -280,6 +280,70 @@ func TestAMemberGetsAnotherNode(t *testing.T) {
 	}
 }
 
+// The node of the one that was replaced may be away for long: its cards count as
+// little against what the owner has alone as before.
+func TestAReplacedMemberIsStillASetsAndNotItsOwners(t *testing.T) {
+	f := newWSFixture(t, 1, 1, 1, 1)
+	if err := f.createSet("train", f.alice, f.places(f.nodes[0], f.nodes[1])); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range f.members(t, "train") {
+		f.apply(t, reportOf(m, proto.ComputeContainerRunning))
+	}
+	old := f.members(t, "train")[0]
+	if err := f.tenant(DefaultTenantID).writes().ReplaceComputeContainerSetMember("train", ccrow.Replacement{Place: f.place(0, f.nodes[2])}); err != nil {
+		t.Fatal(err)
+	}
+	if left := f.get(t, old.ID); len(left.Held) != 1 {
+		t.Fatalf("the old one holds %v until its node says that it is gone", left.Held)
+	}
+	claim := f.claim(1, f.nodes[3])
+	claim.Quota.MaxCards = 1
+	if row := f.create(t, f.alice, "alone", claim); row.State != proto.ComputeContainerPending {
+		t.Errorf("one card of one allowed: %s", row.State)
+	}
+}
+
+func TestTheVolumeOfASetIsInUseWhileOneMemberIsLeft(t *testing.T) {
+	f := newWSFixture(t, 1, 1)
+	if err := f.createSet("train", f.alice, f.places(f.nodes[0], f.nodes[1])); err != nil {
+		t.Fatal(err)
+	}
+	members := f.members(t, "train")
+	db := acrossTenants(f.s.DB()).db
+	volumeOf := func(id string) string {
+		var row ComputeContainer
+		if err := db.Where("id = ?", id).First(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		return row.VolumeID
+	}
+	if err := db.Model(&ComputeContainer{}).Where("id = ?", members[0].ID).Update("volume_id", "vol-shared").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := deleteComputeContainersTx(db, []string{members[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := volumeOf(members[1].ID); got != "vol-shared" {
+		t.Errorf("the one that is left has the volume %q", got)
+	}
+	// One each: a member keeps its own.
+	if err := f.createSet("own", f.alice, f.places(f.nodes[0])); err == nil {
+		first := f.members(t, "own")[0]
+		if err := db.Model(&ComputeContainer{}).Where("id = ?", first.ID).Updates(map[string]any{"set_id": "train", "set_pos": 7, "volume_id": "vol-own"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := deleteComputeContainersTx(db, []string{members[1].ID}); err != nil {
+			t.Fatal(err)
+		}
+		if got := volumeOf(first.ID); got != "vol-own" {
+			t.Errorf("its own volume became %q", got)
+		}
+	} else {
+		t.Error(err)
+	}
+}
+
 func TestOldContainersAreInNoSet(t *testing.T) {
 	f := newWSFixture(t, 1)
 	old := f.create(t, f.alice, "old", f.claim(0, f.nodes[0]))

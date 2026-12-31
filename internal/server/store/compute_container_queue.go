@@ -131,7 +131,7 @@ func (f *passFacts) readHeld(db *gorm.DB, rows []ComputeContainer) error {
 		var owned []ComputeContainer
 		// The tenants are named for the index over (tenant, owner).
 		err := acrossTenants(db).db.Select("id", "user_id").
-			Where("tenant_id IN ? AND user_id IN ? AND set_id = ''", slices.Sorted(maps.Keys(tenants)), chunk).Find(&owned).Error
+			Where("tenant_id IN ? AND user_id IN ? AND set_module = ''", slices.Sorted(maps.Keys(tenants)), chunk).Find(&owned).Error
 		for _, w := range owned {
 			f.owner[w.ID] = w.UserID
 			ids = append(ids, w.ID)

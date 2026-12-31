@@ -76,7 +76,7 @@ func (x *Sets) Members(c Caller, ids ...string) (map[string][]Member, error) {
 	for i, m := range rows {
 		live, _ := x.s.live.get(m.ID)
 		out[m.Set.ID] = append(out[m.Set.ID], Member{PullDone: live.BytesDone, PullTotal: live.BytesTotal, ComputeContainer: shown[i], Pos: m.Set.Pos, NodeID: m.NodeID, WaitNodeID: m.WaitNodeID,
-			Address: m.Set.Address, RDMA: m.Set.RDMA, KeepUntil: m.KeepUntil,
+			Address: m.Set.Address, RDMA: m.Set.RDMA, Env: setEnv(m), KeepUntil: m.KeepUntil,
 			NodeOnline: shown[i].NodeUUID != "" && x.s.Nodes.HasCap(shown[i].NodeUUID, proto.CapComputeContainers)})
 	}
 	return out, nil
@@ -92,7 +92,10 @@ type Member struct {
 	NodeOnline bool
 	Address    string
 	RDMA       bool
-	KeepUntil  *time.Time
+	// Env are the variables its module gave it, each with its owner's own value
+	// where there is one.
+	Env       []ccrow.Env
+	KeepUntil *time.Time
 	// PullDone and PullTotal are the bytes of the image while its node pulls
 	// it, 0 when not known.
 	PullDone, PullTotal int64

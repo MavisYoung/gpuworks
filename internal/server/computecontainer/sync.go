@@ -23,12 +23,13 @@ func (s *Service) NodeState(nodeID uint) ([]proto.ComputeContainer, *proto.Compu
 	if err != nil {
 		return nil, nil, err
 	}
-	bodies, err := s.bodies(set, policy)
+	bodies, err := s.bodies(set, policy, map[string]*peers{})
 	return bodies, network(policy, s.ServerPorts(), machines), err
 }
 
 // bodies renders the compute containers of set, all on one node or each on its own.
-func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.ComputeContainer, error) {
+// seen are the sets the caller has read already; bodies adds to them.
+func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy, seen map[string]*peers) ([]proto.ComputeContainer, error) {
 	if len(set.ComputeContainers) == 0 {
 		return nil, nil // most nodes, when a fleet reconnects at once
 	}
@@ -36,8 +37,7 @@ func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.Comput
 	if err != nil {
 		return nil, err
 	}
-	peers, err := s.peersOf(set.ComputeContainers)
-	if err != nil {
+	if err := s.peersOf(set.ComputeContainers, seen); err != nil {
 		return nil, err
 	}
 	models := map[uint]map[uint]string{} // by model, by node
@@ -48,7 +48,7 @@ func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.Comput
 		}
 		in := surroundings{Shared: shared, ModelPaths: map[uint]string{}, Policy: policy}
 		if cc.Set != nil {
-			in.Set = peers[cc.Set.ID]
+			in.Set = seen[cc.Set.ID]
 		}
 		if in.HostKey, err = s.HostKey(cc.ID); err != nil {
 			return nil, err
@@ -82,8 +82,8 @@ func (s *Service) bodies(set ccrow.NodeSet, policy ccrow.Policy) ([]proto.Comput
 }
 
 // push sends compute container id to its node. A node that is away gets it with its
-// next full state.
-func (s *Service) push(id string) error {
+// next full state. seen is that of bodies.
+func (s *Service) push(id string, seen map[string]*peers) error {
 	cc, err := s.Store.GetComputeContainerAcrossTenants(id)
 	if errors.Is(err, ccrow.ErrNotFound) {
 		s.live.Forget(id)
@@ -108,7 +108,7 @@ func (s *Service) push(id string) error {
 	if err != nil {
 		return err
 	}
-	bodies, err := s.bodies(set, s.Store.ComputeContainerPolicy())
+	bodies, err := s.bodies(set, s.Store.ComputeContainerPolicy(), seen)
 	if err != nil {
 		return err
 	}

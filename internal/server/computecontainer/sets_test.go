@@ -199,6 +199,9 @@ func TestTheMembersOfASetStartTogetherAndKnowEachOther(t *testing.T) {
 		t.Error("the members still wait though all are ready")
 	}
 	_, network, err := x.svc.NodeState(x.nodes[1])
+	if env := x.members(t, x.alice, "train")[1].Env; !slices.Equal(env, []ccrow.Env{{Name: "NODE_RANK", Value: "1"}, {Name: "OWN", Value: "user"}}) {
+		t.Errorf("the module sees the environment %v", env)
+	}
 	if want := []string{fmt.Sprint("192.0.2.", x.nodes[0]), fmt.Sprint("192.0.2.", x.nodes[2])}; err != nil || !slices.Equal(network.Machines, want) {
 		t.Errorf("node 1 keeps its compute containers from %v, want %v (%v)", network.Machines, want, err)
 	}
@@ -391,5 +394,145 @@ func TestASetIsRefused(t *testing.T) {
 	}
 	if got := x.members(t, x.alice, "train"); len(got) != 0 {
 		t.Errorf("refused sets left %d members", len(got))
+	}
+}
+
+func TestASetIsRestartedAndDeletedAsOne(t *testing.T) {
+	x := newSetSite(t)
+	if err := x.create("train", nil, false, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(computecontainer.Caller, string) error{x.sets.Restart, x.sets.Delete} {
+		if err := change(x.bob, "train"); code(err) != messages.ErrorComputeContainerNotFound {
+			t.Errorf("another user: %v", err)
+		}
+	}
+	for _, state := range []string{proto.ComputeContainerPrepared, proto.ComputeContainerRunning} {
+		x.report(t, 0, state)
+		x.report(t, 1, state)
+	}
+	start := x.body(t, 0).Start
+	if err := x.sets.Restart(x.alice, "train"); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := x.body(t, 0).Start, x.body(t, 1).Start; a == start || a != b {
+		t.Errorf("the starts are %d and %d, before %d", a, b, start)
+	}
+	// Its container is on one node: no other can start it.
+	if err := x.sets.Stop(x.alice, "train"); err != nil {
+		t.Fatal(err)
+	}
+	x.report(t, 0, proto.ComputeContainerStopped)
+	x.report(t, 1, proto.ComputeContainerStopped)
+	if err := x.sets.Start(t.Context(), x.alice, "train", x.orders(0, 2), computecontainer.SetLimits{Wait: true}); code(err) != messages.ErrorComputeContainerNoNode {
+		t.Errorf("started on another node: %v", err)
+	}
+	machines, err := x.sets.MachinesFor(t.Context(), "train")
+	if err != nil || len(machines) != 3 || !machines[0].Free {
+		t.Errorf("the machines for it: %+v, %v", machines, err)
+	}
+	if _, err := x.svc.SetsOf("other").MachinesFor(t.Context(), "train"); code(err) != messages.ErrorComputeContainerNotFound {
+		t.Errorf("another module: %v", err)
+	}
+	if err := x.sets.Delete(x.alice, "train"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range x.members(t, x.alice, "train") {
+		if m.State != proto.ComputeContainerDeleting {
+			t.Errorf("member %d is %s", m.Pos, m.State)
+		}
+	}
+}
+
+func TestASetStopsAsOneByTheClock(t *testing.T) {
+	x := newSetSite(t)
+	now := time.Now()
+	x.config.Now = func() time.Time { return now }
+	use := cardUse{"node-0": {0: 0, 1: 0}, "node-1": {0: 90, 1: 90}}
+	x.config.Metrics = use
+	x.svc = computecontainer.New(x.config)
+	x.sets = x.svc.SetsOf("acme")
+	policy := x.st.ComputeContainerPolicy()
+	policy.IdleHours, policy.WaitHours = 2, 5
+	if err := x.st.AuditedComputeContainers(store.SystemAudit(store.AuditSourceSeed, "tests.prepare")).SetComputeContainerPolicy(policy); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.create("train", nil, false, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.create("waits", nil, true, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{proto.ComputeContainerPrepared, proto.ComputeContainerRunning} {
+		x.report(t, 0, state)
+		x.report(t, 1, state)
+	}
+	idleCPU := 0.0
+	for node := range 2 {
+		b := x.body(t, node)
+		if err := x.svc.HandleStatus(x.nodes[node], proto.ComputeContainerStatus{ID: b.ID, State: proto.ComputeContainerRunning, Generation: b.Generation, Binding: b.Binding, Start: b.Start, Container: true, CPUPercent: &idleCPU}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass := func(want, id, why string) {
+		t.Helper()
+		x.svc.SweepIdle(t.Context())
+		x.svc.ClaimWaiting(t.Context())
+		for _, m := range x.members(t, x.alice, id) {
+			if m.State != want || m.Code != why {
+				t.Errorf("member %d of %s is %s %s, want %s %s", m.Pos, id, m.State, m.Code, want, why)
+			}
+		}
+	}
+	pass(proto.ComputeContainerRunning, "train", "")
+	now = now.Add(3 * time.Hour)
+	pass(proto.ComputeContainerRunning, "train", "") // one is idle, the other works
+	pass(proto.ComputeContainerWaiting, "waits", "")
+	use["node-1"][0], use["node-1"][1] = 0, 0
+	pass(proto.ComputeContainerRunning, "train", "")
+	now = now.Add(3 * time.Hour)
+	pass(proto.ComputeContainerStopping, "train", proto.ErrorComputeContainerIdle)
+	pass(proto.ComputeContainerStopped, "waits", proto.ErrorComputeContainerWaitTimeout)
+}
+
+// Every node that connects is told the machines of sets: their addresses are not
+// read for each.
+func TestTheMachinesOfSetsAreReadOnceForAllNodes(t *testing.T) {
+	x := newSetSite(t)
+	reads, look := 0, x.config.NodeAddresses
+	now := time.Now()
+	x.config.Now = func() time.Time { return now }
+	x.config.NodeAddresses = func(ids []uint) (map[uint][]string, error) { reads++; return look(ids) }
+	x.svc = computecontainer.New(x.config)
+	x.sets = x.svc.SetsOf("acme")
+	if err := x.create("train", nil, false, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	told := func() int {
+		t.Helper()
+		_, network, err := x.svc.NodeState(x.nodes[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(network.Machines)
+	}
+	for range 5 {
+		if told() != 2 {
+			t.Fatal("the machines are not told")
+		}
+	}
+	if reads != 1 {
+		t.Errorf("read %d times for five nodes", reads)
+	}
+	if err := x.create("more", nil, false, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got := told(); got != 3 {
+		t.Errorf("with one more: %d", got)
+	}
+	reads = 0
+	now = now.Add(time.Hour)
+	if told(); reads == 0 {
+		t.Error("addresses are never read again")
 	}
 }

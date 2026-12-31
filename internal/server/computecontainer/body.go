@@ -124,6 +124,17 @@ func containerEnv(p ccrow.Policy, cc ccrow.ComputeContainer) map[string]string {
 	return env
 }
 
+// setEnv are the variables the module of cc's set gives it, as its programs find
+// them: the user's own value of the same name comes first.
+func setEnv(cc ccrow.ComputeContainer) []ccrow.Env {
+	env := containerEnv(ccrow.Policy{}, cc)
+	out := make([]ccrow.Env, len(cc.Set.Env))
+	for i, e := range cc.Set.Env {
+		out[i] = ccrow.Env{Name: e.Name, Value: env[e.Name]}
+	}
+	return out
+}
+
 // cards are the held cards' numbers and, when every one is known, their
 // hardware identities: a partial list would shift against the numbers.
 func cards(held []ccrow.Card) (indexes []int, idents []string) {

@@ -101,7 +101,7 @@ type LeaderHandover interface {
 | `NodeInventory(ctx, cursor, limit)` | 按加入顺序分页的节点清单（`store.NodeInventoryPage`）：名称、加入时间、自己的卡（序号、型号、有无序列号） |
 | `ComputeContainerSets()` | 本模块的一组组算力容器（`*computecontainer.Sets`），每个成员独占一台机器，见[一组算力容器](#一组算力容器) |
 | `ComputeContainerCaller(ctx, action)` | 本次请求的调用者（`computecontainer.Caller`），供 `ComputeContainerSets` 使用；它改动的每个容器以动作 `<模块>.<动词>` 记审计。没有调用者时返回 `HOST_READ_CALLER_REQUIRED` |
-| `NodeGroups()` | 哪些节点能互相通信、用什么（`planning.NodeGroups`）：`Among(ids)` 按共用的网络把节点分开，同一份里任取几个都能组成一组；`Of(ids)` 给出一组节点共用的网络、各自在上面的地址、是否需要 RDMA 设备、给通信库的环境变量。规则与多机部署相同 |
+| `NodeGroups()` | 哪些节点能互相通信、用什么（`planning.NodeGroups`）：`Among(ids)` 按共用的网络把节点分开，同一份里的节点可以一起选；`Of(ids)` 另外核对每台是否具备所用网络需要的东西，并给出一组节点共用的网络、各自在上面的地址、是否需要 RDMA 设备、给通信库的环境变量。规则与多机部署相同 |
 | `MarkAuditUnchanged(ctx)` | 处理函数说明这次写请求没有改动任何东西，核心就不为它补审计事件；没有启用审计时什么都不做 |
 | `ModuleAudit(ctx, action)` | 为 `Tables().WriteAudited` 构造带操作者与动作（`<模块>.<动词>`）的 `store.ModuleAudit`，见[审计事件的写入](#审计事件的写入) |
 | `AppendAudit(ctx, event)` | 在主库事务之外追加一条模块自己的 `store.ModuleEvent`（一次尝试，至多 2 秒），见[审计事件的写入](#审计事件的写入) |

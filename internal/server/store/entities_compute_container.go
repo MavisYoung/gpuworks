@@ -76,7 +76,8 @@ type ComputeContainer struct {
 	// policy says, any other for one with ComputeContainerNetwork rows of its own.
 	NetworkMode string `gorm:"size:16;not null;default:''"`
 	// SetID is the set it is a member of, "" for one by itself; the others are
-	// ccrow.Member, whose Env is the ComputeContainerSetEnv rows.
+	// ccrow.Member, whose Env is the ComputeContainerSetEnv rows. One that
+	// another took the place of has SetModule alone, until it is gone.
 	SetID      string `gorm:"size:64;not null;default:''"`
 	SetModule  string `gorm:"size:64;not null;default:''"`
 	SetPos     int    `gorm:"not null;default:0"`

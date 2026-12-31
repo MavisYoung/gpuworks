@@ -125,6 +125,11 @@ type setFiles struct {
 	mounted  *ccrow.Volume   // what a member mounts, for the storage it needs
 }
 
+// together says whether containers on several nodes can mount v at once.
+func together(shared bool, v ccrow.Volume) bool {
+	return shared && v.Format == proto.ComputeContainerVolumeDirectory
+}
+
 func (x *Sets) files(c Caller, req dto.ComputeContainerCreateRequest, policy ccrow.Policy, members int) (setFiles, error) {
 	out := setFiles{volumes: make([]*ccrow.Volume, members)}
 	volume, created, err := x.s.requestedVolume(c, req, policy)
@@ -142,7 +147,7 @@ func (x *Sets) files(c Caller, req dto.ComputeContainerCreateRequest, policy ccr
 	}
 	switch {
 	// A disk is attached to one node at a time.
-	case created == nil && (!shared || volume.Format != proto.ComputeContainerVolumeDirectory):
+	case created == nil && !together(shared, *volume):
 		return out, invalid("volume.id", ReasonConflict)
 	case created == nil:
 		out.existing = volume.ID
@@ -219,7 +224,7 @@ func (x *Sets) Start(ctx context.Context, c Caller, id string, orders []MemberOr
 		return err
 	}
 	cc := members[0]
-	claim, err := x.claimAgain(ctx, cc, orders, limits)
+	claim, err := x.claimAgain(ctx, members, orders, limits)
 	if err != nil {
 		return err
 	}
@@ -239,14 +244,20 @@ func (x *Sets) Claim(ctx context.Context, id string, orders []MemberOrder, limit
 	}
 	cc := sets[id][0]
 	limits.Wait = false
-	claim, err := x.claimAgain(ctx, cc, orders, limits)
+	claim, err := x.claimAgain(ctx, sets[id], orders, limits)
 	if err != nil {
 		return err
 	}
 	return x.s.startRefusal(cc, plan{want: claim.Places[0].Want}, x.s.InTenant(cc.TenantID).ClaimWaitingComputeContainerSet(id, claim))
 }
 
-func (x *Sets) claimAgain(ctx context.Context, cc ccrow.ComputeContainer, orders []MemberOrder, limits SetLimits) (ccrow.SetClaim, error) {
+func (x *Sets) claimAgain(ctx context.Context, members []ccrow.ComputeContainer, orders []MemberOrder, limits SetLimits) (ccrow.SetClaim, error) {
+	cc := members[0]
+	for _, o := range orders {
+		if i := slices.IndexFunc(members, func(m ccrow.ComputeContainer) bool { return m.Set.Pos == o.Pos }); i >= 0 && members[i].Created && members[i].NodeID != o.NodeID {
+			return ccrow.SetClaim{}, plan{refused: map[uint]string{o.NodeID: NodeNotSelected}}.noNode()
+		}
+	}
 	if len(orders) == 0 {
 		return ccrow.SetClaim{}, stateConflict(cc)
 	}

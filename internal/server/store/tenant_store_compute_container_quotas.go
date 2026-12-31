@@ -50,7 +50,7 @@ func (t *TenantStore) setComputeContainerQuota(by *Audit, userID uint, quota *cc
 func (t *TenantStore) ComputeContainerUsage(userID uint) (cards, computeContainers int, err error) {
 	db := t.reader()
 	var rows []ComputeContainer
-	if err := t.computeContainers(db).Select("id", "desired").Where("user_id = ? AND set_id = ''", userID).Find(&rows).Error; err != nil {
+	if err := t.computeContainers(db).Select("id", "desired").Where("user_id = ? AND set_module = ''", userID).Find(&rows).Error; err != nil {
 		return 0, 0, err
 	}
 	ids := make([]string, 0, len(rows))

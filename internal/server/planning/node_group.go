@@ -98,8 +98,8 @@ type NetworkNodes struct {
 	Nodes   []uint
 }
 
-// Among splits the nodes ids by the network they would share: any nodes of one
-// part can be a group. A node may be in two, its compute network's and, last, the
+// Among splits the nodes ids by the network they would share: nodes of one
+// part can be chosen together. A node may be in two, its compute network's and, last, the
 // management network's, or in none. Of checks more: that each has what the
 // network needs.
 func (g NodeGroups) Among(ids []uint) ([]NetworkNodes, error) {
