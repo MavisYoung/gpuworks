@@ -269,7 +269,7 @@
 
 - **按天数修剪**：只从最早的一端删除，按 `id` 递增，每个事务最多 200 行，遇到第一条未过期的行就停下。它后面即使有 `at` 更早的行（写入时系统时钟回拨过），也要等它过期后才删。链上的最后一行从不删除。`at` 比当前时间晚一小时以上的行是时钟超前时写下的：它后面有过期的行时随那些行一起删除，没有时保留。
 - **时钟跳变保护**：Linux 上主节点用 `CLOCK_BOOTTIME`（计入休眠/挂起时间）与墙钟对照。若任期内墙钟比实际经过时间超前一小时以上，则暂停按天数修剪并在保留状态与日志里报告 `AUDIT_TRIM_PAUSED{clock_jump_seconds}`，直至差值回到一小时以内、换届，或经过 24 小时稳定时间后重置基准继续。
-- **按大小修剪与告警**：核心常量 `AuditMaxRows = 500,000`、`AuditWarnRows = 350,000`（实测真实 schema 含 9 个索引常规约 433 B/行、极端长文本约 2.77 KB/行，保证主库连同其他表留在集群 1 GiB 离线备份上限内）。行数达到告警线时报告 `AUDIT_SIZE_NEAR_LIMIT{rows, limit_rows}`；按天数修剪完成（或因时钟暂停跳过）后行数仍超过上限时，按满批 200 行从最旧端删除直至不超过上限，写入动作 `audit.trim_size` 的锚点，并在保留期内报告 `AUDIT_TRIMMED_EARLY{retention_days, kept_days, last_trim_at}`。缺少 `TrimBySize` 能力的存储不设行数上限且不输出行数/字节估算。
+- **按大小修剪与告警**：核心常量 `AuditMaxRows = 500,000`、`AuditWarnRows = 350,000`（实测真实 schema 含 9 个索引常规约 433 B/行、极端长文本约 2.77 KB/行，保证主库连同其他表留在集群备份 3 GiB 的上限内）。行数达到告警线时报告 `AUDIT_SIZE_NEAR_LIMIT{rows, limit_rows}`；按天数修剪完成（或因时钟暂停跳过）后行数仍超过上限时，按满批 200 行从最旧端删除直至不超过上限，写入动作 `audit.trim_size` 的锚点，并在保留期内报告 `AUDIT_TRIMMED_EARLY{retention_days, kept_days, last_trim_at}`。缺少 `TrimBySize` 能力的存储不设行数上限且不输出行数/字节估算。
 - **锚点与损坏**：每批在同一个事务里追加一行锚点（操作者 `system`/`retention`，动作 `audit.trim` 或 `audit.trim_size`，对象是被删的最后一行，`anchor_hash` 是那一行的 `hash`）。删除之前先按上面的规则重算这一批；对不上时照样删除，但锚点的 `result` 是 `failed`、`code` 是 `AUDIT_CHAIN_BROKEN`，校验会单独列出这样的锚点。
 
 ## 流式导出与恢复标记
