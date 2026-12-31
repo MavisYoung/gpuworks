@@ -1295,8 +1295,8 @@ specs:
 # either does; 1M context, 8 sequences, further requests queue. The KV cache is
 # mapped on demand (about 10 GB per 1M tokens). Do not go back to 8.3.1: with
 # concurrent long prompts and temperature above 0 its engine aborts. Measured
-# on one DGX Spark (see README): a 996K-token prompt in 65 s, 131K in 7.3 s,
-# code decode 190-290 tok/s at concurrency 1.
+# on one DGX Spark (see README): a 996K-token prompt in 65 s, 131K in 7.2 s,
+# code decode 248 tok/s at concurrency 1.
 - name: nvfp4-aldrise-nvidia-gb10
   display_name_zh_cn: DGX Spark (GB10) · NVFP4 + QTIP · ALDRISE · 有损加速 · 1M
   display_name_en: DGX Spark (GB10) · NVFP4 + QTIP · ALDRISE · lossy speed-up · 1M

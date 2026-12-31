@@ -26,6 +26,13 @@ when either of them does, so the platform sees a crash as a stopped container.
 of the release. `Q4_*` variables set on the container override the release's
 defaults.
 
+Set `BATCH_ECAP=0` on the container. The release's default of 36 limits the
+experts of a decode step as soon as two requests run together, and the answers go
+wrong without an error: GSM8K at 8 concurrent requests scores 48.4%, against 96.4%
+with the cap off ([upstream issue](https://github.com/Aldrise/aldrise-qwen4-spark/issues/48)).
+The profile sets it. Check every new version with graded questions under
+concurrency, not only with a single request.
+
 Do not package 8.3.1 or older for sampled traffic: when a request is admitted
 while others are decoding with a temperature above 0, the engine can abort. 8.3.2
 fixes it.
