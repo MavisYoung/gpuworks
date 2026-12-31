@@ -26,9 +26,15 @@
   z-index: 0;
 }
 
-/* Keep the dialog cap outside the layers so it wins over height utilities. */
+/* Keep the dialog cap outside the layers so it wins over height utilities,
+   and track the dialog's own surface so the sticky footer matches nested
+   dialogs that elevate from surface-overlay to surface-top. */
 :is([role="dialog"], [role="alertdialog"])[data-placement="center"] {
+  --dialog-surface: var(--surface-overlay);
   max-height: 80vh;
+}
+:is([role="dialog"], [role="alertdialog"])[data-placement="center"].bg-surface-top {
+  --dialog-surface: var(--surface-top);
 }
 
 /* Break unbroken tokens (SSH keys, hashes, URLs, paths) inside tooltip popups
@@ -53,7 +59,7 @@
   margin-top: 0.75rem;
   margin-bottom: -1.5rem;
   padding-block: 0.75rem 1.5rem;
-  background: var(--surface-overlay);
+  background: var(--dialog-surface);
 }
 
 /* A closed dialog or drawer remains mounted for its exit animation. Once the
