@@ -217,10 +217,7 @@ func copySQLiteImportTable(ctx context.Context, source *sql.DB, tx *gorm.DB, tab
 	defer rows.Close()
 	batch := sqliteImportBatch{
 		insert: "INSERT INTO " + quoteSQLiteImportName(table.name) + " (" + strings.Join(quoted, ",") + ") VALUES ",
-		// Use the current transaction directly: GORM's raw-expression parser
-		// treats ? inside quoted identifiers as placeholders and can expand
-		// byte slices in CAST(? AS TEXT) into a list instead of a single blob.
-		target: tx.Statement.ConnPool,
+		tx:     tx,
 	}
 	values := make([]any, len(table.columns)*2)
 	pointers := make([]any, len(values))
@@ -256,7 +253,7 @@ const (
 // sqliteImportBatch collects rows for one INSERT.
 type sqliteImportBatch struct {
 	insert string
-	target gorm.ConnPool
+	tx     *gorm.DB
 	args   []any
 	rows   strings.Builder
 	bytes  int
@@ -308,7 +305,10 @@ func (b *sqliteImportBatch) flush(ctx context.Context) error {
 	if len(b.args) == 0 {
 		return nil
 	}
-	_, err := b.target.ExecContext(ctx, b.insert+b.rows.String(), b.args...)
+	// Use the current transaction directly: GORM's raw-expression parser
+	// treats ? inside quoted identifiers as placeholders and can expand
+	// byte slices in CAST(? AS TEXT) into a list instead of a single blob.
+	_, err := b.tx.Statement.ConnPool.ExecContext(ctx, b.insert+b.rows.String(), b.args...)
 	b.args, b.bytes = b.args[:0], 0
 	b.rows.Reset()
 	return err
