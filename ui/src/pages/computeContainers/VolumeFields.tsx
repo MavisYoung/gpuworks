@@ -26,6 +26,7 @@ export default function VolumeFields({ form, site, storages, volumes, several = 
   const storagesFor = (chosen: CreateValues["volumeMode"]) => (several ? storages.filter((storage) => storage.shared === (chosen === "new")) : storages);
   const change = (next: CreateValues["volumeMode"]) => {
     form.setValue("volumeMode", next);
+    if (several) form.setValue("hardLimit", null); // one for all cannot have it, and says nothing of it
     const offered = storagesFor(next);
     if (!isNewVolume(next) || offered.some((storage) => String(storage.id) === form.getValues("storageId"))) return;
     const first = offered.find((storage) => storage.is_default) ?? (offered.length === 1 ? offered[0] : undefined);
@@ -34,7 +35,7 @@ export default function VolumeFields({ form, site, storages, volumes, several = 
   const modes = several
     ? [{ value: "new", label: t("create.volumeNewShared") }, { value: "existing", label: t("create.volumeExistingShared") }, { value: "own", label: t("create.volumeOwn") }]
     : [{ value: "new", label: t("create.volumeNew") }, { value: "existing", label: t("create.volumeExisting") }, { value: "none", label: t("create.volumeNone") }];
-  const mountable = several ? volumes.filter((volume) => volume.shared) : volumes;
+  const mountable = several ? volumes.filter((volume) => volume.together) : volumes;
   const volumeLabel = (volume: ComputeContainerVolume) => {
     const values = { name: volume.name, storage: volume.storage };
     if (volume.state !== "active") return t("create.volumeState", { ...values, state: t(`volumes.state.${volume.state}`) });

@@ -127,10 +127,11 @@ export const elsewhere = (items: ComputeContainerOffer[], node: string): Compute
 export const moveRequest = (values: CreateValues, offers: ComputeContainerOffer[]): ComputeContainerMoveRequest =>
   ({ ...startRequest(values, offers), ...(values.name.trim() ? { name: values.name.trim() } : {}) });
 
-export function createRequest(values: CreateValues, site: Pick<ComputeContainerOffers, "items" | "images" | "privileged">): ComputeContainerCreateRequest {
-  const volume: ComputeContainerCreateRequest["volume"] = values.volumeMode === "existing"
+/** The data volume and the mounts of the request, as far as they are chosen. */
+export function filesRequest(values: Pick<CreateValues, "volumeMode" | "volumeName" | "storageId" | "limitGiB" | "hardLimit" | "volumeId" | "mounts">): Pick<ComputeContainerCreateRequest, "volume" | "mounts"> {
+  const volume: ComputeContainerCreateRequest["volume"] = values.volumeMode === "existing" && values.volumeId
     ? { id: values.volumeId }
-    : isNewVolume(values.volumeMode)
+    : isNewVolume(values.volumeMode) && values.storageId
       // An empty name lets the server take the container's.
       ? { name: values.volumeName.trim(), storage_id: Number(values.storageId), ...limitRequest(values) }
       : undefined;
@@ -138,6 +139,10 @@ export function createRequest(values: CreateValues, site: Pick<ComputeContainerO
     const [kind, id] = mount.split(":");
     return { kind: kind as "model" | "shared", id: Number(id) };
   });
+  return { ...(volume ? { volume } : {}), ...(mounts.length ? { mounts } : {}) };
+}
+
+export function createRequest(values: CreateValues, site: Pick<ComputeContainerOffers, "items" | "images" | "privileged">): ComputeContainerCreateRequest {
   const ports = values.ports.filter((port) => port.port !== null).map(portRequest);
   const env = Object.fromEntries(values.env.filter((item) => item.name.trim()).map((item) => [item.name.trim(), item.value]));
   const size = sizeRequest(values);
@@ -149,8 +154,7 @@ export function createRequest(values: CreateValues, site: Pick<ComputeContainerO
     ...(values.privileged ? { privileged: true } : {}),
     gpu: gpuRequest(values, values.privileged ? site.privileged?.items ?? [] : site.items),
     ...(size ? { size } : {}),
-    ...(volume ? { volume } : {}),
-    ...(mounts.length ? { mounts } : {}),
+    ...filesRequest(values),
     ...(ports.length ? { ports } : {}),
     ...(Object.keys(env).length ? { env } : {}),
     ...(values.sshKeyIds.length ? { ssh_key_ids: values.sshKeyIds.map(Number) } : {}),

@@ -103,7 +103,7 @@ test("the form for several containers has the overlay's machines, and one volume
   const sent: Request[] = [];
   let closed = false;
   const user = shown(
-    <ComputeContainerForm title="New crew" submitLabel="Create" machines={({ image }) => <p>Machines with {image || "no image"}</p>} onClose={() => { closed = true; }}
+    <ComputeContainerForm title="New crew" submitLabel="Create" machines={({ image, volume, mounts }) => <p>Machines with {image || "no image"}, volume {JSON.stringify(volume)}, {mounts?.length ?? 0} mounts</p>} onClose={() => { closed = true; }}
       submit={async (request) => {
         sent.push(request);
         if (sent.length === 1) throw new APIError("two machines are free", 409, {} as never);
@@ -111,22 +111,27 @@ test("the form for several containers has the overlay's machines, and one volume
       waysOn={(cause, again) => cause instanceof APIError && <button type="button" onClick={again}>Wait for them</button>} />,
   );
   const form = await screen.findByRole("dialog");
-  await within(form).findByText("Machines with no image");
+  await within(form).findByText(/^Machines with no image, volume .*"storage_id":2.*, 0 mounts$/);
   assert.equal(within(form).queryByText(t.create.model), null, "no GPU fields of one container");
   await user.type(within(form).getByRole("textbox", { name: new RegExp(`^${t.create.name}`) }), "llm");
   await user.type(within(form).getByRole("combobox", { name: new RegExp(`^${t.create.image}`) }), "a/b:1");
-  await within(form).findByText("Machines with a/b:1");
+  await within(form).findByText(/^Machines with a\/b:1,/);
   assert.equal(within(form).queryByRole("switch", { name: t.create.hardLimit }), null, "a volume for all has no hard limit");
   await user.click(within(form).getByRole("button", { name: "Create" }));
   await waitFor(() => assert.equal(sent.length, 1));
   assert.deepEqual(sent[0].gpu, { count: 0 });
   assert.equal(sent[0].volume && "storage_id" in sent[0].volume ? sent[0].volume.storage_id : null, 2, "the shared storage");
   await user.click(within(form).getByRole("tab", { name: t.create.volumeOwn }));
-  assert.ok(within(form).getByRole("switch", { name: t.create.hardLimit }));
+  await within(form).findByText(/^Machines with a\/b:1, volume .*"storage_id":1/); // what it says of the volume decides which fit
+  await user.click(within(form).getByRole("switch", { name: t.create.hardLimit }));
   await user.click(await within(form).findByRole("button", { name: "Wait for them" }));
   await waitFor(() => assert.equal(sent.length, 2));
   assert.equal(sent[1].volume && "storage_id" in sent[1].volume ? sent[1].volume.storage_id : null, 1, "the machines' own storage");
   assert.equal(closed, false, "the overlay closes it");
+  await user.click(within(form).getByRole("tab", { name: t.create.volumeNewShared }));
+  await user.click(within(form).getByRole("button", { name: "Create" }));
+  await waitFor(() => assert.equal(sent.length, 3));
+  assert.equal(JSON.stringify(sent[2].volume).includes("hard_limit\":"), false, "the choice made for the machines' own volumes is not kept");
 });
 
 test("without a shared storage the volumes are the machines' own", async () => {

@@ -11,7 +11,7 @@ import { FormField } from "../../ui-kit/form/FormField";
 import { formSubmit } from "../../ui-kit/form/submit";
 import { Notice } from "../../ui-kit/Notice";
 import { Spinner } from "../../ui-kit/Spinner";
-import { createDefaults, createRequest, createSchema, offerKey, type CreateValues } from "./createForm";
+import { createDefaults, createRequest, createSchema, filesRequest, offerKey, type CreateValues } from "./createForm";
 import ExtraFields from "./ExtraFields";
 import GpuFields from "./GpuFields";
 import ImageFields from "./ImageFields";
@@ -23,10 +23,7 @@ import { useCreateOptions, type CreateOptions } from "./useCreateOptions";
 import VolumeFields from "./VolumeFields";
 
 /** Chosen is what the form says so far that the machines depend on. */
-export interface Chosen {
-  image: string;
-  privileged: boolean;
-}
+export type Chosen = Pick<ComputeContainerCreateRequest, "image" | "volume" | "mounts"> & { privileged: boolean };
 
 export interface ComputeContainerFormProps {
   title: string;
@@ -120,9 +117,11 @@ function Fields({ form, options, machines, onKeyAdded }: {
 }) {
   const { t } = useTranslation("computeContainers");
   const { privileged: offered } = options.offers;
-  const [image, privileged] = useWatch({ control: form.control, name: ["image", "privileged"] });
+  const values = useWatch({ control: form.control, compute: ({ image, privileged, volumeMode, volumeName, storageId, limitGiB, hardLimit, volumeId, mounts }: CreateValues) =>
+    ({ image, privileged, volumeMode, volumeName, storageId, limitGiB, hardLimit, volumeId, mounts }) });
+  const { image, privileged } = values;
   const hardware = machines
-    ? machines({ image: image.trim(), privileged })
+    ? machines({ image: image.trim(), privileged, ...filesRequest(values) })
     : offered && privileged ? <MachineFields form={form} items={offered.items} usable={offered.usable_nodes} /> : <GpuFields form={form} site={options.offers} />;
   return (
     <>

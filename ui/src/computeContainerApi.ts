@@ -45,6 +45,8 @@ export interface ComputeContainerVolume {
   storage: string;
   /** Usable from every node of the storage; otherwise only on `node`. */
   shared: boolean;
+  /** Containers on several nodes can mount it at once. */
+  together: boolean;
   node_uuid: string;
   node: string;
   /** 0 is no limit. */
