@@ -75,7 +75,7 @@ func (s *Store) DeleteEventsBefore(ctx context.Context, cutoff time.Time, maxRow
 // eventRetentionRest times what the batch took, waiting for the connection
 // included, so the trim slows down when other writes are queueing.
 func (s *Store) batchDone(ctx context.Context, n int64, began time.Time) {
-	rest := min(time.Since(began)*eventRetentionRest, eventRetentionMaxRest)
+	rest := eventRetentionRestAfter(time.Since(began))
 	if s.eventRetentionBatchHook != nil {
 		s.eventRetentionBatchHook(n)
 	}
@@ -83,6 +83,10 @@ func (s *Store) batchDone(ctx context.Context, n int64, began time.Time) {
 	case <-ctx.Done():
 	case <-time.After(rest):
 	}
+}
+
+func eventRetentionRestAfter(took time.Duration) time.Duration {
+	return min(took*eventRetentionRest, eventRetentionMaxRest)
 }
 
 // deleteEventsOlderThan deletes the events created before cutoff, a batch per

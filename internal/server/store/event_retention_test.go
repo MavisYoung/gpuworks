@@ -191,13 +191,7 @@ func TestASweepRestsInProportionToWhatABatchTook(t *testing.T) {
 			st.eventRetentionBatchHook = func(int64) {
 				switch batches++; batches {
 				case 1: // another writer holds up the second batch
-					tx := st.DB().Begin()
-					if tx.Error != nil {
-						t.Error(tx.Error)
-						return
-					}
-					// Past the first batch's own rest, which is a few milliseconds.
-					time.AfterFunc(held*(eventRetentionRest+1), func() { tx.Rollback() })
+					holdWriter(t, st, held)
 				case 2:
 					second = time.Now()
 				case 3:
@@ -214,6 +208,76 @@ func TestASweepRestsInProportionToWhatABatchTook(t *testing.T) {
 				t.Fatalf("the third batch came %s after the second, which had waited for another writer; want at least %s", gap, held*eventRetentionRest)
 			}
 		})
+	}
+}
+
+// holdWriter takes the write connection and gives it back once another
+// statement has waited for it for at least d.
+func holdWriter(t *testing.T, st *Store, d time.Duration) {
+	t.Helper()
+	pool, err := st.DB().DB()
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	tx := st.DB().Begin()
+	if tx.Error != nil {
+		t.Error(tx.Error)
+		return
+	}
+	waited := pool.Stats().WaitCount
+	go func() {
+		defer tx.Rollback()
+		for deadline := time.Now().Add(30 * time.Second); pool.Stats().WaitCount == waited; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Error("nothing waited for the write connection")
+				return
+			}
+		}
+		time.Sleep(d)
+	}()
+}
+
+// One batch held up for long does not stop the trim for as long again.
+func TestARestIsBounded(t *testing.T) {
+	for took, want := range map[time.Duration]time.Duration{
+		0: 0, 40 * time.Millisecond: 160 * time.Millisecond, time.Minute: 5 * time.Second,
+	} {
+		if got := eventRetentionRestAfter(took); got != want {
+			t.Errorf("rest after a batch of %s = %s, want %s", took, got, want)
+		}
+	}
+}
+
+// A rest ends with the sweep's context, so a shutdown or the end of a
+// leadership term does not wait for it.
+func TestARestEndsWithTheContext(t *testing.T) {
+	st := openRetentionStore(t)
+	now := time.Now().UTC()
+	for i := 0; i < 4; i++ {
+		addRetentionEvent(t, st, "e", "x", now)
+	}
+	setRetentionBatch(t, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	const held = time.Second // the rest after it is four seconds
+	batches := 0
+	var second time.Time
+	st.eventRetentionBatchHook = func(int64) {
+		switch batches++; batches {
+		case 1:
+			holdWriter(t, st, held)
+		case 2:
+			second = time.Now()
+			time.AfterFunc(20*time.Millisecond, cancel)
+		}
+	}
+	n, err := st.DeleteEventsBefore(ctx, time.Time{}, 1, 0)
+	if !errors.Is(err, context.Canceled) || n != 2 {
+		t.Fatalf("deleted %d, err=%v; want two batches and the caller's end", n, err)
+	}
+	if took := time.Since(second); took >= held*eventRetentionRest {
+		t.Fatalf("the sweep returned %s after its second batch, the whole rest", took)
 	}
 }
 
