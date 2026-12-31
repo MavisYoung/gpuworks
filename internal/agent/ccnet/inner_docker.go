@@ -22,10 +22,15 @@ const InnerBridge = "gwcc-docker"
 // containers' network is taken from by default.
 var InnerNetworks = []netip.Prefix{netip.MustParsePrefix("100.127.0.0/16"), netip.MustParsePrefix("100.126.0.0/16")}
 
+func hasInnerBridge(ctx context.Context, run Runner) bool {
+	_, err := run(ctx, "", "ip", "link", "show", InnerBridge)
+	return err == nil
+}
+
 // EnsureInnerBridge makes InnerBridge unless it is there. Docker gives it an
 // address.
 func EnsureInnerBridge(ctx context.Context, run Runner) error {
-	if _, err := run(ctx, "", "ip", "link", "show", InnerBridge); err == nil {
+	if hasInnerBridge(ctx, run) {
 		return nil
 	}
 	if out, err := run(ctx, "", "ip", "link", "add", InnerBridge, "type", "bridge"); err != nil {
@@ -39,7 +44,7 @@ func EnsureInnerBridge(ctx context.Context, run Runner) error {
 // an address of InnerNetworks and nothing on them. Without InnerBridge there was
 // none, and what looks like its networks is somebody else's.
 func RemoveInnerBridges(ctx context.Context, run Runner) error {
-	if _, err := run(ctx, "", "ip", "link", "show", InnerBridge); err != nil {
+	if !hasInnerBridge(ctx, run) {
 		return nil
 	}
 	out, err := run(ctx, "", "ip", "-o", "-4", "address", "show", "type", "bridge")
