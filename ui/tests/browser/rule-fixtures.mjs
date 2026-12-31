@@ -225,6 +225,26 @@ export async function checkRules(browser) {
   if (tables.checked.rows !== 3 || expanded.checked.rows !== 1 || tables.findings.length || expanded.findings.length)
     wrong.push(`expected one reachable sort menu per table and only the new trigger on revisit, got ${tables.checked.rows}, ${expanded.checked.rows} and ${tables.findings.length + expanded.findings.length} errors`);
 
+  // Every column filter is opened, not one per table: each has options of its own.
+  const filter = '<button aria-haspopup="dialog">Filter</button>';
+  await page.setContent(`<!doctype html><main>${filter}<table><thead><tr><th>${more}${filter}</th><th>${filter}</th></tr></thead></table></main>
+    <div role="menu" hidden><div role="menuitem">Sort</div></div>
+    <div role="dialog" data-slot="popover-content" hidden style="position:fixed;left:10px;top:100px;width:160px;line-height:20px">
+      <div data-slot="checkbox-group"><div data-slot="checkbox-group-item" style="height:28px">Node<br>name</div></div></div>`);
+  await page.evaluate(() => {
+    document.body.onclick = ({ target }) => {
+      target.dataset.opens = Number(target.dataset.opens || 0) + 1;
+      document.querySelector(target.matches("[aria-haspopup=menu]") ? "[role=menu]" : "[role=dialog]").hidden = false;
+    };
+    document.onkeydown = event => {
+      if (event.key === "Escape") document.querySelectorAll("[role=menu], [role=dialog]").forEach(el => { el.hidden = true; });
+    };
+  });
+  const filters = await inspectPopups(page, () => {}, false, "/gpus");
+  const filterOpens = await page.locator("button").evaluateAll(els => els.map(el => Number(el.dataset.opens || 0)));
+  if (filterOpens.join() !== "0,1,1,1" || filters.checked.popups !== 3 || filters.checked.rows !== 3 || filters.findings.map(f => f.rule).join() !== "option-overflow,option-overflow")
+    wrong.push(`column filters: opens ${filterOpens}, ${JSON.stringify(filters)}`);
+
   for (const delayed of [true, false]) {
     await page.setContent(`<!doctype html><main><input role="combobox" aria-expanded="false" aria-controls="own"></main>
       <div role="listbox">${option("Other")}</div><div data-slot="combobox-content" hidden>
