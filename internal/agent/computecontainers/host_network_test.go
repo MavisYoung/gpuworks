@@ -177,7 +177,7 @@ func TestAReplacedContainerIsFilteredUntilItIsGone(t *testing.T) {
 	if !filtered() {
 		t.Fatal("it is not filtered while it runs")
 	}
-	h.d.with(func() { h.d.fail["rm"] = errors.New("the runtime does not answer") })
+	h.d.with(func() { h.d.fail["remove"] = errors.New("the runtime does not answer") })
 	spec.HostNetwork, spec.Desired = nil, proto.ComputeContainerDesiredDeleted
 	h.apply(spec)
 	h.rec.state(t, proto.ComputeContainerDeleting, "")
@@ -186,7 +186,7 @@ func TestAReplacedContainerIsFilteredUntilItIsGone(t *testing.T) {
 		t.Error("the rules went before the container")
 	}
 	populated("0")
-	h.d.with(func() { delete(h.d.fail, "rm") })
+	h.d.with(func() { delete(h.d.fail, "remove") })
 	h.rec.wait(t, "removed", func(st proto.ComputeContainerStatus) bool { return st.Removed })
 	if filtered() {
 		t.Error("the rules stay without a container")
