@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"time"
+
+	"gpuworks.ai/gpuworks/internal/server/store"
 )
 
 // eventRetentionLoop bounds the deployment event timeline. Events are history
@@ -23,7 +25,7 @@ func (a *App) eventRetentionLoop(ctx context.Context) {
 	if now == nil {
 		now = time.Now
 	}
-	sweepEvents(ctx, 6*time.Hour, 5*time.Minute, func() error {
+	store.RepeatEventSweep(ctx, 6*time.Hour, 5*time.Minute, func() error {
 		n, err := a.termStore.SweepEventRetention(ctx, now())
 		if err != nil {
 			// What it removed before it stopped is kept; the next sweep goes on.
@@ -39,21 +41,6 @@ func (a *App) eventRetentionLoop(ctx context.Context) {
 		}
 		return nil
 	})
-}
-
-// sweepEvents calls sweep at once and then again interval after it returned,
-// or retry after it failed, until ctx ends.
-func sweepEvents(ctx context.Context, interval, retry time.Duration, sweep func() error) {
-	for ctx.Err() == nil {
-		next := interval
-		if sweep() != nil {
-			next = retry
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(next):
-		}
-	}
 }
 
 func (a *App) staleLoop(ctx context.Context) {

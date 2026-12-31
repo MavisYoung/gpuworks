@@ -1,4 +1,4 @@
-package app
+package store
 
 import (
 	"context"
@@ -17,7 +17,7 @@ func TestAFailedEventSweepIsTriedAgainSoon(t *testing.T) {
 	n := 0
 	go func() {
 		defer close(done)
-		sweepEvents(ctx, time.Hour, time.Millisecond, func() error {
+		RepeatEventSweep(ctx, time.Hour, time.Millisecond, func() error {
 			n++
 			sweeps <- n
 			if n < 3 {

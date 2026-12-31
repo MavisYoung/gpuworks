@@ -71,6 +71,21 @@ func (s *Store) DeleteEventsBefore(ctx context.Context, cutoff time.Time, maxRow
 	return deleted + n, err
 }
 
+// RepeatEventSweep calls sweep at once and then again interval after it
+// returned, or retry after it failed, until ctx ends.
+func RepeatEventSweep(ctx context.Context, interval, retry time.Duration, sweep func() error) {
+	for ctx.Err() == nil {
+		next := interval
+		if sweep() != nil {
+			next = retry
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(next):
+		}
+	}
+}
+
 // batchDone reports a deleted batch to the test hook, then rests for
 // eventRetentionRest times what the batch took, waiting for the connection
 // included, so the trim slows down when other writes are queueing.
