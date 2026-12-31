@@ -172,8 +172,10 @@ export async function login(page, origin, user, password) {
 const triggerSelector = [
   "input[role=combobox]", "button[role=combobox]", "button[data-slot=select-trigger]",
   "button[aria-haspopup=menu]", "[role=button][aria-haspopup=menu]",
+  // A column filter (ui-kit/ColumnFilter) is a popover. Elsewhere such a button opens a dialog.
+  "thead th button[aria-haspopup=dialog]",
 ].join(", ");
-const popupSelector = "[role=listbox], [role=menu], [data-slot=combobox-content]";
+const popupSelector = "[role=listbox], [role=menu], [data-slot=combobox-content], [data-slot=popover-content]";
 
 // Keep the elements themselves: a re-render must not retarget a click by index.
 function popupTriggers([selector, includeShell, route]) {

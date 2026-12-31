@@ -186,8 +186,8 @@ confirm intended changes.
 
 The walk opens dropdowns and menus in the page or the topmost dialog, and
 checks the header and sidebar once per theme, language and width. It checks
-one reachable sort menu per table and skips triggers already checked on that
-page. On `/deploy` the walk must find a popup with at least one row. It scrolls
+one reachable sort menu per table and every column filter, and skips triggers
+already checked on that page. On `/deploy` the walk must find a popup with at least one row. It scrolls
 the list to check the rows, then closes it with Escape without choosing an
 item. A popup outside the viewport, text extending beyond a row or overlapping
 other text in the same or a different row, clipped lines and a hidden label or badge fail the check.
@@ -585,7 +585,7 @@ Resource names that open a drawer use the native link button variant (`variant="
 
 <!-- translation-source-sha256: 177ef0339a5a852439b51cc953b30ef9f70fea297eab06ddbba3e2a54a3de391 ## Light and dark theme -->
 
-<!-- translation-source-sha256: dc5ddb9977c1f21ab2b66d69c071f2b79ef8d53929f14afa35372339dedd6a88 ## Verification -->
+<!-- translation-source-sha256: 64ca25f799813f6c25fd8ae0e3f674ef621e353948c8ea153ae3333ff79935aa ## Verification -->
 
 <!-- translation-source-sha256: 6ba1bee84dfcfa70c1c456318219a6e4ad6b1a61755327af8b5f06446c756fce ## Migration close-out checklist -->
 
