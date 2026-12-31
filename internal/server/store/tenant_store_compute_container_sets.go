@@ -423,8 +423,8 @@ func (t *TenantStore) replaceComputeContainerSetMember(by *Audit, set string, r 
 
 // retire takes old out of its set and has it deleted, under another name since
 // the one that comes has its own. The volume goes over to that one if volume. It
-// keeps its module: until its node says that it is gone, its cards still count as
-// a set's and not as those its owner has by themselves.
+// keeps its module: until its node says that it is gone it is listed by itself,
+// and its cards are still not among those its owner has alone.
 func (t *TenantStore) retire(tx *gorm.DB, done *written, old *ComputeContainer, volume bool) error {
 	var err error
 	if old.Name, err = nextName(t.computeContainers(t.mark(tx)), old.UserID, old.Name); err != nil {

@@ -536,3 +536,29 @@ func TestTheMachinesOfSetsAreReadOnceForAllNodes(t *testing.T) {
 		t.Error("addresses are never read again")
 	}
 }
+
+// One that failed may wait for its node while the others work.
+func TestAMemberThatWaitsInVainDoesNotStopTheOthers(t *testing.T) {
+	x := newSetSite(t)
+	now := time.Now()
+	x.config.Now = func() time.Time { return now }
+	x.svc = computecontainer.New(x.config)
+	x.sets = x.svc.SetsOf("acme")
+	if err := x.create("train", nil, false, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{proto.ComputeContainerPrepared, proto.ComputeContainerRunning} {
+		x.report(t, 0, state)
+		x.report(t, 1, state)
+	}
+	past := now.Add(-time.Minute)
+	if err := x.st.DB().Model(&store.ComputeContainer{}).Where("set_id = ? AND set_pos = 1", "train").
+		Updates(map[string]any{"state": proto.ComputeContainerWaiting, "wait_deadline": past}).Error; err != nil {
+		t.Fatal(err)
+	}
+	x.svc.ClaimWaiting(t.Context())
+	got := x.members(t, x.alice, "train")
+	if got[0].State != proto.ComputeContainerRunning || got[1].State != proto.ComputeContainerStopped || got[1].Code != proto.ErrorComputeContainerWaitTimeout {
+		t.Errorf("the members are %s and %s %s", got[0].State, got[1].State, got[1].Code)
+	}
+}

@@ -393,6 +393,8 @@ func (h *fakeHost) run(_ context.Context, stdin, name string, args ...string) (s
 			h.links = slices.DeleteFunc(h.links, func(s string) bool { return s == device })
 		}
 		return "", nil
+	case strings.HasPrefix(line, "ip -o link show master"):
+		return "", nil
 	case strings.HasPrefix(line, "ip link add"):
 		h.links = append(h.links, args[2])
 		return "", nil

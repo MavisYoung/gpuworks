@@ -13,6 +13,7 @@ import (
 type links struct {
 	there     []string
 	addresses string
+	used      string // a bridge with something on it
 	fails     string // the command that does not work
 	asked     []string
 }
@@ -28,6 +29,10 @@ func (l *links) run(_ context.Context, _, name string, args ...string) (string, 
 	case strings.HasPrefix(line, "ip link show"):
 		if !slices.Contains(l.there, device) {
 			return `Device "` + device + `" does not exist.`, errors.New("exit status 1")
+		}
+	case strings.HasPrefix(line, "ip -o link show master"):
+		if device == l.used {
+			return "12: veth1@if11: <BROADCAST,UP> master " + device, nil
 		}
 	case strings.HasPrefix(line, "ip link add"):
 		l.there = append(l.there, args[2])
@@ -61,19 +66,20 @@ func TestWhatDockerInAContainerLeavesIsRemoved(t *testing.T) {
 	const addresses = `3: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\       valid_lft forever preferred_lft forever
 7: gwcc-docker    inet 100.126.0.1/24 brd 100.126.0.255 scope global gwcc-docker\       valid_lft forever preferred_lft forever
 8: br-ee1b3c2b5595    inet 100.126.1.1/24 brd 100.126.1.255 scope global br-ee1b3c2b5595\       valid_lft forever preferred_lft forever
+11: br-222222222222    inet 100.127.5.1/24 brd 100.127.5.255 scope global br-222222222222\       valid_lft forever preferred_lft forever
 9: br-111111111111    inet 172.18.0.1/16 brd 172.18.255.255 scope global br-111111111111\       valid_lft forever preferred_lft forever
 10: site0    inet 100.127.9.1/24 scope global site0\       valid_lft forever preferred_lft forever
 `
-	have := []string{"docker0", "gwcc-docker", "br-ee1b3c2b5595", "br-111111111111", "site0"}
-	l := &links{there: slices.Clone(have), addresses: addresses}
+	have := []string{"docker0", "gwcc-docker", "br-ee1b3c2b5595", "br-111111111111", "br-222222222222", "site0"}
+	l := &links{there: slices.Clone(have), addresses: addresses, used: "br-222222222222"}
 	if err := RemoveInnerBridges(t.Context(), l.run); err != nil {
 		t.Fatal(err)
 	}
-	// Those of the node's own runtime, and what the site named, stay.
-	if want := []string{"docker0", "br-111111111111", "site0"}; !slices.Equal(l.there, want) {
+	// Those of the node's own runtime, one in use and what the site named stay.
+	if want := []string{"docker0", "br-111111111111", "br-222222222222", "site0"}; !slices.Equal(l.there, want) {
 		t.Errorf("the node has %v, want %v", l.there, want)
 	}
-	l = &links{there: []string{"docker0"}, addresses: "3: docker0    inet 172.17.0.1/16 scope global docker0\n"}
+	l = &links{there: []string{"docker0", "br-ee1b3c2b5595"}, addresses: addresses}
 	if err := RemoveInnerBridges(t.Context(), l.run); err != nil || slices.ContainsFunc(l.asked, func(s string) bool { return strings.Contains(s, "delete") }) {
 		t.Errorf("on a node without any: %v, asked %v", err, l.asked)
 	}

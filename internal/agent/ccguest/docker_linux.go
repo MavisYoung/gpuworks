@@ -3,6 +3,7 @@
 package ccguest
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -108,12 +109,13 @@ func nestCgroups(root, self string) error {
 	return failed
 }
 
-// configureDocker writes a configuration for Docker unless there is one: that is
-// the user's. On the node's network Docker must leave alone what the node's own
+// configureDocker writes a configuration for Docker unless there is one of the
+// user's. Its own, which an image saved from a container has too, it writes again:
+// this container may be on another network. On the node's network Docker must leave alone what the node's own
 // runtime made there, the bridge docker0 and the packet filter: it has a bridge of
 // its own, without a way out, and its containers run with --network host.
 func configureDocker(file, volume, dns string, own []netip.Prefix, onHost bool) error {
-	if _, err := os.Lstat(file); !errors.Is(err, fs.ErrNotExist) {
+	if ours, err := wroteDockerConfig(file); err != nil || !ours {
 		return err
 	}
 	type pool struct {
@@ -156,7 +158,29 @@ func configureDocker(file, volume, dns string, own []netip.Prefix, onHost bool) 
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(file, append(text, '\n'), 0o644)
+	text = append(text, '\n')
+	return errors.Join(os.WriteFile(file, text, 0o644), os.WriteFile(file+writtenSuffix, text, 0o644))
+}
+
+// writtenSuffix names the copy of what configureDocker wrote, by which it tells its
+// configuration from one the user made or changed.
+const writtenSuffix = ".gpuworks"
+
+// wroteDockerConfig says whether file is configureDocker's to write: it is not
+// there, or is as configureDocker left it.
+func wroteDockerConfig(file string) (bool, error) {
+	if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	written, err := os.ReadFile(file + writtenSuffix)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	now, err := os.ReadFile(file)
+	return err == nil && bytes.Equal(now, written), err
 }
 
 // innerNetwork is the first of ccnet.InnerNetworks that the container is not on

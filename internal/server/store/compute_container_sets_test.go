@@ -297,6 +297,9 @@ func TestAReplacedMemberIsStillASetsAndNotItsOwners(t *testing.T) {
 	if left := f.get(t, old.ID); len(left.Held) != 1 {
 		t.Fatalf("the old one holds %v until its node says that it is gone", left.Held)
 	}
+	if rows, _, err := f.s.ListComputeContainersAcrossTenants(ccrow.Filter{NotOf: []string{"acme"}}); err != nil || len(rows) != 1 || rows[0].ID != old.ID {
+		t.Errorf("nobody can see what holds the machine: %+v, %v", rows, err)
+	}
 	claim := f.claim(1, f.nodes[3])
 	claim.Quota.MaxCards = 1
 	if row := f.create(t, f.alice, "alone", claim); row.State != proto.ComputeContainerPending {

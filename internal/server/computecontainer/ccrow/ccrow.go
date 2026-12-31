@@ -332,7 +332,8 @@ type Filter struct {
 	States []string // any of them; none for all
 	Search string   // contained in the name, the ID or the image
 	NodeID uint
-	// NotOf leaves out the members of these modules' sets.
+	// NotOf leaves out the members of these modules' sets. One that was replaced
+	// is in none.
 	NotOf  []string
 	Offset int
 	Limit  int

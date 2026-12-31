@@ -77,9 +77,14 @@ func (m *Manager) ensureNetworkFor(ctx context.Context, driver runtime.Driver, s
 // the last one is gone. It goes by what is on the node: the body of one that
 // another took the place of no longer says where it was.
 func (m *Manager) leftHostNetwork(ctx context.Context) {
-	if _, found := m.onHostNetwork(); found {
-		return
+	m.mu.Lock()
+	for _, w := range m.workers {
+		if w.spec.HostNetwork != nil { // a stopped one has them again when it starts
+			m.mu.Unlock()
+			return
+		}
 	}
+	m.mu.Unlock()
 	if err := ccnet.RemoveInnerBridges(ctx, m.command(nil)); err != nil {
 		m.log.Warn("the bridges of Docker in a compute container stay", "err", err)
 	}

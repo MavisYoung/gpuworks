@@ -170,17 +170,25 @@ func (s *Service) claimWaiting(ctx context.Context, all bool) {
 	}
 }
 
-// endWait stops cc, whose deadline is over, with all of its set; ended are the sets
-// that were stopped already.
+// endWait stops cc, whose deadline is over. A set that waits as a whole stops as
+// one, those in ended have already; members that run while cc waits go on.
 func (s *Service) endWait(cc ccrow.ComputeContainer, ended map[string]bool) error {
 	const why = "the GPUs asked for did not come free in time"
 	t := s.InTenant(cc.TenantID)
-	if cc.Set == nil {
+	whole := false
+	if cc.Set != nil {
+		sets, err := s.Store.SetMembersAcrossTenants([]string{cc.Set.ID})
+		if err != nil {
+			return err
+		}
+		whole = !slices.ContainsFunc(sets[cc.Set.ID], func(m ccrow.ComputeContainer) bool { return m.State != proto.ComputeContainerWaiting })
+	}
+	if cc.Set != nil && ended[cc.Set.ID] {
+		return nil
+	}
+	if !whole {
 		_, err := t.StopComputeContainer(cc.ID, proto.ErrorComputeContainerWaitTimeout, why)
 		return err
-	}
-	if ended[cc.Set.ID] {
-		return nil
 	}
 	ended[cc.Set.ID] = true
 	return t.StopComputeContainerSet(cc.Set.ID, proto.ErrorComputeContainerWaitTimeout, why)
