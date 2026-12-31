@@ -1,5 +1,5 @@
-import { TableAction } from "@/components/resourceTable/TableAction";
-import { useRef, useState } from "react";
+import { TableAction, TableMenuItem } from "@/components/resourceTable/TableAction";
+import { useEffect, useRef, useState } from "react";
 import { useDefaultAddress } from "../extensions/featureAccess";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -20,11 +20,12 @@ import { KeyPriorityCell, usePriorityClasses } from "./apikeys/KeyPriority";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { DropdownContent, DropdownMenu, DropdownSeparator, DropdownTrigger } from "../components/ui/dropdown";
 import { Input } from "../components/ui/input";
 import { Switch } from "../ui-kit/Switch";
 import { Tooltip } from "../components/ui/tooltip";
 import { ConfirmPopover } from "../ui-kit/ConfirmPopover";
-import { message } from "../ui-kit/feedback";
+import { confirm, message } from "../ui-kit/feedback";
 import { FormField } from "../ui-kit/form/FormField";
 import { formSubmit } from "../ui-kit/form/submit";
 import { HelpTip } from "../ui-kit/HelpTip";
@@ -185,7 +186,7 @@ function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
     columns.push({
       key: "action",
       role: "actions",
-      width: 148,
+      width: 120,
       render: (_: unknown, k: ApiKey) => (
         <span className="inline-flex items-center gap-0.5">
           <TableAction icon="edit" label={t("actions.rename")} onClick={() => setRenaming(k)} />
@@ -198,6 +199,8 @@ function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
                 try {
                   await api.enableApiKey(k.prefix, k.revoked_at!);
                   message.success(t("enable.success"));
+                } catch (error) {
+                  message.error((error as Error).message);
                 } finally {
                   refetch();
                 }
@@ -209,43 +212,7 @@ function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
           )}
           {!k.revoked_at && <>
             <TableAction icon="settings" label={t("scope.edit")} aria-label={t("scope.editAria", { name: k.name })} onClick={() => setEditing(k)} />
-            {k.can_rotate && (
-              <ConfirmPopover
-                destructive
-                title={t("rotate.confirm", { name: k.name })}
-                confirmText={t("actions.rotate")}
-                onConfirm={async () => {
-                  try {
-                    const result = await api.rotateApiKey(k.prefix);
-                    onSecret(result.key);
-                  } catch (error) {
-                    message.error(t("rotate.failed", { detail: (error as Error).message }));
-                  } finally {
-                    refetch();
-                    usage.refetch();
-                  }
-                }}
-                trigger={<TableAction icon="refresh" label={t("actions.rotate")} />}
-              >
-                {t("rotate.warning")}
-              </ConfirmPopover>
-            )}
-            <ConfirmPopover
-              destructive
-              title={t("revoke.confirm", { name: k.name })}
-              confirmText={t("actions.revoke")}
-              cancelText={t("actions.cancel")}
-              onConfirm={async () => {
-                try {
-                  await api.revokeApiKey(k.prefix);
-                  message.success(t("revoke.success"));
-                  refetch();
-                } catch (e) {
-                  message.error(t("revoke.failed", { detail: (e as Error).message }));
-                }
-              }}
-              trigger={<TableAction icon="block" danger label={t("actions.revoke")} />}
-            />
+            <ActiveKeyActions apiKey={k} refetch={refetch} onSecret={onSecret} refreshUsage={usage.refetch} />
           </>}
         </span>
       ),
@@ -310,6 +277,76 @@ function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
   );
 }
 
+function ActiveKeyActions({ apiKey: k, refetch, onSecret, refreshUsage }: {
+  apiKey: ApiKey;
+  refetch: () => Promise<void>;
+  onSecret: (key: string) => void;
+  refreshUsage: () => void;
+}) {
+  const { t } = useTranslation("apikeys");
+  const { t: tCommon } = useTranslation("common");
+  // FeedbackHost outlives the row. Dismiss its confirmation if the key
+  // disappears or the caller loses access before confirming.
+  const pending = useRef<ReturnType<typeof confirm> | null>(null);
+  useEffect(() => () => pending.current?.destroy(), []);
+  // Close the dialog on confirmation so the other tab stays usable.
+  // Keep this row busy until the new prefix has been read.
+  const [rotating, setRotating] = useState(false);
+  const revoke = async () => {
+    try {
+      await api.revokeApiKey(k.prefix);
+      message.success(t("revoke.success"));
+      refetch();
+    } catch (error) {
+      message.error(t("revoke.failed", { detail: (error as Error).message }));
+    }
+  };
+  const rotate = async () => {
+    setRotating(true);
+    try {
+      const result = await api.rotateApiKey(k.prefix);
+      onSecret(result.key);
+    } catch (error) {
+      message.error(t("rotate.failed", { detail: (error as Error).message }));
+    } finally {
+      refreshUsage();
+      await refetch();
+      setRotating(false);
+    }
+  };
+  if (!k.can_rotate) {
+    return (
+      <ConfirmPopover
+        destructive
+        title={t("revoke.confirm", { name: k.name })}
+        confirmText={t("actions.revoke")}
+        cancelText={t("actions.cancel")}
+        onConfirm={revoke}
+        trigger={<TableAction icon="block" danger label={t("actions.revoke")} />}
+      />
+    );
+  }
+  const ask = (action: "rotate" | "revoke") => {
+    pending.current = confirm({
+      title: t(`${action}.confirm`, { name: k.name }),
+      content: action === "rotate" ? t("rotate.warning") : undefined,
+      okText: t(`actions.${action}`),
+      okButtonProps: { danger: true },
+      onOk: action === "rotate" ? () => { void rotate(); } : revoke,
+    });
+  };
+  return (
+    <DropdownMenu>
+      <DropdownTrigger render={<TableAction icon="more" label={tCommon("actions.more")} loading={rotating} disabled={rotating} />} />
+      <DropdownContent align="end">
+        <TableMenuItem index={0} icon={ConsoleIcon.refresh} label={t("actions.rotate")} onSelect={() => ask("rotate")} />
+        <DropdownSeparator />
+        <TableMenuItem index={1} icon={ConsoleIcon.block} danger label={t("actions.revoke")} onSelect={() => ask("revoke")} />
+      </DropdownContent>
+    </DropdownMenu>
+  );
+}
+
 function RenameModal({ apiKey, onClose, onSaved }: { apiKey: ApiKey; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation("apikeys");
   const root = useRef<HTMLFormElement>(null);
@@ -317,6 +354,7 @@ function RenameModal({ apiKey, onClose, onSaved }: { apiKey: ApiKey; onClose: ()
   const form = useForm<{ name: string }>({
     resolver: zodResolver(z.object({ name: z.string().trim().min(1, t("create.nameRequired")) })),
     defaultValues: { name: apiKey.name },
+    shouldFocusError: false,
     mode: "onChange",
   });
   const submit = async ({ name }: { name: string }) => {

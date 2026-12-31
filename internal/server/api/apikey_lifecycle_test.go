@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -95,10 +97,7 @@ func TestAPIKeyLifecycleWire(t *testing.T) {
 	request(rig.worker, http.MethodPost, path+"/enable", body(revoked), 409)
 	request(rig.worker, http.MethodPost, path+"/enable", body(read(rig.worker)), 200)
 	rotate := request(rig.worker, http.MethodPost, path+"/rotate", "", 200)
-	var result struct {
-		ID          uint
-		Prefix, Key string
-	}
+	var result dto.RotatedAPIKey
 	if err := json.Unmarshal(rotate.Body.Bytes(), &result); err != nil || result.ID != original.ID || result.Prefix == prefix || result.Prefix != auth.PrefixOf(result.Key) || rotate.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("rotation response contract")
 	}
@@ -121,5 +120,78 @@ func TestAPIKeyLifecycleWire(t *testing.T) {
 	}
 	if _, err := rig.st.ResolveAPIKey(old); !errors.Is(err, store.ErrInvalidAPIKey) {
 		t.Fatal("enable restored retired value")
+	}
+}
+
+func TestAPIKeyRotateUnknownContentLength(t *testing.T) {
+	rig := newKeysTenantRig(t)
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"empty", "", http.StatusOK},
+		{"object", strings.Repeat(" ", 1100) + "{}", http.StatusOK},
+		{"unknown field", `{"user_id":1}`, http.StatusBadRequest},
+		{"too large", strings.Repeat(" ", defaultJSONBodyLimit) + "{}", http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prefix, old := rig.createKey(t, rig.worker, `{"name":"client"}`)
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/apikeys/"+prefix+"/rotate", strings.NewReader(tc.body))
+			req.ContentLength = -1
+			req.Header.Set("Authorization", "Bearer "+rig.worker)
+			rec := httptest.NewRecorder()
+			rig.h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
+			}
+			if tc.want != http.StatusOK {
+				if _, err := rig.st.ResolveAPIKey(old); err != nil {
+					t.Fatalf("rejected body invalidated key: %v", err)
+				}
+				return
+			}
+			var wire map[string]json.RawMessage
+			if json.Unmarshal(rec.Body.Bytes(), &wire) != nil || len(wire) != 3 || wire["id"] == nil || wire["prefix"] == nil || wire["key"] == nil || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("unexpected rotation response")
+			}
+		})
+	}
+}
+
+func TestAPIKeyAssistantReadOmitsWriteActions(t *testing.T) {
+	rig := newKeysTenantRig(t)
+	prefix, _ := rig.createKey(t, rig.worker, `{"name":"revoked"}`)
+	if rec := rig.do(rig.worker, http.MethodDelete, "/api/v1/apikeys/"+prefix, ""); rec.Code != http.StatusOK {
+		t.Fatalf("revoke: %d", rec.Code)
+	}
+	rig.createKey(t, rig.worker, `{"name":"active"}`)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/apikeys", nil)
+	req.Header.Set("Authorization", "Bearer "+rig.worker)
+	req = req.WithContext(context.WithValue(req.Context(), assistantReadKey{}, true))
+	rec := httptest.NewRecorder()
+	rig.h.ServeHTTP(rec, req)
+	var list struct{ Items []dto.APIKey }
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil || len(list.Items) != 2 {
+		t.Fatalf("list keys: %d", rec.Code)
+	}
+	for _, k := range list.Items {
+		if k.CanEnable || k.CanRotate {
+			t.Fatal("assistant read offered a write")
+		}
+	}
+}
+
+func TestAPIKeyWriteReturnsOnlyTheChangedKey(t *testing.T) {
+	rig := newKeysTenantRig(t)
+	prefix, _ := rig.createKey(t, rig.worker, fmt.Sprintf(`{"name":"app","deployment_ids":[%d]}`, rig.theirs))
+	rig.createKey(t, rig.worker, `{"name":"other"}`)
+	path := "/api/v1/apikeys/" + prefix
+	for _, caller := range []string{rig.worker, rig.boss} {
+		rec := rig.do(caller, http.MethodPut, path+"/name", `{"name":"renamed"}`)
+		var k dto.APIKey
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &k) != nil || k.Prefix != prefix || k.Name != "renamed" ||
+			k.CanRotate != (caller == rig.worker) || k.AllDeployments || len(k.Deployments) != 1 || k.Deployments[0].ID != rig.theirs {
+			t.Fatalf("wrong key, permissions or grants after rename: %d", rec.Code)
+		}
 	}
 }

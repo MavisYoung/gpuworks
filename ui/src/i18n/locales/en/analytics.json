@@ -88,7 +88,7 @@
       "batch": "Batch",
       "evaluation": "Evaluation"
     },
-    "keyPrefixMissing": "Could not find the token with prefix {{prefix}}. The list is unfiltered. Open usage from API Tokens to use the current token.",
+    "keyPrefixMissing": "No key matches {{prefix}}, so usage is unfiltered. Reopen from API Tokens.",
     "cards": {
       "requests": "Requests",
       "withUsage": "With usage: {{count}}",

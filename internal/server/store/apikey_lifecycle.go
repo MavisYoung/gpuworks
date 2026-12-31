@@ -72,20 +72,26 @@ func (k APIKey) CanRotate(userID uint) bool {
 	return k.RevokedAt == nil && k.UserID != 0 && k.UserID == userID
 }
 
-// keyForChange reads only metadata, scoped to the current prefix and tenant.
-func (t *TenantStore) keyForChange(db *gorm.DB, prefix string) (APIKey, error) {
+// keyByPrefix reads only metadata, scoped to the current prefix and tenant.
+func (t *TenantStore) keyByPrefix(db *gorm.DB, prefix string) (APIKey, error) {
 	var k APIKey
-	err := t.keys(db).Select("tenant_id", "id", "prefix", "name", "user_id", "revoked_at", "revoked_by_owner").Where("prefix = ?", prefix).First(&k).Error
+	err := t.keys(db).Omit("Hash").Where("prefix = ?", prefix).First(&k).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return APIKey{}, ErrNotFound
 	}
 	return k, err
 }
 
+// APIKeyByPrefix returns the tenant's metadata, including a revoked key,
+// without loading other keys or the credential hash.
+func (t *TenantStore) APIKeyByPrefix(prefix string) (APIKey, error) {
+	return t.keyByPrefix(t.reader(), prefix)
+}
+
 // RenameAPIKey updates a live or revoked key without touching its credential.
 func (t *TenantStore) RenameAPIKey(a Audit, prefix, name string) error {
 	return t.s.auditedTx(context.Background(), a, txOn(t.db()), func(tx *gorm.DB, rec *auditTx) error {
-		k, err := t.keyForChange(tx, prefix)
+		k, err := t.keyByPrefix(tx, prefix)
 		if err != nil {
 			return err
 		}
@@ -106,7 +112,7 @@ func (t *TenantStore) RenameAPIKey(a Audit, prefix, name string) error {
 // intervening revoke must survive a delayed request from an older page.
 func (t *TenantStore) EnableAPIKey(a Audit, prefix string, revokedAt time.Time, manageAll bool) error {
 	return t.s.auditedTx(context.Background(), a, txOn(t.db()), func(tx *gorm.DB, rec *auditTx) error {
-		k, err := t.keyForChange(tx, prefix)
+		k, err := t.keyByPrefix(tx, prefix)
 		if err != nil {
 			return err
 		}
@@ -123,7 +129,13 @@ func (t *TenantStore) EnableAPIKey(a Audit, prefix string, revokedAt time.Time, 
 		if !k.RevokedAt.Equal(revokedAt) {
 			return ErrAPIKeyStateChanged
 		}
-		result := t.keys(tx).Where("id = ? AND prefix = ? AND revoked_at = ?", k.ID, prefix, k.RevokedAt).Updates(map[string]any{"revoked_at": nil, "revoked_by_owner": false})
+		// SQLite can store the same instant in several text formats. Compare
+		// the time above in this transaction, and guard recovery rights here.
+		q := t.keys(tx).Where("id = ? AND prefix = ? AND revoked_at IS NOT NULL", k.ID, prefix)
+		if !manageAll {
+			q = q.Where("user_id = ? AND revoked_by_owner = ?", a.ActorUserID, true)
+		}
+		result := q.Updates(map[string]any{"revoked_at": nil, "revoked_by_owner": false})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -141,7 +153,7 @@ func (t *TenantStore) EnableAPIKey(a Audit, prefix string, revokedAt time.Time, 
 // RotateAPIKey replaces only the credential. The old prefix is the write
 // precondition and the cache key to invalidate, including on uncertain commit.
 func (t *TenantStore) RotateAPIKey(a Audit, prefix string) (uint, string, error) {
-	k, err := t.keyForChange(t.reader(), prefix)
+	k, err := t.keyByPrefix(t.reader(), prefix)
 	if err != nil {
 		return 0, "", err
 	}
@@ -162,7 +174,7 @@ func (t *TenantStore) RotateAPIKey(a Audit, prefix string) (uint, string, error)
 					"secret_version": gorm.Expr("secret_version + 1"),
 				})
 			if result.Error == nil && result.RowsAffected != 1 {
-				if _, err := t.keyForChange(tx, prefix); err != nil {
+				if _, err := t.keyByPrefix(tx, prefix); err != nil {
 					return err
 				}
 				return ErrAPIKeyStateChanged
@@ -183,7 +195,7 @@ func (t *TenantStore) RotateAPIKey(a Audit, prefix string) (uint, string, error)
 			if !t.s.keepsAudit() {
 				return rec.ok()
 			}
-			row, err := t.keyForChange(tx, next)
+			row, err := t.keyByPrefix(tx, next)
 			if err != nil {
 				return err
 			}

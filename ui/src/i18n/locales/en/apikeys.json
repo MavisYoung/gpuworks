@@ -84,7 +84,7 @@
   },
   "rotate": {
     "confirm": "Rotate “{{name}}”?",
-    "warning": "The old token will stop working. Save the new token when it appears and update your applications. Usage history stays with this token.",
+    "warning": "The old token stops working. Save the new token and update your apps.",
     "failed": "{{detail}} Check the current prefix before rotating again."
   },
   "revoke": {

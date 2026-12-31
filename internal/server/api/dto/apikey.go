@@ -33,3 +33,11 @@ type APIKeyDeployment struct {
 	Name       string `json:"name"`
 	ServedName string `json:"served_name"`
 }
+
+// RotatedAPIKey is the one-time response to a successful rotation.
+// The full credential must never appear in APIKey metadata.
+type RotatedAPIKey struct {
+	ID     uint   `json:"id"`
+	Prefix string `json:"prefix"`
+	Key    string `json:"key"`
+}

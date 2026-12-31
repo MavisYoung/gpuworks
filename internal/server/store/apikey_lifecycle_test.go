@@ -395,6 +395,8 @@ func TestAPIKeyBulkRevocationWhenNoKeyIsActive(t *testing.T) {
 		t.Fatal("owner must be able to undo a self-revocation")
 	}
 	check(true)
+	sub := s.Bus.Subscribe(4, "apikey")
+	defer sub.Close()
 	events := len(storedAudit(t, s))
 	for range 2 {
 		if _, count, err := in.RevokeUserAPIKeys(admin, u.ID); err != nil || count != 0 {
@@ -404,6 +406,12 @@ func TestAPIKeyBulkRevocationWhenNoKeyIsActive(t *testing.T) {
 		if len(storedAudit(t, s)) != events+1 {
 			t.Fatal("only the change of recovery rights should be audited")
 		}
+	}
+	if len(sub.C()) != 1 {
+		t.Fatalf("want one event withdrawing owner recovery, got %d", len(sub.C()))
+	}
+	if ev := nextEvent(t, sub); ev.Key != before.Prefix || ev.Tenant != uint(u.TenantID) || ev.Reason != "revoked" {
+		t.Fatalf("wrong recovery event: %+v", ev)
 	}
 	after := key()
 	if after.RevokedAt == nil || !after.RevokedAt.Equal(*before.RevokedAt) || after.CanEnable(u.ID, false) {
@@ -483,5 +491,50 @@ func TestAPIKeyRotationRacesRevocation(t *testing.T) {
 	}
 	if _, err := s.ResolveAPIKey(full); !errors.Is(err, ErrInvalidAPIKey) {
 		t.Fatal("old value still usable")
+	}
+}
+
+func TestAPIKeyEnableLegacyRevocationTimes(t *testing.T) {
+	s := newAuditStore(t)
+	in, u, _ := administeredAccount(t, s)
+	owner := testAudit()
+	owner.ActorUserID, owner.Tenant = u.ID, u.TenantID
+	admin := owner
+	admin.ActorUserID++
+	for _, tc := range []struct {
+		stamp   string
+		byOwner bool
+	}{
+		{"2026-12-23 00:00:00", false},
+		{"2026-12-23T00:00:00.123456789Z", true},
+	} {
+		// SQLite retains the original text even when the driver reads it
+		// as the same instant as the timestamp returned to the caller.
+		res := s.DB().Exec("UPDATE api_keys SET revoked_at = ?, revoked_by_owner = ? WHERE tenant_id = ? AND user_id = ?", tc.stamp, tc.byOwner, u.TenantID, u.ID)
+		if res.Error != nil || res.RowsAffected != 1 {
+			t.Fatalf("seed legacy key: %v, rows=%d", res.Error, res.RowsAffected)
+		}
+		keys, err := in.UserAPIKeys(u.ID)
+		if err != nil || len(keys) != 1 || keys[0].RevokedAt == nil {
+			t.Fatalf("read revocation: %v", err)
+		}
+		k := keys[0]
+		if err := in.EnableAPIKey(admin, k.Prefix, k.RevokedAt.Add(-time.Nanosecond), true); !errors.Is(err, ErrAPIKeyStateChanged) {
+			t.Fatalf("stale timestamp: %v", err)
+		}
+		caller := owner
+		if !tc.byOwner {
+			if err := in.EnableAPIKey(owner, k.Prefix, *k.RevokedAt, false); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("owner of an administratively revoked key: %v", err)
+			}
+			caller = admin
+		}
+		if err := in.EnableAPIKey(caller, k.Prefix, *k.RevokedAt, !tc.byOwner); err != nil {
+			t.Fatalf("enable %s: %v", tc.stamp, err)
+		}
+		keys, err = in.UserAPIKeys(u.ID)
+		if err != nil || len(keys) != 1 || keys[0].RevokedAt != nil || keys[0].RevokedByOwner {
+			t.Fatalf("revocation not cleared: %v", err)
+		}
 	}
 }

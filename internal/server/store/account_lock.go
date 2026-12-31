@@ -50,25 +50,27 @@ const bulkRevocableAPIKeys = "(revoked_at IS NULL OR revoked_by_owner)"
 func (t *TenantStore) RevokeUserAPIKeys(a Audit, id uint) (*User, int, error) {
 	var out User
 	var prefixes []string
+	var revoked int
 	err := t.s.auditedTx(context.Background(), a, txOn(t.db()), func(tx *gorm.DB, rec *auditTx) error {
 		if err := t.users(tx).First(&out, id).Error; err != nil {
 			return sessionLookupError(err)
 		}
 		// A bulk revocation also withdraws the right to undo an earlier
-		// self-revocation. Count and announce only keys that were live.
+		// self-revocation. Announce both changes, count only newly revoked keys.
 		const affected = "user_id = ? AND " + bulkRevocableAPIKeys
 		var rows []APIKey
 		if err := t.keys(tx).Where(affected, out.ID).Select("prefix", "revoked_at").Find(&rows).Error; err != nil {
 			return err
 		}
+		prefixes, revoked = nil, 0
 		if len(rows) == 0 {
 			rec.unchanged()
 			return nil
 		}
-		prefixes = nil
 		for _, k := range rows {
+			prefixes = append(prefixes, k.Prefix)
 			if k.RevokedAt == nil {
-				prefixes = append(prefixes, k.Prefix)
+				revoked++
 			}
 		}
 		if err := t.keys(tx).Where(affected, out.ID).Updates(map[string]any{"revoked_at": gorm.Expr("COALESCE(revoked_at, ?)", time.Now().UTC()), "revoked_by_owner": false}).Error; err != nil {
@@ -88,7 +90,7 @@ func (t *TenantStore) RevokeUserAPIKeys(a Audit, id uint) (*User, int, error) {
 		}
 		return nil, 0, err
 	}
-	return &out, len(prefixes), nil
+	return &out, revoked, nil
 }
 
 // sameTime reports whether a and b are the same instant, or both none.

@@ -109,7 +109,7 @@
   "enabled": "{{username}} enabled.",
   "revokeKeysConfirm": {
     "title": "Revoke all API keys for {{username}}?",
-    "effect": "Active keys will stop working. Only an administrator can re-enable these keys or keys the user previously revoked."
+    "effect": "Active keys stop working. Only an administrator can re-enable revoked keys."
   },
   "keysRevoked": "{{username}} can no longer re-enable these keys. {{count}} newly revoked.",
   "identitiesDialog": {

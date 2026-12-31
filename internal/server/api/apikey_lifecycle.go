@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"gpuworks.ai/gpuworks/internal/server/api/dto"
 	"gpuworks.ai/gpuworks/internal/server/auth"
 )
 
@@ -58,7 +59,7 @@ func (a *apiHandlers) enableAPIKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *apiHandlers) rotateAPIKey(w http.ResponseWriter, r *http.Request) {
-	if r.ContentLength != 0 && !decodeJSONBody(w, r, &struct{}{}) {
+	if !decodeJSONBodyAs(w, r, &struct{}{}, jsonBody{Optional: true}) {
 		return
 	}
 	id, full, err := a.inTenant(r).RotateAPIKey(a.audit(r), chi.URLParam(r, "prefix"))
@@ -67,5 +68,5 @@ func (a *apiHandlers) rotateAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"id": id, "prefix": auth.PrefixOf(full), "key": full})
+	writeJSON(w, http.StatusOK, dto.RotatedAPIKey{ID: id, Prefix: auth.PrefixOf(full), Key: full})
 }

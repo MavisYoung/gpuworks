@@ -109,7 +109,7 @@
   "enabled": "已启用 {{username}}。",
   "revokeKeysConfirm": {
     "title": "吊销 {{username}} 的全部 API Key？",
-    "effect": "所有生效中的推理令牌将失效。这些令牌和用户之前自行吊销的令牌都只能由管理员重新启用。"
+    "effect": "生效中的推理令牌将失效。所有已吊销的令牌都只能由管理员重新启用。"
   },
   "keysRevoked": "已收回 {{username}} 自行重新启用这些令牌的权限。本次新增吊销 {{count}} 个。",
   "identitiesDialog": {

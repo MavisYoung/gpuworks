@@ -212,10 +212,15 @@ func (t *TenantStore) SetAPIKeyScope(a Audit, prefix string, scope APIKeyScope) 
 }
 
 // APIKeyGrants returns the grants of the tenant's keys by key ID, in
-// deployment ID order. Keys without grants are absent.
-func (t *TenantStore) APIKeyGrants() (map[uint][]APIKeyGrant, error) {
+// deployment ID order. Passing key IDs limits the result to those keys.
+// Keys without grants are absent.
+func (t *TenantStore) APIKeyGrants(keyIDs ...uint) (map[uint][]APIKeyGrant, error) {
+	q := t.grantsUnder(t.reader())
+	if len(keyIDs) > 0 {
+		q = q.Where("api_key_deployments.api_key_id IN ?", keyIDs)
+	}
 	var rows []APIKeyGrant
-	if err := t.grantsUnder(t.reader()).
+	if err := q.
 		Select("api_key_deployments.api_key_id, api_key_deployments.deployment_id, deployments.name, deployments.served_name").
 		Order("api_key_deployments.api_key_id, api_key_deployments.deployment_id").
 		Scan(&rows).Error; err != nil {
