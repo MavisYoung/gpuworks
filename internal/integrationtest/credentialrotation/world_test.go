@@ -148,6 +148,7 @@ func newWorld(t *testing.T) *world {
 		// does), not on a background round that would hide whether a
 		// session was dialled again.
 		cfg.ServerDialReconnectInterval = time.Hour
+		cfg.UsageFlushEvery = 2 * time.Second // the O3 row waits for the write twice
 	})
 	dataRoot = w.env.DataDir()
 	w.env.SetControllerRetryPolicy(100*time.Millisecond, 10)
