@@ -189,7 +189,9 @@ function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
       width: 120,
       render: (_: unknown, k: ApiKey) => (
         <span className="inline-flex items-center gap-0.5">
-          <TableAction icon="edit" label={t("actions.rename")} onClick={() => setRenaming(k)} />
+          {(k.revoked_at || !k.can_rotate) && (
+            <TableAction icon="edit" label={t("actions.rename")} onClick={() => setRenaming(k)} />
+          )}
           {k.revoked_at && k.can_enable && (
             <ConfirmPopover
               key={k.revoked_at}
@@ -212,7 +214,7 @@ function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
           )}
           {!k.revoked_at && <>
             <TableAction icon="settings" label={t("scope.edit")} aria-label={t("scope.editAria", { name: k.name })} onClick={() => setEditing(k)} />
-            <ActiveKeyActions apiKey={k} refetch={refetch} onSecret={onSecret} refreshUsage={usage.refetch} />
+            <ActiveKeyActions apiKey={k} onRename={() => setRenaming(k)} refetch={refetch} onSecret={onSecret} refreshUsage={usage.refetch} />
           </>}
         </span>
       ),
@@ -277,8 +279,9 @@ function InferenceKeys({ onSecret }: { onSecret: (value: string) => void }) {
   );
 }
 
-function ActiveKeyActions({ apiKey: k, refetch, onSecret, refreshUsage }: {
+function ActiveKeyActions({ apiKey: k, onRename, refetch, onSecret, refreshUsage }: {
   apiKey: ApiKey;
+  onRename: () => void;
   refetch: () => Promise<void>;
   onSecret: (key: string) => void;
   refreshUsage: () => void;
@@ -314,36 +317,36 @@ function ActiveKeyActions({ apiKey: k, refetch, onSecret, refreshUsage }: {
       setRotating(false);
     }
   };
-  if (!k.can_rotate) {
-    return (
+  const askToRotate = () => {
+    pending.current = confirm({
+      title: t("rotate.confirm", { name: k.name }),
+      content: t("rotate.warning"),
+      okText: t("actions.rotate"),
+      okButtonProps: { danger: true },
+      onOk: () => { void rotate(); },
+    });
+  };
+  return (
+    <>
       <ConfirmPopover
         destructive
         title={t("revoke.confirm", { name: k.name })}
         confirmText={t("actions.revoke")}
         cancelText={t("actions.cancel")}
         onConfirm={revoke}
-        trigger={<TableAction icon="block" danger label={t("actions.revoke")} />}
+        trigger={<TableAction icon="block" danger label={t("actions.revoke")} disabled={rotating} />}
       />
-    );
-  }
-  const ask = (action: "rotate" | "revoke") => {
-    pending.current = confirm({
-      title: t(`${action}.confirm`, { name: k.name }),
-      content: action === "rotate" ? t("rotate.warning") : undefined,
-      okText: t(`actions.${action}`),
-      okButtonProps: { danger: true },
-      onOk: action === "rotate" ? () => { void rotate(); } : revoke,
-    });
-  };
-  return (
-    <DropdownMenu>
-      <DropdownTrigger render={<TableAction icon="more" label={tCommon("actions.more")} loading={rotating} disabled={rotating} />} />
-      <DropdownContent align="end">
-        <TableMenuItem index={0} icon={ConsoleIcon.refresh} label={t("actions.rotate")} onSelect={() => ask("rotate")} />
-        <DropdownSeparator />
-        <TableMenuItem index={1} icon={ConsoleIcon.block} danger label={t("actions.revoke")} onSelect={() => ask("revoke")} />
-      </DropdownContent>
-    </DropdownMenu>
+      {k.can_rotate && (
+        <DropdownMenu>
+          <DropdownTrigger render={<TableAction icon="more" label={tCommon("actions.more")} loading={rotating} disabled={rotating} />} />
+          <DropdownContent align="end">
+            <TableMenuItem index={0} icon={ConsoleIcon.edit} label={t("actions.rename")} onSelect={onRename} />
+            <DropdownSeparator />
+            <TableMenuItem index={1} icon={ConsoleIcon.refresh} label={t("actions.rotate")} onSelect={askToRotate} />
+          </DropdownContent>
+        </DropdownMenu>
+      )}
+    </>
   );
 }
 

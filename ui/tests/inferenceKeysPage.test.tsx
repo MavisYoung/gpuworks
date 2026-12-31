@@ -539,20 +539,37 @@ async function openKeyAction(name: string) {
   fireEvent.click(await screen.findByRole("menuitem", { name }));
 }
 
-test("a personal key folds rotation and revocation under More and asks before revoking", async () => {
+test("personal keys keep scope and revoke in the row and ask before revoking", async () => {
   const { user } = setup([{ ...personalKey, can_rotate: true }]);
   const calls: string[] = [];
   api.revokeApiKey = async (prefix) => { calls.push(prefix); };
-  const cell = (await screen.findByRole("button", { name: k.actions.rename })).closest("td")!;
+  // The target branch exposes both actions on the row (ui-check compareControls).
+  const cell = (await screen.findByRole("button", { name: locale.common.actions.more })).closest("td")!;
   assert.deepEqual(within(cell).getAllByRole("button").map((b) => b.getAttribute("aria-label")), [
-    k.actions.rename, i18n.t("apikeys:scope.editAria", { name: personalKey.name }), locale.common.actions.more,
+    i18n.t("apikeys:scope.editAria", { name: personalKey.name }), k.actions.revoke, locale.common.actions.more,
   ]);
-  await openKeyAction(k.actions.revoke);
-  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: k.actions.cancel }));
+  const revoke = within(cell).getByRole("button", { name: k.actions.revoke });
+  await user.click(revoke);
+  await user.click(await screen.findByRole("button", { name: k.actions.cancel }));
   assert.equal(calls.length, 0);
-  await openKeyAction(k.actions.revoke);
-  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: k.actions.revoke }));
+  await user.click(revoke);
+  await screen.findByText(i18n.t("apikeys:revoke.confirm", { name: personalKey.name }));
+  await user.click(screen.getAllByRole("button", { name: k.actions.revoke }).at(-1)!);
   assert.deepEqual(calls, [personalKey.prefix]);
+});
+
+test("More renames the selected personal key without rotating it", async () => {
+  const { user } = setup([{ ...personalKey, can_rotate: true }]);
+  const calls: string[][] = [];
+  api.renameApiKey = async (prefix, name) => { calls.push([prefix, name]); return { ...personalKey, name }; };
+  api.rotateApiKey = async (prefix) => { calls.push([prefix]); throw new Error("unexpected rotation"); };
+  await openKeyAction(k.actions.rename);
+  const modal = within(await screen.findByRole("dialog"));
+  const input = modal.getByRole("textbox");
+  await user.clear(input);
+  await user.type(input, "renamed");
+  await user.click(modal.getByRole("button", { name: k.actions.save }));
+  assert.deepEqual(calls, [[personalKey.prefix, "renamed"]]);
 });
 
 test("losing management access closes an unconfirmed rotation without issuing a credential", async () => {
@@ -679,9 +696,10 @@ test("no re-enable or rotation is offered without the corresponding server permi
   setup([personalKey, { ...personalKey, id: 24, prefix: "gw-revoked00", revoked_at: "2026-12-10T00:00:00Z" }]);
   fireEvent.click(await screen.findByRole("switch"));
   await screen.findByText("gw-revoked00");
-  for (const name of [k.actions.enable, k.actions.rotate]) {
+  for (const name of [k.actions.enable, k.actions.rotate, locale.common.actions.more]) {
     assert.equal(screen.queryAllByRole("button", { name }).length, 0);
   }
+  assert.equal(screen.queryAllByRole("button", { name: k.actions.rename }).length, 2, "rename stays inline without rotation");
 });
 
 test("a pending rotation does not overwrite a one-time platform token on the other tab", async () => {
@@ -700,6 +718,8 @@ test("a pending rotation does not overwrite a one-time platform token on the oth
   await user.click(screen.getAllByRole("button", { name: k.actions.rotate }).at(-1)!);
   const more = await screen.findByRole("button", { name: locale.common.actions.more });
   assert.equal((more as HTMLButtonElement).disabled, true, "rotation already pending");
+  const revoke = screen.getByRole("button", { name: k.actions.revoke });
+  assert.equal((revoke as HTMLButtonElement).disabled, true, "no revoke during rotation");
   await user.click(screen.getByRole("tab", { name: k.platform.title }));
   await user.click(await screen.findByRole("button", { name: k.platform.create }));
   const form = within(await screen.findByRole("dialog"));

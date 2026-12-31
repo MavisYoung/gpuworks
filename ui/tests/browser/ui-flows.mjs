@@ -263,8 +263,7 @@ const flows = {
       await ui.open("/apikeys");
       const row = ui.row(name);
       expect((await row.innerText()).includes(made.prefix), "the list does not show the token's prefix");
-      await ui.click(ui.button(row, "common:actions.more"));
-      await ui.click(page.getByRole("menuitem", { name: t("apikeys:actions.revoke"), exact: true }));
+      await ui.click(ui.button(row, "apikeys:actions.revoke"));
       await ui.confirm(t("apikeys:revoke.confirm", { name: name }).slice(0, 16), "apikeys:actions.revoke");
       await ui.until("the token revoked", async () => { const now = await ui.find("apikeys", name); return !now || now.revoked_at || now.revoked || now.status === "revoked"; });
     },
