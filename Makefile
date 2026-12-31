@@ -613,6 +613,14 @@ test-fleet-log-scale-processes:
 test-fleet-benchmark-processes:
 	GPUWORKS_TEST_PERF=1 CGO_ENABLED=0 $(GO) test -count=1 -v -tags=multiproc -timeout 60m ./test/l2/ -run '^TestFleetServerOriginBenchmarkAcrossProcesses$$'
 
+.PHONY: test-fleet-scale-in-process
+## test-fleet-scale-in-process: the control plane's reads and passes over a
+## seeded fleet of 1000 nodes and 3000 instances, in process: scheduling
+## overview and activity, compute container claims, storage users, the node status settle and
+## the unit pool pass, each against its query, time or trial budget.
+test-fleet-scale-in-process:
+	GPUWORKS_TEST_PERF=1 CGO_ENABLED=0 $(GO) test -tags tenantguard -count=1 -v -p 1 -timeout 20m ./internal/server/api/ ./internal/server/store/ ./internal/server/controller/ -run '^(TestNodeStatusSettleAtThreeThousandDeployments|TestPoolPassIsBoundedAtAThousandNodes|TestComputeContainerStoreAtScale|TestStorageUsersBoundsReplicaReads|TestSchedulingOverviewAtFleetScale|TestSchedulingActivityAtFleetScale)$$'
+
 .PHONY: test-residency-overlap-scale
 ## test-residency-overlap-scale: the residency arbiter's look at the cards
 ## charged more than they hold, every tick over 1000 nodes and 3000 instances
