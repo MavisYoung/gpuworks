@@ -269,7 +269,7 @@ Audit retention days are stored in the dedicated setting key `audit_retention_da
 
 - **Age trimming**: deletes only from the oldest end in ascending `id`, at most 200 rows per transaction, stopping at the first row that has not expired. A row behind it with an earlier `at` (written after a backward clock jump) waits until the earlier row expires. The last row of the chain is never deleted. A row whose `at` is more than an hour ahead of now is deleted together with expired rows that follow it, and kept when none follow.
 - **Clock-jump guard**: on Linux the leader compares wall time against `CLOCK_BOOTTIME` (which includes suspend time). If wall time advances more than an hour ahead of elapsed boot time within a term, age trimming pauses and reports `AUDIT_TRIM_PAUSED{clock_jump_seconds}` in both retention status and logs until the skew drops within an hour, a new term begins, or 24 steady hours elapse and reset the baseline.
-- **Size trimming and warnings**: core constants `AuditMaxRows = 500,000` and `AuditWarnRows = 350,000` (measured on the real 9-index schema at ~433 B/row realistic and ~2.77 KB/row long-text so the database stays under the 1 GiB cluster offline backup limit). Reaching the warning line surfaces `AUDIT_SIZE_NEAR_LIMIT{rows, limit_rows}`. When rows still exceed the cap after age trimming (or while age trimming is paused for clock skew), full 200-row batches are deleted from the oldest end until rows are at or below the cap, writing `audit.trim_size` anchors and surfacing `AUDIT_TRIMMED_EARLY{retention_days, kept_days, last_trim_at}` for the configured retention window. Storage without `TrimBySize` omits row limits and row/byte estimates.
+- **Size trimming and warnings**: core constants `AuditMaxRows = 500,000` and `AuditWarnRows = 350,000` (measured on the real 9-index schema at ~433 B/row realistic and ~2.77 KB/row long-text so the database stays under the 3 GiB limit of a cluster backup). Reaching the warning line surfaces `AUDIT_SIZE_NEAR_LIMIT{rows, limit_rows}`. When rows still exceed the cap after age trimming (or while age trimming is paused for clock skew), full 200-row batches are deleted from the oldest end until rows are at or below the cap, writing `audit.trim_size` anchors and surfacing `AUDIT_TRIMMED_EARLY{retention_days, kept_days, last_trim_at}` for the configured retention window. Storage without `TrimBySize` omits row limits and row/byte estimates.
 - **Anchors and damage**: each batch appends one anchor in the same transaction (`system`/`retention`, action `audit.trim` or `audit.trim_size`, object set to the last deleted row, `anchor_hash` set to its `hash`). Before deleting, the batch is re-verified against the prior anchor; on mismatch, deletion proceeds but the anchor records `result = failed` and `code = AUDIT_CHAIN_BROKEN`, which verification lists separately.
 
 ## Streaming export and restore marker
@@ -317,7 +317,7 @@ The first two are found with a chain head kept outside the database (the `id` an
 
 <!-- translation-source-sha256: 397a1c57775070a2da33292028741910ff363d9dfdf5bddaf62fd90959d1538d ## Rows with a wrong storage class -->
 
-<!-- translation-source-sha256: 4ca6d0b9d94316af4e4292ff3a09b6a06702ab6d2152a47b66d29f8e06432bb4 ## Pruning -->
+<!-- translation-source-sha256: cdd01858ab3bc180a54aa226f27e37e375ef9a333294286abf32b244c28179d9 ## Pruning -->
 
 <!-- translation-source-sha256: 4ecec3147f394dabeb658a7836ed27e4e170dcf5c4d85ed8db1581e5622eeb15 ## Streaming export and restore marker -->
 
