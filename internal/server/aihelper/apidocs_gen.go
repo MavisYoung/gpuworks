@@ -91,7 +91,7 @@ var routeDocs = map[string]string{
 
 	"/api/v1/compute-container-shared-dirs": "容器可以挂载的共享目录 `items[]`",
 
-	"/api/v1/compute-container-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示写满 `limit_bytes` 后不能再写入，`min_limit_bytes` 是 `limit_bytes` 最小能改到多少，`compute_container_id` 是挂着它的容器。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
+	"/api/v1/compute-container-volumes": "数据卷列表 `items[]`，可带 `mine=true`；`enforced` 表示写满 `limit_bytes` 后不能再写入，`min_limit_bytes` 是 `limit_bytes` 最小能改到多少，`compute_container_id` 是挂着它的容器，`together` 表示不同节点上的多个容器可以同时挂载它。`state` 为 `active`、`trashing` 或 `trashed`（在回收站，`purge_at` 时清除）、`restoring`、`deleting`；`actions[]` 是现在能做的动作（`resize`、`delete`、`restore`、`purge`）",
 
 	"/api/v1/compute-containers": "容器列表，新的在前：`items[]`、`page`、`page_size`、`total`。可带 `page`、`page_size`、`state`（多个用逗号分隔）、`q`（在名称、ID、镜像里查找，不分大小写）、`mine=true`（管理员只看自己的）。每项含 `state`（`waiting`、`pulling`、`prepared`、`starting`、`running` 等；`prepared` 是一组容器的成员已就绪，在等其他成员）、失败或停止的原因 `code`、`gpu`（要的型号与张数，`indexes` 是现在占着的卡）、`volume`、`ports[]`、`snapshot`、`ssh_command`、能用 SSH 登录它的公钥 `ssh_keys[]`（`id`、`name`、`fingerprint`、所属账号 `owner_id` 与 `owner`）、能访问的网络 `network`、运行中的程序退出后的 `program_exit_code`、容器里的程序会读到整机哪些数字的 `limits_hidden`（`cpu_memory`、`cpu`，看到的是自己的则为空）、排队时的 `queue_ahead` 与 `wait_deadline`、闲置的 `idle_since`、`idle_stop_at` 与 `idle_stop_soon`；`privileged` 表示是否为特权容器",
 
