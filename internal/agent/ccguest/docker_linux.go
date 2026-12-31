@@ -15,6 +15,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"gpuworks.ai/gpuworks/internal/agent/ccnet"
 )
 
 // A privileged container can run Docker. What Docker assumes of a machine a
@@ -32,13 +34,6 @@ const (
 	// dockerData is below the data volume.
 	dockerData = ".docker-data"
 )
-
-// innerNetworks are what Docker in a container may take its networks from, the
-// first that the container is not on itself. Docker's own choice, 172.17 and on,
-// would cut the container off a site on those addresses. These are the end of
-// the range for carriers (RFC 6598), whose middle the compute containers' network
-// is taken from by default.
-var innerNetworks = []netip.Prefix{netip.MustParsePrefix("100.127.0.0/16"), netip.MustParsePrefix("100.126.0.0/16")}
 
 // onHost says that the container is on its node's network.
 func prepareDocker(volume, dns string, onHost bool) error {
@@ -115,8 +110,8 @@ func nestCgroups(root, self string) error {
 
 // configureDocker writes a configuration for Docker unless there is one: that is
 // the user's. On the node's network Docker must leave alone what the node's own
-// runtime made there, the bridge and the packet filter: its containers then run
-// with --network host.
+// runtime made there, the bridge docker0 and the packet filter: it has a bridge of
+// its own, without a way out, and its containers run with --network host.
 func configureDocker(file, volume, dns string, own []netip.Prefix, onHost bool) error {
 	if _, err := os.Lstat(file); !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -133,9 +128,17 @@ func configureDocker(file, volume, dns string, own []netip.Prefix, onHost bool) 
 		Bridge   string   `json:"bridge,omitempty"`
 		Filter   *bool    `json:"iptables,omitempty"`
 		Filter6  *bool    `json:"ip6tables,omitempty"`
+		Forward  *bool    `json:"ip-forward,omitempty"`
+		Restore  bool     `json:"live-restore,omitempty"`
 	}{}
 	if onHost {
-		config.Bridge, config.Filter, config.Filter6 = "none", new(bool), new(bool)
+		config.Bridge, config.Filter, config.Filter6, config.Forward = ccnet.InnerBridge, new(bool), new(bool), new(bool)
+		// Without it, Docker with address pools removes docker0 every time it
+		// starts but the first, whoever made it.
+		config.Restore = true
+		for _, p := range ccnet.InnerNetworks { // Docker passes over those the node is on
+			config.Pools = append(config.Pools, pool{Base: p.String(), Size: 24})
+		}
 	} else if inner, ok := innerNetwork(own); ok {
 		bridge := netip.PrefixFrom(inner.Addr().Next(), 24)
 		config.BIP, config.Pools = bridge.String(), []pool{{Base: inner.String(), Size: 24}}
@@ -156,8 +159,10 @@ func configureDocker(file, volume, dns string, own []netip.Prefix, onHost bool) 
 	return os.WriteFile(file, append(text, '\n'), 0o644)
 }
 
+// innerNetwork is the first of ccnet.InnerNetworks that the container is not on
+// itself.
 func innerNetwork(own []netip.Prefix) (netip.Prefix, bool) {
-	for _, inner := range innerNetworks {
+	for _, inner := range ccnet.InnerNetworks {
 		taken := false
 		for _, p := range own {
 			taken = taken || p.Overlaps(inner)

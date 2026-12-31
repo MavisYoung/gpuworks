@@ -145,8 +145,9 @@ type ComputeContainer struct {
 	// node. The server sends it to agents with CapPrivilegedComputeContainers.
 	Privileged bool `json:"privileged,omitempty"`
 	// HostNetwork: the container is on the node's own network and not on the
-	// compute containers'. The server sends it to agents with
-	// CapHostNetworkComputeContainers, for at most one container a node.
+	// compute containers'. The server gives nodes a member
+	// only when their agents have CapHostNetworkComputeContainers, and at most
+	// one.
 	HostNetwork *ComputeContainerHostNetwork `json:"host_network,omitempty"`
 	// Prepare: have the image on the node, report ComputeContainerPrepared and
 	// go no further until a body without it comes. It says nothing about a
@@ -188,7 +189,8 @@ type ComputeContainer struct {
 }
 
 // ComputeContainerHostNetwork is what a container on its node's own network has
-// to do with others. All of it but RDMA can change while the container runs.
+// to do with others. All of it but Address and RDMA can change while the container
+// runs.
 type ComputeContainerHostNetwork struct {
 	// Address is the node's address the peers use; the container's SSH server
 	// listens there too, on ComputeContainerSSHPort.

@@ -64,14 +64,37 @@ func (m *Manager) ensureNetworkFor(ctx context.Context, driver runtime.Driver, s
 		return m.ensureNetwork(ctx, driver)
 	}
 	m.refilter(ctx)
+	if spec.Privileged {
+		// Without the bridge Docker in the container does not start, and says so.
+		if err := ccnet.EnsureInnerBridge(ctx, m.command(nil)); err != nil && ctx.Err() == nil {
+			m.log.Warn("no bridge for Docker in a container on the node's network", "compute_container", spec.ID, "err", err)
+		}
+	}
 	return ctx.Err()
 }
 
+// leftHostNetwork removes what a container on the node's network left there, once
+// the last one is gone. It goes by what is on the node: the body of one that
+// another took the place of no longer says where it was.
+func (m *Manager) leftHostNetwork(ctx context.Context) {
+	if _, found := m.onHostNetwork(); found {
+		return
+	}
+	if err := ccnet.RemoveInnerBridges(ctx, m.command(nil)); err != nil {
+		m.log.Warn("the bridges of Docker in a compute container stay", "err", err)
+	}
+	m.refilter(ctx)
+}
+
 // filterHost brings the rules for a container on the node's network to the policy
-// p, or takes them away when the node has none.
+// p, or takes them away when the node has none. While one is still there that no
+// body speaks of any more, being removed, they stay.
 func (m *Manager) filterHost(ctx context.Context, run ccnet.Runner, p ccnet.Policy, reach func(proto.ComputeContainerReach) ccnet.Reach) error {
 	spec, found := m.onHostNetwork()
 	if !found {
+		if ccnet.HostCgroupInUse(m.cfg.HostRoot) {
+			return nil
+		}
 		if err := ccnet.EnsureHostFilter(ctx, run, p, nil); err != nil {
 			m.log.Debug("the rules for a container on the node's network stay", "err", err) // they match nothing now
 		}

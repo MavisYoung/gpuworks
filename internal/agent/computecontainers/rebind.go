@@ -43,7 +43,7 @@ func (w *worker) rebind(ctx context.Context, driver runtime.Driver, name string,
 		return refuse("keep the files in the volumes of the container's image", err)
 	}
 	w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerStarting, Message: "making the container again for its new cards or network, with its files"}, 0, 0)
-	if err := w.m.ensureNetwork(ctx, driver); err != nil {
+	if err := w.m.ensureNetworkFor(ctx, driver, spec); err != nil {
 		return err
 	}
 	// Recorded before the commit: a delete removes it whatever happens next.
@@ -186,6 +186,7 @@ func (w *worker) remove(ctx context.Context, driver runtime.Driver, spec proto.C
 	// First out of the list: once told, the server may ask for the volume's
 	// files, which a compute container still listed would hold on to.
 	w.leave()
+	w.m.leftHostNetwork(ctx)
 	w.report(spec, proto.ComputeContainerStatus{State: proto.ComputeContainerDeleting, Removed: true}, 0, 0)
 	return -1
 }

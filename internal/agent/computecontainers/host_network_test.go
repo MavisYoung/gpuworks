@@ -2,6 +2,7 @@ package computecontainers
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -118,5 +119,76 @@ func TestAPreparedContainerWaitsForTheOthers(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	if !h.has() || h.runCount() != 1 {
 		t.Errorf("runs = %d", h.runCount())
+	}
+}
+
+func (h *harness) bridges() []string {
+	h.host.mu.Lock()
+	defer h.host.mu.Unlock()
+	return slices.Clone(h.host.links)
+}
+
+func TestDockerInAPrivilegedContainerOnTheNodesNetworkHasABridgeOfItsOwn(t *testing.T) {
+	h := newHarness(t, cgroupV2(t))
+	spec := onHost(h.spec())
+	h.apply(spec)
+	h.rec.state(t, proto.ComputeContainerRunning, "")
+	if got := h.bridges(); len(got) != 0 {
+		t.Errorf("without privileges it has %v", got)
+	}
+	h = newHarness(t, cgroupV2(t))
+	spec = onHost(h.spec())
+	spec.Privileged = true
+	h.apply(spec)
+	h.rec.state(t, proto.ComputeContainerRunning, "")
+	if got := h.bridges(); !slices.Equal(got, []string{"gwcc-docker"}) {
+		t.Fatalf("the node has the bridges %v", got)
+	}
+	h.host.mu.Lock()
+	h.host.links = append(h.host.links, "br-0123456789ab") // a network of Docker in it
+	h.host.mu.Unlock()
+	spec.Desired = proto.ComputeContainerDesiredDeleted
+	h.apply(spec)
+	h.rec.wait(t, "removed", func(st proto.ComputeContainerStatus) bool { return st.Removed })
+	if got := h.bridges(); len(got) != 0 {
+		t.Errorf("it left %v", got)
+	}
+}
+
+// One that another took the place of is told of no host network any more, and is
+// filtered all the same until its processes are gone.
+func TestAReplacedContainerIsFilteredUntilItIsGone(t *testing.T) {
+	h := newHarness(t, cgroupV2(t))
+	spec := onHost(h.spec())
+	h.apply(spec)
+	h.rec.state(t, proto.ComputeContainerRunning, "")
+	cgroup := filepath.Join(h.cfg.HostRoot, "sys/fs/cgroup/gpuworkscc")
+	populated := func(is string) {
+		if err := os.WriteFile(filepath.Join(cgroup, "cgroup.events"), []byte("populated "+is+"\nfrozen 0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	filtered := func() bool {
+		h.host.mu.Lock()
+		defer h.host.mu.Unlock()
+		return slices.ContainsFunc(h.host.rules["OUTPUT"], func(s string) bool { return strings.Contains(s, "GPUWORKS-CC-HOST") })
+	}
+	populated("1")
+	if !filtered() {
+		t.Fatal("it is not filtered while it runs")
+	}
+	h.d.with(func() { h.d.fail["rm"] = errors.New("the runtime does not answer") })
+	spec.HostNetwork, spec.Desired = nil, proto.ComputeContainerDesiredDeleted
+	h.apply(spec)
+	h.rec.state(t, proto.ComputeContainerDeleting, "")
+	h.m.refilter(context.Background())
+	if !filtered() {
+		t.Error("the rules went before the container")
+	}
+	populated("0")
+	h.d.with(func() { delete(h.d.fail, "rm") })
+	h.rec.wait(t, "removed", func(st proto.ComputeContainerStatus) bool { return st.Removed })
+	if filtered() {
+		t.Error("the rules stay without a container")
 	}
 }

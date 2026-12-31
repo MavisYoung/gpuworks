@@ -66,6 +66,17 @@ func EnsureHostCgroup(ctx context.Context, run Runner, root string, systemd bool
 	return parent, path, nil
 }
 
+// HostCgroupInUse says whether a container on the node's network has processes.
+func HostCgroupInUse(root string) bool {
+	for _, path := range []string{hostCgroup, hostCgroup + ".slice"} {
+		events, err := os.ReadFile(filepath.Join(root, cgroupRoot, path, "cgroup.events"))
+		if err == nil && strings.Contains(string(events), "populated 1") {
+			return true
+		}
+	}
+	return false
+}
+
 // EnsureHostFilter refuses containers below h.Cgroup what they may not reach, and
 // takes the rules away when h is nil. Like EnsureFilter it is to be called again
 // and again.

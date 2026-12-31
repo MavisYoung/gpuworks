@@ -34,7 +34,11 @@ func TestDockerOnTheNodesNetworkLeavesItAlone(t *testing.T) {
 	if err := json.Unmarshal([]byte(read(t, file)), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 || got["bridge"] != "none" || got["iptables"] != false || got["ip6tables"] != false {
+	// Docker removes docker0, which is the node's, when told "none", and without
+	// live-restore from its second start on.
+	pools, _ := json.Marshal(got["default-address-pools"])
+	if len(got) != 6 || got["live-restore"] != true || got["bridge"] != "gwcc-docker" || got["iptables"] != false || got["ip6tables"] != false || got["ip-forward"] != false ||
+		string(pools) != `[{"base":"100.127.0.0/16","size":24},{"base":"100.126.0.0/16","size":24}]` {
 		t.Errorf("configuration %v", got)
 	}
 }
