@@ -231,7 +231,9 @@ pre,
 :is(
   [data-slot="combobox-item"],
   [role="option"][data-proximity-index],
-  :is([role="menuitem"], [role="menuitemradio"])[data-proximity-index]
+  :is([role="menuitem"], [role="menuitemradio"])[data-proximity-index],
+  [data-slot="checkbox-group-item"],
+  [data-slot="radio-item"]
 ):is(.h-control-md, .h-control-lg, .h-control-xl) {
   height: auto;
   padding-block: var(--spacing);
@@ -239,6 +241,12 @@ pre,
   &.h-control-md { min-height: var(--control-height-md); }
   &.h-control-lg { min-height: var(--control-height-lg); }
   &.h-control-xl { min-height: var(--control-height-xl); }
+}
+
+/* Long names, such as node names in a column filter, break inside the row. */
+:is([data-slot="checkbox-group-label"], [data-slot="radio-item-label"]) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @layer base {
