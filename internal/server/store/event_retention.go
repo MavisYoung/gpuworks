@@ -24,6 +24,17 @@ import (
 // lowers it.
 var eventRetentionBatch = 200
 
+// eventRetentionRest is how many times as long as a batch took the trim
+// leaves the write connection to others afterwards. Measured with 1.2M events
+// to trim while 200 deployments start on 200 nodes: the deployments took 120 s
+// with no rest, 39 s with this one and 36 s with 9; 37 s with nothing to trim.
+// The trim itself then removes some hundreds of rows a second.
+const eventRetentionRest = 4
+
+// eventRetentionMaxRest bounds one rest, after a batch held up by something
+// other than writes.
+const eventRetentionMaxRest = 5 * time.Second
+
 // eventSizeExpr is the byte budget's estimate of an event: the length of its
 // text columns, in characters. It ignores row overhead, which is irrelevant at
 // the granularity the budget is set at (tens of gigabytes). A column an older
@@ -60,10 +71,17 @@ func (s *Store) DeleteEventsBefore(ctx context.Context, cutoff time.Time, maxRow
 	return deleted + n, err
 }
 
-// batchDone reports a deleted batch to the test hook.
-func (s *Store) batchDone(n int64) {
+// batchDone reports a deleted batch to the test hook, then rests for
+// eventRetentionRest times what the batch took, waiting for the connection
+// included, so the trim slows down when other writes are queueing.
+func (s *Store) batchDone(ctx context.Context, n int64, began time.Time) {
+	rest := min(time.Since(began)*eventRetentionRest, eventRetentionMaxRest)
 	if s.eventRetentionBatchHook != nil {
 		s.eventRetentionBatchHook(n)
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(rest):
 	}
 }
 
@@ -76,6 +94,7 @@ func (s *Store) deleteEventsOlderThan(ctx context.Context, cutoff time.Time) (in
 		if err := ctx.Err(); err != nil {
 			return deleted, err
 		}
+		began := time.Now()
 		res := acrossTenants(s.db).db.WithContext(ctx).Exec("DELETE FROM instance_events WHERE id IN (SELECT id FROM instance_events WHERE created_at < ? LIMIT ?)", cutoff, eventRetentionBatch)
 		if res.Error != nil {
 			return deleted, res.Error
@@ -84,7 +103,7 @@ func (s *Store) deleteEventsOlderThan(ctx context.Context, cutoff time.Time) (in
 		if res.RowsAffected == 0 {
 			return deleted, nil
 		}
-		s.batchDone(res.RowsAffected)
+		s.batchDone(ctx, res.RowsAffected, began)
 		if res.RowsAffected < int64(eventRetentionBatch) {
 			return deleted, nil
 		}
@@ -105,6 +124,7 @@ func (s *Store) trimEventsToRows(ctx context.Context, maxRows int64) (int64, err
 		if err := ctx.Err(); err != nil {
 			return deleted, err
 		}
+		began := time.Now()
 		res := acrossTenants(s.db).db.WithContext(ctx).Exec("DELETE FROM instance_events WHERE id IN (SELECT id FROM instance_events ORDER BY id LIMIT ?)", min(excess-deleted, int64(eventRetentionBatch)))
 		if res.Error != nil {
 			return deleted, res.Error
@@ -113,7 +133,7 @@ func (s *Store) trimEventsToRows(ctx context.Context, maxRows int64) (int64, err
 			break
 		}
 		deleted += res.RowsAffected
-		s.batchDone(res.RowsAffected)
+		s.batchDone(ctx, res.RowsAffected, began)
 	}
 	return deleted, nil
 }
@@ -175,13 +195,14 @@ func (s *Store) trimEventsToBytes(ctx context.Context, maxBytes int64) (int64, e
 			freed += e.Size
 		}
 		after = batch[len(batch)-1].ID
+		began := time.Now()
 		res := acrossTenants(s.db).db.WithContext(ctx).Where("id IN ?", ids).Delete(&InstanceEvent{})
 		if res.Error != nil {
 			return deleted, res.Error
 		}
 		deleted += res.RowsAffected
 		total -= freed
-		s.batchDone(res.RowsAffected)
+		s.batchDone(ctx, res.RowsAffected, began)
 	}
 	return deleted, nil
 }

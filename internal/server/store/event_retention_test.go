@@ -161,6 +161,62 @@ func TestARowSweepDeletesTheOldestInBatches(t *testing.T) {
 	}
 }
 
+// After each batch the trim leaves the write connection to others for several
+// times what the batch took. Without the rest, trimming 1.2M events beside 200
+// deployments made those take 120 s in place of 37.
+func TestASweepRestsInProportionToWhatABatchTook(t *testing.T) {
+	const held = 50 * time.Millisecond
+	sweeps := map[string]func(st *Store, now time.Time) (int64, error){
+		"age": func(st *Store, now time.Time) (int64, error) {
+			return st.DeleteEventsBefore(context.Background(), now.Add(time.Hour), 0, 0)
+		},
+		"rows": func(st *Store, now time.Time) (int64, error) {
+			return st.DeleteEventsBefore(context.Background(), time.Time{}, 1, 0)
+		},
+		"bytes": func(st *Store, now time.Time) (int64, error) {
+			return st.DeleteEventsBefore(context.Background(), time.Time{}, 0, 1)
+		},
+	}
+	for name, sweep := range sweeps {
+		t.Run(name, func(t *testing.T) {
+			st := openRetentionStore(t)
+			now := time.Now().UTC()
+			for i := 0; i < 4; i++ {
+				addRetentionEvent(t, st, "e", "x", now)
+			}
+			setRetentionBatch(t, 1)
+			batches := 0
+			var second time.Time
+			var gap time.Duration
+			st.eventRetentionBatchHook = func(int64) {
+				switch batches++; batches {
+				case 1: // another writer holds up the second batch
+					tx := st.DB().Begin()
+					if tx.Error != nil {
+						t.Error(tx.Error)
+						return
+					}
+					// Past the first batch's own rest, which is a few milliseconds.
+					time.AfterFunc(held*(eventRetentionRest+1), func() { tx.Rollback() })
+				case 2:
+					second = time.Now()
+				case 3:
+					gap = time.Since(second)
+				}
+			}
+			if _, err := sweep(st, now); err != nil {
+				t.Fatal(err)
+			}
+			if batches < 3 {
+				t.Fatalf("%d batches, want at least 3", batches)
+			}
+			if gap < held*eventRetentionRest {
+				t.Fatalf("the third batch came %s after the second, which had waited for another writer; want at least %s", gap, held*eventRetentionRest)
+			}
+		})
+	}
+}
+
 // The sweep the server runs applies the row bound under the shipped retention,
 // and not once an operator has changed it.
 func TestTheRetentionSweepBoundsTheRows(t *testing.T) {
