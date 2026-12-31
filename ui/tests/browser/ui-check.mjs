@@ -389,7 +389,7 @@ function report(results, checked, average, settled) {
 <style>body{font:14px -apple-system,"PingFang SC",sans-serif;margin:24px;color:#00030a}h2{margin-top:32px}section{border-top:1px solid #e5e7eb;padding:12px 0}h3{font-size:14px;margin:0 0 6px}ul{margin:4px 0 8px;color:#a74a00}.shots{display:flex;gap:12px}figure{margin:0;flex:1}img{width:100%;border:1px solid #e5e7eb}figcaption{font-size:12px;color:#555}table{border-collapse:collapse;width:100%}th,td{border:1px solid #e5e7eb;padding:6px 8px;text-align:left}td i{display:inline-block;width:12px;height:12px;border:1px solid #ccc;margin-right:6px;vertical-align:-2px}</style>
 <h1>UI check</h1><p>${results.length} 个状态；${results.filter((e) => e.findings.length).length} 个有问题；${changed.length} 个与目标分支有明显差异（需人工确认）。</p>
 <p>检查了 ${checked.popups} 个弹出层，共 ${checked.rows} 行，平均每个状态增加 ${average} 毫秒。</p>
-<p>等待页面加载 ${settled.waits} 次，${settled.unsettled.length} 次到 ${settled.limitMs / 1000} 秒仍未静止；其余最慢 ${(settled.slowest.ms / 1000).toFixed(1)} 秒。</p>
+<p>等待页面加载 ${settled.waits} 次，${settled.unsettled.length} 次到 ${settled.limitMs / 1000} 秒仍未静止${settled.slowest ? `；其余最慢 ${(settled.slowest.ms / 1000).toFixed(1)} 秒` : ""}。</p>
 ${settled.unsettled.length ? `<h2>到时限仍未静止的页面</h2><p>这些状态可能在没加载完时就被检查，结果需要人工确认。</p><ul>${settled.unsettled.map((one) => `<li>${esc(describe(one))}</li>`).join("")}</ul>` : ""}
 <h2>有问题的状态</h2>${results.filter((e) => e.findings.length).map(row).join("") || "<p>无</p>"}
 ${compared.length ? `<h2>按组件合并的变化</h2>${groupsHtml(groups, accepted)}<h2>有差异不在上面的变化里，需要看图</h2>${results.filter((e) => e.unexplained).sort((a, b) => b.beyond - a.beyond).map(row).join("") || "<p>无</p>"}` : ""}

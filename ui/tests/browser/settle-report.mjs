@@ -4,20 +4,21 @@
 // writes no report) and in the report. It does not fail the run.
 export function settleReport(limitMs, log = console.log) {
   const unsettled = [];
-  let waits = 0, slowest = { ms: 0 };
+  // slowest: of the waits that did not run out; null when there was none.
+  let waits = 0, slowest = null;
   return {
     // build: "head" or "base"; state: the state the waits led to.
     add(build, place, state, taken) {
       for (const { ms, reason, requests } of taken) {
         waits++;
-        if (!reason) { if (ms > slowest.ms) slowest = { ms, build, ...place, state }; continue; }
+        if (!reason) { if (ms > (slowest?.ms ?? -1)) slowest = { ms, build, ...place, state }; continue; }
         const one = { build, ...place, state, ms, reason, requests };
         unsettled.push(one);
         log(`! unsettled ${describe(one)}`);
       }
     },
     result: () => ({ limitMs, waits, slowest, unsettled }),
-    summary: () => `${waits} waits, ${unsettled.length} ran out after ${limitMs} ms; the slowest page to come to rest took ${slowest.ms} ms${slowest.state ? ` (${where(slowest)})` : ""}`,
+    summary: () => `${waits} waits, ${unsettled.length} ran out after ${limitMs} ms; ${slowest ? `the slowest page to come to rest took ${slowest.ms} ms (${where(slowest)})` : "no page came to rest"}`,
   };
 }
 

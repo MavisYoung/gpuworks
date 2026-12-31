@@ -48,7 +48,7 @@ function stillBusy(net, now) {
   if (hasPendingRequests(net)) {
     const requests = [...net.open].map((request) => {
       let path = request.url();
-      try { path = new URL(path).pathname; } catch {}
+      try { path = new URL(path).pathname; } catch { path = path.split(/[?#]/)[0]; }
       return `${request.method()} ${path}`;
     });
     return { reason: "requests", requests: [...new Set(requests)].slice(0, 5) };
@@ -89,9 +89,11 @@ export async function settle(page) {
     const now = Date.now();
     if (hasPendingRequests(net) || now - Math.max(net.changed, start) < quietFor) { await page.waitForTimeout(50); continue; }
     const seen = net.changed;
-    // A navigation under way replaces the document the observer runs in.
-    const quiet = await page.evaluate(domQuiet, [domQuietFor, Math.max(left(), 0)]).catch(() => {});
-    if (quiet !== false && net.changed === seen && !hasPendingRequests(net)) { rested = true; break; }
+    // A navigation under way replaces the document the observer runs in: that
+    // says nothing about the new document, so look again.
+    const quiet = await page.evaluate(domQuiet, [domQuietFor, Math.max(left(), 0)]).catch(() => null);
+    if (quiet === null) { await page.waitForTimeout(50); continue; }
+    if (quiet === true && net.changed === seen && !hasPendingRequests(net)) { rested = true; break; }
   }
   const now = Date.now();
   net.waits.push({ ms: now - start, ...(rested ? {} : stillBusy(net, now)) });

@@ -19,7 +19,7 @@ async function fixture(t: TestContext) {
     frames: () => ["main"],
     workers: () => [],
     waitForTimeout: async (ms: number) => { t.mock.timers.tick(ms); },
-    evaluate: async (_fn: unknown, [quiet, left]: number[]) => { t.mock.timers.tick(Math.min(quiet, left)); },
+    evaluate: async (_fn: unknown, [quiet, left]: number[]) => { t.mock.timers.tick(Math.min(quiet, left)); return quiet <= left; },
   });
   await observePageNetwork(page);
   const url = "https://example.test/same.js";
@@ -167,6 +167,30 @@ test("a page that never stops changing is not at rest", async t => {
   assert.deepEqual(takeWaits(f.page), [{ ms: 8000, reason: "page-changing", requests: [] }]);
 });
 
+test("a navigation that takes the document away is not a page at rest", async t => {
+  const f = await fixture(t);
+  const look = f.page.evaluate;
+  let looks = 0;
+  f.page.evaluate = async (...args: Parameters<typeof look>) => {
+    if (++looks <= 2) throw new Error("Execution context was destroyed, most likely because of a navigation");
+    return look(...args);
+  };
+  await settle(f.page);
+  assert.equal(looks, 3);
+  assert.deepEqual(takeWaits(f.page), [{ ms: 900 }]);
+
+  f.page.evaluate = async () => { throw new Error("Execution context was destroyed"); };
+  await settle(f.page);
+  assert.deepEqual(takeWaits(f.page), [{ ms: 8000, reason: "page-changing", requests: [] }]);
+});
+
+test("a request whose URL does not parse is listed without its query or fragment", async t => {
+  const f = await fixture(t);
+  f.page.emit("request", { method: () => "GET", resourceType: () => "fetch", url: () => "/no-origin?token=secret#part" });
+  await settle(f.page);
+  assert.deepEqual(takeWaits(f.page), [{ ms: 8000, reason: "requests", requests: ["GET /no-origin"] }]);
+});
+
 test("a page that came to rest keeps only how long it took", async t => {
   const f = await fixture(t);
   await settle(f.page);
@@ -186,4 +210,11 @@ test("the walk's report counts every wait and lists the ones that ran out", () =
   assert.deepEqual(slowest, { ms: 2100, build: "head", ...place, state: "/nodes" });
   assert.equal(unsettled.length, 1);
   assert.match(settles.summary(), /3 waits, 1 ran out after 8000 ms.*2100 ms \(head light zh 1024 \/nodes\)/);
+});
+
+test("a walk in which no page came to rest names no slowest one", () => {
+  const settles = settleReport(8000, () => {});
+  settles.add("head", { theme: "light", locale: "zh", width: 1024 }, "/gpus", [{ ms: 8000, reason: "new-requests", requests: [] }]);
+  assert.equal(settles.result().slowest, null);
+  assert.equal(settles.summary(), "1 waits, 1 ran out after 8000 ms; no page came to rest");
 });
