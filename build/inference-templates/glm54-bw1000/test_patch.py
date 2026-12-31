@@ -329,7 +329,7 @@ class Glm54Bw1000PatchTest(unittest.TestCase):
         b2 = build.build_bytes()
         self.assertEqual(b1, b2)
         windows_files = {
-            name: data.replace(b"\n", b"\r\n")
+            name: data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
             for name, data in build._collect_files().items()
         }
         with patch.object(build, "_collect_files", return_value=windows_files):
