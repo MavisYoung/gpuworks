@@ -1217,6 +1217,11 @@ specs:
 # and 16384 stalled running replies for 2.7-3.3 s beside a long prompt (0.6-1.0 s
 # at 2048) without a repeatable gain on the 1M prompt. With 8 concurrent agents
 # 16384 finished more turns a minute (39-40 against 29-37).
+# The 1024-token cap on long prompts keeps short questions moving while others
+# read long documents; vLLM applies it only when another request is present.
+# Beside a 996K prompt, a 128-token answer takes 27 s instead of 40 s and the
+# long prompt 604 s to the first token instead of 449 s. A cap of 512 gives
+# 21 s and 682 s. Throughput at 8 and 32 concurrent stays within 3%.
 - name: fp8-vllm-nvidia-gb10
   display_name_zh_cn: DGX Spark (GB10) · FP8 · BF16 KV · 无损 · 1M
   display_name_en: DGX Spark (GB10) · FP8 · BF16 KV · lossless · 1M
@@ -1249,6 +1254,8 @@ specs:
   - '0.75'
   - --max-num-batched-tokens
   - '2048'
+  - --long-prefill-token-threshold
+  - '1024'
   - --kv-cache-dtype
   - bfloat16
   - --attention-config.indexer_kv_dtype
