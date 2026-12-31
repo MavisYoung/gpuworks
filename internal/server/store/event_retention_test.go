@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -157,6 +158,38 @@ func TestARowSweepDeletesTheOldestInBatches(t *testing.T) {
 	st.eventRetentionBatchHook = func(int64) { cancel() }
 	if n, err := st.DeleteEventsBefore(ctx, time.Time{}, 1, 0); !errors.Is(err, context.Canceled) || n != 3 {
 		t.Fatalf("deleted %d, err=%v; want one batch and the caller's end", n, err)
+	}
+}
+
+// The sweep the server runs applies the row bound under the shipped retention,
+// and not once an operator has changed it.
+func TestTheRetentionSweepBoundsTheRows(t *testing.T) {
+	st := openRetentionStore(t)
+	const over = 3
+	if err := st.DB().Exec(`INSERT INTO instance_events(kind, instance_uuid, created_at)
+		WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < ?)
+		SELECT 'instance', 'e', ? FROM c`, defaultEventRetentionRows+over, time.Now().UTC()).Error; err != nil {
+		t.Fatal(err)
+	}
+	keep := func(policy DeploymentPolicy) {
+		t.Helper()
+		raw, err := json.Marshal(policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetSetting(SettingDeploymentPolicy, string(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := DefaultDeploymentPolicy()
+	policy.EventRetentionDays--
+	keep(policy)
+	if n, err := st.SweepEventRetention(t.Context(), time.Now()); err != nil || n != 0 {
+		t.Fatalf("deleted %d under a changed retention, err=%v; want none", n, err)
+	}
+	keep(DefaultDeploymentPolicy())
+	if n, err := st.SweepEventRetention(t.Context(), time.Now()); err != nil || n != over {
+		t.Fatalf("deleted %d under the shipped retention, err=%v; want %d", n, err, over)
 	}
 }
 

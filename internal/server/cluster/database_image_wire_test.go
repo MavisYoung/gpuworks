@@ -105,6 +105,7 @@ func TestReadDatabaseImageWire(t *testing.T) {
 
 		"a refusal":                      {[]byte{1}, [][]byte{imageRefusal(1002, "database does not exist")}, nil, "database does not exist"},
 		"a refusal between parts":        {[]byte{1}, [][]byte{append(imagePart(len(image), 0, image[:mib]), imageRefusal(5, "database is being replaced")...)}, nil, "database is being replaced"},
+		"an unknown schema after a part": {[]byte{1}, [][]byte{append(imagePart(len(image), 0, image[:mib]), refusal...)}, nil, "unrecognized schema version"},
 		"the connection ends":            {[]byte{1}, [][]byte{imagePart(len(image), 0, image[:mib])}, nil, "EOF"},
 		"the connection ends in a part":  {[]byte{1}, [][]byte{imagePart(len(image), 0, image[:mib])[:5000]}, nil, "EOF"},
 		"a part is missing":              {[]byte{1}, [][]byte{append(imagePart(len(image), 0, image[:mib]), imagePart(len(image), 2*mib, image[2*mib:])...)}, nil, "do not follow"},

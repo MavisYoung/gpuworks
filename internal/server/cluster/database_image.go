@@ -68,6 +68,11 @@ func ReadDatabaseImage(ctx context.Context, address, name string, dial func(cont
 	}()
 	err = requestDatabaseImage(ctx, address, name, dial, databaseImageParts, file)
 	if wholeDatabaseImageOnly(err) {
+		// A member that does not know the schema says so before any part.
+		// After one the file is no place for another answer.
+		if written, seekErr := file.Seek(0, io.SeekCurrent); seekErr != nil || written != 0 {
+			return errors.Join(err, seekErr)
+		}
 		err = requestDatabaseImage(ctx, address, name, dial, databaseImageWhole, file)
 	}
 	return err

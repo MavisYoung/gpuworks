@@ -55,7 +55,7 @@ func (d *backupDatabase) read() clusterBackupRead {
 		},
 		image: func(ctx context.Context, leader string) error {
 			d.reads++
-			if d.file != "" {
+			if d.file != "" { // as ReadDatabaseImage, which replaces no file
 				return errors.New("the file exists")
 			}
 			if d.moveDuringRead[d.attempts] {
