@@ -191,7 +191,7 @@ func TestASweepRestsInProportionToWhatABatchTook(t *testing.T) {
 			st.eventRetentionBatchHook = func(int64) {
 				switch batches++; batches {
 				case 1: // another writer holds up the second batch
-					holdWriter(t, st, held)
+					holdWriterOnceWaitedFor(t, st, held)
 				case 2:
 					second = time.Now()
 				case 3:
@@ -211,9 +211,9 @@ func TestASweepRestsInProportionToWhatABatchTook(t *testing.T) {
 	}
 }
 
-// holdWriter takes the write connection and gives it back once another
+// holdWriterOnceWaitedFor takes the write connection and gives it back once another
 // statement has waited for it for at least d.
-func holdWriter(t *testing.T, st *Store, d time.Duration) {
+func holdWriterOnceWaitedFor(t *testing.T, st *Store, d time.Duration) {
 	t.Helper()
 	pool, err := st.DB().DB()
 	if err != nil {
@@ -266,7 +266,7 @@ func TestARestEndsWithTheContext(t *testing.T) {
 	st.eventRetentionBatchHook = func(int64) {
 		switch batches++; batches {
 		case 1:
-			holdWriter(t, st, held)
+			holdWriterOnceWaitedFor(t, st, held)
 		case 2:
 			second = time.Now()
 			time.AfterFunc(20*time.Millisecond, cancel)
