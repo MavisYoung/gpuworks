@@ -957,7 +957,17 @@
       "title": "Image registry",
       "description": "Users can push the images they saved here; every node can then start a container from them.",
       "address": "Repository",
-      "addressHelp": "host/path without a tag; empty offers no push. The login is this host's under Credentials of Online pulls, and it needs the right to push"
+      "addressHelp": "host/path without a tag; empty offers no push",
+      "login": "Login to {{host}}",
+      "loginAfterSave": "Save the address to set up the login of this registry here.",
+      "loginReady": "Credential stored",
+      "loginUser": "User name {{username}}",
+      "loginNone": "No credential",
+      "loginNoneHelp": "Pushes fail if the registry asks for a login.",
+      "loginToken": "What is stored for this host is a model site's token, which cannot log in to an image registry.",
+      "loginOpenCredentials": "Open credentials",
+      "loginHelp": "The account needs the right to push; pulls from this host use it too. Testing the login checks the user name and password, not the right to push.",
+      "loginUnknown": "The credentials could not be read"
     },
     "shared": {
       "title": "Shared directories",
