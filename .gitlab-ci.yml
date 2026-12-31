@@ -870,6 +870,8 @@ l2-fleet-redeploy-churn:
     - cat fleet-gateway-load.log
     - make test-residency-overlap-scale > residency-overlap-scale.log 2>&1 || status=$?
     - cat residency-overlap-scale.log
+    - make test-fleet-scale-in-process > fleet-scale-in-process.log 2>&1 || status=$?
+    - cat fleet-scale-in-process.log
     - exit "$status"
   # The per-process logs are 40 files and the upload failed with 413 Request
   # Entity Too Large even on green runs, so they ship as one compressed
@@ -881,7 +883,7 @@ l2-fleet-redeploy-churn:
         find "$GPUWORKS_FLEET_WORK_DIR" -name '*.log' -print0 | tar --null -T - -czf fleet-process-logs.tar.gz || true
         rm -rf "$GPUWORKS_FLEET_WORK_DIR"
       fi
-      gzip -f fleet-redeploy-churn.log fleet-log-scale.log fleet-benchmark.log fleet-gateway-load.log residency-overlap-scale.log 2>/dev/null || true
+      gzip -f fleet-redeploy-churn.log fleet-log-scale.log fleet-benchmark.log fleet-gateway-load.log residency-overlap-scale.log fleet-scale-in-process.log 2>/dev/null || true
       true
   artifacts:
     when: always
@@ -891,6 +893,7 @@ l2-fleet-redeploy-churn:
       - fleet-benchmark.log.gz
       - fleet-gateway-load.log.gz
       - residency-overlap-scale.log.gz
+      - fleet-scale-in-process.log.gz
       - fleet-process-logs.tar.gz
     expire_in: 14 days
   rules:

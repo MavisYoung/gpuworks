@@ -78,6 +78,7 @@ CI 引用的用例有 Make target；其余直接用 `go test` 跑，完整命令
 | `make test-fleet-log-scale-processes` | `TestFleetLogCenterScaleAcrossProcesses` | 同一日志中心负载，server 与 fleet 分进程 |
 | `make test-fleet-gateway-load-processes` | `TestFleetGatewayLoadAcrossProcesses` | `/v1` 数据面：server 进程 + 多卡 fleet（流式 fake 引擎）+ 流式客户端群，报告 req/s、TTFT/E2E、server 核数与内存、每请求 server CPU、副本分布；make 目标默认 1000 路客户端跑 30 s，`GPUWORKS_GATEWAY_*` 调形态，基线见 `artifacts/archive/2026-09-24-gateway-load-acceptance/gateway-load-gpu2-2026-09-24/` |
 | `make test-residency-overlap-scale` | `internal/server/app` 的 `TestTheOverlapLookOfASharingFleetAtScale` | 驻留仲裁每个 tick 对「占用超过容量的卡」的检查，进程内：1000 节点、3000 个共卡部署、3000 个实例，120 个 tick。断言每个 tick 读进 Go 的行数（没有写入时为 0），以及这些检查的 CPU（20 s）、无写入 tick 的分配（8 MiB）和进程峰值 RSS（200 MiB）预算；每五分钟一次的全量重读没有在用例里触发，按第一次检查（同样读全部行）给它的开销设上限（2 s CPU、70 MiB） |
+| `make test-fleet-scale-in-process` | `TestSchedulingOverviewAtFleetScale`、`TestSchedulingActivityAtFleetScale`、`TestComputeContainerStoreAtScale`、`TestStorageUsersBoundsReplicaReads`、`TestNodeStatusSettleAtThreeThousandDeployments`、`TestPoolPassIsBoundedAtAThousandNodes` | 进程内、不起 agent：在写好 1000 节点或 3000 个部署的库上，调度总览与调度活动的响应时间，计算容器认领与存储使用方的查询计划，节点状态汇总与资源池每轮的查询数、试算数上限 |
 
 fleet 用例默认 1000 个 agent，其中一半循环执行 部署→拉镜像→running→删除。数据库写入磁盘，
 以测量真实写入代价；`:memory:` 不执行 fsync（把数据同步到磁盘），测不出这部分开销。用例断言：
